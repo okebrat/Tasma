@@ -79,7 +79,8 @@ class Collector:
             for s, part in self.seconds.items():
                 if now - WINDOW - 1 <= s < now - 1:
                     for vid, b in part.items():
-                        total += b * 8 / WINDOW
+                        if not vid.startswith("selftest"):    # o'rnatishdagi tekshiruv jamiga kirmaydi
+                            total += b * 8 / WINDOW
                         if not vid:
                             continue
                         for key in (vid, *self.series.get(vid, ())):
@@ -87,7 +88,8 @@ class Collector:
             people, everyone = {}, set()
             for (who, vid), p in self.people.items():
                 if now - p[1] < ACTIVE:
-                    everyone.add(who)
+                    if not vid.startswith("selftest"):
+                        everyone.add(who)
                     # Serialda bir qismdan ikkinchisiga o'tgan odam bir marta sanaladi
                     for key in (vid, *self.series.get(vid, ())):
                         people.setdefault(key, set()).add(who)

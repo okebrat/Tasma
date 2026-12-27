@@ -42,9 +42,10 @@ def check(name, got, want):
 
 
 def counted():
-    get(c.hls_base(VID, 1, 1, "xselftest") + "/v720/00001.ts")
     seen = None
-    for _ in range(14):
+    for i in range(16):
+        if i % 4 == 0:                       # xizmat endigina ishga tushgan bo'lsa, birinchi xabar yo'qolishi mumkin
+            get(c.hls_base(VID, 1, 1, "xselftest") + "/v720/00001.ts")
         time.sleep(1)
         try:
             with open(os.path.join(c.RUN_STATS, "live.json")) as f:

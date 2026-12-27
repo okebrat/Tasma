@@ -67,7 +67,8 @@ def main():
             command = page.input_value("#command textarea")
             ids[k] = next(n["id"] for n in nodes() if n["domain"] == domain)
             r = sh(k, "set -o pipefail; " + command)
-            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "Server panelga ulandi: https://" + domain in r.stdout, r.stdout[-300:])
+            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "Server panelga ulandi: https://" + domain in r.stdout and "✗" not in r.stdout,
+                  [x for x in r.stdout.splitlines() if "✗" in x] or r.stdout[-200:])
             check("%s: panelda “Ishlayapti”" % k, wait(lambda: "Ishlayapti" in page.inner_text("#nodestate"), 30), page.inner_text("#nodestate"))
             page.click("text=Yopish >> nth=0")
         check("ishlatilgan buyruq ikkinchi marta o‘tmaydi", sh("n2", command, False).returncode != 0)
@@ -132,7 +133,7 @@ def main():
         wait(lambda: fa.evaluate(TIME) > 10, 20)
         subprocess.run(["docker", "kill", home], check=True, capture_output=True)
         died, was = time.time(), fa.evaluate(TIME)
-        moved = wait(lambda: len(hosts(a)) > 1, 90)
+        moved = wait(lambda: fa.evaluate(TIME) and len(hosts(a)) > 1, 90)
         check("server o‘chdi: player boshqasiga o‘tdi", moved, (hosts(a), round(time.time() - died)))
         check("ko‘rish davom etdi", wait(lambda: fa.evaluate(TIME) > was + 35, 100) and not fa.locator("#note:visible").count(), (was, fa.evaluate(TIME)))
         check("panel buni ko‘rsatdi", wait(lambda: not node(home)["online"], 40) and node(home)["state"] == "active", node(home)["online"])

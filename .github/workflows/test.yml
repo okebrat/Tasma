@@ -25,7 +25,7 @@ jobs:
           docker exec server systemctl is-system-running || true
       - name: README'dagi buyruq bilan o'rnatish
         run: |
-          docker exec server bash -c "set -o pipefail; curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash"
+          docker exec server bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash"
       - name: Tekshiruv (IP, HTTP)
         run: |
           docker exec server tasma test
@@ -49,7 +49,7 @@ jobs:
         run: |
           docker exec server bash -ec '
             before=$(sort /etc/tasma/env | sha256sum)
-            curl -fsSL https://raw.githubusercontent.com/'$GITHUB_REPOSITORY/$GITHUB_SHA'/install.sh | TASMA_REF='$GITHUB_SHA' bash
+            curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/'$GITHUB_REPOSITORY/$GITHUB_SHA'/install.sh | TASMA_REF='$GITHUB_SHA' bash
             [ "$before" = "$(sort /etc/tasma/env | sha256sum)" ]
             code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login)
             echo "login: $code"; [ "$code" = 302 ]
@@ -95,7 +95,7 @@ jobs:
           up panel 24.04 $D cdn.tasma.test panel2.tasma.test; up n1 22.04 n1.tasma.test; up n2 26.04 n2.tasma.test
       - name: Panelni o'rnatish
         run: |
-          docker exec panel bash -c "set -o pipefail; curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash -s -- $D cdn.tasma.test sinov@tasma.test"
+          docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash -s -- $D cdn.tasma.test sinov@tasma.test"
           docker exec panel tasma password sinov-parol-2026
       - name: Node'larni ulash, taqsimlash, server o'chishi
         run: |

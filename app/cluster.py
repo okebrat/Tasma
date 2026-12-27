@@ -342,7 +342,7 @@ def merge(base, nodes, series, now=None):
 
 def node_command(raw, ref, main_url, token, domain, email=""):
     pre = "" if ref == "main" else "TASMA_REF=%s " % ref
-    return "curl -fsSL %sinstall.sh | sudo %sbash -s -- node %s %s %s%s" % (raw, pre, main_url, token, domain, " " + email if email else "")
+    return "curl -fsSL --retry 5 %sinstall.sh | sudo %sbash -s -- node %s %s %s%s" % (raw, pre, main_url, token, domain, " " + email if email else "")
 
 
 def valid_id(x):
