@@ -134,7 +134,8 @@ def analyse(path):
         except (TypeError, ValueError):
             pass
     return {"video": video, "audio": audio, "w": w, "h": h, "turned": bool(int(float(rot)) % 360),
-            "square": sar == 1, "format": (data.get("format") or {}).get("format_name", ""),
+            "square": abs(sar - 1) < Fraction(1, 50),   # 852x480 da 640:639 bo'ladi, ko'zga bilinmaydi
+            "format": (data.get("format") or {}).get("format_name", ""),
             "fps": pick_fps(video), "duration": duration}
 
 
@@ -376,6 +377,8 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite
         try:
             run(copy=True)
             copied = healthy(os.path.join(out, "v%d" % levels[0]["q"]), info["duration"])
+            if copied:
+                levels[0].update(w=int(info["video"]["width"]), h=int(info["video"]["height"]))
         except (Bad, OSError) as e:
             print("Qayta kodlamasdan bo'lmadi:", e, flush=True)
     if copied:

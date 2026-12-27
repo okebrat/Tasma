@@ -52,7 +52,7 @@ def make(name, secs, tones, size="1920x1080"):
     cmd += ["-map", "0"]
     for i in range(len(tones)):
         cmd += ["-map", str(i + 1), "-metadata:s:a:%d" % i, "language=" + tones[i][0]]
-    subprocess.run(cmd + ["-c:v", "libx264", "-preset", "ultrafast", *(["-crf", "33"] if size == "640x360" else []), "-c:a", "aac", path], check=True)
+    subprocess.run(cmd + ["-c:v", "libx264", "-preset", "ultrafast", *(["-crf", "33", "-vf", "setsar=640/639"] if size == "640x360" else []), "-c:a", "aac", path], check=True)
     return path
 
 

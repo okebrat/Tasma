@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.3.2
+
+- Piksel nisbati sal farq qiladigan videolar (masalan 852x480) ham qayta kodlanmaydi
+
 ## 1.3.1
 
 - Ubuntu yoki Tasma yangilanganda tayyorlanayotgan video endi boshidan boshlanmaydi
