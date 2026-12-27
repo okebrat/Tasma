@@ -482,7 +482,7 @@
         : btn("Yangi versiyani tekshirish", function () { loadUpdate(true).then(function (d) { if (!d.newer && !d.error) toast("Sizda eng yangi versiya"); draw(true); }).catch(function (e) { toast(e.message); }); })));
   }
   function startUpdate() {
-    if (!confirm("Tasma " + U.latest + " versiyaga yangilansinmi? Panel bir necha soniya ochilmay turadi. Hozir tayyorlanayotgan video bo‘lsa, u boshidan boshlanadi.")) return;
+    if (!confirm("Tasma " + U.latest + " versiyaga yangilansinmi? Panel bir necha soniya ochilmay turadi. Tayyorlanayotgan video uzilmaydi.")) return;
     var before = U.job.at || 0;
     api("POST", "/api/update").then(function () { follow(before); }).catch(function (e) { upd.error = e.message; draw(true); });
   }
