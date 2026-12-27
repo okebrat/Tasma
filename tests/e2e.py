@@ -104,7 +104,11 @@ def main():
             check("sertifikat xatosi tushunarli", wait(lambda: "yetib kelmayapti" in page.inner_text("#server"), 60), page.inner_text("#server"))
             check("xatodan keyin panel ishlayapti", page.evaluate("async () => (await fetch('/api/state')).status") == 200)
             connect(BASE.split("/")[2])
-            check("server domeni paneldan ulandi", wait(lambda: page.url.startswith(BASE), 90), page.url)
+            try:
+                page.wait_for_url(BASE + "/**", timeout=90000)
+            except Exception:
+                pass
+            check("server domeni paneldan ulandi, HTTPS manzil ochildi", page.url.startswith(BASE), page.url)
             page.wait_for_selector("input[type=password]")
             login()
             page.click("#nav >> text=Domenlar")
