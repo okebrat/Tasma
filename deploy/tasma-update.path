@@ -1,0 +1,8 @@
+[Unit]
+Description=Tasma: paneldagi “Yangilash” tugmasini kuzatish
+
+[Path]
+PathExists=/var/lib/tasma/update.request
+
+[Install]
+WantedBy=multi-user.target

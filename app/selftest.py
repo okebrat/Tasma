@@ -3,6 +3,8 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+import json
 import urllib.error
 import urllib.request
 import ssl
@@ -53,10 +55,22 @@ def main():
         check("imzoli m3u8 ochiladi", get(base + "/master.m3u8"), 200)
         check("video bo‘lagi ochiladi", get(base + "/v720/00000.ts"), 200)
         check("soxta havola yopiq", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
-        old = "/hls/%s/%d/%s/master.m3u8" % (c.link_hash(VID, 1000), 1000, VID)
+        old = "/hls/%s/%d/0/%s/master.m3u8" % (c.link_hash(VID, 1000), 1000, VID)
         check("eskirgan havola yopiq", get(old), 410)
         check("begona saytdan video yopiq", get("/v/" + VID), 403)
         check("player kutubxonasi bor", get("/static/hls.min.js"), 200)
+        get(c.hls_base(VID, 1, "xselftest") + "/v720/00001.ts")
+        seen = None
+        for _ in range(12):
+            time.sleep(1)
+            try:
+                with open(os.path.join(c.RUN_STATS, "live.json")) as f:
+                    seen = json.load(f)["videos"].get(VID)
+            except (OSError, ValueError, KeyError):
+                pass
+            if seen and seen[0] and seen[1]:
+                break
+        check("statistika: tomoshabin va kanal sanaldi", bool(seen and seen[0] and seen[1]), True)
     except (worker.Bad, subprocess.CalledProcessError) as e:
         print("  ✗", e)
         bad += 1

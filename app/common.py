@@ -14,6 +14,8 @@ UPLOADS = os.path.join(DATA, "uploads")
 HLS = os.path.join(DATA, "hls")
 IMPORT = os.path.join(DATA, "import")
 DB_PATH = os.path.join(DATA, "tasma.db")
+RUN = os.environ.get("TASMA_RUN", "/run/tasma")                    # root yozadi: domen va yangilash holati
+RUN_STATS = os.environ.get("TASMA_RUN_STATS", "/run/tasma-stats")  # statistika xizmati yozadi
 SECRET_KEY = os.environ.get("TASMA_SECRET_KEY", "dev-secret")
 LINK_SECRET = os.environ.get("TASMA_LINK_SECRET", "devlink")
 
@@ -36,6 +38,11 @@ CREATE TABLE IF NOT EXISTS episodes(
 CREATE TABLE IF NOT EXISTS domains(domain TEXT PRIMARY KEY, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS login_fails(ip TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS stats_total(
+  t INTEGER PRIMARY KEY, bytes INTEGER NOT NULL, viewers INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stats_video(
+  vid TEXT NOT NULL, t INTEGER NOT NULL, bytes INTEGER NOT NULL,
+  viewers INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(vid, t)) WITHOUT ROWID;
 """
 
 DEFAULTS = {
@@ -44,6 +51,8 @@ DEFAULTS = {
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha
     "link_hours": 6,
     "keep_source": True,
+    "channel_mbps": 0,                   # server kanali kengligi, 0 = noma'lum
+    "update_check": None,
     "password": "",
 }
 
@@ -90,15 +99,19 @@ def source_path(vid):
 
 # ---- imzolangan havolalar ---------------------------------------------------
 
-def hls_base(vid, hours):
-    """nginx secure_link tekshiradigan vaqtinchalik manzil."""
+def hls_base(vid, hours, who="0"):
+    """nginx secure_link tekshiradigan vaqtinchalik manzil.
+
+    who – tomoshabinning tasodifiy belgisi (statistika uchun): p... o'z playerimiz,
+    x... saytning o'z playeri, 0 – panel. IP manzil yoki shaxsiy ma'lumot saqlanmaydi.
+    """
     # Vaqt 5 daqiqagacha yaxlitlanadi: sahifa yangilansa ham brauzer keshi ishlaydi
     exp = (int(time.time()) // 300 + 1) * 300 + int(hours * 3600)
-    return "/hls/%s/%d/%s" % (link_hash(vid, exp), exp, vid)
+    return "/hls/%s/%d/%s/%s" % (link_hash(vid, exp, who), exp, who, vid)
 
 
-def link_hash(vid, exp):
-    raw = hashlib.md5(("%s%s %s" % (exp, vid, LINK_SECRET)).encode()).digest()
+def link_hash(vid, exp, who="0"):
+    raw = hashlib.md5(("%s/%s/%s %s" % (exp, vid, who, LINK_SECRET)).encode()).digest()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 

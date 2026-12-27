@@ -29,17 +29,19 @@ write_nginx() {
         expires 30d;
     }
 
-    # /hls/<imzo>/<muddat>/<video>/<fayl> : imzosiz yoki eskirgan havola yopiq
-    location ~ ^/hls/(?<tasma_tok>[A-Za-z0-9_-]+)/(?<tasma_exp>[0-9]+)/(?<tasma_vid>[a-z0-9]+)/(?<tasma_file>[a-z0-9_./]+)\$ {
+    # /hls/<imzo>/<muddat>/<tomoshabin>/<video>/<fayl> : imzosiz yoki eskirgan havola yopiq
+    location ~ ^/hls/(?<tasma_tok>[A-Za-z0-9_-]+)/(?<tasma_exp>[0-9]+)/(?<tasma_who>[a-z0-9]+)/(?<tasma_vid>[a-z0-9]+)/(?<tasma_file>[a-z0-9_./]+)\$ {
         secure_link \$tasma_tok,\$tasma_exp;
-        secure_link_md5 "\$secure_link_expires\$tasma_vid $TASMA_LINK_SECRET";
+        secure_link_md5 "\$secure_link_expires/\$tasma_vid/\$tasma_who $TASMA_LINK_SECRET";
         if (\$secure_link = "") { return 403; }
         if (\$secure_link = "0") { return 410; }
+        if (\$tasma_file = ping) { return 204; }
+        if (\$tasma_file = bye) { return 204; }
         alias $DATA/hls/\$tasma_vid/\$tasma_file;
         types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; image/jpeg jpg; }
         add_header Access-Control-Allow-Origin * always;
         add_header Cache-Control \$tasma_cache always;
-        access_log off;
+        access_log syslog:server=127.0.0.1:8098,nohostname,tag=tasma tasma_stat;
         sendfile on;
         tcp_nopush on;
     }
@@ -56,6 +58,7 @@ CONF
   {
     echo "# tasma tomonidan yozilgan. O'zgartirish: tasma domain"
     echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; }'
+    echo 'log_format tasma_stat "$msec $tasma_vid $tasma_who $tasma_file $bytes_sent $request_time $status";'
     echo "server {"
     echo "    listen 80$def;"; [ -n "$v6" ] && echo "    listen [::]:80$def;"
     echo "    server_name $name;"
@@ -128,7 +131,12 @@ get_ssl() {
 }
 
 # Panel root huquqisiz ishlaydi: domenni faylga yozadi, bu yerda u qayta tekshirilib, ulanadi
-domain_status() { printf '{"state":"%s","domain":"%s","message":"%s","at":%s}\n' "$1" "$2" "${3:-}" "$(date +%s)" > /run/tasma/domain.new; chmod 644 /run/tasma/domain.new; mv /run/tasma/domain.new /run/tasma/domain.json; }
+job_status() { # job_status domain|update HOLAT QIYMAT XABAR
+  mkdir -p /run/tasma
+  printf '{"state":"%s","domain":"%s","message":"%s","at":%s}\n' "$2" "$3" "${4:-}" "$(date +%s)" > "/run/tasma/$1.new"
+  chmod 644 "/run/tasma/$1.new"; mv "/run/tasma/$1.new" "/run/tasma/$1.json"
+}
+domain_status() { job_status domain "$@"; }
 domain_request() {
   local data dom mail
   mkdir -p /run/tasma
@@ -139,6 +147,71 @@ domain_request() {
   REQ="$dom"; trap 'domain_status error "$REQ" "Domen ulanmadi. Batafsil: serverda journalctl -u tasma-domain"' EXIT
   domain_status running "$dom"
   if change_domain "$dom" "$mail"; then domain_status ok "$dom"; else domain_status error "$dom" "$WHY"; fi
+  trap - EXIT
+}
+
+# ---- yangilash: zaxira nusxa, tekshiruv, kerak bo'lsa avvalgi versiyaga qaytish
+BACKUPS=/var/backups/tasma; UNITS=/etc/systemd/system
+
+make_backup() {
+  BK="$BACKUPS/$(date +%Y%m%d-%H%M%S)"
+  install -d -m 700 "$BACKUPS" "$BK" "$BK/units" &&
+  cp -a "$APP" "$BK/app" && cp -a /usr/local/bin/tasma "$BK/tasma" && cp -a "$UNITS"/tasma-*.* "$BK/units/" &&
+  cp -a "$ENVF" "$BK/env" && cp -a "$SITE" "$BK/site" &&
+  as_app python3 -c 'import sqlite3, common as c
+d = sqlite3.connect(c.DATA + "/backup.tmp"); c.db().backup(d); d.close()' &&
+  mv "$DATA/backup.tmp" "$BK/tasma.db" || return 1
+  find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -5 | xargs -r rm -rf
+}
+
+wait_web() { local i; for i in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then return 0; fi; sleep 1; done; return 1; }
+
+restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joyida qoladi
+  local b="$1" f n s
+  for f in "$UNITS"/tasma-*.*; do
+    n=$(basename "$f")
+    if [ ! -e "$b/units/$n" ]; then systemctl disable --now "$n" || true; rm -f "$f"; fi
+  done
+  rm -rf "$APP"; cp -a "$b/app" "$APP"
+  install -m 755 "$b/tasma" /usr/local/bin/tasma
+  cp -a "$b"/units/* "$UNITS/"; cp -a "$b/env" "$ENVF"; cp -a "$b/site" "$SITE"
+  systemctl daemon-reload
+  if nginx -t; then systemctl reload-or-restart nginx; fi
+  for s in tasma-web tasma-worker tasma-stats; do if [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi; done
+  if wait_web && /usr/local/bin/tasma test; then return 0; fi
+  # Dastur eski bo'lsa ham ishlamadi: bazaning o'zi buzilgan, zaxiradagisi qo'yiladi
+  systemctl stop tasma-web tasma-worker tasma-stats || true
+  cp -a "$DATA/tasma.db" "$b/tasma-buzilgan.db" || true
+  rm -f "$DATA/tasma.db-wal" "$DATA/tasma.db-shm"
+  install -o tasma -g www-data -m 640 "$b/tasma.db" "$DATA/tasma.db"
+  for s in tasma-web tasma-worker tasma-stats; do if [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi; done
+  wait_web && /usr/local/bin/tasma test
+}
+
+run_update() { # run_update [PAPKA] : papka berilmasa, GitHub'dan
+  local from="${1:-}" ref="${TASMA_REF:-main}" tmp=""
+  exec 9>/run/lock/tasma-update.lock
+  flock -n 9 || { WHY="Yangilash allaqachon ketyapti."; return 1; }
+  if [ -z "$from" ]; then
+    tmp=$(mktemp -d); from="$tmp"
+    if ! curl -fsSL --retry 3 "https://github.com/okebrat/Tasma/archive/$ref.tar.gz" | tar -xz --strip-components=1 -C "$tmp"; then
+      rm -rf "$tmp"; WHY="Yangi versiyani GitHub’dan yuklab bo‘lmadi. Hech narsa o‘zgarmadi."; return 1
+    fi
+  fi
+  if ! make_backup; then rm -rf "$tmp"; WHY="Zaxira nusxa olinmadi (diskda joy bormi?). Hech narsa o‘zgarmadi."; return 1; fi
+  if TASMA_STRICT=1 bash "$from/install.sh" </dev/null 9>&-; then rm -rf "$tmp"; return 0; fi
+  rm -rf "$tmp"
+  echo; echo "Yangi versiya ishlamadi, avvalgisi qaytarilmoqda: $BK"
+  if restore_backup "$BK" 9>&-; then WHY="Yangi versiya tekshiruvdan o‘tmadi, avvalgisi qaytarildi. Videolar va sozlamalar joyida."
+  else WHY="Yangi versiya ishlamadi, avvalgisi ham to‘liq tiklanmadi. Zaxira nusxa: $BK"; fi
+  return 1
+}
+
+update_request() {
+  mkdir -p /run/tasma; rm -f "$DATA/update.request"
+  trap 'job_status update error "" "Yangilash uzilib qoldi. Batafsil: serverda sudo tasma logs"' EXIT
+  job_status update running ""
+  if run_update; then job_status update ok "$(cat "$APP/VERSION")"; else job_status update error "" "$WHY"; fi
   trap - EXIT
 }
 
@@ -159,20 +232,24 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   ssl) get_ssl ;;
   nginx) write_nginx ;;
   update)
-    tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
-    curl -fsSL --retry 3 -o "$tmp" https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh
-    bash "$tmp" ;;
+    if run_update "${2:-}"; then echo "Yangilandi: $(cat "$APP/VERSION")"; else echo; echo "$WHY"; exit 1; fi ;;
+  update-request) update_request ;;
+  rollback)
+    last=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort | tail -1)
+    [ -n "$last" ] || { echo "Zaxira nusxa yo'q."; exit 1; }
+    if restore_backup "$last"; then echo "Qaytarildi: $(cat "$APP/VERSION" 2>/dev/null || echo eski) ($last)"; else echo "Tiklashda xato. Zaxira nusxa: $last"; exit 1; fi ;;
   test) as_app python3 selftest.py ;;
-  restart) systemctl restart tasma-web tasma-worker; systemctl reload-or-restart nginx; echo "Qayta ishga tushdi." ;;
+  restart) systemctl restart tasma-web tasma-worker tasma-stats; systemctl reload-or-restart nginx; echo "Qayta ishga tushdi." ;;
   status)
-    systemctl --no-pager --lines=0 status tasma-web tasma-worker nginx || true
+    systemctl --no-pager --lines=0 status tasma-web tasma-worker tasma-stats nginx || true
     df -h "$DATA" ;;
-  logs) journalctl -u tasma-web -u tasma-worker -u tasma-domain -n 100 --no-pager ;;
+  logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-domain -u tasma-update -n 150 --no-pager ;;
   *) cat <<'H'
 tasma password [yangi]           panel parolini almashtirish
 tasma domain video.sayt.uz       server domenini almashtirish va SSL olish
 tasma ssl                        SSL sertifikatni qayta so'rash
-tasma update                     eng yangi versiyaga yangilash
+tasma update                     eng yangi versiyaga yangilash (avval zaxira nusxa olinadi)
+tasma rollback                   oxirgi yangilashdan oldingi versiyaga qaytish
 tasma test                       hammasi ishlayotganini tekshirish
 tasma status                     xizmatlar holati va disk
 tasma logs                       oxirgi yozuvlar

@@ -1,14 +1,16 @@
 """Veb qism: boshqaruv paneli API, player sahifalari, domen tekshiruvi."""
 import json
-import os
 import ipaddress
+import os
 import re
+import secrets
 import shutil
 import socket
 import sqlite3
 import time
+import urllib.request
 from functools import wraps
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 from flask import (Flask, abort, g, jsonify, make_response, redirect,
                    render_template, request, send_from_directory, session)
@@ -118,7 +120,7 @@ def login():
             session.permanent = True
             session["admin"] = saved[-16:]
             return redirect("/")
-        g.db.execute("INSERT INTO login_fails VALUES(?,?)", (ip, now))
+        g.db.execute("INSERT INTO login_fails(ip,at) VALUES(?,?)", (ip, now))
         error, code = "Parol noto‘g‘ri.", 403
     return panel_headers(make_response(render_template("login.html", error=error), code))
 
@@ -171,8 +173,11 @@ def state():
     domains = [r["domain"] for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")]
     st = c.get_settings(g.db)
     st.pop("password")
+    st.pop("update_check")
+    live = live_stats()
     disk = shutil.disk_usage(c.DATA)
     return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
+                   live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
                    disk={"free": disk.free, "total": disk.total})
 
 
@@ -290,6 +295,7 @@ def video_retry(vid):
 def video_delete(vid):
     video_row(vid)
     g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
+    g.db.execute("DELETE FROM stats_video WHERE vid=?", (vid,))
     shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
     try:
         os.remove(c.source_path(vid))
@@ -372,7 +378,7 @@ def attach(sid, vid, name):
     if ep is None:
         ep = g.db.execute("SELECT COALESCE(MAX(episode),0)+1 FROM episodes WHERE series_id=? AND season=?",
                           (sid, season)).fetchone()[0]
-    g.db.execute("INSERT OR IGNORE INTO episodes VALUES(?,?,?,?,'')", (sid, vid, season, ep))
+    g.db.execute("INSERT OR IGNORE INTO episodes(series_id,video_id,season,episode) VALUES(?,?,?,?)", (sid, vid, season, ep))
 
 
 def series_row(sid):
@@ -389,7 +395,7 @@ def series_new():
     if not title:
         return bad("Serial nomini yozing.")
     sid = c.new_id()
-    g.db.execute("INSERT INTO series VALUES(?,?,?)", (sid, title, time.time()))
+    g.db.execute("INSERT INTO series(id,title,created) VALUES(?,?,?)", (sid, title, time.time()))
     return jsonify(id=sid)
 
 
@@ -399,6 +405,7 @@ def series_edit(sid):
     series_row(sid)
     if request.method == "DELETE":  # videolarning o'zi qoladi
         g.db.execute("DELETE FROM series WHERE id=?", (sid,))
+        g.db.execute("DELETE FROM stats_video WHERE vid=?", ("s:" + sid,))
         return jsonify(ok=True)
     d = body()
     if "title" in d:
@@ -422,7 +429,7 @@ def series_edit(sid):
         g.db.execute("BEGIN IMMEDIATE")
         try:
             g.db.execute("DELETE FROM episodes WHERE series_id=?", (sid,))
-            g.db.executemany("INSERT INTO episodes VALUES(?,?,?,?,?)", rows)
+            g.db.executemany("INSERT INTO episodes(series_id,video_id,season,episode,title) VALUES(?,?,?,?,?)", rows)
             g.db.execute("COMMIT")
         except sqlite3.IntegrityError:
             g.db.execute("ROLLBACK")
@@ -449,7 +456,7 @@ def domain_add():
     d = c.clean_domain(body().get("domain"))
     if not d:
         return bad("Domenni shunday yozing: sayt.uz")
-    g.db.execute("INSERT OR IGNORE INTO domains VALUES(?,?)", (d, time.time()))
+    g.db.execute("INSERT OR IGNORE INTO domains(domain,created) VALUES(?,?)", (d, time.time()))
     return jsonify(domain=d)
 
 
@@ -464,8 +471,6 @@ def domain_del(domain):
 # Panel root huquqisiz ishlaydi. U domenni faylga yozadi, tasma-domain xizmati
 # (root) uni qayta tekshiradi, SSL sertifikat oladi va nginx'ni sozlaydi.
 
-DOMAIN_REQUEST = os.path.join(c.DATA, "domain.request")
-DOMAIN_STATUS = os.path.join(os.environ.get("TASMA_RUN", "/run/tasma"), "domain.json")
 
 
 def server_ip():
@@ -483,17 +488,29 @@ def server_info():
             "ip": server_ip()}
 
 
-def domain_job():
-    if os.path.exists(DOMAIN_REQUEST):
+def root_job(name, limit):
+    """Root xizmatiga berilgan topshiriq holati: domain yoki update."""
+    if os.path.exists(os.path.join(c.DATA, name + ".request")):
         return {"state": "running", "at": time.time()}
     try:
-        with open(DOMAIN_STATUS, encoding="utf-8") as f:
+        with open(os.path.join(c.RUN, name + ".json"), encoding="utf-8") as f:
             job = json.load(f)
     except (OSError, ValueError):
         return {"state": "none", "at": 0}
-    if job.get("state") == "running" and job.get("at", 0) < time.time() - 600:
+    if job.get("state") == "running" and job.get("at", 0) < time.time() - limit:
         job["state"] = "none"
     return job
+
+
+def domain_job():
+    return root_job("domain", 600)
+
+
+def ask_root(name, text):
+    path = os.path.join(c.DATA, name + ".request")
+    with open(path + ".new", "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
 
 
 @app.route("/api/server", methods=["GET", "POST"])
@@ -517,10 +534,119 @@ def server_domain():
     except OSError:
         return bad("%s uchun DNS yozuvi topilmadi. A yozuvini%s qo‘shing. Yangi yozuv 10–30 daqiqada ishga tushadi."
                    % (d, " (qiymati %s)" % now["ip"] if now["ip"] else ""))
-    with open(DOMAIN_REQUEST + ".new", "w") as f:
-        f.write("%s\n%s\n" % (d, email))
-    os.replace(DOMAIN_REQUEST + ".new", DOMAIN_REQUEST)
+    ask_root("domain", "%s\n%s\n" % (d, email))
     return jsonify(domain=d)
+
+
+# ---- yangilash ---------------------------------------------------------------
+
+REF = os.environ.get("TASMA_REF") or "main"
+RAW = "https://raw.githubusercontent.com/okebrat/Tasma/%s/" % REF
+
+
+def app_version():
+    try:
+        with open(os.path.join(app.root_path, "VERSION")) as f:
+            return f.read().strip()
+    except OSError:
+        return "0"
+
+
+def version_key(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=8) as r:
+        return r.read(200000).decode("utf-8", "replace")
+
+
+def new_notes(text, have):
+    """CHANGELOG.md dan hozirgi versiyadan keyingi o'zgarishlar."""
+    out = []
+    for part in re.split(r"^## ", text, flags=re.M)[1:]:
+        head, _, rest = part.partition("\n")
+        if version_key(head) <= version_key(have):
+            continue
+        out += [l[2:].strip() for l in rest.splitlines() if l.startswith("- ")]
+    return out[:30]
+
+
+@app.route("/api/update", methods=["GET", "POST"])
+@admin_api
+def update():
+    have, now = app_version(), time.time()
+    seen = c.get_settings(g.db)["update_check"] or {}
+    if request.method == "POST":
+        if root_job("update", 1800)["state"] == "running":
+            return bad("Yangilash ketyapti. Tugashini kuting.", 409)
+        ask_root("update", "yangila\n")
+        return jsonify(ok=True)
+    error = None
+    if request.args.get("fresh") or seen.get("at", 0) < now - 6 * 3600 or seen.get("have") != have:
+        try:
+            latest = fetch(RAW + "app/VERSION").strip()
+            if not version_key(latest):
+                raise ValueError(latest)
+            newer = version_key(latest) > version_key(have)
+            seen = {"at": now, "have": have, "latest": latest,
+                    "notes": new_notes(fetch(RAW + "CHANGELOG.md"), have) if newer else []}
+            c.set_setting(g.db, "update_check", seen)
+        except (OSError, ValueError):
+            error = "GitHub’dan yangi versiyani bilib bo‘lmadi. Birozdan keyin qayta tekshiring."
+    latest = seen.get("latest") or have
+    return jsonify(version=have, latest=latest, newer=version_key(latest) > version_key(have),
+                   notes=seen.get("notes") or [], checked=seen.get("at"), error=error, job=root_job("update", 1800))
+
+
+# ---- statistika --------------------------------------------------------------
+
+RANGES = {"1h": (3600, 60), "24h": (86400, 900), "7d": (7 * 86400, 7200), "30d": (30 * 86400, 21600)}
+
+
+def live_stats():
+    try:
+        with open(os.path.join(c.RUN_STATS, "live.json")) as f:
+            d = json.load(f)
+        if d["at"] > time.time() - 15:
+            return d
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
+@app.route("/api/stats")
+@admin_api
+def stats():
+    day = {r["vid"]: [r["b"], r["p"], r["n"]] for r in g.db.execute(
+        "SELECT vid, SUM(bytes) b, MAX(viewers) p, SUM(views) n FROM stats_video WHERE t>? GROUP BY vid",
+        (time.time() - 86400,))}
+    views = {r[0]: r[1] for r in g.db.execute("SELECT vid, SUM(views) FROM stats_video GROUP BY vid")}
+    return jsonify(live=live_stats(), day=day, views=views)
+
+
+@app.route("/api/stats/history")
+@admin_api
+def stats_history():
+    name = request.args.get("range")
+    span, step = RANGES.get(name) or RANGES["24h"]
+    vid = request.args.get("id")              # video yoki "s:serial"; bo'lmasa, butun server
+    now = int(time.time())
+    if vid:
+        step = max(step, 3600)                # kontent bo'yicha soatlik yozuvlar
+    first = (now - span) // step * step + step
+    rows = g.db.execute(
+        "SELECT t/?*? b, SUM(bytes) bytes, MAX(viewers) viewers FROM %s WHERE t>=? %s GROUP BY b"
+        % (("stats_video", "AND vid=?") if vid else ("stats_total", "")), (step, step, first, *([vid] if vid else [])))
+    got = {r["b"]: r for r in rows}
+    out = []
+    for t in range(first, now + 1, step):
+        r = got.get(t)
+        secs = max(60, min(step, now - t))    # oxirgi, hali tugamagan oraliq
+        out.append([t, int(r["bytes"] * 8 / secs) if r else 0, r["viewers"] if r else 0, r["bytes"] if r else 0])
+    if len(out) > 1 and now - out[-1][0] < 120:
+        out.pop()                             # yangi boshlangan oraliq hali bazaga yozilmagan
+    return jsonify(step=step, points=out)
 
 
 @app.route("/api/settings", methods=["PATCH"])
@@ -548,6 +674,14 @@ def settings_save():
         if not 1 <= h <= 72:
             return bad("Havola muddati 1–72 soat oralig‘ida bo‘lsin.")
         c.set_setting(g.db, "link_hours", h)
+    if "channel_mbps" in d:
+        try:
+            m = int(d["channel_mbps"] or 0)
+        except (TypeError, ValueError):
+            m = -1
+        if not 0 <= m <= 1000000:
+            return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
+        c.set_setting(g.db, "channel_mbps", m)
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
@@ -669,10 +803,11 @@ def play(kind, ident, vid):
     if not r["version"]:
         abort(404)
     hours = c.get_settings(g.db)["link_hours"]
-    base = c.hls_base(vid, hours)
+    who = re.sub(r"[^a-z0-9]", "", request.args.get("w", ""))[:16] or secrets.token_hex(8)
+    base = c.hls_base(vid, hours, "0" if is_admin() else "p" + who)
     audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"]}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
-    resp = jsonify(src="%s/master.m3u8?v=%d" % (base, r["version"]),
+    resp = jsonify(base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]),
                    poster="%s/poster.jpg?v=%d" % (base, r["version"]), audio=audio, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"]} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
@@ -689,7 +824,8 @@ def direct_m3u8(vid):
     r = g.db.execute("SELECT version FROM videos WHERE id=?", (vid,)).fetchone()
     if not r or not r["version"]:
         abort(404)
-    resp = redirect(c.hls_base(vid, c.get_settings(g.db)["link_hours"]) + "/master.m3u8?v=%d" % r["version"])
+    who = "0" if is_admin() else "x" + secrets.token_hex(8)
+    resp = redirect(c.hls_base(vid, c.get_settings(g.db)["link_hours"], who) + "/master.m3u8?v=%d" % r["version"])
     if request.headers.get("Origin"):
         resp.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
     resp.headers["Vary"] = "Origin, Referer"
@@ -707,13 +843,23 @@ def not_found(_):
 # ---- faqat sinov uchun: nginx o'rniga bo'laklarni ilovaning o'zi beradi ------
 
 if os.environ.get("TASMA_DEV") == "1":
-    @app.route("/hls/<tok>/<int:exp>/<vid>/<path:name>")
-    def dev_hls(tok, exp, vid, name):
-        if tok != c.link_hash(vid, exp):
+    import socket as _s
+    _udp = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)
+
+    @app.route("/hls/<tok>/<int:exp>/<who>/<vid>/<path:name>", methods=["GET", "POST"])
+    def dev_hls(tok, exp, who, vid, name):
+        if tok != c.link_hash(vid, exp, who):
             abort(403)
         if exp < time.time():
             return "", 410
-        resp = send_from_directory(os.path.join(c.HLS, vid), name, mimetype={
-            "m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t"}.get(name.rsplit(".", 1)[-1]))
+        if name in ("ping", "bye"):
+            resp, size = make_response("", 204), 0
+        else:
+            path = os.path.join(c.HLS, vid, name)
+            size = os.path.getsize(path) if os.path.exists(path) else 0
+            resp = send_from_directory(os.path.join(c.HLS, vid), name, mimetype={
+                "m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t"}.get(name.rsplit(".", 1)[-1]))
+        _udp.sendto(("<190>tasma: %.3f %s %s %s %d 0.100 %d" % (time.time(), vid, who, name, size, resp.status_code)).encode(),
+                    ("127.0.0.1", int(os.environ.get("TASMA_STATS_PORT", 8098))))
         resp.headers["Access-Control-Allow-Origin"] = "*"
         return resp

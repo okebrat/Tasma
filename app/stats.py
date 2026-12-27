@@ -1,0 +1,228 @@
+"""Jonli statistika: kim nimani ko'ryapti va qancha kanal band.
+
+nginx har bir uzatilgan bo'lak haqida shu xizmatga bitta qisqa xabar yuboradi (UDP,
+faqat serverning o'zida). Xotirada yig'iladi: 2 soniyada bir marta live.json,
+daqiqada bir marta baza yangilanadi.
+"""
+import json
+import os
+import signal
+import socket
+import threading
+import time
+
+import common as c
+
+PORT = 8098
+WINDOW = 20       # kanal tezligi shuncha soniya bo'yicha o'rtachalanadi
+ACTIVE = 45       # shuncha soniya jim turgan tomoshabin ketgan hisoblanadi
+VIEW_AFTER = 20   # shuncha soniya ko'rilsa, bitta ko'rish sanaladi
+FORGET = 3 * 3600
+
+
+class Collector:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.seconds = {}      # soniya -> {video: bayt}
+        self.people = {}       # (tomoshabin, video) -> [birinchi, oxirgi, sanaldimi]
+        self.minute = {"bytes": 0, "peak": 0}
+        self.hour = {}         # video yoki "s:serial" -> [bayt, eng ko'p tomoshabin, ko'rishlar]
+        self.series = {}       # video -> ["s:serial", ...]
+
+    def feed(self, line, now=None):
+        """'vaqt video tomoshabin fayl bayt davomiylik status'"""
+        try:
+            at, vid, who, name, size, took, status = line.split()
+            at, size, took = float(at), int(size), float(took)
+        except ValueError:
+            return
+        if status not in ("200", "204", "206", "304"):
+            return
+        now = now or time.time()
+        kind = who[:1]                      # p: o'z playerimiz, x: boshqa player, 0: panel
+        with self.lock:
+            if size and name not in ("ping", "bye"):
+                self.minute["bytes"] += size
+                if kind == "0":               # paneldagi rasmlar va ko'rib chiqish faqat jamiga qo'shiladi
+                    vid = ""
+                else:
+                    for key in (vid, *self.series.get(vid, ())):
+                        self._hour(key)[0] += size
+                # Sekin yuklangan bo'lak o'z davomiyligiga teng taqsimlanadi
+                n = max(1, min(60, int(took + 0.5)))
+                for i in range(n):
+                    sec = self.seconds.setdefault(int(at) - i, {})
+                    sec[vid] = sec.get(vid, 0) + size / n
+            if name == "bye":
+                p = self.people.get((who, vid))
+                if p:
+                    p[1] = 0
+            elif (kind == "p" and name == "ping") or (kind == "x" and name.endswith(".ts")):
+                p = self.people.setdefault((who, vid), [now, now, False])
+                p[1] = now
+                if not p[2] and now - p[0] >= VIEW_AFTER:
+                    p[2] = True
+                    for key in (vid, *self.series.get(vid, ())):
+                        self._hour(key)[2] += 1
+
+    def _hour(self, vid):
+        return self.hour.setdefault(vid, [0, 0, 0])
+
+    def live(self, now=None):
+        now = now or time.time()
+        with self.lock:
+            for s in [s for s in self.seconds if s < now - 90]:
+                del self.seconds[s]
+            speed, total = {}, 0
+            for s, part in self.seconds.items():
+                if now - WINDOW - 1 <= s < now - 1:
+                    for vid, b in part.items():
+                        total += b * 8 / WINDOW
+                        if not vid:
+                            continue
+                        for key in (vid, *self.series.get(vid, ())):
+                            speed[key] = speed.get(key, 0) + b * 8 / WINDOW
+            people, everyone = {}, set()
+            for (who, vid), p in self.people.items():
+                if now - p[1] < ACTIVE:
+                    everyone.add(who)
+                    # Serialda bir qismdan ikkinchisiga o'tgan odam bir marta sanaladi
+                    for key in (vid, *self.series.get(vid, ())):
+                        people.setdefault(key, set()).add(who)
+            watching = {key: len(s) for key, s in people.items()}
+            for vid, n in watching.items():
+                h = self._hour(vid)
+                h[1] = max(h[1], n)
+            self.minute["peak"] = max(self.minute["peak"], len(everyone))
+        videos = {v: [watching.get(v, 0), int(speed.get(v, 0))] for v in set(speed) | set(watching)}
+        return {"at": now, "viewers": len(everyone), "bps": int(total), "videos": videos}
+
+    def take(self, now=None):
+        """Bazaga yoziladigan qismni olib, hisoblagichlarni nolga tushiradi."""
+        now = now or time.time()
+        with self.lock:
+            minute, self.minute = self.minute, {"bytes": 0, "peak": 0}
+            hour, self.hour = self.hour, {}
+            for key in [k for k, p in self.people.items() if max(p[0], p[1]) < now - FORGET]:
+                del self.people[key]
+        return minute, hour
+
+
+def read_series(con):
+    out = {}
+    for r in con.execute("SELECT series_id, video_id FROM episodes"):
+        out.setdefault(r[1], []).append("s:" + r[0])
+    return out
+
+
+def save(con, minute, hour, now):
+    con.execute("BEGIN IMMEDIATE")
+    con.execute("INSERT INTO stats_total(t,bytes,viewers) VALUES(?,?,?) ON CONFLICT(t) DO UPDATE SET "
+                "bytes=bytes+excluded.bytes, viewers=MAX(viewers,excluded.viewers)",
+                (int(now) // 60 * 60, minute["bytes"], minute["peak"]))
+    known = {r[0] for r in con.execute("SELECT id FROM videos UNION ALL SELECT 's:' || id FROM series")}
+    con.executemany("INSERT INTO stats_video(vid,t,bytes,viewers,views) VALUES(?,?,?,?,?) ON CONFLICT(vid,t) DO UPDATE SET "
+                    "bytes=bytes+excluded.bytes, viewers=MAX(viewers,excluded.viewers), views=views+excluded.views",
+                    [(vid, int(now) // 3600 * 3600, *h) for vid, h in hour.items() if vid in known and any(h)])
+    con.execute("DELETE FROM stats_total WHERE t<?", (now - 40 * 86400,))
+    con.execute("DELETE FROM stats_video WHERE t<?", (now - 400 * 86400,))
+    con.execute("COMMIT")
+
+
+class Network:
+    """Serverning tashqi tarmoq kartasi: jami chiqish va kirish tezligi."""
+
+    def __init__(self):
+        self.last = None
+
+    @staticmethod
+    def card():
+        try:
+            with open("/proc/net/route") as f:
+                for line in f.readlines()[1:]:
+                    p = line.split()
+                    if p[1] == "00000000":
+                        return p[0]
+        except OSError:
+            pass
+        return None
+
+    def read(self):
+        name = self.card()
+        try:
+            with open("/proc/net/dev") as f:
+                for line in f:
+                    head, _, rest = line.partition(":")
+                    if name and head.strip() == name:
+                        v = rest.split()
+                        return time.time(), int(v[8]), int(v[0])
+        except (OSError, IndexError, ValueError):
+            pass
+        return None
+
+    def speed(self):
+        new, old = self.read(), self.last
+        self.last = new or old
+        if not new or not old or new[0] <= old[0]:
+            return None, None
+        dt = new[0] - old[0]
+        return max(0, int((new[1] - old[1]) * 8 / dt)), max(0, int((new[2] - old[2]) * 8 / dt))
+
+
+def writer(col, stop):
+    con, net, out, tx, rx = c.db(), Network(), None, None, None
+    flushed = int(time.time()) // 60
+    os.makedirs(c.RUN_STATS, exist_ok=True)
+    col.series, checked = read_series(con), time.time()
+    path = os.path.join(c.RUN_STATS, "live.json")
+    while True:
+        last = stop.wait(2)
+        now = time.time()
+        if now - checked > 15:
+            col.series, checked = read_series(con), now
+        a, b = net.speed()
+        if a is not None:                     # tebranish silliqlanadi
+            tx = a if tx is None else int(tx * 0.6 + a * 0.4)
+            rx = b if rx is None else int(rx * 0.6 + b * 0.4)
+        out = dict(col.live(now), tx=tx, rx=rx)
+        with open(path + ".new", "w") as f:
+            json.dump(out, f)
+        os.chmod(path + ".new", 0o644)
+        os.replace(path + ".new", path)
+        if last or int(now) // 60 != flushed:
+            minute, hour = col.take(now)
+            stamp = now if last else flushed * 60
+            flushed = int(now) // 60
+            try:
+                save(con, minute, hour, stamp)
+            except Exception as e:            # baza band bo'lsa, bir daqiqalik yozuv yo'qoladi, xizmat to'xtamaydi
+                print("Statistika saqlanmadi:", e, flush=True)
+                if con.in_transaction:
+                    con.execute("ROLLBACK")
+        if last:
+            return
+
+
+def main():
+    c.init()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 << 20)
+    sock.bind(("127.0.0.1", int(os.environ.get("TASMA_STATS_PORT", PORT))))
+    sock.settimeout(1)
+    col, stop = Collector(), threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    t = threading.Thread(target=writer, args=(col, stop))
+    t.start()
+    while not stop.is_set() and t.is_alive():
+        try:
+            data = sock.recv(2048)
+        except socket.timeout:
+            continue
+        col.feed(data.partition(b"tasma: ")[2].decode("ascii", "replace"))
+    stop.set()
+    t.join()
+
+
+if __name__ == "__main__":
+    main()

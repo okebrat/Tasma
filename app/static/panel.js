@@ -31,7 +31,11 @@
   function act(p, done) { return p.then(function (d) { if (done) toast(done); return load().then(function () { return d; }); }).catch(function (e) { toast(e.message); throw e; }); }
   var quiet = function () {};
 
-  function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1048576)) + " MB"; }
+  function num(x, d) { return x.toFixed(d).replace(".", ","); }
+  function speed(b) {
+    return b >= 1e9 ? num(b / 1e9, 2).replace(/,?0+$/, "") + " Gbit/s" : b >= 1e7 ? Math.round(b / 1e6) + " Mbit/s" : b >= 1e5 ? num(b / 1e6, 1) + " Mbit/s" : Math.round(b / 1e3) + " Kbit/s";
+  }
+  function size(b) { return b >= 1099511627776 ? num(b / 1099511627776, 2) + " TB" : b >= 1073741824 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1048576)) + " MB"; }
   function span(s) {
     s = Math.round(s || 0); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
     return h ? h + " soat " + m + " daqiqa" : m ? m + " daqiqa" : s + " soniya";
@@ -142,7 +146,7 @@
     var bar = el("i"); bar.style.width = v.progress * 100 + "%";
     return el("button", { type: "button", className: "item", on: { click: function () { openVideo(v.id); } } },
       pic, el("b", {}, v.title), status(v),
-      v.status === "processing" ? el("div", { className: "lane" }, bar) : v.status === "ready" ? tracks(v) : null);
+      v.status === "processing" ? el("div", { className: "lane" }, bar) : v.status === "ready" ? el("div", {}, tracks(v), liveLine(v.id)) : null);
   }
   function pageVideos() {
     var live = ups.map(function (u) { return u.id; });
@@ -183,6 +187,7 @@
     var ready = v.status === "ready";
     show(v.title, [
       ready ? el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: v.title }) : el("section", {}, status(v)),
+      ready ? el("section", {}, el("h2", {}, "Statistika"), figures(id), charts(id)) : null,
       !ready ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), embedHint()),
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       ready && v.audio.length ? audioEditor(v) : null,
@@ -250,7 +255,7 @@
         if (first) pic.style.backgroundImage = "url('" + first.poster + "')";
         var seasons = {}; s.episodes.forEach(function (e) { seasons[e.season] = 1; });
         return el("button", { type: "button", className: "item", on: { click: function () { openSeries(s.id); } } }, pic, el("b", {}, s.title),
-          el("span", { className: "small mute" }, s.episodes.length ? Object.keys(seasons).length + " fasl, " + s.episodes.length + " qism" : "Hali qism yo‘q"));
+          el("span", { className: "small mute" }, s.episodes.length ? Object.keys(seasons).length + " fasl, " + s.episodes.length + " qism" : "Hali qism yo‘q"), s.episodes.length ? liveLine("s:" + s.id) : null);
       })),
       !S.series.length && el("p", { className: "mute", style: "padding:14px 0" }, "Serial yarating va qismlarini yuklang. Hammasi bitta havolada, bitta playerda ochiladi.")];
   }
@@ -268,7 +273,7 @@
         wrap.append(el("div", { className: "ep" }, num(e, "season", "Fasl"), num(e, "episode", "Qism"),
           el("input", { value: e.title, maxLength: 200, "aria-label": "Qism nomi", on: { input: function () { e.title = this.value; } } }),
           btn("×", function () { list.splice(i, 1); paint(); }, "danger", { "aria-label": "Serialdan olish" }),
-          el("span", { className: "file" }, v.filename + (v.status === "ready" ? "" : v.status === "error" ? " (xato: tayyorlanmadi)" : v.status === "uploading" ? " (yuklanyapti)" : " (tayyorlanyapti)"))));
+          el("span", { className: "file" }, v.filename + (v.status === "ready" ? "" : v.status === "error" ? " (xato: tayyorlanmadi)" : v.status === "uploading" ? " (yuklanyapti)" : " (tayyorlanyapti)"), v.status === "ready" ? liveLine(v.id) : null)));
       });
     }
     paint();
@@ -280,6 +285,7 @@
         wrap, list.length ? el("div", { className: "btns" }, btn("Qismlarni saqlash", function () {
           act(api("PATCH", "/api/series/" + id, { episodes: list }), "Qismlar saqlandi").then(function () { openSeries(id); }).catch(quiet);
         }, "main")) : null),
+      list.length ? el("section", {}, el("h2", {}, "Statistika"), figures("s:" + id), charts("s:" + id)) : null,
       list.some(function (e) { return (byId(S.videos, e.video_id) || {}).status === "ready"; }) ? el("section", {}, el("h2", {}, "Ko‘rib chiqish"), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, "Nomi"), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),
       el("div", { className: "btns" }, btn("Serialni o‘chirish", function () {
@@ -298,6 +304,203 @@
       act(api("POST", "/api/series/" + sid + "/add", { videos: free.map(function (v) { return v.id; }).filter(function (x) { return picked[x]; }) }), "Qo‘shildi").then(function () { openSeries(sid); }).catch(quiet);
     }, "main"), btn("Orqaga", function () { openSeries(sid); }))) : el("section", {}, el("p", {}, "Boshqa video yo‘q."), el("div", { className: "btns" }, btn("Orqaga", function () { openSeries(sid); })))]);
   }
+
+  // ---- statistika -----------------------------------------------------------------------
+  var T = null;                                               // /api/stats javobi
+  function loadStats() { return api("GET", "/api/stats").then(function (d) { T = d; paintLive(); }); }
+  function now(id) {
+    if (!T || !T.live) return null;
+    if (!id) return { n: T.live.viewers, bps: T.live.bps };
+    var v = T.live.videos[id] || [0, 0];
+    return { n: v[0], bps: v[1] };
+  }
+  function liveLine(id) { return el("span", { className: "small live", "data-live": id }); }
+  function paintLive() {
+    if (!T) return;
+    document.querySelectorAll(".live[data-live]").forEach(function (n) {
+      var id = n.dataset.live, a = now(id), d = T.day[id] || [0, 0, 0], v = T.views[id] || 0;
+      var busy = a && (a.n || a.bps >= 1e5);
+      n.replaceChildren(busy ? el("b", {}, "Hozir " + a.n + " tomoshabin, " + speed(a.bps)) : "",
+        v || d[0] ? el("span", {}, "24 soatda " + size(d[0]) + ", jami " + v.toLocaleString("ru") + " ko‘rish") : busy ? "" : "Hali ko‘rilmagan");
+    });
+    document.querySelectorAll(".figs[data-live]").forEach(function (n) { paintFigures(n); });
+    var t = $("content"); if (t) paintContent(t);
+  }
+  function figures(id) {
+    var n = el("div", { className: "figs" + (id ? " four" : ""), "data-live": id || "" });
+    n.append(fig("Hozir ko‘ryapti", "n"), fig("Band kanal", "bps"));
+    if (id) n.append(fig("24 soatda trafik", "day"), fig("Jami ko‘rishlar", "views"));
+    paintFigures(n);
+    return n;
+  }
+  function fig(name, key) { return el("div", { className: "fig " + key }, el("span", { className: "small mute" }, name), el("b", { "data-k": key }, "–"), el("span", { className: "small mute", "data-s": key })); }
+  function paintFigures(n) {
+    if (!T) return;
+    var id = n.dataset.live, a = now(id), set = function (k, v, s) {
+      var b = n.querySelector("[data-k=" + k + "]"); if (!b) return;
+      b.textContent = v; n.querySelector("[data-s=" + k + "]").textContent = s || "";
+    };
+    set("n", a ? a.n.toLocaleString("ru") : "–", a ? "" : "Statistika xizmati javob bermayapti");
+    set("bps", a ? speed(a.bps) : "–");
+    if (id) { set("day", size((T.day[id] || [0])[0])); set("views", (T.views[id] || 0).toLocaleString("ru")); return; }
+    var cap = S.settings.channel_mbps * 1e6, L = T.live, used = L && Math.max(L.bps, L.tx || 0), old = n.querySelector(".meter");
+    if (cap && L) {
+      set("bps", speed(L.bps), speed(cap) + " kanalning " + Math.round(used / cap * 100) + "% band");
+      if (!old) { old = el("div", { className: "meter" }, el("i")); n.querySelector(".bps b").after(old); }
+      old.firstChild.style.width = Math.min(100, used / cap * 100) + "%"; old.classList.toggle("hot", used / cap > 0.85);
+    }
+    var net = $("net"); if (net) net.textContent = L && L.tx !== null ? "Serverning butun tarmog‘i: chiqish " + speed(L.tx) + ", kirish " + speed(L.rx) + "." : "";
+  }
+
+  // Ikki o'lchov, ikki grafik: kanal va tomoshabinlar bitta vaqt o'qida
+  function charts(id) {
+    var range = id ? "24h" : "1h", data = null, step = 60, hover = -1, box = el("div", { className: "charts" });
+    var bar = el("div", { className: "seg", role: "group", "aria-label": "Davr" }), a = plot("Band kanal", "video", 1, speed), b = plot("Tomoshabinlar", "audio", 2, function (v) { return v.toLocaleString("ru"); });
+    var table = el("details", { className: "small", on: { toggle: rows } }, el("summary", {}, "Jadvalda ko‘rish"), el("div", { className: "scroll" }));
+    [["1h", "1 soat"], ["24h", "24 soat"], ["7d", "7 kun"], ["30d", "30 kun"]].forEach(function (r) {
+      if (id && r[0] === "1h") return;
+      bar.append(btn(r[1], function () { range = r[0]; get(); }, "", { "data-r": r[0] }));
+    });
+    var note = el("p", { className: "small mute" });
+    box.append(bar, a.node, b.node, note, table);
+    function get() {
+      bar.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.r === range)); });
+      box.classList.add("wait");
+      var asked = range;
+      return api("GET", "/api/stats/history?range=" + range + (id ? "&id=" + encodeURIComponent(id) : "")).then(function (d) {
+        if (asked !== range) return;
+        data = d.points; step = d.step; hover = -1;
+        note.textContent = "Har bir nuqta: " + { 60: "bir daqiqa", 900: "15 daqiqa", 3600: "bir soat", 7200: "2 soat", 21600: "6 soat" }[step] + " ichidagi o‘rtacha kanal va eng ko‘p tomoshabin.";
+        box.classList.remove("wait"); a.draw(); b.draw(); rows();
+      }).catch(function (e) { box.classList.remove("wait"); toast(e.message); });
+    }
+    function when(t, full) {
+      var d = new Date(t * 1000), hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+      var day = d.getDate() + "-" + ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"][d.getMonth()];
+      return range === "1h" || (range === "24h" && !full) ? hm : full ? day + " " + hm : day;
+    }
+    function rows() {
+      if (!table.open || !data) return;
+      table.lastChild.replaceChildren(el("table", {}, el("tr", {}, el("th", {}, "Vaqt"), el("th", {}, "Band kanal"), el("th", {}, "Tomoshabin"), el("th", {}, "Trafik")),
+        data.slice().reverse().filter(function (p) { return p[1] || p[2]; }).map(function (p) { return el("tr", {}, el("td", {}, when(p[0], true)), el("td", {}, speed(p[1])), el("td", {}, String(p[2])), el("td", {}, p[3] ? size(p[3]) : "0")); })));
+    }
+    function plot(name, color, col, fmt) {
+      var NS = "http://www.w3.org/2000/svg", head = el("span", { className: "read" }), holder = el("div", { className: "plot " + color, tabIndex: 0, role: "img" });
+      var node = el("figure", {}, el("figcaption", {}, el("span", {}, name), head), holder), geo = null;
+      function s(tag, at, text) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); if (text !== undefined) n.textContent = text; return n; }
+      function top(max) {
+        if (col === 2) { var m = Math.max(4, max), p = Math.pow(10, Math.floor(Math.log10(m))); return [2, 4, 6, 8, 10].map(function (x) { return x * p; }).filter(function (x) { return x >= m && x % 2 === 0; })[0] || 10 * p; }
+        var q = Math.max(1e6, max), z = Math.pow(10, Math.floor(Math.log10(q)));
+        return [1, 2, 4, 6, 8, 10].map(function (x) { return x * z; }).filter(function (x) { return x >= q; })[0];
+      }
+      function draw() {
+        if (!data || !holder.clientWidth) return;
+        var W = holder.clientWidth, H = 150, L = 0, R = W, T0 = 16, B = H - 20, vals = data.map(function (p) { return p[col]; }), peak = Math.max.apply(null, vals), M = top(peak);
+        var x = function (i) { return L + (R - L) * (data.length < 2 ? 0.5 : i / (data.length - 1)); }, y = function (v) { return B - (B - T0) * v / M; };
+        var svg = s("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, "aria-hidden": "true" });
+        [0, 0.5, 1].forEach(function (f) {
+          svg.append(s("line", { class: "grid", x1: L, x2: R, y1: y(M * f), y2: y(M * f) }));
+          if (f) svg.append(s("text", { x: L, y: y(M * f) - 4 }, fmt(M * f)));
+        });
+        var n = W < 460 ? 3 : 6;
+        for (var k = 0; k < n; k++) {
+          var i = Math.round((data.length - 1) * k / (n - 1));
+          svg.append(s("text", { x: x(i), y: H - 4, "text-anchor": k === 0 ? "start" : k === n - 1 ? "end" : "middle" }, when(data[i][0])));
+        }
+        var d = vals.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); }).join("");
+        svg.append(s("path", { class: "area", d: d + "L" + x(data.length - 1) + " " + B + "L" + x(0) + " " + B + "Z" }), s("path", { class: "line", d: d }));
+        var cross = s("g", { visibility: "hidden" }), rule = s("line", { class: "rule", y1: T0, y2: B }), dot = s("circle", { r: 5 });
+        cross.append(rule, dot); svg.append(cross);
+        if (!peak) svg.append(s("text", { x: W / 2, y: (T0 + B) / 2 + 4, "text-anchor": "middle" }, "Bu davrda ko‘rilmagan"));
+        holder.replaceChildren(svg);
+        holder.setAttribute("aria-label", name + ", eng ko‘pi " + fmt(peak));
+        geo = { x: x, y: y, cross: cross, rule: rule, dot: dot, vals: vals, peak: peak }; mark();
+      }
+      function mark() {
+        if (!geo) return;
+        var on = hover >= 0 && hover < geo.vals.length;
+        geo.cross.setAttribute("visibility", on ? "visible" : "hidden");
+        head.replaceChildren();
+        if (on) {
+          var X = geo.x(hover); geo.rule.setAttribute("x1", X); geo.rule.setAttribute("x2", X); geo.dot.setAttribute("cx", X); geo.dot.setAttribute("cy", geo.y(geo.vals[hover]));
+          head.append(el("b", {}, fmt(geo.vals[hover])), " " + when(data[hover][0], true));
+        } else head.append("eng ko‘pi ", el("b", {}, fmt(geo.peak)));
+      }
+      function at(i) { hover = i; a.mark(); b.mark(); }
+      holder.addEventListener("pointermove", function (e) { if (!data) return; var r = holder.getBoundingClientRect(); at(Math.max(0, Math.min(data.length - 1, Math.round((e.clientX - r.left) / r.width * (data.length - 1))))); });
+      holder.addEventListener("pointerdown", function (e) { holder.dispatchEvent(new PointerEvent("pointermove", e)); });
+      holder.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") at(-1); });
+      holder.addEventListener("blur", function () { at(-1); });
+      holder.addEventListener("keydown", function (e) {
+        if (!data || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        e.preventDefault(); at(hover < 0 ? data.length - 1 : Math.max(0, Math.min(data.length - 1, hover + (e.key === "ArrowLeft" ? -1 : 1))));
+      });
+      return { node: node, draw: draw, mark: mark };
+    }
+    var ro = new ResizeObserver(function () { a.draw(); b.draw(); }); ro.observe(box);
+    var timer = setInterval(function () { if (!box.isConnected) { clearInterval(timer); ro.disconnect(); return; } if (!document.hidden && hover < 0) get(); }, 60000);
+    get();
+    return box;
+  }
+
+  function pageStats() {
+    return [el("div", { className: "top" }, el("h1", {}, "Statistika")), figures(null), el("p", { id: "net", className: "small mute" }),
+      S.settings.channel_mbps ? null : el("p", { className: "small mute" }, "Kanalning necha foizi bandligini ko‘rish uchun ", el("a", { href: "#sozlamalar" }, "kanal kengligini kiriting"), "."),
+      charts(null), el("h2", { style: "margin:30px 0 8px" }, "Kontent bo‘yicha"), el("div", { id: "content", className: "rows" })];
+  }
+  function paintContent(box) {
+    var inSeries = {}, list = [];
+    S.series.forEach(function (s) { s.episodes.forEach(function (e) { inSeries[e.video_id] = 1; }); if (s.episodes.length) list.push({ id: "s:" + s.id, title: s.title, open: function () { openSeries(s.id); }, kind: "Serial, " + s.episodes.length + " qism" }); });
+    S.videos.forEach(function (v) { if (v.status === "ready" && !inSeries[v.id]) list.push({ id: v.id, title: v.title, open: function () { openVideo(v.id); }, kind: "" }); });
+    list.forEach(function (x) { var a = now(x.id) || { n: 0, bps: 0 }; x.n = a.n; x.bps = a.bps; x.day = (T.day[x.id] || [0])[0]; x.views = T.views[x.id] || 0; });
+    list.sort(function (a, b) { return b.n - a.n || b.bps - a.bps || b.day - a.day || b.views - a.views || (a.title < b.title ? -1 : 1); });
+    var key = JSON.stringify(list); if (box.dataset.key === key) return; box.dataset.key = key;
+    if (!list.length) return box.replaceChildren(el("p", { className: "mute", style: "padding:14px 0" }, "Hali tayyor video yo‘q."));
+    box.replaceChildren.apply(box, list.map(function (x) {
+      function cell(name, v, on) { return el("span", { className: on ? "on" : "" }, el("small", {}, name), v); }
+      return el("button", { type: "button", className: "stat", on: { click: x.open } }, el("b", {}, x.title, x.kind ? el("small", { className: "mute" }, " " + x.kind) : null),
+        cell("Hozir", String(x.n), x.n), cell("Kanal", x.bps ? speed(x.bps) : "0", x.bps), cell("24 soatda", x.day ? size(x.day) : "0"), cell("Ko‘rishlar", x.views.toLocaleString("ru")));
+    }));
+  }
+
+  // ---- yangilash --------------------------------------------------------------------------
+  var U = null, upd = { busy: false, error: "", text: "" };
+  function loadUpdate(fresh) { return api("GET", "/api/update" + (fresh ? "?fresh=1" : "")).then(function (d) { U = d; if (d.job.state === "running" && !upd.busy) follow(0); draw(); return d; }); }
+  function updateNote() {
+    return U && U.newer ? el("div", { className: "note" }, el("span", {}, "Yangi versiya bor: " + U.latest), el("a", { href: "#sozlamalar" }, "Ko‘rish")) : null;
+  }
+  function versionBlock() {
+    if (!U) return null;
+    return el("div", { className: "field", id: "version" }, el("h2", {}, U.newer ? "Yangi versiya: " + U.latest : "Versiya"),
+      el("p", { className: "small mute" }, "Sizda Tasma " + U.version + (U.newer ? " o‘rnatilgan." : U.error ? "." : ", bu eng yangisi.")),
+      U.newer && U.notes.length ? el("ul", { className: "notes" }, U.notes.map(function (n) { return el("li", {}, n); })) : null,
+      U.newer ? el("p", { className: "small mute" }, "Videolar, seriallar, domenlar va parol joyida qoladi. Avval zaxira nusxa olinadi, yangi versiya ishlamasa, avvalgisi o‘zi qaytadi.") : null,
+      (upd.error || U.error) && el("p", { className: "err small", role: "alert" }, upd.error || U.error), upd.text && el("p", { role: "status" }, upd.text),
+      el("div", { className: "btns" }, U.newer ? btn(upd.busy ? "Yangilanyapti…" : "Yangilash", startUpdate, "main", { disabled: upd.busy })
+        : btn("Yangi versiyani tekshirish", function () { loadUpdate(true).then(function (d) { if (!d.newer && !d.error) toast("Sizda eng yangi versiya"); draw(true); }).catch(function (e) { toast(e.message); }); })));
+  }
+  function startUpdate() {
+    if (!confirm("Tasma " + U.latest + " versiyaga yangilansinmi? Panel bir necha soniya ochilmay turadi. Hozir tayyorlanayotgan video bo‘lsa, u boshidan boshlanadi.")) return;
+    var before = U.job.at || 0;
+    api("POST", "/api/update").then(function () { follow(before); }).catch(function (e) { upd.error = e.message; draw(true); });
+  }
+  async function follow(before) {
+    upd = { busy: true, error: "", text: "Yangilanyapti. Bir-ikki daqiqa davom etadi, sahifani yopmang." }; draw(true);
+    var end = Date.now() + 1200000, r, d;
+    while (Date.now() < end) {
+      await new Promise(function (ok) { setTimeout(ok, 3000); });
+      try { r = await fetch("/api/update", { cache: "no-store" }); if (!r.ok) continue; d = await r.json(); } catch (e) { continue; }
+      if (d.job.state === "running" || !(d.job.at > before)) continue;
+      if (d.job.state === "ok") { upd.text = "Tayyor: Tasma " + d.version; draw(true); setTimeout(function () { location.reload(); }, 1500); return; }
+      U = d; upd = { busy: false, text: "", error: d.job.message || "Yangilash tugamadi. Serverda “sudo tasma logs” sababini ko‘rsatadi." }; draw(true); return;
+    }
+    upd = { busy: false, text: "", error: "Yangilash juda uzoq davom etdi. Serverda “sudo tasma logs” sababini ko‘rsatadi." }; draw(true);
+  }
+  (function tock() {                                        // jonli raqamlar: sahifa ko'rinib turganda 3 soniyada bir
+    var seen = !document.hidden && (!T || document.querySelector("[data-live]"));
+    (seen ? loadStats().catch(quiet) : Promise.resolve()).then(function () { setTimeout(tock, 3000); });
+  })();
+  loadUpdate().catch(quiet); setInterval(function () { if (!upd.busy) loadUpdate().catch(quiet); }, 3600000);
 
   // ---- domenlar ----------------------------------------------------------------------
   var srv = { domain: "", email: "", text: "", error: "", busy: false };
@@ -367,7 +570,7 @@
       return el("select", { id: "f-" + key, on: { change: function () { var d = {}; d[key] = this.value; save(d); } } }, opts.map(function (o) { return el("option", { value: o[0], selected: String(st[key]) === String(o[0]) }, o[1]); }));
     }
     var o1 = el("input", { type: "password", autocomplete: "current-password" }), o2 = el("input", { type: "password", autocomplete: "new-password", minLength: 10 });
-    return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")),
+    return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")), versionBlock(),
       el("div", { className: "field" }, el("h2", {}, "Tayyorlanadigan sifatlar"),
         el("p", { className: "small mute" }, "Videoning o‘z sifati doim qoladi. Undan pastdagilardan qaysilari kerakligini belgilang. Yangi yuklangan videolarga ta’sir qiladi."),
         el("div", { className: "checks" }, [1440, 1080, 720, 480, 360, 240].map(function (q) {
@@ -383,6 +586,9 @@
         select("link_hours", [[2, "2 soat"], [6, "6 soat"], [12, "12 soat"], [24, "24 soat"]])),
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", checked: st.keep_source, on: { change: function () { save({ keep_source: this.checked }); } } }), el("h2", {}, "Asl faylni saqlab qolish")),
         el("p", { className: "small mute" }, "O‘chirib qo‘ysangiz, video tayyor bo‘lgach yuklangan fayl o‘chadi va diskda joy tejaladi, lekin uni qayta tayyorlab bo‘lmaydi.")),
+      el("div", { className: "field" }, el("label", { htmlFor: "f-channel" }, el("h2", {}, "Server kanali kengligi, Mbit/s")),
+        el("p", { className: "small mute" }, "Statistikada kanalning necha foizi band ekanini ko‘rsatish uchun. Hosting tarifida yozilgan bo‘ladi: 1 Gbit/s = 1000. Bilmasangiz, bo‘sh qoldiring."),
+        el("input", { id: "f-channel", type: "number", min: 0, inputMode: "numeric", value: st.channel_mbps || "", placeholder: "1000", on: { change: function () { save({ channel_mbps: this.value || 0 }); } } })),
       el("form", { className: "field", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/password", { old: o1.value, new: o2.value }), "Parol almashtirildi").then(function () { o1.value = o2.value = ""; }).catch(quiet); } } },
         el("h2", {}, "Parolni almashtirish"), el("label", {}, "Hozirgi parol", o1), el("label", {}, "Yangi parol, kamida 10 belgi", o2), el("div", {}, el("button", {}, "Parolni almashtirish"))),
       el("div", { className: "field", style: "border:0" }, el("div", {}, btn("Paneldan chiqish", function () { api("POST", "/logout").then(function () { location.reload(); }).catch(function (e) { toast(e.message); }); }))),
@@ -390,17 +596,20 @@
   }
 
   // ---- chizish ----------------------------------------------------------------------------
-  var PAGES = { videolar: pageVideos, seriallar: pageSeries, domenlar: pageDomains, sozlamalar: pageSettings }, drawn = "";
+  var PAGES = { statistika: pageStats, videolar: pageVideos, seriallar: pageSeries, domenlar: pageDomains, sozlamalar: pageSettings }, drawn = "";
   function draw(force) {
     if (!S || (sheet.open && force !== true)) return;
-    var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "videolar";
-    var key = page + JSON.stringify([S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
+      : S.videos.some(function (v) { return v.status === "ready"; }) ? "statistika" : "videolar";
+    // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "sozlamalar" ? [S.settings, S.disk, U, upd] :[S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "checkbox";
     if (force !== true && (key === drawn || (typing && a.value))) return;
     drawn = key;
     var y = scrollY;
-    main.replaceChildren.apply(main, PAGES[page]().filter(Boolean));
+    main.replaceChildren.apply(main, [page === "sozlamalar" ? null : updateNote()].concat(PAGES[page]()).filter(Boolean));
+    paintLive();
     scrollTo(0, y);
     document.querySelectorAll("#nav a").forEach(function (l) { l.hash === "#" + page ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
     var used = 1 - S.disk.free / S.disk.total, bar = el("i"); bar.style.width = used * 100 + "%";
@@ -409,7 +618,8 @@
   function load() {
     return api("GET", "/api/state").then(function (d) {
       d.disk.free = Math.round(d.disk.free / 1e8) * 1e8;       // mayda o'zgarishda qayta chizilmasin
-      if (S) d.videos.forEach(function (v) { var o = byId(S.videos, v.id); if (o && o.poster && v.poster && o.poster.split("/")[4] === v.poster.split("/")[4] && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
+      if (S) d.videos.forEach(function (v) { var o = byId(S.videos, v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
+      delete d.live;                                          // jonli raqamlar /api/stats dan olinadi
       S = d; draw();
     });
   }

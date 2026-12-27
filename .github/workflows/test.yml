@@ -41,7 +41,9 @@ jobs:
           docker exec server tasma password sinov-parol-2026
           command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          FIRST_URL=http://$IP SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
+          # "Yangi versiya bor" holati: o'rnatilgani eskiroq deb yoziladi, manba – shu commit
+          docker exec server sh -c "echo 0.9.0 > /opt/tasma/VERSION; echo TASMA_REF=$GITHUB_SHA >> /etc/tasma/env; systemctl restart tasma-web"
+          UPDATE_TO=$(cat app/VERSION) FIRST_URL=http://$IP SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
           docker exec server tasma test
       - name: Yangilash ma'lumotni saqlaydi
         run: |
@@ -52,6 +54,18 @@ jobs:
             code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login)
             echo "login: $code"; [ "$code" = 302 ]
             [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]'
+      - name: Buzilgan yangilanish avvalgi versiyaga qaytadi
+        run: |
+          rm -rf /tmp/bad && cp -r . /tmp/bad && echo 'raise SystemExit("buzilgan")' >> /tmp/bad/app/app.py && echo 9.9.9 > /tmp/bad/app/VERSION
+          docker cp /tmp/bad server:/root/bad
+          if docker exec server tasma update /root/bad; then echo "::error::buzilgan versiya qabul qilindi"; exit 1; fi
+          docker exec server bash -ec '
+            [ "$(cat /opt/tasma/VERSION)" = "'$(cat app/VERSION)'" ]
+            tasma test
+            code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login); [ "$code" = 302 ]
+            [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]
+            ls /var/backups/tasma; ls "$(ls -d /var/backups/tasma/* | tail -1)"
+            tasma rollback && tasma test'
       - name: Yozuvlar
         if: failure()
         run: |

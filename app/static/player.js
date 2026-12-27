@@ -10,7 +10,8 @@
   };
   var touch = matchMedia("(hover: none)").matches;
   var hls = null, cur = 0, info = null, loadedAt = 0, resumeAt = 0, dragging = false, wantPlay = false, idleT, mediaFix = 0, refreshes = 0,
-      started = false, picked = mem("quality");
+      started = false, picked = mem("quality"), pinged = 0,
+      who = (Math.random().toString(36) + Math.random().toString(36)).replace(/[^a-z0-9]/g, "").slice(1, 15);
 
   // Boshqa sayt ichida brauzer xotirasi yopiq bo'lishi mumkin
   function mem(key, val) {
@@ -36,7 +37,7 @@
     hideNote();
     resumeAt = at;
     var kind = CFG.series ? "s/" + CFG.series : "v/" + it.id;
-    return fetch("/play/" + kind + "/" + it.id + "?t=" + encodeURIComponent(CFG.token)).then(function (r) {
+    return fetch("/play/" + kind + "/" + it.id + "?w=" + who + "&t=" + encodeURIComponent(CFG.token)).then(function (r) {
       if (r.status === 403) throw new Error("Sahifa eskirdi. Uni yangilang.");
       if (r.status === 404) throw new Error("Bu video o‘chirilgan.");
       if (!r.ok) throw new Error("Server javob bermadi. Internetni tekshirib, qayta urining.");
@@ -62,7 +63,7 @@
     if (window.Hls && Hls.isSupported()) {
       // Tomoshabin "Ko'rish"ni bosmaguncha video yuklanmaydi: trafik tejaladi
       started = !!autoplay;
-      hls = new Hls({ autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, backBufferLength: 30, startPosition: resumeAt || -1 });
+      hls = new Hls({ autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
       hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); go(); });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { applyAudio(); drawButtons(); });
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, drawButtons);
@@ -212,6 +213,22 @@
     var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); };
   $("listx").onclick = function () { $("list").hidden = true; };
   $("nextbig").onclick = function () { jump(cur + 1); };
+
+  // ---- statistika: "shu video hozir ko'rilyapti" belgisi, shaxsiy ma'lumotsiz ------
+  function ping() {
+    if (!info || video.paused || Date.now() - pinged < 5000) return;
+    pinged = Date.now();
+    fetch(info.base + "/ping", { cache: "no-store" }).catch(function () {});
+  }
+  function bye() {
+    if (!info || !pinged) return;
+    pinged = 0;
+    if (navigator.sendBeacon) navigator.sendBeacon(info.base + "/bye");
+  }
+  setInterval(ping, 20000);
+  video.addEventListener("playing", ping);
+  video.addEventListener("pause", bye);
+  addEventListener("pagehide", bye);
 
   // ---- qolgan joyidan davom ettirish -----------------------------------------
   function savePos() {

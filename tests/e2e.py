@@ -146,6 +146,7 @@ def main():
             bad = [v for v in vs if v["status"] == "error"]
             return vs if bad or (len(vs) >= 4 and all(v["status"] == "ready" for v in vs)) else None
         videos = wait(ready, 420, 2) or []
+        cookies = ctx.storage_state()
         check("hamma video tayyorlandi", len(videos) >= 4 and all(v["status"] == "ready" for v in videos),
               [(v["filename"], v["status"], v["error"]) for v in videos])
         v = [x for x in videos if x["filename"].startswith("Film")][0]
@@ -194,6 +195,16 @@ def main():
             check("ruxsatli sayt, referer yashirilgan: ochiq", fr.locator("#player").count() == 1, text(fr)[:80])
             pg.context.close()
 
+        # ---- statistika: panel boshqa oynada ochiq, tomoshabinlar kelib-ketadi
+        admin = browser.new_context(ignore_https_errors=True, storage_state=cookies, viewport={"width": 390, "height": 900})
+        panel = admin.new_page()
+        perrs = []
+        panel.on("pageerror", lambda e: perrs.append(str(e)))
+        panel.goto(BASE + "/#statistika")
+        live = lambda vid=None: (lambda d: (d["viewers"], d["bps"]) if vid is None else tuple(d["videos"].get(vid, (0, 0))))(
+            panel.evaluate("async () => (await (await fetch('/api/stats')).json()).live"))
+        check("hech kim ko‘rmayapti: 0", wait(lambda: live()[0] == 0, 60), live())
+
         # ---- player: haqiqiy hls.js
         pg, fr = site("http://film.test:9000/v.html")
         check("hls.js yuklandi", fr.evaluate("() => window.Hls && Hls.isSupported() ? Hls.version : ''"),
@@ -201,6 +212,17 @@ def main():
         check("bosishdan oldin video yuklanmaydi", not [u for u in pg.reqs if ".ts" in u], [u[-40:] for u in pg.reqs][-3:])
         fr.click("#big")
         check("video ijro etildi", wait(lambda: fr.evaluate(TIME) > 2, 30), fr.evaluate(TIME))
+        check("statistika: 1 tomoshabin", wait(lambda: live()[0] == 1 and live(v["id"])[0] == 1, 15), (live(), live(v["id"])))
+        check("statistika: band kanal ko‘rindi", wait(lambda: live()[1] > 100000 and live(v["id"])[1] > 100000, 25), (live(), live(v["id"])))
+        pg2, fr2 = site("http://film.test:9000/v.html")
+        fr2.click("#big")
+        check("statistika: 2 tomoshabin", wait(lambda: live(v["id"])[0] == 2, 25), live(v["id"]))
+        check("statistika sahifasi: 2 va kanal", wait(lambda: panel.inner_text("[data-k=n]") == "2" and "bit/s" in panel.inner_text("[data-k=bps]"), 12),
+              (panel.inner_text(".figs"),))
+        check("kontent ro‘yxatida ham bor", "Film 2024 1080p" in panel.inner_text("#content") and "\n2" in panel.inner_text("#content"), panel.inner_text("#content"))
+        fr2.evaluate("() => document.querySelector('video').pause()")
+        check("statistika: pauza qilgan sanalmaydi", wait(lambda: live(v["id"])[0] == 1, 12), live(v["id"]))
+        pg2.context.close()
         check("boshida ruscha ovoz", near(fr.evaluate(FREQ), 440), fr.evaluate(FREQ))
         for lang, hz in (("O‘zbekcha", 880), ("English", 1320), ("Русский", 440)):
             fr.hover("video")
@@ -219,6 +241,8 @@ def main():
         check("oldinga surildi", wait(lambda: fr.evaluate(TIME) > 46.5, 25), fr.evaluate(TIME))
         seg = [u for u in pg.reqs if ".ts" in u][-1]
         check("player xatosiz", not pg.errs and not fr.locator("#note:visible").count(), pg.errs)
+        pg.goto("about:blank")
+        check("statistika: sahifa yopildi, 0 tomoshabin", wait(lambda: live(v["id"])[0] == 0, 60), live(v["id"]))
         pg.context.close()
 
         # ---- havola himoyasi
@@ -259,6 +283,28 @@ def main():
         nxt = wait(lambda: "1-fasl, 2-qism" in sub() and fr.evaluate(TIME) > 1, 40)
         check("keyingi qism o‘zi boshlandi", nxt, (fr.inner_text("#sub"), fr.evaluate(TIME)))
         check("serial xatosiz", not pg.errs, pg.errs)
+        check("statistika: serialda 1 tomoshabin", wait(lambda: live("s:" + sid)[0] == 1, 15), live("s:" + sid))
+        pg.context.close()
+
+        # ---- tarix va ko'rishlar soni bazaga yoziladi (daqiqada bir marta)
+        stats = lambda: panel.evaluate("async () => (await fetch('/api/stats')).json()")
+        check("ko‘rishlar sanaldi", wait(lambda: stats()["views"].get(v["id"], 0) >= 1 and stats()["day"][v["id"]][0] > 1e6, 80, 2), stats()["day"])
+        hist = panel.evaluate("async () => (await fetch('/api/stats/history?range=1h')).json()")["points"]
+        check("grafik ma’lumoti bor", max(p[1] for p in hist) > 0 and max(p[2] for p in hist) >= 2, hist[-6:])
+        check("statistika sahifasi xatosiz", panel.locator(".plot svg").count() == 2 and not perrs, perrs)
+
+        # ---- paneldan yangilash
+        if os.environ.get("UPDATE_TO"):
+            panel.goto(BASE + "/#sozlamalar")
+            panel.reload()
+            panel.on("dialog", lambda d: d.accept())
+            check("yangi versiya ko‘rindi", wait(lambda: os.environ["UPDATE_TO"] in panel.inner_text("#version"), 20), panel.inner_text("main")[:300])
+            panel.click("#version button.main")
+            done = lambda: panel.evaluate("async () => { try { const r = await fetch('/api/update'); return r.ok ? r.json() : null } catch (e) { return null } }") or {}
+            check("paneldan yangilandi", wait(lambda: done().get("version") == os.environ["UPDATE_TO"] and done()["job"]["state"] == "ok", 240, 3), done())
+            check("yangilashdan keyin: videolar joyida, kirish saqlangan", len(panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") or []) == len(videos))
+            check("yangilashdan keyin panel o‘zi yangilandi", wait(lambda: "bu eng yangisi" in panel.inner_text("body"), 20))
+        admin.close()
         browser.close()
 
     print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))

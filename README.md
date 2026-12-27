@@ -9,6 +9,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
 - **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
+- **Statistika:** hozir nechta tomoshabin borligi va qancha kanal band bo'lgani jonli ko'rinadi: jami, har bir video va serial bo'yicha. Tarix 30 kunlik grafiklarda.
 - **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
 
 ## O'rnatish
@@ -31,11 +32,13 @@ Domensiz paytda panel HTTP orqali ishlaydi, parol himoyasiz uzatiladi. Domenni u
 
 ## Yangilash
 
+Panelda "Yangi versiya bor" yozuvi chiqadi, **Sozlamalar** bo'limida "Yangilash"ni bosasiz. Yoki serverda:
+
 ```bash
 sudo tasma update
 ```
 
-Videolar, sozlamalar va parol joyida qoladi.
+Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa, avvalgisi o'zi qaytadi.
 
 ## Buyruqlar
 
@@ -44,6 +47,7 @@ Videolar, sozlamalar va parol joyida qoladi.
 | `sudo tasma password` | panel parolini almashtirish |
 | `sudo tasma domain video.sayt.uz` | server domenini almashtirish va SSL olish (panelda ham bor) |
 | `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
+| `sudo tasma rollback` | oxirgi yangilashdan oldingi versiyaga qaytish |
 | `sudo tasma test` | hammasi ishlayotganini tekshirish |
 | `sudo tasma status` | xizmatlar holati va disk |
 | `sudo tasma logs` | oxirgi yozuvlar |
@@ -53,11 +57,12 @@ Videolar, sozlamalar va parol joyida qoladi.
 - **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq.
 - **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
 - **Tarmoq:** 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi.
+- **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
 - **Himoya:** bu DRM emas. Oddiy ko'chirishning oldini oladi, lekin ekrandan yoki maxsus dastur bilan yozib olishni to'liq to'smaydi.
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`) va konvertor (`worker.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`) va statistika (`stats.py`)
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov
 

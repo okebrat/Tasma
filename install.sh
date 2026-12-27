@@ -86,11 +86,19 @@ main() {
   say "1/5 Kerakli dasturlar o‘rnatilmoqda"
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   local apt=(apt-get -y -o DPkg::Lock::Timeout=600)
-  "${apt[@]}" update
-  if ! apt-cache show ffmpeg >/dev/null 2>&1; then
-    "${apt[@]}" install software-properties-common; add-apt-repository -y universe; "${apt[@]}" update
+  local p need=()
+  for p in nginx ffmpeg python3 python3-flask gunicorn certbot curl ca-certificates iproute2 openssl; do
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null || true)" != installed ]; then need+=("$p"); fi
+  done
+  if [ ${#need[@]} -gt 0 ]; then
+    "${apt[@]}" update
+    if ! apt-cache show ffmpeg >/dev/null 2>&1; then
+      "${apt[@]}" install software-properties-common; add-apt-repository -y universe; "${apt[@]}" update
+    fi
+    "${apt[@]}" install "${need[@]}"
+  else
+    echo "Hammasi o‘rnatilgan."
   fi
-  "${apt[@]}" install nginx ffmpeg python3 python3-flask gunicorn certbot curl ca-certificates iproute2 openssl
   local mods; mods=$(nginx -V 2>&1)
   if [[ "$mods" != *http_secure_link_module* ]]; then "${apt[@]}" install nginx-extras; mods=$(nginx -V 2>&1); fi
   [[ "$mods" == *http_secure_link_module* ]] || die "nginx’da secure_link moduli topilmadi."
@@ -113,8 +121,7 @@ main() {
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   rm -rf "$APP"; mv "$APP.new" "$APP"
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma
-  install -m 644 "$here/deploy/tasma-web.service" "$here/deploy/tasma-worker.service" \
-    "$here/deploy/tasma-domain.service" "$here/deploy/tasma-domain.path" /etc/systemd/system/
+  install -m 644 "$here"/deploy/tasma-*.service "$here"/deploy/tasma-*.path /etc/systemd/system/
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
   if [ ! -f "$ETC/env" ]; then
@@ -129,14 +136,15 @@ main() {
   local pass=""
   if [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; then pass=$(tasma password | sed 's/.*: //'); fi
   systemctl daemon-reload
-  systemctl enable tasma-web tasma-worker nginx
-  systemctl restart tasma-web tasma-worker
-  systemctl enable --now tasma-domain.path
+  systemctl enable tasma-web tasma-worker tasma-stats tasma-domain.path tasma-update.path nginx
+  systemctl restart tasma-web tasma-worker tasma-stats tasma-domain.path tasma-update.path
   if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; fi
   tasma nginx
 
   say "4/5 SSL sertifikat"
-  if [ -n "$DOMAIN" ]; then
+  if [ -n "$DOMAIN" ] && [ -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
+    echo "Sertifikat bor, muddati tugashidan oldin o‘zi yangilanadi."
+  elif [ -n "$DOMAIN" ]; then
     tasma ssl || true
   else
     echo "Domen kiritilmadi. Uni panelda ulaysiz: “Domenlar” bo‘limi, SSL sertifikat o‘zi olinadi."
@@ -146,6 +154,7 @@ main() {
   local good=1 ip url
   for _ in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
   tasma test || good=""
+  if [ -z "$good" ] && [ -n "${TASMA_STRICT:-}" ]; then die "Tekshiruv o‘tmadi."; fi
 
   ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
   if grep -qx TASMA_HTTPS=1 "$ETC/env"; then url="https://$DOMAIN"; elif [ -n "$DOMAIN" ]; then url="http://$DOMAIN"; else url="http://${ip:-server-ip}"; fi
