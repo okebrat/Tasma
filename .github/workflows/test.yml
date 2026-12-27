@@ -1,54 +1,64 @@
 name: Sinov
 on:
   push:
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  D: video.tasma.test
 jobs:
   ornatish:
     name: Ubuntu ${{ matrix.os }}
-    runs-on: ubuntu-${{ matrix.os }}
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: ['22.04', '24.04']
+        os: ['22.04', '24.04', '26.04']
     steps:
-      - uses: actions/checkout@v4
-      - name: O'rnatish
+      - uses: actions/checkout@v5
+      - name: Toza Ubuntu serverni ishga tushirish
         run: |
-          set -o pipefail
-          sudo bash install.sh </dev/null 2>&1 | tee /tmp/install.log || { tail -8 /tmp/install.log | while read -r l; do echo "::error title=install::$l"; done; exit 1; }
+          docker build -q --build-arg VER=${{ matrix.os }} -t server tests
+          docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server
+          for _ in $(seq 30); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+          docker exec server systemctl is-system-running || true
+      - name: README'dagi buyruq bilan o'rnatish
+        run: |
+          docker exec server bash -c "set -o pipefail; curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash"
       - name: Tekshiruv (IP, HTTP)
         run: |
-          set -o pipefail
-          sudo tasma test | tee /tmp/t.log || { grep ✗ /tmp/t.log | while read -r l; do echo "::error title=http::$l"; done; sudo tasma logs; exit 1; }
-          echo "::notice title=hls.js::$(openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64) nginx $(nginx -v 2>&1) $(ffmpeg -version | head -1 | cut -c1-40)"
+          docker exec server tasma test
+          docker exec server bash -c 'nginx -v; ffmpeg -version | head -1; gunicorn --version; echo "hls.js $(openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)"'
+          WANT=$(sed -n 's/.*HLSJS_SHA=//p' install.sh)
+          [ "$(docker exec server openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)" = "$WANT" ] || { echo "hls.js nazorat yig'indisi mos emas"; exit 1; }
       - name: HTTPS sozlamasi (sinov sertifikati)
         run: |
-          set -o pipefail
-          D=video.tasma.test; L=/etc/letsencrypt/live/$D
-          echo "127.0.0.1 $D" | sudo tee -a /etc/hosts
-          sudo mkdir -p $L
-          sudo openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$D" -keyout $L/privkey.pem -out $L/fullchain.pem
-          sudo sed -i "s/^TASMA_DOMAIN=.*/TASMA_DOMAIN=$D/" /etc/tasma/env
-          sudo tasma nginx
-          sleep 3
-          sudo tasma test | tee /tmp/t.log || { grep ✗ /tmp/t.log | while read -r l; do echo "::error title=https::$l"; done; sudo tasma logs; exit 1; }
-          sudo tasma password sinov-parol-2026
+          docker exec server bash -ec '
+            L=/etc/letsencrypt/live/'$D'; mkdir -p $L
+            openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN='$D'" -keyout $L/privkey.pem -out $L/fullchain.pem 2>/dev/null
+            sed -i "s/^TASMA_DOMAIN=.*/TASMA_DOMAIN='$D'/" /etc/tasma/env
+            tasma nginx; sleep 3; tasma test; tasma password sinov-parol-2026'
       - name: Chrome orqali to'liq sinov
         run: |
+          IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' server)
+          echo "$IP $D" | sudo tee -a /etc/hosts
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://video.tasma.test sinov-parol-2026
-      - name: Qayta o'rnatish (yangilash) ma'lumotni saqlaydi
+          SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
+      - name: Yangilash ma'lumotni saqlaydi
         run: |
-          sudo ln -sf /bin/false /usr/bin/certbot   # sinov domeni uchun Let's Encrypt bezovta qilinmaydi
-          before=$(sudo sort /etc/tasma/env | sha256sum)
-          sudo bash install.sh </dev/null > /tmp/up.log 2>&1 || { tail -8 /tmp/up.log | while read -r l; do echo "::error title=update::$l"; done; exit 1; }
-          [ "$before" = "$(sudo sort /etc/tasma/env | sha256sum)" ] || { echo "::error title=update::env o'zgardi"; exit 1; }
-          code=$(curl -sk -o /dev/null -w '%{http_code}' -d password=sinov-parol-2026 https://video.tasma.test/login)
-          [ "$code" = 302 ] || { echo "::error title=update::login $code"; exit 1; }
+          docker exec server bash -ec '
+            ln -sf /bin/false /usr/bin/certbot   # sinov domeni uchun Let'"'"'s Encrypt bezovta qilinmaydi
+            before=$(sort /etc/tasma/env | sha256sum)
+            curl -fsSL https://raw.githubusercontent.com/'$GITHUB_REPOSITORY/$GITHUB_SHA'/install.sh | TASMA_REF='$GITHUB_SHA' bash
+            [ "$before" = "$(sort /etc/tasma/env | sha256sum)" ]
+            code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login)
+            echo "login: $code"; [ "$code" = 302 ]
+            [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 3 ]'
       - name: Yozuvlar
         if: failure()
-        run: sudo tasma status; sudo tasma logs; sudo tail -30 /var/log/nginx/error.log
+        run: |
+          docker exec server tasma status || true
+          docker exec server tasma logs || true
+          docker exec server tail -30 /var/log/nginx/error.log || true

@@ -3,7 +3,7 @@
     python3 tests/e2e.py https://video.tasma.test PAROL
 
 film.test (ruxsatli) va evil.test (begona) saytlari 9000-portda ochiladi,
-barcha *.test nomlari 127.0.0.1 ga yo'naltiriladi.
+serverning o'zi SERVER_IP manzilida (odatda 127.0.0.1).
 """
 import functools
 import http.server
@@ -75,7 +75,7 @@ def main():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, args=[
-            "--host-resolver-rules=MAP *.test 127.0.0.1", "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+            "--host-resolver-rules=MAP %s %s, MAP *.test 127.0.0.1" % (BASE.split("/")[2], os.environ.get("SERVER_IP", "127.0.0.1")), "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1000, "height": 700})
         page = ctx.new_page()
         errors = []
