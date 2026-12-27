@@ -226,7 +226,7 @@ def can_copy(src, info, levels):
     marks = [first] + sorted(keys) + [last]
     if max(b - a for a, b in zip(marks, marks[1:])) > SEG * 2.5:
         return False                                  # kalit kadrlar siyrak: vaqtni surish sekin bo'lardi
-    return size * 8 / (last - first) < max_rate(levels[0]["q"], info["fps"]) * 1000 * 1.5
+    return size * 8 / (last - first) < max_rate(levels[0]["q"], info["fps"]) * 1000 * 2   # juda og'ir fayl kanalni band qiladi
 
 
 # ---- ffmpeg -----------------------------------------------------------------
