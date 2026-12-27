@@ -15,7 +15,10 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 
 ## O'rnatish
 
-Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va video uchun alohida domen (masalan `video.sayt.uz`). Domenning DNS A yozuvi server IP manziliga yo'naltirilgan bo'lsin.
+Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va ikkita subdomen, ikkalasining DNS A yozuvi shu server IP manziliga yo'naltirilgan bo'lsin:
+
+- `panel.sayt.uz` – panel, tomoshabinlar bu manzilni ko'rmaydi
+- `video.sayt.uz` yoki `cdn.sayt.uz` – saytlarga qo'yiladigan havolalar (ixtiyoriy: bo'lmasa, havolalar ham panel domenida bo'ladi)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
@@ -25,7 +28,7 @@ O'rnatuvchi domenni so'raydi. Domen tayyor bo'lmasa, bo'sh qoldiring: panel `htt
 
 Keyin panelda:
 
-1. **Domenlar** bo'limida serverning o'z domenini ulang (o'rnatishda kiritmagan bo'lsangiz) va video qo'yiladigan saytlarni qo'shing.
+1. **Domenlar** bo'limida panel domenini, keyin video havolalari domenini ulang (o'rnatishda kiritmagan bo'lsangiz) va video qo'yiladigan saytlarni qo'shing.
 2. **Videolar** bo'limida faylni yuklang va tayyor bo'lishini kuting.
 3. Videoni ochib, "Saytga qo'yish kodi"ni nusxalang va saytingizga joylang.
 
@@ -55,7 +58,8 @@ Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan o
 | Buyruq | Vazifasi |
 | --- | --- |
 | `sudo tasma password` | panel parolini almashtirish |
-| `sudo tasma domain video.sayt.uz` | server domenini almashtirish va SSL olish (panelda ham bor) |
+| `sudo tasma domain panel.sayt.uz` | panel domenini almashtirish va SSL olish (panelda ham bor) |
+| `sudo tasma video-domain video.sayt.uz` | video havolalari domenini almashtirish (panelda ham bor) |
 | `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
 | `sudo tasma rollback` | oxirgi yangilashdan oldingi versiyaga qaytish |
 | `sudo tasma test` | hammasi ishlayotganini tekshirish |

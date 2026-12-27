@@ -20,6 +20,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 BASE, PASSWORD = sys.argv[1].rstrip("/"), sys.argv[2]
+VIDEO = "https://" + os.environ["VIDEO_DOMAIN"] if os.environ.get("VIDEO_DOMAIN") else BASE   # tomoshabinlar domeni
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 CI = os.environ.get("GITHUB_ACTIONS") == "true"
 WORK = tempfile.mkdtemp()
@@ -78,7 +79,8 @@ def main():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, args=[
-            "--host-resolver-rules=MAP %s %s, MAP *.test 127.0.0.1" % (BASE.split("/")[2], os.environ.get("SERVER_IP", "127.0.0.1")), "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+            "--host-resolver-rules=" + ", ".join("MAP %s %s" % (u.split("/")[2], os.environ.get("SERVER_IP", "127.0.0.1"))
+                                               for u in (BASE, VIDEO)) + ", MAP *.test 127.0.0.1", "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1000, "height": 700})
         page = ctx.new_page()
         errors = []
@@ -96,12 +98,12 @@ def main():
             page.click("#nav >> text=Domenlar")
 
             def connect(domain):
-                page.fill("#server input >> nth=0", domain)
-                page.click("#server button")
+                page.fill("#server-panel input >> nth=0", domain)
+                page.click("#server-panel button")
             connect("yoq.tasma.invalid")
-            check("DNS yozuvi yo‘q domen rad etildi", wait(lambda: "DNS yozuvi topilmadi" in page.inner_text("#server"), 30), page.inner_text("#server"))
+            check("DNS yozuvi yo‘q domen rad etildi", wait(lambda: "DNS yozuvi topilmadi" in page.inner_text("#server-panel"), 30), page.inner_text("#server-panel"))
             connect("xato.tasma.test")
-            check("sertifikat xatosi tushunarli", wait(lambda: "yetib kelmayapti" in page.inner_text("#server"), 60), page.inner_text("#server"))
+            check("sertifikat xatosi tushunarli", wait(lambda: "yetib kelmayapti" in page.inner_text("#server-panel"), 60), page.inner_text("#server-panel"))
             check("xatodan keyin panel ishlayapti", page.evaluate("async () => (await fetch('/api/state')).status") == 200)
             connect(BASE.split("/")[2])
             try:
@@ -113,6 +115,12 @@ def main():
             login()
             page.click("#nav >> text=Domenlar")
             check("panel HTTPS holatini ko‘rsatdi", wait(lambda: "HTTPS ishlayapti" in page.inner_text("main"), 10))
+            if VIDEO != BASE:
+                page.fill("#server-video input", VIDEO.split("/")[2])
+                page.click("#server-video button")
+                check("video havolalari domeni ulandi", wait(lambda: page.evaluate(
+                    "async () => { try { return (await (await fetch('/api/server')).json()).server.video_https } catch (e) { return false } }"), 60, 1))
+                check("panel eski manzilida qoldi", wait(lambda: page.inner_text("main").count("HTTPS ishlayapti") == 2, 20) and page.url.startswith(BASE), page.url)
         else:
             page.goto(BASE)
             login()
@@ -162,7 +170,7 @@ def main():
         for name, path, extra in (("v", "/v/" + v["id"], ""), ("s", "/s/" + sid, ""), ("n", "/v/" + v["id"], "referrerpolicy=no-referrer")):
             with open(os.path.join(WORK, name + ".html"), "w") as f:
                 f.write('<!doctype html><body style="margin:0"><iframe %s src="%s%s" allow="autoplay; fullscreen" '
-                        'style="width:100%%;height:560px;border:0"></iframe>' % (extra, BASE, path))
+                        'style="width:100%%;height:560px;border:0"></iframe>' % (extra, VIDEO, path))
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=WORK)
         handler.func.log_message = lambda *a: None
         threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 9000), handler).serve_forever, daemon=True).start()
@@ -249,12 +257,19 @@ def main():
         c = browser.new_context(ignore_https_errors=True)
         pg = c.new_page()
         st = lambda u: pg.goto(u).status
+        if VIDEO != BASE:
+            check("video domenida panel va API ko‘rinmaydi", st(VIDEO + "/") == 404 and st(VIDEO + "/api/state") == 404 and st(VIDEO + "/login") == 404)
+            panel.evaluate("() => { location.hash = '#videolar'; }")
+            panel.click(".item:has-text('Film 2024')")
+            code = panel.input_value("#sheetbody textarea >> nth=0")
+            check("saytga qo‘yish kodi video domenida", 'src="%s/v/%s"' % (VIDEO, v["id"]) in code, code)
+            panel.click("text=Yopish >> nth=0")
         check("to‘g‘ridan ochish yopiq", st(BASE + "/v/" + v["id"]) == 403)
         parts = seg.split("/")
         parts[4] = ("A" if parts[4][0] != "A" else "B") + parts[4][1:]
         check("soxta imzo yopiq", st("/".join(parts).replace(".ts", ".m3u8").replace(parts[-1].replace(".ts", ".m3u8"), "index.m3u8")) == 403)
-        check("m3u8 begona domenga yopiq", c.request.get(BASE + "/v/" + v["id"] + ".m3u8", headers={"Origin": "https://evil.test"}).status == 403)
-        r = c.request.get(BASE + "/v/" + v["id"] + ".m3u8", headers={"Origin": "https://film.test"})
+        check("m3u8 begona domenga yopiq", c.request.get(VIDEO + "/v/" + v["id"] + ".m3u8", headers={"Origin": "https://evil.test"}).status == 403)
+        r = c.request.get(VIDEO + "/v/" + v["id"] + ".m3u8", headers={"Origin": "https://film.test"})
         check("m3u8 ruxsatli domenga ochiq", r.status == 200 and "#EXT-X-MEDIA" in r.text() and re.search(r"/hls/", r.url) is not None, (r.status, r.url[:90]))
         c.close()
 
@@ -291,6 +306,8 @@ def main():
         check("ko‘rishlar sanaldi", wait(lambda: stats()["views"].get(v["id"], 0) >= 1 and stats()["day"][v["id"]][0] > 1e6, 80, 2), stats()["day"])
         hist = panel.evaluate("async () => (await fetch('/api/stats/history?range=1h')).json()")["points"]
         check("grafik ma’lumoti bor", max(p[1] for p in hist) > 0 and max(p[2] for p in hist) >= 2, hist[-6:])
+        panel.evaluate("() => { location.hash = '#statistika'; }")
+        wait(lambda: panel.locator(".plot svg").count() == 2, 10)
         check("statistika sahifasi xatosiz", panel.locator(".plot svg").count() == 2 and not perrs, perrs)
 
         # ---- paneldan yangilash

@@ -486,7 +486,8 @@ def server_ip():
 
 def server_info():
     return {"domain": os.environ.get("TASMA_DOMAIN", ""), "https": os.environ.get("TASMA_HTTPS") == "1",
-            "ip": server_ip()}
+            "video": os.environ.get("TASMA_VIDEO_DOMAIN", ""), "video_https": os.environ.get("TASMA_VIDEO_HTTPS") == "1",
+            "old": [d for d in os.environ.get("TASMA_OLD_DOMAINS", "").split(",") if d], "ip": server_ip()}
 
 
 def root_job(name, limit):
@@ -521,13 +522,18 @@ def server_domain():
         return jsonify(job=domain_job(), server=server_info())
     d = c.clean_domain(body().get("domain"), keep_www=True)
     if not d or re.fullmatch(r"[\d.]+|localhost", d):
-        return bad("Domenni shunday yozing: video.sayt.uz")
+        return bad("Domenni shunday yozing: panel.sayt.uz")
+    kind = "video" if body().get("kind") == "video" else "panel"
     email = str(body().get("email") or "").strip()
     if email and not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+", email):
         return bad("Email noto‘g‘ri yozilgan.")
     now = server_info()
-    if now["https"] and now["domain"] == d:
+    if (now["https"] and now["domain"] == d) or (now["video_https"] and now["video"] == d):
         return bad("Bu domen allaqachon ulangan.")
+    if kind == "video" and not now["https"]:
+        return bad("Avval panel domenini ulang.")
+    if g.db.execute("SELECT 1 FROM nodes WHERE url=?", ("https://" + d,)).fetchone():
+        return bad("Bu domen node serverga berilgan.")
     if domain_job()["state"] == "running":
         return bad("Domen ulanyapti. Tugashini kuting.", 409)
     try:
@@ -535,7 +541,7 @@ def server_domain():
     except OSError:
         return bad("%s uchun DNS yozuvi topilmadi. A yozuvini%s qo‘shing. Yangi yozuv 10–30 daqiqada ishga tushadi."
                    % (d, " (qiymati %s)" % now["ip"] if now["ip"] else ""))
-    ask_root("domain", "%s\n%s\n" % (d, email))
+    ask_root("domain", "%s\n%s\n%s\n" % (d, email, kind))
     return jsonify(domain=d)
 
 
@@ -620,7 +626,7 @@ def nodes():
         if not domain or re.fullmatch(r"[\d.]+|localhost", domain):
             return bad("Har bir server uchun alohida domen kerak, masalan n1.sayt.uz")
         url = "https://" + domain
-        if domain == server_info()["domain"] or g.db.execute("SELECT 1 FROM nodes WHERE url=?", (url,)).fetchone():
+        if domain in (server_info()["domain"], server_info()["video"]) or g.db.execute("SELECT 1 FROM nodes WHERE url=?", (url,)).fetchone():
             return bad("Bu domen band. Har bir serverning o‘z domeni bo‘lsin.")
         cap = str(d.get("capacity") or "1000")
         if not re.fullmatch(r"\d{1,7}", cap) or not int(cap):
@@ -707,7 +713,9 @@ def node_api(fn):
 @node_api
 def node_sync(n):
     want, seq = cluster.ingest(g.db, n, body())
-    return jsonify(want=want, seq=seq, app=c.app_version())
+    s = server_info()                         # panel domeni almashsa, node yo'qolib qolmasin
+    panels = [main_url()] + ["https://" + d for d in [s["video"] if s["video_https"] else ""] + s["old"] if d]
+    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p])
 
 
 @app.route("/api/node/source/<vid>")

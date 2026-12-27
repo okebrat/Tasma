@@ -5,6 +5,8 @@
 - Node serverlar: videolar paneldan alohida serverlarda turadi va uzatiladi, yangi server bitta buyruq bilan ulanadi
 - Yuklama taqsimlanadi: server kanali to'lib borsa, boshqa node'lar ko'rilayotgan bo'laklarni keshlab uzatadi
 - Server o'chib qolsa, player ko'rishni boshqa serverdan davom ettiradi
+- Panel va video havolalari alohida domenlarda: masalan panel.sayt.uz va video.sayt.uz. Video domenida panel ko'rinmaydi
+- Domen almashsa, eski domendagi player kodlari ham ishlayveradi
 - Statistikada har bir serverning kanali, tomoshabinlari va diski
 
 ## 1.2.0

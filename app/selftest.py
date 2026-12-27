@@ -18,11 +18,11 @@ DOMAIN = os.environ.get("TASMA_DOMAIN") or "localhost"
 SCHEME = "https" if os.environ.get("TASMA_HTTPS") == "1" else "http"
 
 
-def get(path):
+def get(path, host=DOMAIN):
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE  # o'zimizga 127.0.0.1 orqali murojaat
-    req = urllib.request.Request("%s://127.0.0.1%s" % (SCHEME, path), headers={"Host": DOMAIN})
+    req = urllib.request.Request("%s://127.0.0.1%s" % (SCHEME, path), headers={"Host": host})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx))
     try:
         return opener.open(req, timeout=20).status
@@ -100,6 +100,8 @@ def main():
         check("konvertor: sifatlar", [l["q"] for l in r["levels"]], [720, 480, 360])
         check("konvertor: ovoz tillari", [a["lang"] for a in r["audio"]], ["uz", "ru"])
         check("sayt ochiladi", get("/"), 200)
+        if os.environ.get("TASMA_VIDEO_HTTPS") == "1":
+            check("video domenida panel ko‘rinmaydi", get("/", os.environ["TASMA_VIDEO_DOMAIN"]), 404)
         links()
         check("begona saytdan video yopiq", get("/v/" + VID), 403)
         check("player kutubxonasi bor", get("/static/hls.min.js"), 200)

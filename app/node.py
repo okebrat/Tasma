@@ -24,6 +24,7 @@ import common as c
 import stats
 
 PANEL = os.environ.get("TASMA_PANEL", "").rstrip("/")
+PANELS = os.path.join(c.DATA, "panels.json")       # panelning boshqa manzillari: domeni almashsa kerak bo'ladi
 KEY = os.environ.get("TASMA_NODE_KEY", "")
 DOMAIN = os.environ.get("TASMA_DOMAIN", "")
 HTTPS = os.environ.get("TASMA_HTTPS") == "1"
@@ -32,7 +33,27 @@ GRACE = float(os.environ.get("TASMA_GC", 600))     # keraksiz nusxa shuncha soni
 
 
 def call(path, data=None, timeout=20, key=None):
-    req = urllib.request.Request(PANEL + path, data=None if data is None else json.dumps(data).encode(),
+    global PANEL
+    try:
+        return ask(PANEL, path, data, timeout, key)
+    except (OSError, ValueError) as e:
+        if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404, 409) or not os.path.exists(PANELS):
+            raise
+        with open(PANELS) as f:
+            others = [p for p in json.load(f) if p != PANEL]
+        for p in others:
+            try:
+                out = ask(p, path, data, timeout, key)
+            except (OSError, ValueError):
+                continue
+            print("Panel manzili almashdi:", p, flush=True)
+            PANEL = p
+            return out
+        raise
+
+
+def ask(panel, path, data, timeout, key):
+    req = urllib.request.Request(panel + path, data=None if data is None else json.dumps(data).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + (key or KEY),
                                           "User-Agent": "tasma-node/" + c.app_version()})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -283,7 +304,7 @@ def downloader(store, stop):
 
 def syncer(col, store, stop):
     net, tx, rx = stats.Network(), None, None
-    pending, minute, sent, refused = [], int(time.time()) // 60, None, 0
+    pending, minute, sent, refused, panels = [], int(time.time()) // 60, None, 0, None
     asked = {"update": 0, "ssl": time.time()}
     os.makedirs(c.RUN_STATS, exist_ok=True)
     while True:
@@ -316,6 +337,9 @@ def syncer(col, store, stop):
             if isinstance(r.get("want"), dict):
                 store.set_want({v: list(w) for v, w in r["want"].items()})
             refused = 0
+            if r.get("panels") and r["panels"] != panels:
+                panels = r["panels"]
+                c.write_text(PANELS, json.dumps(panels))
             if c.version_key(r.get("app")) > c.version_key(c.app_version()) and now - asked["update"] > 1800:
                 asked["update"] = now                          # panel yangilangan: node ham yangilanadi
                 c.write_text(os.path.join(c.DATA, "update.request"), "yangila\n")

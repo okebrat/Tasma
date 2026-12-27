@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tasma video serveri: toza Ubuntu 22.04 / 24.04 / 26.04 uchun o'rnatuvchi.
 #
-#   curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash -s -- video.sayt.uz email@sayt.uz
+#   curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
 #
+# Domenlarni darhol berish ham mumkin: ... | sudo bash -s -- panel.sayt.uz video.sayt.uz email@sayt.uz
 # Qayta ishga tushirilsa, dastur yangilanadi: videolar, sozlamalar va parol joyida qoladi.
 # Node server uchun buyruqni panel beradi: "Serverlar" bo'limi, "Server qo'shish".
 set -Eeuo pipefail
@@ -18,9 +19,9 @@ sha() { openssl dgst -sha256 -binary "$1" | base64; }
 ask_domain() {
   # "curl | bash" da ham savol berish uchun terminaldan o'qiladi
   { : </dev/tty; } 2>/dev/null || return 0
-  echo "Video server uchun alohida domen kerak, masalan video.sayt.uz."
-  echo "Uning DNS A yozuvi shu server IP manziliga yo‘naltirilgan bo‘lsin."
-  read -rp "Domen (bo‘sh qoldirsangiz, keyin panelda ulaysiz): " DOMAIN </dev/tty
+  echo "Domenlarning DNS A yozuvi shu server IP manziliga yo‘naltirilgan bo‘lsin."
+  read -rp "Panel uchun domen, masalan panel.sayt.uz (bo‘sh qoldirsangiz, keyin panelda ulaysiz): " DOMAIN </dev/tty
+  if [ -n "$DOMAIN" ]; then read -rp "Video havolalari uchun domen, masalan video.sayt.uz (ixtiyoriy): " VIDEO </dev/tty; fi
   if [ -n "$DOMAIN" ]; then read -rp "SSL sertifikat xabarlari uchun email (ixtiyoriy): " EMAIL </dev/tty; fi
 }
 
@@ -74,17 +75,26 @@ main() {
     role=node; panel="${2%/}"; token="$3"; shift 3
     [[ "$panel" =~ ^https?://[A-Za-z0-9.:-]+$ && "$token" =~ ^[a-z0-9]+\.[a-f0-9]+$ ]] || die "Buyruqdagi panel manzili yoki kalit noto‘g‘ri."
   fi
-  DOMAIN="${1:-}"; EMAIL="${2:-}"
+  DOMAIN=""; VIDEO=""; EMAIL=""
+  local x
+  for x in "$@"; do
+    if [[ "$x" == *@* ]]; then EMAIL="$x"; elif [ -z "$DOMAIN" ]; then DOMAIN="$x"; else VIDEO="$x"; fi
+  done
   if [ "$role" = main ]; then migrate_old; fi
   local first=1
   if [ -f "$ETC/env" ]; then
     first=""
     DOMAIN="${DOMAIN:-$(sed -n 's/^TASMA_DOMAIN=//p' "$ETC/env")}"; EMAIL="${EMAIL:-$(sed -n 's/^TASMA_EMAIL=//p' "$ETC/env")}"
+    VIDEO="${VIDEO:-$(sed -n 's/^TASMA_VIDEO_DOMAIN=//p' "$ETC/env")}"
   elif [ -z "$DOMAIN" ]; then
     ask_domain
   fi
   DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##')
-  [ -z "$DOMAIN" ] || [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$ ]] || die "Domen noto‘g‘ri yozilgan: $DOMAIN"
+  VIDEO=$(printf '%s' "$VIDEO" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##')
+  for x in "$DOMAIN" "$VIDEO"; do
+    [ -z "$x" ] || [[ "$x" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$ ]] || die "Domen noto‘g‘ri yozilgan: $x"
+  done
+  if [ "$VIDEO" = "$DOMAIN" ]; then VIDEO=""; fi
   [ -z "$EMAIL" ] || [[ "$EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || die "Email noto‘g‘ri yozilgan: $EMAIL"
 
   if [ -n "$first" ] && ss -ltnpH 2>/dev/null | grep -v nginx | awk '{print $4}' | grep -qE ':(80|443)$'; then
@@ -147,8 +157,8 @@ main() {
     ( umask 077; printf 'TASMA_DATA=%s\nTASMA_SECRET_KEY=%s\nTASMA_LINK_SECRET=%s\nTASMA_HTTPS=0\n' \
         "$DATA" "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > "$ETC/env" )
   fi
-  sed -i '/^TASMA_DOMAIN=/d;/^TASMA_EMAIL=/d' "$ETC/env"
-  printf 'TASMA_DOMAIN=%s\nTASMA_EMAIL=%s\n' "$DOMAIN" "$EMAIL" >> "$ETC/env"
+  sed -i '/^TASMA_DOMAIN=/d;/^TASMA_VIDEO_DOMAIN=/d;/^TASMA_EMAIL=/d' "$ETC/env"
+  printf 'TASMA_DOMAIN=%s\nTASMA_VIDEO_DOMAIN=%s\nTASMA_EMAIL=%s\n' "$DOMAIN" "$VIDEO" "$EMAIL" >> "$ETC/env"
   if [ "$REF" != main ] && ! grep -q '^TASMA_REF=' "$ETC/env"; then echo "TASMA_REF=$REF" >> "$ETC/env"; fi
   chmod 600 "$ETC/env"
 
@@ -162,7 +172,8 @@ main() {
   tasma nginx
 
   say "4/5 SSL sertifikat"
-  if [ -n "$DOMAIN" ] && [ -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
+  if [ -n "$DOMAIN" ] && [ -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ] &&
+     { [ -z "$VIDEO" ] || [ -s "/etc/letsencrypt/live/$VIDEO/fullchain.pem" ]; }; then
     echo "Sertifikat bor, muddati tugashidan oldin o‘zi yangilanadi."
   elif [ -n "$DOMAIN" ]; then
     tasma ssl || true
@@ -189,6 +200,7 @@ main() {
     return 0
   fi
   echo "Panel:  $url"
+  if [ -n "$VIDEO" ]; then echo "Video havolalari:  https://$VIDEO"; fi
   if [ -n "$pass" ]; then echo "Parol:  $pass   (saqlab qo‘ying)"; else echo "Parol:  avvalgisi (almashtirish: tasma password)"; fi
   echo "Katta fayllar uchun papka (SFTP):  $DATA/import"
   echo "Yangilash:  tasma update"

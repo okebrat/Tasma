@@ -6,7 +6,7 @@ SITE=/etc/nginx/sites-available/tasma; ACME=/var/www/letsencrypt
 
 [ "$(id -u)" = 0 ] || { echo "root sifatida ishga tushiring: sudo tasma $*"; exit 1; }
 set -a; . "$ENVF"; set +a
-ROLE="${TASMA_ROLE:-main}"
+ROLE="${TASMA_ROLE:-main}"; : "${TASMA_OLD_DOMAINS:=}"
 if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats); fi
 
 setenv() { # setenv KALIT QIYMAT
@@ -14,20 +14,17 @@ setenv() { # setenv KALIT QIYMAT
 }
 as_app() { ( umask 027; cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 HOME="$DATA" "$@" ); }
 
-write_nginx() {
-  local cert="/etc/letsencrypt/live/${TASMA_DOMAIN:-none}" v6="" name="${TASMA_DOMAIN:-_}" def=""
-  [ -s /proc/net/if_inet6 ] && v6=1
-  [ -z "${TASMA_DOMAIN:-}" ] && def=" default_server"
-  if [ -n "${TASMA_DOMAIN:-}" ] && [ -s "$cert/fullchain.pem" ]; then setenv TASMA_HTTPS 1; else setenv TASMA_HTTPS 0; fi
-  local main miss="=404"
+has_cert() { [ -n "${1:-}" ] && [ -s "/etc/letsencrypt/live/$1/fullchain.pem" ]; }
+
+hls_block() { # imzolangan video bo'laklari: panel serverida ham, node'da ham bir xil
+  local miss="=404"
   [ "$ROLE" = node ] && miss="@tasma_origin"
-  main=$(cat <<CONF
+  cat <<CONF
     client_max_body_size 40m;
     server_tokens off;
     gzip on;
     gzip_types text/css application/javascript text/javascript application/json application/vnd.apple.mpegurl;
 
-__PANEL__
     # /hls/<imzo>/<muddat>/<tomoshabin>/<video>.<versiya>/<fayl> : imzosiz yoki eskirgan havola yopiq
     location ~ ^/hls/(?<tasma_tok>[A-Za-z0-9_-]+)/(?<tasma_exp>[0-9]+)/(?<tasma_who>[a-z0-9]+)/(?<tasma_vid>[a-z0-9]+)\.(?<tasma_ver>[0-9]+)/(?<tasma_file>[a-z0-9_./]+)\$ {
         secure_link \$tasma_tok,\$tasma_exp;
@@ -45,12 +42,31 @@ __PANEL__
         sendfile on;
         tcp_nopush on;
     }
-
 CONF
-)
-  local panel
-  if [ "$ROLE" = node ]; then
-    panel=$(cat <<CONF
+}
+
+proxy_to() { # proxy_to "location qoidasi" : panel dasturiga uzatish
+  cat <<CONF
+    location $1 {
+        proxy_pass http://127.0.0.1:8099;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 180s;
+    }
+CONF
+}
+
+static_block() { printf '    location ^~ /static/ {\n        alias %s/static/;\n        expires 30d;\n    }\n' "$APP"; }
+
+site_body() { # site_body panel|public|node
+  hls_block
+  case "$1" in
+    panel) static_block; proxy_to / ;;
+    public) # tomoshabinlar domeni: player ochiladi, panel esa umuman ko'rinmaydi
+      static_block; proxy_to '~ ^/(v|s|play)/'; proxy_to '^~ /api/node/'
+      echo '    location / { return 404; }' ;;
+    node) cat <<CONF
     # Shu node'da nusxasi yo'q bo'lak: bir marta manbadan olinadi, keyin keshdan uzatiladi
     location @tasma_origin {
         proxy_pass http://127.0.0.1:8097/\$tasma_vid/\$tasma_ver/\$tasma_file;
@@ -69,26 +85,40 @@ CONF
     }
     location / { return 404; }
 CONF
-)
-  else
-    panel=$(cat <<CONF
-    location ^~ /static/ {
-        alias $APP/static/;
-        expires 30d;
-    }
-    location / {
-        proxy_pass http://127.0.0.1:8099;
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 180s;
-    }
+    ;;
+  esac
+}
+
+listen_on() { # listen_on PORT [qo'shimcha]
+  echo "    listen $1${2:-};"
+  if [ -s /proc/net/if_inet6 ]; then echo "    listen [::]:$1${2:-};"; fi
+}
+
+https_site() { # https_site DOMEN panel|public|node
+  echo "server {"; listen_on 443 " ssl http2"
+  cat <<CONF
+    server_name $1;
+    ssl_certificate /etc/letsencrypt/live/$1/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/$1/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:tasma_ssl:10m;
 CONF
-)
+  site_body "$2"; echo "}"
+}
+
+write_nginx() {
+  local kind=panel d others=()
+  [ "$ROLE" = node ] && kind=node
+  if has_cert "${TASMA_DOMAIN:-}"; then setenv TASMA_HTTPS 1; else setenv TASMA_HTTPS 0; fi
+  if [ "$ROLE" = main ]; then
+    if has_cert "${TASMA_VIDEO_DOMAIN:-}"; then setenv TASMA_VIDEO_HTTPS 1; else setenv TASMA_VIDEO_HTTPS 0; fi
+    # Avvalgi domenlar: ularga qo'yilgan player kodlari ishlayveradi
+    for d in ${TASMA_VIDEO_DOMAIN:-} ${TASMA_OLD_DOMAINS//,/ }; do
+      if has_cert "$d" && [ "$d" != "${TASMA_DOMAIN:-}" ]; then others+=("$d"); fi
+    done
   fi
-  main="${main/__PANEL__/"$panel"}"
   {
-    echo "# tasma tomonidan yozilgan. O'zgartirish: tasma domain"
+    echo "# tasma tomonidan yozilgan, qo'lda o'zgartirilmasin"
     echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; }'
     if [ "$ROLE" = node ]; then
       # Kesh diskning 40 foizigacha: qolgani doimiy nusxalar uchun
@@ -96,25 +126,20 @@ CONF
       echo "proxy_cache_path $DATA/cache levels=1:2 keys_zone=tasma_seg:50m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 40 / 100 + 200 ))m inactive=14d use_temp_path=off;"
     fi
     echo 'log_format tasma_stat "$msec $tasma_vid $tasma_who $tasma_file $bytes_sent $request_time $status";'
-    echo "server {"
-    echo "    listen 80$def;"; [ -n "$v6" ] && echo "    listen [::]:80$def;"
-    echo "    server_name $name;"
-    if [ "$TASMA_HTTPS" = 1 ]; then
-      echo "    location ^~ /.well-known/acme-challenge/ { root $ACME; }"
-      echo "    location / { return 301 https://$TASMA_DOMAIN\$request_uri; }"
-      echo "}"
-      echo "server {"
-      echo "    listen 443 ssl http2;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl http2;"
-      echo "    server_name $name;"
-      echo "    ssl_certificate $cert/fullchain.pem;"
-      echo "    ssl_certificate_key $cert/privkey.pem;"
-      echo "    ssl_protocols TLSv1.2 TLSv1.3;"
-      echo "    ssl_session_cache shared:tasma_ssl:10m;"
-    else
-      echo "    location ^~ /.well-known/acme-challenge/ { root $ACME; }"
-    fi
-    echo "$main"
+    echo "server {"; listen_on 80 " default_server"
+    echo "    server_name ${TASMA_DOMAIN:-_};"
+    echo "    location ^~ /.well-known/acme-challenge/ { root $ACME; }"
+    if [ "$TASMA_HTTPS" = 1 ]; then echo "    location / { return 301 https://$TASMA_DOMAIN\$request_uri; }"; else site_body $kind; fi
     echo "}"
+    if [ ${#others[@]} -gt 0 ]; then
+      echo "server {"; listen_on 80
+      echo "    server_name ${others[*]};"
+      echo "    location ^~ /.well-known/acme-challenge/ { root $ACME; }"
+      echo "    location / { return 301 https://\$host\$request_uri; }"
+      echo "}"
+    fi
+    if [ "$TASMA_HTTPS" = 1 ]; then https_site "$TASMA_DOMAIN" $kind; fi
+    for d in ${others[@]+"${others[@]}"}; do https_site "$d" public; done
   } > "$SITE.new"
   chmod 640 "$SITE.new"
   if [ -f "$SITE" ]; then cp -p "$SITE" "$SITE.old"; fi
@@ -150,18 +175,29 @@ get_cert() { # get_cert DOMEN EMAIL : xato bo'lsa, sababi WHY ga yoziladi
   rm -f "$log"; return 1
 }
 
-change_domain() { # avval sertifikat olinadi: xato bo'lsa, eski manzil ishlayveradi
-  get_cert "$1" "$2" || return 1
-  setenv TASMA_DOMAIN "$1"; setenv TASMA_EMAIL "$2"
+change_domain() { # change_domain panel|video DOMEN EMAIL : avval sertifikat, xato bo'lsa, eski manzil ishlayveradi
+  local key=TASMA_DOMAIN old d keep=""
+  if [ "$1" = video ]; then key=TASMA_VIDEO_DOMAIN; fi
+  get_cert "$2" "$3" || return 1
+  old="${!key:-}"
+  if [ "$ROLE" = main ]; then
+    for d in $old ${TASMA_OLD_DOMAINS//,/ }; do
+      if [ "$d" != "$2" ] && has_cert "$d"; then keep="$keep${keep:+,}$d"; fi
+    done
+    setenv TASMA_OLD_DOMAINS "$keep"
+  fi
+  setenv "$key" "$2"
+  if [ -n "$3" ]; then setenv TASMA_EMAIL "$3"; fi
   write_nginx
 }
 
 get_ssl() {
-  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain video.sayt.uz"; return 1; }
-  if get_cert "$TASMA_DOMAIN" "${TASMA_EMAIL:-}"; then
+  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain panel.sayt.uz"; return 1; }
+  if get_cert "$TASMA_DOMAIN" "${TASMA_EMAIL:-}" && { [ -z "${TASMA_VIDEO_DOMAIN:-}" ] || get_cert "$TASMA_VIDEO_DOMAIN" "${TASMA_EMAIL:-}"; }; then
     write_nginx
-    echo "HTTPS yoqildi: https://$TASMA_DOMAIN"
+    echo "HTTPS yoqildi: https://$TASMA_DOMAIN${TASMA_VIDEO_DOMAIN:+ va https://$TASMA_VIDEO_DOMAIN}"
   else
+    if has_cert "$TASMA_DOMAIN"; then write_nginx; fi
     echo; echo "$WHY"; echo "To'g'rilagach, paneldagi “Domenlar” bo'limidan ulang yoki shu buyruqni bering: tasma ssl"
     return 1
   fi
@@ -175,15 +211,16 @@ job_status() { # job_status domain|update HOLAT QIYMAT XABAR
 }
 domain_status() { job_status domain "$@"; }
 domain_request() {
-  local data dom mail
+  local data dom mail kind
   mkdir -p /run/tasma
   data=$(head -c 600 "$DATA/domain.request" 2>/dev/null | tr -d '\0' || true); rm -f "$DATA/domain.request"
-  dom=$(sed -n 1p <<<"$data"); mail=$(sed -n 2p <<<"$data")
+  dom=$(sed -n 1p <<<"$data"); mail=$(sed -n 2p <<<"$data"); kind=$(sed -n 3p <<<"$data")
+  if [ "$kind" != video ] || [ "$ROLE" = node ]; then kind=panel; fi
   [[ "$dom" =~ $DOMAIN_RE ]] || { domain_status error "" "Domen noto‘g‘ri yozilgan."; return 0; }
   [[ -z "$mail" || "$mail" =~ $EMAIL_RE ]] || mail=""
   REQ="$dom"; trap 'domain_status error "$REQ" "Domen ulanmadi. Batafsil: serverda journalctl -u tasma-domain"' EXIT
   domain_status running "$dom"
-  if change_domain "$dom" "$mail"; then domain_status ok "$dom"; else domain_status error "$dom" "$WHY"; fi
+  if change_domain "$kind" "$dom" "$mail"; then domain_status ok "$dom"; else domain_status error "$dom" "$WHY"; fi
   trap - EXIT
 }
 
@@ -266,9 +303,10 @@ import os, common as c
 from werkzeug.security import generate_password_hash as h
 c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], method="pbkdf2:sha256")); con.execute("DELETE FROM login_fails")'
     echo "Panel paroli: $new" ;;
-  domain)
-    [[ "${2:-}" =~ $DOMAIN_RE ]] && [[ -z "${3:-}" || "$3" =~ $EMAIL_RE ]] || { echo "Namuna: tasma domain video.sayt.uz email@sayt.uz"; exit 1; }
-    if change_domain "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
+  domain|video-domain)
+    [[ "${2:-}" =~ $DOMAIN_RE ]] && [[ -z "${3:-}" || "$3" =~ $EMAIL_RE ]] || { echo "Namuna: tasma $1 nom.sayt.uz email@sayt.uz"; exit 1; }
+    kind=panel; if [ "$1" = video-domain ] && [ "$ROLE" = main ]; then kind=video; fi
+    if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
   domain-request) domain_request ;;
   ssl) get_ssl ;;
   nginx) write_nginx ;;
@@ -287,7 +325,8 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
   *) cat <<'H'
 tasma password [yangi]           panel parolini almashtirish
-tasma domain video.sayt.uz       server domenini almashtirish va SSL olish
+tasma domain panel.sayt.uz       panel domenini almashtirish va SSL olish
+tasma video-domain video.sayt.uz tomoshabinlar uchun alohida domen
 tasma ssl                        SSL sertifikatni qayta so'rash
 tasma update                     eng yangi versiyaga yangilash (avval zaxira nusxa olinadi)
 tasma rollback                   oxirgi yangilashdan oldingi versiyaga qaytish

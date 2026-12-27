@@ -2,9 +2,7 @@
 
     python3 tests/nodes.py https://video.tasma.test PAROL
 """
-import json
 import os
-import re
 import socket
 import subprocess
 import sys
@@ -16,6 +14,7 @@ import e2e
 from e2e import BASE, TIME, WORK, check, make, wait
 from playwright.sync_api import sync_playwright
 
+VIDEO = "cdn.tasma.test"
 NAMES = {"n1": "n1.tasma.test", "n2": "n2.tasma.test"}
 
 
@@ -29,7 +28,7 @@ def sh(box, cmd, ok=True):
 def main():
     # Shovqinli tasvir: bitreyt haqiqiy filmdagidek yuqori chiqsin
     film = make("Katta.Film.1080p.mkv", 90, [("uzb", 440), ("rus", 880)])
-    rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in [BASE.split("/")[2], *NAMES.values()]]
+    rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in [BASE.split("/")[2], VIDEO, *NAMES.values()]]
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=e2e.CHROME, args=[
             "--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]),
@@ -85,7 +84,7 @@ def main():
 
         # ---- tomoshabinlar
         with open(os.path.join(WORK, "v.html"), "w") as f:
-            f.write('<!doctype html><body style="margin:0"><iframe src="%s/v/%s" allow="autoplay" style="width:100%%;height:560px;border:0"></iframe>' % (BASE, vid))
+            f.write('<!doctype html><body style="margin:0"><iframe src="%s/v/%s" allow="autoplay" style="width:100%%;height:560px;border:0"></iframe>' % ("https://" + VIDEO, vid))
         import functools
         import http.server
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=WORK)
@@ -105,7 +104,7 @@ def main():
         hosts = lambda pg: {u.split("/")[2] for u in pg.seg}
 
         a, fa = viewer()
-        check("havola panelniki, video node’dan", wait(lambda: fa.evaluate(TIME) > 2, 30) and hosts(a) == {NAMES[home]}, (fa.url[:60], hosts(a)))
+        check("havola video domenida, video node’dan", wait(lambda: fa.evaluate(TIME) > 2, 30) and hosts(a) == {NAMES[home]}, (fa.url[:60], hosts(a)))
 
         # Nusxa turgan server "to'ldi": keyingi tomoshabinlar kesh node'ga
         api("PATCH", "/api/nodes/" + ids[home], {"capacity": 1})
@@ -154,7 +153,7 @@ def main():
         sh(away, "echo 0.9.0 > /opt/tasma/VERSION; systemctl restart tasma-node")
         want = open(os.path.join(os.path.dirname(__file__), "..", "app", "VERSION")).read().strip()
         check("node paneldan keyin o‘zi yangilandi", wait(lambda: sh(away, "cat /opt/tasma/VERSION").stdout.strip() == want
-              and "Ishlayapti" and node(away)["version"] == want, 150, 3), node(away)["version"])
+              and node(away)["version"] == want, 150, 3), node(away)["version"])
         check("yangilangan node sog‘lom", sh(away, "tasma test").returncode == 0)
         r = page.evaluate("async u => { const r = await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}); return r.status }", "/api/nodes/" + ids[home])
         check("yagona nusxasi bor serverni bilmay olib tashlab bo‘lmaydi", r == 409, r)
@@ -165,6 +164,17 @@ def main():
         g, fg = viewer()
         check("oxirida ham video ochiladi", wait(lambda: fg.evaluate(TIME) > 2, 30) and hosts(g) == {NAMES[away]}, hosts(g))
         check("panelda xato yo‘q", not errors, errors)
+        g.context.close()
+
+        # ---- panel domeni almashadi: node yo'qolmaydi, eski domendagi havola ishlayveradi
+        r = sh("panel", "tasma domain panel2.tasma.test")
+        check("panel domeni almashdi", r.returncode == 0, r.stdout[-200:])
+        seen = lambda: sh("panel", """cd /opt/tasma && python3 -c "import sqlite3,time; print(time.time()-sqlite3.connect('/var/lib/tasma/tasma.db').execute('select max(seen) from nodes').fetchone()[0])" """).stdout
+        time.sleep(15)
+        check("node yangi domenni o‘zi topdi", wait(lambda: float(seen() or 99) < 12, 60, 3), seen())
+        check("eski domenda panel yo‘q, player bor", ctx.request.get(BASE + "/login").status == 404
+              and ctx.request.get(BASE + "/v/" + vid, headers={"Referer": "http://film.test/", "Sec-Fetch-Dest": "iframe"}).status == 200)
+        check("yangi domenda panel bor", "panel2" in ctx.request.get("https://panel2.tasma.test/").url and ctx.request.get("https://panel2.tasma.test/").status == 200)
         browser.close()
     print("\n%d ta o‘tdi, %d ta xato" % (len(e2e.passed), len(e2e.failed)))
     sys.exit(1 if e2e.failed else 0)
