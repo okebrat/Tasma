@@ -1,0 +1,226 @@
+"""O'rnatilgan serverni haqiqiy Chrome orqali tekshiradi.
+
+    python3 tests/e2e.py https://video.tasma.test PAROL
+
+film.test (ruxsatli) va evil.test (begona) saytlari 9000-portda ochiladi,
+barcha *.test nomlari 127.0.0.1 ga yo'naltiriladi.
+"""
+import functools
+import http.server
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from playwright.sync_api import sync_playwright
+
+BASE, PASSWORD = sys.argv[1].rstrip("/"), sys.argv[2]
+CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
+CI = os.environ.get("GITHUB_ACTIONS") == "true"
+WORK = tempfile.mkdtemp()
+failed, passed = [], []
+
+
+def check(name, good, info=""):
+    (passed if good else failed).append(name)
+    print("%s %s %s" % ("✓" if good else "✗", name, info), flush=True)
+    if CI and not good:
+        print("::error title=e2e::%s | %s" % (name, str(info).replace("\n", " ")[:600]), flush=True)
+
+
+def wait(fn, secs=30, step=0.25):
+    end = time.time() + secs
+    while time.time() < end:
+        v = fn()
+        if v:
+            return v
+        time.sleep(step)
+    return fn()
+
+
+def make(name, secs, tones, size="1920x1080"):
+    path = os.path.join(WORK, name)
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=%s:r=24:d=%d" % (size, secs)]
+    for _, hz in tones:
+        cmd += ["-f", "lavfi", "-i", "sine=%d:d=%d" % (hz, secs)]
+    cmd += ["-map", "0"]
+    for i in range(len(tones)):
+        cmd += ["-map", str(i + 1), "-metadata:s:a:%d" % i, "language=" + tones[i][0]]
+    subprocess.run(cmd + ["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", path], check=True)
+    return path
+
+
+FREQ = """async () => {
+  const v = document.querySelector('video');
+  if (!window.__an) {
+    const c = new AudioContext(); await c.resume();
+    window.__an = c.createAnalyser(); __an.fftSize = 8192; __an.smoothingTimeConstant = 0;
+    c.createMediaElementSource(v).connect(__an); __an.connect(c.destination);
+  }
+  await new Promise(r => setTimeout(r, 700));
+  const d = new Float32Array(__an.frequencyBinCount); __an.getFloatFrequencyData(d);
+  let k = 0; d.forEach((x, i) => { if (x > d[k]) k = i; });
+  return d[k] < -90 ? 0 : Math.round(k * __an.context.sampleRate / __an.fftSize);
+}"""
+TIME = "() => document.querySelector('video').currentTime"
+near = lambda got, want: abs(got - want) < 25
+
+
+def main():
+    film = make("Film.2024.1080p.mkv", 60, [("rus", 440), ("uzb", 880), ("eng", 1320)])
+    eps = [make("Serial.S01E0%d.avi" % n, 12, [("uzb", 440 * n)], "640x360") for n in (1, 2)]
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, args=[
+            "--host-resolver-rules=MAP *.test 127.0.0.1", "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+        ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1000, "height": 700})
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        # ---- panel: kirish, domen, yuklash
+        page.goto(BASE)
+        page.fill("input[type=password]", PASSWORD)
+        page.click("button")
+        page.wait_for_selector("#nav")
+        page.click("#nav >> text=Domenlar")
+        page.fill("main input", "https://film.test/")
+        page.click("main button.main")
+        check("domen qo‘shildi", wait(lambda: "film.test" in page.inner_text("main"), 10))
+        page.click("#nav >> text=Videolar")
+        with page.expect_file_chooser() as fc:
+            page.click("text=Video yuklash")
+        fc.value.set_files(film)
+
+        def api(method, path, data=None):
+            return page.evaluate("""async ([m, u, d]) => { const r = await fetch(u, {method: m,
+                headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: d ? JSON.stringify(d) : undefined});
+                return r.json(); }""", [method, path, data])
+
+        sid = api("POST", "/api/series", {"title": "Sinov seriali"})["id"]
+        wait(lambda: page.locator(".item:has-text('Film 2024')").count(), 30)
+        page.reload()
+        page.click("#nav >> text=Seriallar")
+        page.click(".item")
+        with page.expect_file_chooser() as fc:
+            page.click("text=Qismlarni yuklash")
+        fc.value.set_files(eps)
+
+        def ready():
+            vs = api("GET", "/api/state")["videos"]
+            bad = [v for v in vs if v["status"] == "error"]
+            return vs if bad or (len(vs) >= 3 and all(v["status"] == "ready" for v in vs)) else None
+        videos = wait(ready, 420, 2) or []
+        check("hamma video tayyorlandi", len(videos) >= 3 and all(v["status"] == "ready" for v in videos),
+              [(v["filename"], v["status"], v["error"]) for v in videos])
+        v = [x for x in videos if x["filename"].startswith("Film")][0]
+        check("sifatlar", v["levels"] == [1080, 720, 480, 360], v["levels"])
+        check("ovoz tartibi", [a["lang"] for a in v["audio"]] == ["ru", "uz", "en"], [a["name"] for a in v["audio"]])
+        series = [s for s in api("GET", "/api/state")["series"] if s["id"] == sid][0]
+        check("serial qismlari", [(e["season"], e["episode"]) for e in series["episodes"]] == [(1, 1), (1, 2)], series["episodes"])
+        check("panelda xato yo‘q", not errors, errors)
+        page.close()
+        ctx.close()
+
+        # ---- saytlar
+        for name, path, extra in (("v", "/v/" + v["id"], ""), ("s", "/s/" + sid, ""), ("n", "/v/" + v["id"], "referrerpolicy=no-referrer")):
+            with open(os.path.join(WORK, name + ".html"), "w") as f:
+                f.write('<!doctype html><body style="margin:0"><iframe %s src="%s%s" allow="autoplay; fullscreen" '
+                        'style="width:100%%;height:560px;border:0"></iframe>' % (extra, BASE, path))
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=WORK)
+        handler.func.log_message = lambda *a: None
+        threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 9000), handler).serve_forever, daemon=True).start()
+
+        def site(url):
+            c = browser.new_context(ignore_https_errors=True, viewport={"width": 1000, "height": 600})
+            pg = c.new_page()
+            pg.reqs, pg.errs = [], []
+            pg.on("request", lambda r: pg.reqs.append(r.url))
+            pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+            pg.goto(url)
+            time.sleep(2)
+            fr = [f for f in pg.frames if f != pg.main_frame]
+            return pg, (fr[0] if fr else None)
+
+        def text(fr):
+            try:
+                return fr.inner_text("body", timeout=3000)
+            except Exception as e:
+                return "blok: " + str(e)[:80]
+
+        pg, fr = site("http://evil.test:9000/v.html")
+        check("begona sayt: yopiq", "bu saytda ochilmaydi" in text(fr), text(fr))
+        pg.context.close()
+        if BASE.startswith("https"):
+            pg, fr = site("http://evil.test:9000/n.html")
+            check("begona sayt, referer yashirilgan: yopiq", not fr.locator("#player").count(), text(fr)[:80])
+            pg.context.close()
+            pg, fr = site("http://film.test:9000/n.html")
+            check("ruxsatli sayt, referer yashirilgan: ochiq", fr.locator("#player").count() == 1, text(fr)[:80])
+            pg.context.close()
+
+        # ---- player: haqiqiy hls.js
+        pg, fr = site("http://film.test:9000/v.html")
+        check("hls.js yuklandi", fr.evaluate("() => window.Hls && Hls.isSupported() ? Hls.version : ''"),
+              fr.evaluate("() => window.Hls && Hls.version"))
+        check("bosishdan oldin video yuklanmaydi", not [u for u in pg.reqs if ".ts" in u], [u[-40:] for u in pg.reqs][-3:])
+        fr.click("#big")
+        check("video ijro etildi", wait(lambda: fr.evaluate(TIME) > 2, 30), fr.evaluate(TIME))
+        check("boshida ruscha ovoz", near(fr.evaluate(FREQ), 440), fr.evaluate(FREQ))
+        for lang, hz in (("O‘zbekcha", 880), ("English", 1320), ("Русский", 440)):
+            fr.hover("video")
+            fr.click("#aud")
+            fr.click("#menu button:has-text('%s')" % lang)
+            got = wait(lambda: near(fr.evaluate(FREQ), hz), 25)
+            check("ovoz almashdi: " + lang, got and lang in fr.inner_text("#aud"), (fr.evaluate(FREQ), fr.inner_text("#aud")))
+        for q in ("360p", "1080p"):
+            fr.hover("video")
+            fr.click("#qual")
+            fr.click("#menu button:text-is('%s')" % q)
+            h = wait(lambda: fr.evaluate("() => document.querySelector('video').videoHeight") == int(q[:-1]), 40)
+            check("sifat almashdi: " + q, h and fr.inner_text("#qual") == q,
+                  (fr.evaluate("() => document.querySelector('video').videoHeight"), fr.inner_text("#qual")))
+        fr.evaluate("() => { document.querySelector('video').currentTime = 45 }")
+        check("oldinga surildi", wait(lambda: fr.evaluate(TIME) > 46.5, 25), fr.evaluate(TIME))
+        seg = [u for u in pg.reqs if ".ts" in u][-1]
+        check("player xatosiz", not pg.errs and not fr.locator("#note:visible").count(), pg.errs)
+        pg.context.close()
+
+        # ---- havola himoyasi
+        c = browser.new_context(ignore_https_errors=True)
+        pg = c.new_page()
+        st = lambda u: pg.goto(u).status
+        check("to‘g‘ridan ochish yopiq", st(BASE + "/v/" + v["id"]) == 403)
+        parts = seg.split("/")
+        parts[4] = ("A" if parts[4][0] != "A" else "B") + parts[4][1:]
+        check("soxta imzo yopiq", st("/".join(parts).replace(".ts", ".m3u8").replace(parts[-1].replace(".ts", ".m3u8"), "index.m3u8")) == 403)
+        check("m3u8 begona domenga yopiq", c.request.get(BASE + "/v/" + v["id"] + ".m3u8", headers={"Origin": "https://evil.test"}).status == 403)
+        r = c.request.get(BASE + "/v/" + v["id"] + ".m3u8", headers={"Origin": "https://film.test"})
+        check("m3u8 ruxsatli domenga ochiq", r.status == 200 and "#EXT-X-MEDIA" in r.text() and re.search(r"/hls/", r.url) is not None, (r.status, r.url[:90]))
+        c.close()
+
+        # ---- serial: keyingi qism o'zi boshlanadi
+        pg, fr = site("http://film.test:9000/s.html")
+        fr.click("#big")
+        wait(lambda: fr.evaluate(TIME) > 1, 30)
+        fr.evaluate("() => { document.querySelector('video').currentTime = 10.5 }")
+        nxt = wait(lambda: "2-qism" in fr.inner_text("#sub") and fr.evaluate(TIME) > 1, 40)
+        check("keyingi qism o‘zi boshlandi", nxt, (fr.inner_text("#sub"), fr.evaluate(TIME)))
+        check("serial xatosiz", not pg.errs, pg.errs)
+        browser.close()
+
+    print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))
+    if CI:
+        print("::notice title=e2e::%d ta o‘tdi, %d ta xato. %s" % (len(passed), len(failed), "; ".join(passed)))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        check("sinov oxirigacha bormadi", False, "%s | o‘tgan: %d" % (e, len(passed)))
+        raise

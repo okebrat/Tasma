@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><title>Tasma</title>
+<link rel="stylesheet" href="{{ asset('panel.css') }}"></head>
+<body>
+<nav id="nav">
+  <strong>Tasma</strong>
+  <a href="#videolar">Videolar</a><a href="#seriallar">Seriallar</a><a href="#domenlar">Domenlar</a><a href="#sozlamalar">Sozlamalar</a>
+  <div id="disk"></div>
+</nav>
+<main id="main"></main>
+<dialog id="sheet"><div id="sheetbody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="pick" multiple hidden accept="video/*,.mkv,.avi,.ts,.m2ts,.mts,.vob,.flv,.wmv,.mov,.mp4,.webm,.mpg,.mpeg,.m4v,.3gp,.ogv,.rmvb,.divx,.mxf">
+<script src="{{ asset('panel.js') }}"></script>
+</body></html>

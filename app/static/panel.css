@@ -1,0 +1,89 @@
+/* Ranglar montaj stolidan: tasvir yo'laklari ko'k, ovoz yo'laklari yashil */
+:root{--paper:#e8edf0;--sheet:#fff;--ink:#16212a;--mute:#566874;--line:#cbd5dc;--video:#3a57d6;--video-soft:#dbe2fb;--audio:#127a5e;--audio-soft:#d2ece4;--bad:#b3261e;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--paper:#121a20;--sheet:#1a242c;--ink:#e6edf1;--mute:#9aabb6;--line:#32414c;--video:#8ea2ff;--video-soft:#29356a;--audio:#5fcfae;--audio-soft:#173f35;--bad:#ff9a90;--on:#10161b}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scrollbar-gutter:stable}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:1.5rem;line-height:1.2;margin:0;letter-spacing:-.01em}h2{font-size:1.05rem;margin:0}
+p{margin:0}.mute{color:var(--mute)}.small{font-size:.88rem}.err{color:var(--bad)}
+a{color:var(--video)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:42px;background:var(--sheet)}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--video);border-color:var(--video);color:var(--on);font-weight:600}
+button.link{border:0;background:none;color:var(--video);padding:8px 0;font-weight:600}
+button.danger{color:var(--bad)}
+input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:42px}
+textarea{resize:vertical;font-size:.85rem;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.45}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--video);margin:0;flex:none}
+:focus-visible{outline:2px solid var(--video);outline-offset:2px}
+label{display:block}
+
+nav{position:fixed;z-index:5;background:var(--sheet)}
+nav a{color:var(--mute);text-decoration:none;font-weight:600}
+nav a[aria-current]{color:var(--video)}
+@media(max-width:819px){
+  nav{inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  nav strong,nav #disk{display:none}
+  nav a{text-align:center;padding:15px 2px;font-size:.84rem;border-top:3px solid transparent;margin-top:-1px}
+  nav a[aria-current]{border-color:var(--video)}
+  main{padding:20px 16px 110px}
+}
+@media(min-width:820px){
+  nav{inset:0 auto 0 0;width:210px;border-right:1px solid var(--line);padding:24px 14px;display:flex;flex-direction:column;gap:2px}
+  nav strong{padding:0 12px 16px;font-size:1.1rem}
+  nav a{padding:9px 12px;border-radius:6px}
+  nav a[aria-current]{background:var(--video-soft)}
+  nav #disk{margin-top:auto;padding:0 12px}
+  main{margin-left:210px;padding:32px 36px 60px;max-width:1000px}
+}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.top>div{display:flex;gap:8px;flex-wrap:wrap}
+.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0}
+.meter i{display:block;height:100%;background:var(--mute)}
+main.drop{outline:3px dashed var(--video);outline-offset:-10px}
+
+.rows{border-top:1px solid var(--line)}
+.item{display:grid;grid-template-columns:116px 1fr;grid-template-rows:auto auto 1fr;gap:4px 14px;padding:14px 0;border-bottom:1px solid var(--line);width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none;align-items:start}
+.item .pic{grid-row:span 3;aspect-ratio:16/9;width:100%;background:var(--line) center/cover;border-radius:4px;align-self:start}
+.item b{font-weight:600;overflow-wrap:anywhere;line-height:1.35}
+@media(min-width:560px){.item{grid-template-columns:176px 1fr}}
+
+/* Yo'laklar: sifatlar va tillar montaj lentasi ko'rinishida */
+.tracks{display:grid;gap:3px;margin-top:4px;min-width:0}
+.tracks div{display:flex;gap:3px;flex-wrap:wrap}
+.tracks i{font-style:normal;font-size:.78rem;font-weight:600;line-height:1;padding:5px 8px;border-radius:3px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tracks .v i{background:var(--video-soft);color:var(--video)}
+.tracks .a i{background:var(--audio-soft);color:var(--audio)}
+.lane{height:18px;border-radius:3px;background:var(--line);overflow:hidden;position:relative;margin-top:5px}
+.lane i{position:absolute;inset:0 auto 0 0;background:var(--video)}
+.lane.up i{background:var(--audio)}
+
+.empty{padding:44px 16px;text-align:center;border:2px dashed var(--line);border-radius:8px;display:grid;gap:10px;justify-items:center}
+.empty p{max-width:44ch}
+form.inline{display:flex;gap:8px}form.inline input{flex:1;min-width:0}form.inline button{flex:none}
+.line{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.field{display:grid;gap:6px;padding:18px 0;border-bottom:1px solid var(--line);max-width:620px}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}.checks label,.check{display:flex;gap:8px;align-items:center}
+
+dialog{border:0;padding:0;color:inherit;background:var(--sheet);width:min(680px,100%);max-width:none;max-height:none;margin:0 0 0 auto;height:100dvh;overflow:auto}
+dialog::backdrop{background:rgba(8,14,18,.55)}
+#sheetbody{padding:16px 18px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+#sheetbody .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--sheet);padding:6px 0;z-index:2;margin:-8px 0 -8px}
+#sheetbody .bar h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheetbody section{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#sheetbody iframe{width:100%;aspect-ratio:16/9;border:0;background:#000;border-radius:4px;display:block}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.aud{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.aud button,.ep button{padding:0;width:42px;min-height:42px}
+.aud .hid{grid-column:2/-1;margin-bottom:8px}
+.ep{display:grid;grid-template-columns:62px 62px minmax(0,1fr) 42px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.ep .file{grid-column:1/-1;font-size:.85rem;color:var(--mute);overflow-wrap:anywhere}
+.ep.th{padding:0;border:0;font-size:.82rem;color:var(--mute)}
+.pick{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.pick span{flex:1}
+#toast{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--paper);padding:11px 18px;border-radius:6px;max-width:calc(100vw - 32px);width:max-content}
+body.login{min-height:100vh;display:grid;place-content:center;padding:20px}
+body.login form{display:grid;gap:16px;width:min(320px,88vw)}
+body.login label{display:grid;gap:6px}

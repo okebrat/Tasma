@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Tasma boshqaruvi. Buyruqlar ro'yxati: tasma
+set -euo pipefail
+APP=/opt/tasma; ENVF=/etc/tasma/env; DATA=/var/lib/tasma
+SITE=/etc/nginx/sites-available/tasma; ACME=/var/www/letsencrypt
+
+[ "$(id -u)" = 0 ] || { echo "root sifatida ishga tushiring: sudo tasma $*"; exit 1; }
+set -a; . "$ENVF"; set +a
+
+setenv() { # setenv KALIT QIYMAT
+  sed -i "/^$1=/d" "$ENVF"; echo "$1=$2" >> "$ENVF"; export "$1=$2"
+}
+as_app() { ( umask 027; cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 HOME="$DATA" "$@" ); }
+
+write_nginx() {
+  local cert="/etc/letsencrypt/live/${TASMA_DOMAIN:-none}" v6="" name="${TASMA_DOMAIN:-_}" def=""
+  [ -s /proc/net/if_inet6 ] && v6=1
+  [ -z "${TASMA_DOMAIN:-}" ] && def=" default_server"
+  if [ -n "${TASMA_DOMAIN:-}" ] && [ -s "$cert/fullchain.pem" ]; then setenv TASMA_HTTPS 1; else setenv TASMA_HTTPS 0; fi
+  local main
+  main=$(cat <<CONF
+    client_max_body_size 40m;
+    server_tokens off;
+    gzip on;
+    gzip_types text/css application/javascript text/javascript application/json application/vnd.apple.mpegurl;
+
+    location ^~ /static/ {
+        alias $APP/static/;
+        expires 30d;
+    }
+
+    # /hls/<imzo>/<muddat>/<video>/<fayl> : imzosiz yoki eskirgan havola yopiq
+    location ~ ^/hls/(?<tasma_tok>[A-Za-z0-9_-]+)/(?<tasma_exp>[0-9]+)/(?<tasma_vid>[a-z0-9]+)/(?<tasma_file>[a-z0-9_./]+)\$ {
+        secure_link \$tasma_tok,\$tasma_exp;
+        secure_link_md5 "\$secure_link_expires\$tasma_vid $TASMA_LINK_SECRET";
+        if (\$secure_link = "") { return 403; }
+        if (\$secure_link = "0") { return 410; }
+        alias $DATA/hls/\$tasma_vid/\$tasma_file;
+        types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; image/jpeg jpg; }
+        add_header Access-Control-Allow-Origin * always;
+        add_header Cache-Control \$tasma_cache always;
+        access_log off;
+        sendfile on;
+        tcp_nopush on;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8099;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 180s;
+    }
+CONF
+)
+  {
+    echo "# tasma tomonidan yozilgan. O'zgartirish: tasma domain"
+    echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; }'
+    echo "server {"
+    echo "    listen 80$def;"; [ -n "$v6" ] && echo "    listen [::]:80$def;"
+    echo "    server_name $name;"
+    if [ "$TASMA_HTTPS" = 1 ]; then
+      echo "    location ^~ /.well-known/acme-challenge/ { root $ACME; }"
+      echo "    location / { return 301 https://$TASMA_DOMAIN\$request_uri; }"
+      echo "}"
+      echo "server {"
+      echo "    listen 443 ssl http2;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl http2;"
+      echo "    server_name $name;"
+      echo "    ssl_certificate $cert/fullchain.pem;"
+      echo "    ssl_certificate_key $cert/privkey.pem;"
+      echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+      echo "    ssl_session_cache shared:tasma_ssl:10m;"
+    else
+      echo "    location ^~ /.well-known/acme-challenge/ { root $ACME; }"
+    fi
+    echo "$main"
+    echo "}"
+  } > "$SITE.new"
+  chmod 640 "$SITE.new"
+  if [ -f "$SITE" ]; then cp -p "$SITE" "$SITE.old"; fi
+  mv "$SITE.new" "$SITE"
+  ln -sfn "$SITE" /etc/nginx/sites-enabled/tasma
+  # Ubuntu'ning bo'sh "Welcome to nginx" sahifasi 80-portni band qilmasin
+  if [ -L /etc/nginx/sites-enabled/default ]; then rm -f /etc/nginx/sites-enabled/default; fi
+  if ! nginx -t 2>/tmp/tasma-nginx.err; then
+    cat /tmp/tasma-nginx.err
+    if [ -f "$SITE.old" ]; then mv "$SITE.old" "$SITE"; fi
+    echo "nginx sozlamasi qabul qilinmadi."; exit 1
+  fi
+  systemctl reload-or-restart nginx
+  systemctl restart tasma-web
+}
+
+get_ssl() {
+  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain video.sayt.uz"; return 1; }
+  mkdir -p "$ACME"
+  local mail=(--register-unsafely-without-email)
+  [ -n "${TASMA_EMAIL:-}" ] && mail=(--email "$TASMA_EMAIL")
+  if certbot certonly --webroot -w "$ACME" -d "$TASMA_DOMAIN" --cert-name "$TASMA_DOMAIN" "${mail[@]}" \
+      --agree-tos --non-interactive --keep-until-expiring --deploy-hook "systemctl reload nginx"; then
+    write_nginx
+    echo "HTTPS yoqildi: https://$TASMA_DOMAIN"
+  else
+    echo
+    echo "SSL sertifikat olinmadi. Odatda sababi: $TASMA_DOMAIN hali shu serverning IP manziliga yo'naltirilmagan."
+    echo "DNS'da A yozuvini to'g'rilab, keyin shu buyruqni bering: tasma ssl"
+    return 1
+  fi
+}
+
+case "${1:-}" in
+  password)
+    new="${2:-}"
+    [ -n "$new" ] || new=$(python3 -c 'import secrets;print("-".join(secrets.token_hex(3) for _ in range(3)))')
+    [ "${#new}" -ge 10 ] || { echo "Parol kamida 10 belgidan iborat bo'lsin."; exit 1; }
+    as_app env NEWPASS="$new" python3 -c '
+import os, common as c
+from werkzeug.security import generate_password_hash as h
+c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], method="pbkdf2:sha256")); con.execute("DELETE FROM login_fails")'
+    echo "Panel paroli: $new" ;;
+  domain)
+    [[ "${2:-}" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$ ]] || { echo "Namuna: tasma domain video.sayt.uz email@sayt.uz"; exit 1; }
+    setenv TASMA_DOMAIN "$2"; [ -n "${3:-}" ] && setenv TASMA_EMAIL "$3"
+    write_nginx; get_ssl ;;
+  ssl) get_ssl ;;
+  nginx) write_nginx ;;
+  update)
+    tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+    curl -fsSL --retry 3 -o "$tmp" https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh
+    bash "$tmp" ;;
+  test) as_app python3 selftest.py ;;
+  restart) systemctl restart tasma-web tasma-worker; systemctl reload-or-restart nginx; echo "Qayta ishga tushdi." ;;
+  status)
+    systemctl --no-pager --lines=0 status tasma-web tasma-worker nginx || true
+    df -h "$DATA" ;;
+  logs) journalctl -u tasma-web -u tasma-worker -n 100 --no-pager ;;
+  *) cat <<'H'
+tasma password [yangi]           panel parolini almashtirish
+tasma domain video.sayt.uz       server domenini almashtirish va SSL olish
+tasma ssl                        SSL sertifikatni qayta so'rash
+tasma update                     eng yangi versiyaga yangilash
+tasma test                       hammasi ishlayotganini tekshirish
+tasma status                     xizmatlar holati va disk
+tasma logs                       oxirgi yozuvlar
+tasma restart                    qayta ishga tushirish
+H
+  ;;
+esac

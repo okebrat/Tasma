@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Kirish – Tasma</title>
+<link rel="stylesheet" href="{{ asset('panel.css') }}"></head>
+<body class="login"><form method="post" action="/login">
+<h1>Tasma</h1>
+<label>Parol<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+{% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+<button class="main">Kirish</button></form></body></html>
