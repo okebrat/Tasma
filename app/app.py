@@ -1,8 +1,10 @@
 """Veb qism: boshqaruv paneli API, player sahifalari, domen tekshiruvi."""
 import json
 import os
+import ipaddress
 import re
 import shutil
+import socket
 import sqlite3
 import time
 from functools import wraps
@@ -170,7 +172,7 @@ def state():
     st = c.get_settings(g.db)
     st.pop("password")
     disk = shutil.disk_usage(c.DATA)
-    return jsonify(videos=videos, series=series, domains=domains, settings=st,
+    return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
                    disk={"free": disk.free, "total": disk.total})
 
 
@@ -456,6 +458,69 @@ def domain_add():
 def domain_del(domain):
     g.db.execute("DELETE FROM domains WHERE domain=?", (domain,))
     return jsonify(ok=True)
+
+
+# ---- serverning o'z domeni --------------------------------------------------
+# Panel root huquqisiz ishlaydi. U domenni faylga yozadi, tasma-domain xizmati
+# (root) uni qayta tekshiradi, SSL sertifikat oladi va nginx'ni sozlaydi.
+
+DOMAIN_REQUEST = os.path.join(c.DATA, "domain.request")
+DOMAIN_STATUS = os.path.join(os.environ.get("TASMA_RUN", "/run/tasma"), "domain.json")
+
+
+def server_ip():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("1.1.1.1", 53))  # paket yuborilmaydi, faqat manzil aniqlanadi
+            ip = s.getsockname()[0]
+        return ip if ipaddress.ip_address(ip).is_global else ""
+    except OSError:
+        return ""
+
+
+def server_info():
+    return {"domain": os.environ.get("TASMA_DOMAIN", ""), "https": os.environ.get("TASMA_HTTPS") == "1",
+            "ip": server_ip()}
+
+
+def domain_job():
+    if os.path.exists(DOMAIN_REQUEST):
+        return {"state": "running", "at": time.time()}
+    try:
+        with open(DOMAIN_STATUS, encoding="utf-8") as f:
+            job = json.load(f)
+    except (OSError, ValueError):
+        return {"state": "none", "at": 0}
+    if job.get("state") == "running" and job.get("at", 0) < time.time() - 600:
+        job["state"] = "none"
+    return job
+
+
+@app.route("/api/server", methods=["GET", "POST"])
+@admin_api
+def server_domain():
+    if request.method == "GET":
+        return jsonify(job=domain_job(), server=server_info())
+    d = c.clean_domain(body().get("domain"), keep_www=True)
+    if not d or re.fullmatch(r"[\d.]+|localhost", d):
+        return bad("Domenni shunday yozing: video.sayt.uz")
+    email = str(body().get("email") or "").strip()
+    if email and not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+", email):
+        return bad("Email noto‘g‘ri yozilgan.")
+    now = server_info()
+    if now["https"] and now["domain"] == d:
+        return bad("Bu domen allaqachon ulangan.")
+    if domain_job()["state"] == "running":
+        return bad("Domen ulanyapti. Tugashini kuting.", 409)
+    try:
+        socket.getaddrinfo(d, 80, type=socket.SOCK_STREAM)
+    except OSError:
+        return bad("%s uchun DNS yozuvi topilmadi. A yozuvini%s qo‘shing. Yangi yozuv 10–30 daqiqada ishga tushadi."
+                   % (d, " (qiymati %s)" % now["ip"] if now["ip"] else ""))
+    with open(DOMAIN_REQUEST + ".new", "w") as f:
+        f.write("%s\n%s\n" % (d, email))
+    os.replace(DOMAIN_REQUEST + ".new", DOMAIN_REQUEST)
+    return jsonify(domain=d)
 
 
 @app.route("/api/settings", methods=["PATCH"])

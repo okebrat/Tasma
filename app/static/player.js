@@ -207,8 +207,8 @@
     season = CFG.items[i].season;
     open(i, savedPos(i), true);
   }
-  $("eps").hidden = !CFG.series || CFG.items.length < 2;
-  $("eps").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
+  $("eps").hidden = $("epsbig").hidden = !CFG.series || CFG.items.length < 2;
+  $("eps").onclick = $("epsbig").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
     var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); };
   $("listx").onclick = function () { $("list").hidden = true; };
   $("nextbig").onclick = function () { jump(cur + 1); };

@@ -158,13 +158,13 @@ def _q(s):
 
 # ---- domenlar ---------------------------------------------------------------
 
-def clean_domain(text):
+def clean_domain(text, keep_www=False):
     """'https://www.Sayt.uz/film' -> 'sayt.uz'. Noto'g'ri bo'lsa None."""
     t = (text or "").strip().lower()
     t = re.sub(r"^[a-z][a-z0-9+.-]*://", "", t)
     t = re.split(r"[/?#]", t)[0].split("@")[-1]
     t = re.sub(r":\d+$", "", t).strip(".")
-    t = re.sub(r"^(\*\.|www\.)", "", t)
+    t = re.sub(r"^\*\." if keep_www else r"^(\*\.|www\.)", "", t)
     try:
         t = t.encode("idna").decode()
     except UnicodeError:

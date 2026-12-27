@@ -7,25 +7,27 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Har qanday format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM va ffmpeg taniydigan boshqa formatlar.
 - **Bir nechta sifat:** videoning o'z sifati va undan pastdagilari (1080p, 720p, 480p, 360p) avtomatik tayyorlanadi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
-- **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Keyingi qism o'zi boshlanadi.
+- **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
 - **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
 - **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
 
 ## O'rnatish
 
-Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va DNS A yozuvi shu serverga yo'naltirilgan domen (masalan `video.sayt.uz`).
+Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va video uchun alohida domen (masalan `video.sayt.uz`). Domenning DNS A yozuvi server IP manziliga yo'naltirilgan bo'lsin.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash -s -- video.sayt.uz email@sayt.uz
+curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
 ```
 
-Email SSL sertifikat (Let's Encrypt) xabarlari uchun, yozmasangiz ham bo'ladi. Oxirida panel manzili va paroli chiqadi.
+O'rnatuvchi domenni so'raydi. Domen tayyor bo'lmasa, bo'sh qoldiring: panel `http://SERVER_IP` manzilida ochiladi va domenni o'sha yerda ulaysiz. SSL sertifikatni (Let's Encrypt) Tasma o'zi oladi. Oxirida panel manzili va paroli chiqadi.
 
 Keyin panelda:
 
-1. **Domenlar** bo'limida video qo'yiladigan saytni qo'shing.
+1. **Domenlar** bo'limida serverning o'z domenini ulang (o'rnatishda kiritmagan bo'lsangiz) va video qo'yiladigan saytlarni qo'shing.
 2. **Videolar** bo'limida faylni yuklang va tayyor bo'lishini kuting.
 3. Videoni ochib, "Saytga qo'yish kodi"ni nusxalang va saytingizga joylang.
+
+Domensiz paytda panel HTTP orqali ishlaydi, parol himoyasiz uzatiladi. Domenni ulagach, sozlamalarda parolni almashtiring.
 
 ## Yangilash
 
@@ -40,7 +42,7 @@ Videolar, sozlamalar va parol joyida qoladi.
 | Buyruq | Vazifasi |
 | --- | --- |
 | `sudo tasma password` | panel parolini almashtirish |
-| `sudo tasma domain video.sayt.uz` | server domenini almashtirish va SSL olish |
+| `sudo tasma domain video.sayt.uz` | server domenini almashtirish va SSL olish (panelda ham bor) |
 | `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
 | `sudo tasma test` | hammasi ishlayotganini tekshirish |
 | `sudo tasma status` | xizmatlar holati va disk |

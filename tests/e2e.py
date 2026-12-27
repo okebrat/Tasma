@@ -2,6 +2,8 @@
 
     python3 tests/e2e.py https://video.tasma.test PAROL
 
+FIRST_URL (masalan http://172.17.0.2) berilsa, server domeni avval shu manzildagi panelda ulanadi.
+
 film.test (ruxsatli) va evil.test (begona) saytlari 9000-portda ochiladi,
 serverning o'zi SERVER_IP manzilida (odatda 127.0.0.1).
 """
@@ -71,7 +73,8 @@ near = lambda got, want: abs(got - want) < 25
 
 def main():
     film = make("Film.2024.1080p.mkv", 60, [("rus", 440), ("uzb", 880), ("eng", 1320)])
-    eps = [make("Serial.S01E0%d.avi" % n, 12, [("uzb", 440 * n)], "640x360") for n in (1, 2)]
+    eps = [make("Serial.S0%dE0%d.avi" % (s, e), 12, [("uzb", hz)], "640x360")
+           for s, e, hz in ((1, 1, 440), (1, 2, 880), (2, 1, 1320))]
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, args=[
@@ -81,15 +84,40 @@ def main():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
-        # ---- panel: kirish, domen, yuklash
-        page.goto(BASE)
-        page.fill("input[type=password]", PASSWORD)
-        page.click("button")
-        page.wait_for_selector("#nav")
+        def login():
+            page.fill("input[type=password]", PASSWORD)
+            page.click("button")
+            page.wait_for_selector("#nav")
+
+        # ---- panel: server domenini ulash (IP orqali kirib)
+        if os.environ.get("FIRST_URL"):
+            page.goto(os.environ["FIRST_URL"])
+            login()
+            page.click("#nav >> text=Domenlar")
+
+            def connect(domain):
+                page.fill("#server input >> nth=0", domain)
+                page.click("#server button")
+            connect("yoq.tasma.invalid")
+            check("DNS yozuvi yo‘q domen rad etildi", wait(lambda: "DNS yozuvi topilmadi" in page.inner_text("#server"), 30), page.inner_text("#server"))
+            connect("xato.tasma.test")
+            check("sertifikat xatosi tushunarli", wait(lambda: "yetib kelmayapti" in page.inner_text("#server"), 60), page.inner_text("#server"))
+            check("xatodan keyin panel ishlayapti", page.evaluate("async () => (await fetch('/api/state')).status") == 200)
+            connect(BASE.split("/")[2])
+            check("server domeni paneldan ulandi", wait(lambda: page.url.startswith(BASE), 90), page.url)
+            page.wait_for_selector("input[type=password]")
+            login()
+            page.click("#nav >> text=Domenlar")
+            check("panel HTTPS holatini ko‘rsatdi", wait(lambda: "HTTPS ishlayapti" in page.inner_text("main"), 10))
+        else:
+            page.goto(BASE)
+            login()
+
+        # ---- panel: ruxsat beriladigan sayt, yuklash
         page.click("#nav >> text=Domenlar")
-        page.fill("main input", "https://film.test/")
-        page.click("main button.main")
-        check("domen qo‘shildi", wait(lambda: "film.test" in page.inner_text("main"), 10))
+        page.fill("#sites input", "https://film.test/")
+        page.click("#sites button.main")
+        check("domen qo‘shildi", wait(lambda: "film.test" in page.inner_text("#sites"), 10))
         page.click("#nav >> text=Videolar")
         with page.expect_file_chooser() as fc:
             page.click("text=Video yuklash")
@@ -112,15 +140,15 @@ def main():
         def ready():
             vs = api("GET", "/api/state")["videos"]
             bad = [v for v in vs if v["status"] == "error"]
-            return vs if bad or (len(vs) >= 3 and all(v["status"] == "ready" for v in vs)) else None
+            return vs if bad or (len(vs) >= 4 and all(v["status"] == "ready" for v in vs)) else None
         videos = wait(ready, 420, 2) or []
-        check("hamma video tayyorlandi", len(videos) >= 3 and all(v["status"] == "ready" for v in videos),
+        check("hamma video tayyorlandi", len(videos) >= 4 and all(v["status"] == "ready" for v in videos),
               [(v["filename"], v["status"], v["error"]) for v in videos])
         v = [x for x in videos if x["filename"].startswith("Film")][0]
         check("sifatlar", v["levels"] == [1080, 720, 480, 360], v["levels"])
         check("ovoz tartibi", [a["lang"] for a in v["audio"]] == ["ru", "uz", "en"], [a["name"] for a in v["audio"]])
         series = [s for s in api("GET", "/api/state")["series"] if s["id"] == sid][0]
-        check("serial qismlari", [(e["season"], e["episode"]) for e in series["episodes"]] == [(1, 1), (1, 2)], series["episodes"])
+        check("serial qismlari", [(e["season"], e["episode"]) for e in series["episodes"]] == [(1, 1), (1, 2), (2, 1)], series["episodes"])
         check("panelda xato yo‘q", not errors, errors)
         page.close()
         ctx.close()
@@ -202,12 +230,29 @@ def main():
         check("m3u8 ruxsatli domenga ochiq", r.status == 200 and "#EXT-X-MEDIA" in r.text() and re.search(r"/hls/", r.url) is not None, (r.status, r.url[:90]))
         c.close()
 
-        # ---- serial: keyingi qism o'zi boshlanadi
+        # ---- serial: tomoshabin qismni o'zi tanlaydi
         pg, fr = site("http://film.test:9000/s.html")
-        fr.click("#big")
-        wait(lambda: fr.evaluate(TIME) > 1, 30)
+        sub = lambda: fr.inner_text("#sub")
+        fr.click("#epsbig")
+        names = fr.eval_on_selector_all("#seasons button, #items button", "x => x.map(b => b.innerText.split('\\n')[0])")
+        check("boshlashdan oldin ro‘yxat ochildi", names == ["1-fasl", "2-fasl", "1-qism", "2-qism"], names)
+        fr.click("#items button:has-text('2-qism')")
+        check("boshlashdan oldin 2-qism tanlandi", wait(lambda: fr.evaluate(TIME) > 1, 30) and "1-fasl, 2-qism" in sub(), sub())
+        check("2-qismning o‘zi ijro etildi", near(fr.evaluate(FREQ), 880), fr.evaluate(FREQ))
+        fr.hover("video")
+        fr.click("#eps")
+        fr.click("#seasons button:has-text('2-fasl')")
+        fr.click("#items button:has-text('1-qism')")
+        check("ko‘rayotib 2-fasl tanlandi", wait(lambda: "2-fasl, 1-qism" in sub() and near(fr.evaluate(FREQ), 1320), 30), (sub(), fr.evaluate(FREQ)))
+        fr.hover("video")
+        fr.click("#eps")
+        fr.click("#seasons button:has-text('1-fasl')")
+        fr.click("#items button:has-text('1-qism')")
+        check("orqaga, 1-qismga qaytildi", wait(lambda: "1-fasl, 1-qism" in sub() and near(fr.evaluate(FREQ), 440), 30), (sub(), fr.evaluate(FREQ)))
+
+        # ---- serial: tanlanmasa, keyingi qism o'zi boshlanadi
         fr.evaluate("() => { document.querySelector('video').currentTime = 10.5 }")
-        nxt = wait(lambda: "2-qism" in fr.inner_text("#sub") and fr.evaluate(TIME) > 1, 40)
+        nxt = wait(lambda: "1-fasl, 2-qism" in sub() and fr.evaluate(TIME) > 1, 40)
         check("keyingi qism o‘zi boshlandi", nxt, (fr.inner_text("#sub"), fr.evaluate(TIME)))
         check("serial xatosiz", not pg.errs, pg.errs)
         browser.close()

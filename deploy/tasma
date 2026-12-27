@@ -91,21 +91,55 @@ CONF
   systemctl restart tasma-web
 }
 
+DOMAIN_RE='^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$'
+EMAIL_RE='^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$'
+WHY=""
+
+get_cert() { # get_cert DOMEN EMAIL : xato bo'lsa, sababi WHY ga yoziladi
+  local mail=(--register-unsafely-without-email) log
+  [ -n "${2:-}" ] && mail=(--email "$2")
+  mkdir -p "$ACME"; log=$(mktemp)
+  if certbot certonly --webroot -w "$ACME" -d "$1" --cert-name "$1" "${mail[@]}" --agree-tos \
+      --non-interactive --keep-until-expiring --deploy-hook "systemctl reload nginx" 2>&1 | tee "$log"; then
+    rm -f "$log"; return 0
+  fi
+  if grep -qiE 'too many|rateLimited' "$log"; then WHY="Let’s Encrypt vaqtincha cheklov qo‘ydi. Bir soatdan keyin qayta urining."
+  elif grep -qiE 'NXDOMAIN|DNS problem|no valid A' "$log"; then WHY="$1 uchun DNS yozuvi topilmadi. A yozuvini qo‘shgan bo‘lsangiz, 10–30 daqiqa kutib qayta urining."
+  elif grep -qiE 'unauthorized|Invalid response|Timeout|refused|connection' "$log"; then WHY="$1 bu serverga yetib kelmayapti. DNS A yozuvi shu server IP manziliga yo‘naltirilganini va 80-port ochiqligini tekshiring."
+  else WHY="Sertifikat olinmadi. Batafsil: serverda tail -50 /var/log/letsencrypt/letsencrypt.log"; fi
+  rm -f "$log"; return 1
+}
+
+change_domain() { # avval sertifikat olinadi: xato bo'lsa, eski manzil ishlayveradi
+  get_cert "$1" "$2" || return 1
+  setenv TASMA_DOMAIN "$1"; setenv TASMA_EMAIL "$2"
+  write_nginx
+}
+
 get_ssl() {
   [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain video.sayt.uz"; return 1; }
-  mkdir -p "$ACME"
-  local mail=(--register-unsafely-without-email)
-  [ -n "${TASMA_EMAIL:-}" ] && mail=(--email "$TASMA_EMAIL")
-  if certbot certonly --webroot -w "$ACME" -d "$TASMA_DOMAIN" --cert-name "$TASMA_DOMAIN" "${mail[@]}" \
-      --agree-tos --non-interactive --keep-until-expiring --deploy-hook "systemctl reload nginx"; then
+  if get_cert "$TASMA_DOMAIN" "${TASMA_EMAIL:-}"; then
     write_nginx
     echo "HTTPS yoqildi: https://$TASMA_DOMAIN"
   else
-    echo
-    echo "SSL sertifikat olinmadi. Odatda sababi: $TASMA_DOMAIN hali shu serverning IP manziliga yo'naltirilmagan."
-    echo "DNS'da A yozuvini to'g'rilab, keyin shu buyruqni bering: tasma ssl"
+    echo; echo "$WHY"; echo "To'g'rilagach, paneldagi “Domenlar” bo'limidan ulang yoki shu buyruqni bering: tasma ssl"
     return 1
   fi
+}
+
+# Panel root huquqisiz ishlaydi: domenni faylga yozadi, bu yerda u qayta tekshirilib, ulanadi
+domain_status() { printf '{"state":"%s","domain":"%s","message":"%s","at":%s}\n' "$1" "$2" "${3:-}" "$(date +%s)" > /run/tasma/domain.new; chmod 644 /run/tasma/domain.new; mv /run/tasma/domain.new /run/tasma/domain.json; }
+domain_request() {
+  local data dom mail
+  mkdir -p /run/tasma
+  data=$(head -c 600 "$DATA/domain.request" 2>/dev/null | tr -d '\0' || true); rm -f "$DATA/domain.request"
+  dom=$(sed -n 1p <<<"$data"); mail=$(sed -n 2p <<<"$data")
+  [[ "$dom" =~ $DOMAIN_RE ]] || { domain_status error "" "Domen noto‘g‘ri yozilgan."; return 0; }
+  [[ -z "$mail" || "$mail" =~ $EMAIL_RE ]] || mail=""
+  REQ="$dom"; trap 'domain_status error "$REQ" "Domen ulanmadi. Batafsil: serverda journalctl -u tasma-domain"' EXIT
+  domain_status running "$dom"
+  if change_domain "$dom" "$mail"; then domain_status ok "$dom"; else domain_status error "$dom" "$WHY"; fi
+  trap - EXIT
 }
 
 case "${1:-}" in
@@ -119,9 +153,9 @@ from werkzeug.security import generate_password_hash as h
 c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], method="pbkdf2:sha256")); con.execute("DELETE FROM login_fails")'
     echo "Panel paroli: $new" ;;
   domain)
-    [[ "${2:-}" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$ ]] || { echo "Namuna: tasma domain video.sayt.uz email@sayt.uz"; exit 1; }
-    setenv TASMA_DOMAIN "$2"; [ -n "${3:-}" ] && setenv TASMA_EMAIL "$3"
-    write_nginx; get_ssl ;;
+    [[ "${2:-}" =~ $DOMAIN_RE ]] && [[ -z "${3:-}" || "$3" =~ $EMAIL_RE ]] || { echo "Namuna: tasma domain video.sayt.uz email@sayt.uz"; exit 1; }
+    if change_domain "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
+  domain-request) domain_request ;;
   ssl) get_ssl ;;
   nginx) write_nginx ;;
   update)
@@ -133,7 +167,7 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   status)
     systemctl --no-pager --lines=0 status tasma-web tasma-worker nginx || true
     df -h "$DATA" ;;
-  logs) journalctl -u tasma-web -u tasma-worker -n 100 --no-pager ;;
+  logs) journalctl -u tasma-web -u tasma-worker -u tasma-domain -n 100 --no-pager ;;
   *) cat <<'H'
 tasma password [yangi]           panel parolini almashtirish
 tasma domain video.sayt.uz       server domenini almashtirish va SSL olish

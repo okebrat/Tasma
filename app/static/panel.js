@@ -183,7 +183,7 @@
     var ready = v.status === "ready";
     show(v.title, [
       ready ? el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: v.title }) : el("section", {}, status(v)),
-      !ready ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), S.domains.length ? "" : "Avval “Domenlar” bo‘limida saytingiz domenini qo‘shing, aks holda video ochilmaydi."),
+      !ready ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), embedHint()),
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       ready && v.audio.length ? audioEditor(v) : null,
       ready ? codeBox("m3u8 havola", location.origin + "/v/" + id + ".m3u8", "O‘z playeringiz bo‘lsa kerak bo‘ladi. Bu ham faqat ruxsat berilgan domenlarda ishlaydi.") : null,
@@ -273,7 +273,7 @@
     }
     paint();
     show(s.title, [
-      s.episodes.length ? codeBox("Saytga qo‘yish kodi", frame("/s/" + id), S.domains.length ? "Barcha qismlar shu bitta havolada. Tayyor bo‘lgan qismlar o‘zi qo‘shiladi." : "Avval “Domenlar” bo‘limida saytingiz domenini qo‘shing, aks holda video ochilmaydi.") : null,
+      s.episodes.length ? codeBox("Saytga qo‘yish kodi", frame("/s/" + id), embedHint("Barcha qismlar shu bitta havolada. Tayyor bo‘lgan qismlar o‘zi qo‘shiladi.")) : null,
       el("section", {}, el("h2", {}, "Qismlar"),
         el("div", { className: "btns" }, btn("Qismlarni yuklash", function () { sheet.close(); location.hash = "#videolar"; choose(id); }, "main"),
           btn("Yuklanganlardan tanlash", function () { pickVideos(id); }), btn("Serverdagi fayllar", function () { importSheet(id); })),
@@ -300,16 +300,63 @@
   }
 
   // ---- domenlar ----------------------------------------------------------------------
+  var srv = { domain: "", email: "", text: "", error: "", busy: false };
   function pageDomains() {
-    var i = el("input", { placeholder: "sayt.uz", inputMode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: false, "aria-label": "Domen" });
+    var i = el("input", { placeholder: "sayt.uz", inputMode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: false, "aria-label": "Ruxsat beriladigan sayt" });
     return [el("div", { className: "top" }, el("h1", {}, "Domenlar")),
-      el("p", { className: "mute", style: "margin-bottom:14px" }, "Video faqat shu saytlarda ochiladi. sayt.uz qo‘shilsa, www.sayt.uz va m.sayt.uz ham ishlaydi."),
-      el("form", { className: "inline", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/domains", { domain: i.value }), "Domen qo‘shildi").then(function () { i.value = ""; draw(true); }).catch(quiet); } } }, i, el("button", { className: "main" }, "Qo‘shish")),
-      el("div", { style: "margin-top:14px" }, S.domains.length ? S.domains.map(function (d) {
-        return el("div", { className: "line" }, el("b", {}, d), btn("O‘chirish", function () {
-          if (confirm(d + " olib tashlansinmi? U yerda videolar ochilmay qoladi.")) act(api("DELETE", "/api/domains/" + encodeURIComponent(d)), "Domen olib tashlandi").catch(quiet);
-        }, "danger"));
-      }) : el("p", { className: "mute" }, "Hali domen yo‘q. Hozircha videolar faqat shu panelda ochiladi."))];
+      el("section", { id: "sites", className: "block" }, el("h2", {}, "Video ochiladigan saytlar"),
+        el("p", { className: "small mute" }, "Video faqat shu saytlarda ko‘rinadi. sayt.uz qo‘shilsa, www.sayt.uz va m.sayt.uz ham ishlaydi."),
+        el("form", { className: "inline", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/domains", { domain: i.value }), "Domen qo‘shildi").then(function () { i.value = ""; draw(true); }).catch(quiet); } } }, i, el("button", { className: "main" }, "Qo‘shish")),
+        el("div", {}, S.domains.length ? S.domains.map(function (d) {
+          return el("div", { className: "line" }, el("b", {}, d), btn("O‘chirish", function () {
+            if (confirm(d + " olib tashlansinmi? U yerda videolar ochilmay qoladi.")) act(api("DELETE", "/api/domains/" + encodeURIComponent(d)), "Domen olib tashlandi").catch(quiet);
+          }, "danger"));
+        }) : el("p", { className: "mute" }, "Hali sayt yo‘q. Hozircha videolar faqat shu panelda ochiladi."))),
+      serverBlock()];
+  }
+
+  // Serverning o'z domeni: panel va player shu manzilda turadi
+  function serverBlock() {
+    var s = S.server, live = s.https, d = el("input", { value: srv.domain, placeholder: "video.sayt.uz", inputMode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: false, disabled: srv.busy, on: { input: function () { srv.domain = this.value; } } }),
+      m = el("input", { type: "email", value: srv.email, placeholder: "email@sayt.uz", autocomplete: "email", disabled: srv.busy, on: { input: function () { srv.email = this.value; } } });
+    var form = el("form", { id: "server", className: "stack", on: { submit: function (e) { e.preventDefault(); connect(live); } } },
+      el("ol", { className: "small mute" }, el("li", {}, "Domen sozlamalarida A yozuvini qo‘shing" + (s.ip ? ", qiymati: " + s.ip : " va uni shu serverning IP manziliga yo‘naltiring") + "."),
+        el("li", {}, "Domenni shu yerga yozib, “Ulash”ni bosing. SSL sertifikat o‘zi olinadi.")),
+      el("label", {}, "Domen", d), el("label", {}, "Email, SSL xabarlari uchun (ixtiyoriy)", m),
+      srv.error && el("p", { className: "err", role: "alert" }, srv.error),
+      srv.text && el("p", { role: "status" }, srv.text),
+      el("div", {}, el("button", { className: live ? "" : "main", disabled: srv.busy }, srv.busy ? "Ulanyapti…" : "Ulash")));
+    return el("section", { className: "block" }, el("h2", {}, "Serverning o‘z domeni"),
+      live ? el("p", {}, el("b", {}, s.domain), " ulangan, HTTPS ishlayapti.")
+        : el("p", { className: "small mute" }, "Panel va player shu manzilda turadi. Hozir HTTPS yo‘q, shuning uchun video HTTPS saytlarda ochilmaydi va parol himoyasiz uzatiladi."),
+      live && !srv.busy && !srv.error ? el("details", {}, el("summary", {}, "Domenni almashtirish"), form) : form);
+  }
+  async function connect(live) {
+    if (live && !confirm("Domen almashsa, saytlarga oldin qo‘yilgan player kodlari ishlamay qoladi va ularni yangilash kerak bo‘ladi. Davom etilsinmi?")) return;
+    var end = Date.now() + 300000, d, r, j;
+    srv.busy = true; srv.error = ""; srv.text = "Tekshirilyapti…"; draw(true);
+    try {
+      d = (await api("POST", "/api/server", { domain: srv.domain, email: srv.email })).domain;
+      srv.text = "SSL sertifikat olinyapti. Bu bir daqiqacha davom etadi, sahifani yopmang."; draw(true);
+      while (Date.now() < end) {
+        await new Promise(function (ok) { setTimeout(ok, 2500); });
+        try {
+          r = await fetch("/api/server", { cache: "no-store", redirect: "manual" });
+          if (r.type === "opaqueredirect") return go(d);            // server HTTPS'ga o'tdi
+          j = r.ok ? (await r.json()).job : { state: "running" };
+        } catch (e) {                                              // eski manzil yopildi, yangisi ochilganmi?
+          try { await fetch("https://" + d + "/static/panel.css", { mode: "no-cors", cache: "no-store" }); return go(d); } catch (x) { continue; }
+        }
+        if (j.state === "ok") return go(d);
+        if (j.state === "error") throw new Error(j.message);
+      }
+      throw new Error("Domen 5 daqiqada ulanmadi. Serverda “sudo tasma logs” buyrug‘i sababini ko‘rsatadi.");
+    } catch (e) { srv.busy = false; srv.text = ""; srv.error = e.message; draw(true); }
+  }
+  function go(d) { srv.text = "Tayyor. Yangi manzil ochilyapti, parolni qayta kiriting: https://" + d; draw(true); setTimeout(function () { location.href = "https://" + d + "/"; }, 1500); }
+  function embedHint(text) {
+    return !S.server.https ? "Avval “Domenlar” bo‘limida serverning o‘z domenini ulang: HTTPS saytlarda HTTP video ochilmaydi."
+      : !S.domains.length ? "Avval “Domenlar” bo‘limida saytingizni qo‘shing, aks holda video ochilmaydi." : text || "";
   }
 
   // ---- sozlamalar ----------------------------------------------------------------------
@@ -350,7 +397,7 @@
     var key = page + JSON.stringify([S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "checkbox";
-    if (key === drawn || (typing && force !== true && a.value)) return;
+    if (force !== true && (key === drawn || (typing && a.value))) return;
     drawn = key;
     var y = scrollY;
     main.replaceChildren.apply(main, PAGES[page]().filter(Boolean));

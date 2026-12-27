@@ -19,7 +19,7 @@ ask_domain() {
   { : </dev/tty; } 2>/dev/null || return 0
   echo "Video server uchun alohida domen kerak, masalan video.sayt.uz."
   echo "Uning DNS A yozuvi shu server IP manziliga yo‘naltirilgan bo‘lsin."
-  read -rp "Domen (bo‘sh qoldirsangiz, sinov uchun IP orqali ishlaydi): " DOMAIN </dev/tty
+  read -rp "Domen (bo‘sh qoldirsangiz, keyin panelda ulaysiz): " DOMAIN </dev/tty
   if [ -n "$DOMAIN" ]; then read -rp "SSL sertifikat xabarlari uchun email (ixtiyoriy): " EMAIL </dev/tty; fi
 }
 
@@ -113,7 +113,8 @@ main() {
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   rm -rf "$APP"; mv "$APP.new" "$APP"
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma
-  install -m 644 "$here/deploy/tasma-web.service" "$here/deploy/tasma-worker.service" /etc/systemd/system/
+  install -m 644 "$here/deploy/tasma-web.service" "$here/deploy/tasma-worker.service" \
+    "$here/deploy/tasma-domain.service" "$here/deploy/tasma-domain.path" /etc/systemd/system/
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
   if [ ! -f "$ETC/env" ]; then
@@ -130,6 +131,7 @@ main() {
   systemctl daemon-reload
   systemctl enable tasma-web tasma-worker nginx
   systemctl restart tasma-web tasma-worker
+  systemctl enable --now tasma-domain.path
   if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; fi
   tasma nginx
 
@@ -137,7 +139,7 @@ main() {
   if [ -n "$DOMAIN" ]; then
     tasma ssl || true
   else
-    echo "Domen kiritilmadi, shuning uchun HTTPS yo‘q. Keyin qo‘shish: tasma domain video.sayt.uz"
+    echo "Domen kiritilmadi. Uni panelda ulaysiz: “Domenlar” bo‘limi, SSL sertifikat o‘zi olinadi."
   fi
 
   say "5/5 Tekshirilmoqda"

@@ -1,0 +1,8 @@
+[Unit]
+Description=Tasma: panelda kiritilgan server domenini kuzatish
+
+[Path]
+PathExists=/var/lib/tasma/domain.request
+
+[Install]
+WantedBy=multi-user.target

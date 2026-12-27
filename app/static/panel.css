@@ -65,6 +65,9 @@ main.drop{outline:3px dashed var(--video);outline-offset:-10px}
 form.inline{display:flex;gap:8px}form.inline input{flex:1;min-width:0}form.inline button{flex:none}
 .line{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .field{display:grid;gap:6px;padding:18px 0;border-bottom:1px solid var(--line);max-width:620px}
+.block{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);max-width:620px;margin-bottom:34px}
+.stack{display:grid;gap:12px}.stack ol{margin:0;padding-left:20px}
+summary{cursor:pointer;color:var(--video);font-weight:600;padding:8px 0}
 .checks{display:flex;flex-wrap:wrap;gap:8px 18px}.checks label,.check{display:flex;gap:8px;align-items:center}
 
 dialog{border:0;padding:0;color:inherit;background:var(--sheet);width:min(680px,100%);max-width:none;max-height:none;margin:0 0 0 auto;height:100dvh;overflow:auto}

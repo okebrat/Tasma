@@ -32,30 +32,26 @@ jobs:
           docker exec server bash -c 'nginx -v; ffmpeg -version | head -1; gunicorn --version; echo "hls.js $(openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)"'
           WANT=$(sed -n 's/.*HLSJS_SHA=//p' install.sh)
           [ "$(docker exec server openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)" = "$WANT" ] || { echo "hls.js nazorat yig'indisi mos emas"; exit 1; }
-      - name: HTTPS sozlamasi (sinov sertifikati)
-        run: |
-          docker exec server bash -ec '
-            L=/etc/letsencrypt/live/'$D'; mkdir -p $L
-            openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN='$D'" -keyout $L/privkey.pem -out $L/fullchain.pem 2>/dev/null
-            sed -i "s/^TASMA_DOMAIN=.*/TASMA_DOMAIN='$D'/" /etc/tasma/env
-            tasma nginx; sleep 3; tasma test; tasma password sinov-parol-2026'
-      - name: Chrome orqali to'liq sinov
+      - name: Chrome orqali to'liq sinov (domen paneldan ulanadi)
         run: |
           IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' server)
           echo "$IP $D" | sudo tee -a /etc/hosts
+          docker exec server sh -c "echo '$IP $D xato.tasma.test' >> /etc/hosts"
+          docker cp tests/certbot.sh server:/usr/bin/certbot   # Let's Encrypt o'rniga sinov sertifikati
+          docker exec server tasma password sinov-parol-2026
           command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
+          FIRST_URL=http://$IP SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
+          docker exec server tasma test
       - name: Yangilash ma'lumotni saqlaydi
         run: |
           docker exec server bash -ec '
-            ln -sf /bin/false /usr/bin/certbot   # sinov domeni uchun Let'"'"'s Encrypt bezovta qilinmaydi
             before=$(sort /etc/tasma/env | sha256sum)
             curl -fsSL https://raw.githubusercontent.com/'$GITHUB_REPOSITORY/$GITHUB_SHA'/install.sh | TASMA_REF='$GITHUB_SHA' bash
             [ "$before" = "$(sort /etc/tasma/env | sha256sum)" ]
             code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login)
             echo "login: $code"; [ "$code" = 302 ]
-            [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 3 ]'
+            [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]'
       - name: Yozuvlar
         if: failure()
         run: |

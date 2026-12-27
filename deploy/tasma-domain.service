@@ -1,0 +1,10 @@
+[Unit]
+Description=Tasma: server domenini ulash va SSL olish
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tasma domain-request
+RuntimeDirectory=tasma
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=600

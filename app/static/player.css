@@ -45,6 +45,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #note button,#nextbig{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
 #nextbig{position:absolute;right:16px;bottom:96px}
 
+/* Boshlashdan oldin ham qism tanlash mumkin */
+#epsbig{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px 0 10px;border-radius:6px;background:var(--sheet);border:1px solid var(--line);font-weight:600}
+#epsbig svg{width:20px;height:20px}
+#player:not(.fresh) #epsbig{display:none}
+
 #menu{position:absolute;right:12px;bottom:58px;min-width:190px;max-width:calc(100% - 24px);max-height:calc(100% - 70px);overflow:auto;background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:6px}
 #menu button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;padding:10px 12px 10px 8px;border-radius:5px}
 #menu button::before{content:"";width:8px;height:8px;border-radius:50%;flex:none}
