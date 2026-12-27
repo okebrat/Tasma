@@ -9,6 +9,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
 - **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
+- **Bir nechta server:** videolar paneldan alohida serverlarda turadi. Kanal to'lib borsa, yuklama boshqa serverlarga taqsimlanadi, server o'chsa, player boshqasiga o'tadi.
 - **Statistika:** hozir nechta tomoshabin borligi va qancha kanal band bo'lgani jonli ko'rinadi: jami, har bir video va serial bo'yicha. Tarix 30 kunlik grafiklarda.
 - **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
 
@@ -29,6 +30,15 @@ Keyin panelda:
 3. Videoni ochib, "Saytga qo'yish kodi"ni nusxalang va saytingizga joylang.
 
 Domensiz paytda panel HTTP orqali ishlaydi, parol himoyasiz uzatiladi. Domenni ulagach, sozlamalarda parolni almashtiring.
+
+## Bir nechta server
+
+Bitta server kanali yetmay qolsa, node serverlar qo'shasiz. Panelda **Serverlar** bo'limida "Server qo'shish"ni bosing, yangi serverning domenini yozing (masalan `n1.sayt.uz`, A yozuvi yangi serverga yo'naltirilgan bo'lsin) va chiqqan buyruqni o'sha toza Ubuntu serverda ishga tushiring.
+
+- Fayllar panel serveriga yuklanadi va o'sha yerda tayyorlanadi, keyin node'ga o'zi ko'chadi.
+- Saytga qo'yilgan havola o'zgarmaydi. Tomoshabin qaysi serverdan olishini panel tanlaydi.
+- Doimiy nusxa bitta (yoki tanlaganingizcha) serverda turadi. Uning kanali 60% dan oshsa, qolgan node'lar ko'rilayotgan bo'laklarni keshlab uzatadi: har bir bo'lak nusxa turgan serverdan bir marta olinadi.
+- Node'da panel, ffmpeg yoki baza yo'q, faqat nginx va kichik xizmat. Panel yangilansa, node'lar ham o'zi yangilanadi.
 
 ## Yangilash
 
@@ -62,7 +72,7 @@ Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan o
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`) va statistika (`stats.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`)
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov
 

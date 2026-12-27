@@ -10,7 +10,6 @@ import urllib.request
 import ssl
 
 import common as c
-import worker
 
 VID = "selftest00"
 OUT = os.path.join(c.HLS, VID)
@@ -33,15 +32,65 @@ def get(path):
         return str(e)
 
 
+BAD = [0]
+
+
+def check(name, got, want):
+    good = got == want
+    BAD[0] += not good
+    print("  %s %s%s" % ("✓" if good else "✗", name, "" if good else " (kutilgan %s, chiqdi %s)" % (want, got)), flush=True)
+
+
+def counted():
+    get(c.hls_base(VID, 1, 1, "xselftest") + "/v720/00001.ts")
+    seen = None
+    for _ in range(14):
+        time.sleep(1)
+        try:
+            with open(os.path.join(c.RUN_STATS, "live.json")) as f:
+                seen = json.load(f)["videos"].get(VID)
+        except (OSError, ValueError, KeyError):
+            pass
+        if seen and seen[0] and seen[1]:
+            break
+    check("statistika: tomoshabin va kanal sanaldi", bool(seen and seen[0] and seen[1]), True)
+
+
+def links():
+    base = c.hls_base(VID, 1, 1)
+    check("imzoli m3u8 ochiladi", get(base + "/master.m3u8"), 200)
+    check("video bo‘lagi ochiladi", get(base + "/v720/00000.ts"), 200)
+    check("soxta havola yopiq", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
+    old = "/hls/%s/%d/0/%s.1/master.m3u8" % (c.link_hash(VID + ".1", 1000), 1000, VID)
+    check("eskirgan havola yopiq", get(old), 410)
+
+
+def node():
+    """Node server: ffmpeg yo'q, shuning uchun tayyor fayllar bilan tekshiriladi."""
+    import node as n
+    try:
+        os.makedirs(os.path.join(OUT, "v720"), exist_ok=True)
+        c.write_text(os.path.join(OUT, "copy.json"), '{"version":0,"rev":""}')
+        c.write_text(os.path.join(OUT, "master.m3u8"), "#EXTM3U\n")
+        for i in range(2):
+            c.write_text(os.path.join(OUT, "v720", "0000%d.ts" % i), "x" * 400000)
+        links()
+        counted()
+        code = None
+        try:
+            n.call("/api/node/source/none")
+        except urllib.error.HTTPError as e:
+            code = e.code
+        except OSError as e:
+            code = str(e)
+        check("panel bilan aloqa bor", code, 404)
+    finally:
+        shutil.rmtree(OUT, ignore_errors=True)
+    return 1 if BAD[0] else 0
+
+
 def main():
-    bad = 0
-
-    def check(name, got, want):
-        nonlocal bad
-        good = got == want
-        bad += not good
-        print("  %s %s%s" % ("✓" if good else "✗", name, "" if good else " (kutilgan %s, chiqdi %s)" % (want, got)))
-
+    import worker
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=25:d=8",
                         "-f", "lavfi", "-i", "sine=440:d=8", "-f", "lavfi", "-i", "sine=880:d=8",
@@ -50,35 +99,19 @@ def main():
         r = worker.convert(SRC, OUT, dict(c.DEFAULTS))
         check("konvertor: sifatlar", [l["q"] for l in r["levels"]], [720, 480, 360])
         check("konvertor: ovoz tillari", [a["lang"] for a in r["audio"]], ["uz", "ru"])
-        base = c.hls_base(VID, 1)
         check("sayt ochiladi", get("/"), 200)
-        check("imzoli m3u8 ochiladi", get(base + "/master.m3u8"), 200)
-        check("video bo‘lagi ochiladi", get(base + "/v720/00000.ts"), 200)
-        check("soxta havola yopiq", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
-        old = "/hls/%s/%d/0/%s/master.m3u8" % (c.link_hash(VID, 1000), 1000, VID)
-        check("eskirgan havola yopiq", get(old), 410)
+        links()
         check("begona saytdan video yopiq", get("/v/" + VID), 403)
         check("player kutubxonasi bor", get("/static/hls.min.js"), 200)
-        get(c.hls_base(VID, 1, "xselftest") + "/v720/00001.ts")
-        seen = None
-        for _ in range(12):
-            time.sleep(1)
-            try:
-                with open(os.path.join(c.RUN_STATS, "live.json")) as f:
-                    seen = json.load(f)["videos"].get(VID)
-            except (OSError, ValueError, KeyError):
-                pass
-            if seen and seen[0] and seen[1]:
-                break
-        check("statistika: tomoshabin va kanal sanaldi", bool(seen and seen[0] and seen[1]), True)
+        counted()
     except (worker.Bad, subprocess.CalledProcessError) as e:
         print("  ✗", e)
-        bad += 1
+        BAD[0] += 1
     finally:
         shutil.rmtree(OUT, ignore_errors=True)
         if os.path.exists(SRC):
             os.remove(SRC)
-    sys.exit(1 if bad else 0)
+    sys.exit(1 if BAD[0] else 0)
 
 
 if __name__ == "__main__":

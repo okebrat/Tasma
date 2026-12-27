@@ -5,4 +5,11 @@ t=$RANDOM$RANDOM; mkdir -p "$w/.well-known/acme-challenge"; echo "$t" > "$w/.wel
 got=$(curl -s --max-time 10 "http://$d/.well-known/acme-challenge/sinov")
 if [ "$got" != "$t" ] || [[ "$d" == xato.* ]]; then echo "Type: unauthorized  Detail: Invalid response from http://$d/"; exit 1; fi
 l=/etc/letsencrypt/live/$d; mkdir -p "$l"
-[ -s "$l/fullchain.pem" ] || openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$d" -keyout "$l/privkey.pem" -out "$l/fullchain.pem" 2>/dev/null
+[ -s "$l/fullchain.pem" ] && exit 0
+ca=(); [ -s /root/ca.key ] && ca=(-CA /root/ca.crt -CAkey /root/ca.key)   # serverlar bir-birining sertifikatini tekshiradi
+if [ ${#ca[@]} -gt 0 ]; then
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=$d" -keyout "$l/privkey.pem" -out "$l/req.pem" 2>/dev/null
+  openssl x509 -req -in "$l/req.pem" "${ca[@]}" -CAcreateserial -days 2 -extfile <(echo "subjectAltName=DNS:$d") -out "$l/fullchain.pem" 2>/dev/null
+else
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$d" -keyout "$l/privkey.pem" -out "$l/fullchain.pem" 2>/dev/null
+fi

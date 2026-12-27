@@ -16,6 +16,7 @@ from flask import (Flask, abort, g, jsonify, make_response, redirect,
                    render_template, request, send_from_directory, session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import cluster
 import common as c
 
 app = Flask(__name__)
@@ -148,7 +149,7 @@ def video_json(r, hours=6):
     d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden")} for a in json.loads(r["audio"])]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
     if r["status"] == "ready" or r["version"]:
-        d["poster"] = "%s/poster.jpg?v=%d" % (c.hls_base(r["id"], hours), r["version"])
+        d["poster"] = "%s/poster.jpg?v=%d" % (c.hls_base(r["id"], r["version"], hours), r["version"])
     return d
 
 
@@ -544,18 +545,6 @@ REF = os.environ.get("TASMA_REF") or "main"
 RAW = "https://raw.githubusercontent.com/okebrat/Tasma/%s/" % REF
 
 
-def app_version():
-    try:
-        with open(os.path.join(app.root_path, "VERSION")) as f:
-            return f.read().strip()
-    except OSError:
-        return "0"
-
-
-def version_key(v):
-    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
-
-
 def fetch(url):
     with urllib.request.urlopen(url, timeout=8) as r:
         return r.read(200000).decode("utf-8", "replace")
@@ -566,7 +555,7 @@ def new_notes(text, have):
     out = []
     for part in re.split(r"^## ", text, flags=re.M)[1:]:
         head, _, rest = part.partition("\n")
-        if version_key(head) <= version_key(have):
+        if c.version_key(head) <= c.version_key(have):
             continue
         out += [l[2:].strip() for l in rest.splitlines() if l.startswith("- ")]
     return out[:30]
@@ -575,7 +564,7 @@ def new_notes(text, have):
 @app.route("/api/update", methods=["GET", "POST"])
 @admin_api
 def update():
-    have, now = app_version(), time.time()
+    have, now = c.app_version(), time.time()
     seen = c.get_settings(g.db)["update_check"] or {}
     if request.method == "POST":
         if root_job("update", 1800)["state"] == "running":
@@ -586,17 +575,146 @@ def update():
     if request.args.get("fresh") or seen.get("at", 0) < now - 6 * 3600 or seen.get("have") != have:
         try:
             latest = fetch(RAW + "app/VERSION").strip()
-            if not version_key(latest):
+            if not c.version_key(latest):
                 raise ValueError(latest)
-            newer = version_key(latest) > version_key(have)
+            newer = c.version_key(latest) > c.version_key(have)
             seen = {"at": now, "have": have, "latest": latest,
                     "notes": new_notes(fetch(RAW + "CHANGELOG.md"), have) if newer else []}
             c.set_setting(g.db, "update_check", seen)
         except (OSError, ValueError):
             error = "GitHub’dan yangi versiyani bilib bo‘lmadi. Birozdan keyin qayta tekshiring."
     latest = seen.get("latest") or have
-    return jsonify(version=have, latest=latest, newer=version_key(latest) > version_key(have),
+    return jsonify(version=have, latest=latest, newer=c.version_key(latest) > c.version_key(have),
                    notes=seen.get("notes") or [], checked=seen.get("at"), error=error, job=root_job("update", 1800))
+
+
+# ---- node serverlar ------------------------------------------------------------
+
+def main_url():
+    s = server_info()
+    return "https://" + s["domain"] if s["https"] and s["domain"] else \
+        ("http://" + request.host if cluster.DEV else "")
+
+
+def node_row(nid):
+    n = g.db.execute("SELECT * FROM nodes WHERE id=?", (nid,)).fetchone()
+    if not n:
+        abort(404)
+    return n
+
+
+def node_command(n):
+    domain = urlsplit(n["url"]).netloc
+    return cluster.node_command(RAW, REF, main_url(), cluster.new_join(g.db, n["id"]), domain)
+
+
+@app.route("/api/nodes", methods=["GET", "POST"])
+@admin_api
+def nodes():
+    now = time.time()
+    if request.method == "POST":
+        if not main_url():
+            return bad("Avval “Domenlar” bo‘limida panel serverining domenini ulang: serverlar u bilan HTTPS orqali gaplashadi.")
+        d = body()
+        domain = c.clean_domain(d.get("domain"), keep_www=True)
+        if not domain or re.fullmatch(r"[\d.]+|localhost", domain):
+            return bad("Har bir server uchun alohida domen kerak, masalan n1.sayt.uz")
+        url = "https://" + domain
+        if domain == server_info()["domain"] or g.db.execute("SELECT 1 FROM nodes WHERE url=?", (url,)).fetchone():
+            return bad("Bu domen band. Har bir serverning o‘z domeni bo‘lsin.")
+        cap = str(d.get("capacity") or "1000")
+        if not re.fullmatch(r"\d{1,7}", cap) or not int(cap):
+            return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
+        nid = c.new_id()
+        g.db.execute("INSERT INTO nodes(id,name,url,capacity,created) VALUES(?,?,?,?,?)", (nid, domain, url, int(cap), now))
+        return jsonify(id=nid, command=node_command(node_row(nid)))
+    st, live = c.get_settings(g.db), live_stats() or {}
+    counts = {}
+    for r in g.db.execute("SELECT node_id, state, COUNT(*) n, SUM(k.progress) p, MAX(error) e FROM copies k GROUP BY node_id, state"):
+        counts.setdefault(r["node_id"], {})[r["state"]] = [r["n"], r["p"] or 0, r["e"]]
+    out = []
+    for n in g.db.execute("SELECT * FROM nodes ORDER BY created"):
+        info, k = cluster.loads(n["info"], {}), counts.get(n["id"], {})
+        up = cluster.online(n, now)
+        out.append({"id": n["id"], "name": n["name"], "domain": urlsplit(n["url"]).netloc, "capacity": n["capacity"],
+                    "state": n["state"], "seen": n["seen"], "online": up, "heard": n["seen"] > now - cluster.FRESH,
+                    "https": bool(info.get("https")), "version": info.get("version", ""), "disk": info.get("disk") or {},
+                    "live": live.get("nodes", {}).get(n["id"]) if up else None,
+                    "ready": k.get("ready", [0])[0], "coming": k.get("wait", [0])[0] + k.get("copy", [0])[0],
+                    "progress": k.get("copy", [0, 0])[1], "failed": k.get("error", [0])[0],
+                    "error": k.get("error", [0, 0, None])[2], "sole": cluster.sole(g.db, n["id"])})
+    here = g.db.execute("SELECT COUNT(*) n, COALESCE(SUM(local),0) l FROM videos WHERE version>0").fetchone()
+    return jsonify(nodes=out, main={"live": live.get("main"), "videos": here["l"], "all": here["n"], "role": st["main_role"],
+                                    "capacity": st["channel_mbps"]}, copies=st["copies"], ready=bool(main_url()), now=now)
+
+
+@app.route("/api/nodes/<nid>", methods=["PATCH", "DELETE"])
+@admin_api
+def node_edit(nid):
+    n = node_row(nid)
+    if request.method == "DELETE":
+        left = cluster.sole(g.db, nid)
+        if left and request.args.get("force") != "1":
+            return jsonify(error="%d ta video faqat shu serverda turibdi." % left, sole=left), 409
+        g.db.execute("DELETE FROM nodes WHERE id=?", (nid,))
+        return jsonify(ok=True)
+    d = body()
+    if "name" in d:
+        g.db.execute("UPDATE nodes SET name=? WHERE id=?", (str(d["name"]).strip()[:60] or urlsplit(n["url"]).netloc, nid))
+    if "capacity" in d:
+        if not re.fullmatch(r"\d{1,7}", str(d["capacity"])) or not int(d["capacity"]):
+            return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
+        g.db.execute("UPDATE nodes SET capacity=? WHERE id=?", (int(d["capacity"]), nid))
+    if "state" in d:
+        if d["state"] not in ("active", "paused", "drain") or n["state"] == "new":
+            return bad("Server hali ulanmagan.")
+        g.db.execute("UPDATE nodes SET state=? WHERE id=?", (d["state"], nid))
+    return jsonify(ok=True)
+
+
+@app.route("/api/nodes/<nid>/command", methods=["POST"])
+@admin_api
+def node_rejoin(nid):
+    return jsonify(command=node_command(node_row(nid)))
+
+
+@app.route("/api/videos/<vid>/copies")
+@admin_api
+def video_copies(vid):
+    v = video_row(vid)
+    rows = g.db.execute("SELECT k.*, n.name, n.seen FROM copies k JOIN nodes n ON n.id=k.node_id WHERE k.video_id=? ORDER BY n.created", (vid,))
+    return jsonify(local=bool(v["local"]), nodes=g.db.execute("SELECT COUNT(*) FROM nodes").fetchone()[0], copies=[
+        {"name": r["name"], "state": r["state"], "progress": r["progress"], "error": r["error"]} for r in rows])
+
+
+@app.route("/api/node/join", methods=["POST"])
+def node_join():
+    r = cluster.join(g.db, body().get("token"))
+    if not r:
+        return bad("Buyruq eskirgan yoki allaqachon ishlatilgan. Panelda yangi buyruq oling.", 403)
+    return jsonify(r)
+
+
+def node_api(fn):
+    @wraps(fn)
+    def inner(*a, **kw):
+        n = cluster.auth(g.db, request.headers.get("Authorization"))
+        return fn(n, *a, **kw) if n else bad("Bu server paneldan olib tashlangan.", 401)
+    return inner
+
+
+@app.route("/api/node/sync", methods=["POST"])
+@node_api
+def node_sync(n):
+    want, seq = cluster.ingest(g.db, n, body())
+    return jsonify(want=want, seq=seq, app=c.app_version())
+
+
+@app.route("/api/node/source/<vid>")
+@node_api
+def node_source(n, vid):
+    out = cluster.source(g.db, vid, n["id"], main_url(), c.get_settings(g.db), request.args.get("not"))
+    return jsonify(out) if out else bad("Bunday video yo‘q.", 404)
 
 
 # ---- statistika --------------------------------------------------------------
@@ -622,7 +740,11 @@ def stats():
         "SELECT vid, SUM(bytes) b, MAX(viewers) p, SUM(views) n FROM stats_video WHERE t>? GROUP BY vid",
         (time.time() - 86400,))}
     views = {r[0]: r[1] for r in g.db.execute("SELECT vid, SUM(views) FROM stats_video GROUP BY vid")}
-    return jsonify(live=live_stats(), day=day, views=views)
+    st, ns = c.get_settings(g.db), g.db.execute("SELECT * FROM nodes WHERE state='active'").fetchall()
+    cap = sum(n["capacity"] for n in ns if cluster.online(n))
+    if not ns or (st["main_role"] == "stream" and st["channel_mbps"]):
+        cap += st["channel_mbps"]
+    return jsonify(live=live_stats(), day=day, views=views, capacity=cap, nodes=len(ns))
 
 
 @app.route("/api/stats/history")
@@ -682,6 +804,14 @@ def settings_save():
         if not 0 <= m <= 1000000:
             return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
         c.set_setting(g.db, "channel_mbps", m)
+    if "copies" in d:
+        if str(d["copies"]) not in ("-1", "0", "1", "2", "3"):
+            return bad("Nusxalar soni noto‘g‘ri tanlangan.")
+        c.set_setting(g.db, "copies", int(d["copies"]))
+    if "main_role" in d:
+        if d["main_role"] not in ("backup", "stream", "none"):
+            return bad("Panel serverining vazifasi noto‘g‘ri tanlangan.")
+        c.set_setting(g.db, "main_role", d["main_role"])
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
@@ -804,11 +934,16 @@ def play(kind, ident, vid):
         abort(404)
     hours = c.get_settings(g.db)["link_hours"]
     who = re.sub(r"[^a-z0-9]", "", request.args.get("w", ""))[:16] or secrets.token_hex(8)
-    base = c.hls_base(vid, hours, "0" if is_admin() else "p" + who)
+    who = "0" if is_admin() else "p" + who
+    server, more = cluster.pick(g.db, r, c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]))
+    if server == "none":
+        return bad("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.", 503)
+    base = cluster.base_url(server, vid, r["version"], hours, who)
     audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"]}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
-    resp = jsonify(base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]),
-                   poster="%s/poster.jpg?v=%d" % (base, r["version"]), audio=audio, ttl=hours * 3600,
+    resp = jsonify(base=base, src="%s/master.m3u8?v=%d-%s" % (base, r["version"], cluster.rev(r)),
+                   node=server["id"] if server else "main", more=more,
+                   poster="%s/poster.jpg?v=%d" % (c.hls_base(vid, r["version"], hours, who), r["version"]), audio=audio, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"]} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -821,11 +956,15 @@ def direct_m3u8(vid):
     host = host_of(origin or "")
     if not (is_admin() or host == own_host() or c.host_allowed(g.db, host)):
         return bad("Bu domenga ruxsat berilmagan.", 403)
-    r = g.db.execute("SELECT version FROM videos WHERE id=?", (vid,)).fetchone()
+    r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
     if not r or not r["version"]:
         abort(404)
+    server, _ = cluster.pick(g.db, r, c.get_settings(g.db))
+    if server == "none":
+        return bad("Video turgan server vaqtincha ishlamayapti.", 503)
     who = "0" if is_admin() else "x" + secrets.token_hex(8)
-    resp = redirect(c.hls_base(vid, c.get_settings(g.db)["link_hours"], who) + "/master.m3u8?v=%d" % r["version"])
+    resp = redirect(cluster.base_url(server, vid, r["version"], c.get_settings(g.db)["link_hours"], who)
+                    + "/master.m3u8?v=%d-%s" % (r["version"], cluster.rev(r)))
     if request.headers.get("Origin"):
         resp.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
     resp.headers["Vary"] = "Origin, Referer"
@@ -846,9 +985,9 @@ if os.environ.get("TASMA_DEV") == "1":
     import socket as _s
     _udp = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)
 
-    @app.route("/hls/<tok>/<int:exp>/<who>/<vid>/<path:name>", methods=["GET", "POST"])
-    def dev_hls(tok, exp, who, vid, name):
-        if tok != c.link_hash(vid, exp, who):
+    @app.route("/hls/<tok>/<int:exp>/<who>/<vid>.<int:ver>/<path:name>", methods=["GET", "POST"])
+    def dev_hls(tok, exp, who, vid, ver, name):
+        if tok != c.link_hash("%s.%d" % (vid, ver), exp, who):
             abort(403)
         if exp < time.time():
             return "", 410

@@ -2,12 +2,17 @@
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
 import secrets
 import sqlite3
+import ssl
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 DATA = os.environ.get("TASMA_DATA", "/var/lib/tasma")
 UPLOADS = os.path.join(DATA, "uploads")
@@ -43,7 +48,22 @@ CREATE TABLE IF NOT EXISTS stats_total(
 CREATE TABLE IF NOT EXISTS stats_video(
   vid TEXT NOT NULL, t INTEGER NOT NULL, bytes INTEGER NOT NULL,
   viewers INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(vid, t)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS nodes(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'new',
+  capacity INTEGER NOT NULL DEFAULT 1000, link_secret TEXT NOT NULL DEFAULT '', key_hash TEXT NOT NULL DEFAULT '',
+  join_hash TEXT NOT NULL DEFAULT '', join_until REAL NOT NULL DEFAULT 0, created REAL NOT NULL,
+  seen REAL NOT NULL DEFAULT 0, live TEXT NOT NULL DEFAULT '{}', info TEXT NOT NULL DEFAULT '{}',
+  seq INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS copies(
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+  state TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, progress REAL NOT NULL DEFAULT 0, error TEXT,
+  changed REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY(video_id, node_id));
 """
+
+# Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
+COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1")]  # bo'laklar panel serverida ham bormi
 
 DEFAULTS = {
     "qualities": [1080, 720, 480, 360],  # asl sifatdan pastdagi sifatlar
@@ -53,6 +73,8 @@ DEFAULTS = {
     "keep_source": True,
     "channel_mbps": 0,                   # server kanali kengligi, 0 = noma'lum
     "update_check": None,
+    "copies": 1,                         # doimiy nusxa nechta node'da turadi, 0 = hammasida, -1 = faqat kesh
+    "main_role": "backup",               # panel serveri: backup | stream | none
     "password": "",
 }
 
@@ -71,6 +93,13 @@ def init():
     con = db()
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    for table, column, kind in COLUMNS:
+        if column not in {r["name"] for r in con.execute("PRAGMA table_info(%s)" % table)}:
+            try:
+                con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, kind))
+            except sqlite3.OperationalError as e:      # boshqa xizmat shu zahoti qo'shib ulgurgan
+                if "duplicate" not in str(e):
+                    raise
     con.close()
 
 
@@ -99,19 +128,21 @@ def source_path(vid):
 
 # ---- imzolangan havolalar ---------------------------------------------------
 
-def hls_base(vid, hours, who="0"):
+def hls_base(vid, ver, hours, who="0", secret=None):
     """nginx secure_link tekshiradigan vaqtinchalik manzil.
 
     who – tomoshabinning tasodifiy belgisi (statistika uchun): p... o'z playerimiz,
-    x... saytning o'z playeri, 0 – panel. IP manzil yoki shaxsiy ma'lumot saqlanmaydi.
+    x... saytning o'z playeri, 0 – panel, n... – serverlararo. ver – video versiyasi:
+    qayta tayyorlangan video node'lar keshidagi eskisi bilan aralashmaydi. IP manzil yoki shaxsiy ma'lumot saqlanmaydi.
     """
     # Vaqt 5 daqiqagacha yaxlitlanadi: sahifa yangilansa ham brauzer keshi ishlaydi
     exp = (int(time.time()) // 300 + 1) * 300 + int(hours * 3600)
-    return "/hls/%s/%d/%s/%s" % (link_hash(vid, exp, who), exp, who, vid)
+    name = "%s.%d" % (vid, ver)
+    return "/hls/%s/%d/%s/%s" % (link_hash(name, exp, who, secret), exp, who, name)
 
 
-def link_hash(vid, exp, who="0"):
-    raw = hashlib.md5(("%s/%s/%s %s" % (exp, vid, who, LINK_SECRET)).encode()).digest()
+def link_hash(name, exp, who="0", secret=None):
+    raw = hashlib.md5(("%s/%s/%s %s" % (exp, name, who, secret or LINK_SECRET)).encode()).digest()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
@@ -134,8 +165,20 @@ def _page_mac(kind, ident, exp):
 
 # ---- master.m3u8 ------------------------------------------------------------
 
+def write_text(path, text):
+    """Yarim yozilgan fayl ko'rinib qolmasligi uchun avval yoniga yozadi."""
+    tmp = "%s.%d.new" % (path, threading.get_ident())
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 def write_master(folder, levels, audio):
-    """Sifatlar va ovoz yo'laklari ro'yxatidan master.m3u8 yozadi."""
+    write_text(os.path.join(folder, "master.m3u8"), master_text(levels, audio))
+
+
+def master_text(levels, audio):
+    """Sifatlar va ovoz yo'laklari ro'yxatidan master.m3u8 matni."""
     shown = [a for a in audio if not a.get("hidden")]
     lines = ["#EXTM3U", "#EXT-X-VERSION:6", "#EXT-X-INDEPENDENT-SEGMENTS"]
     for a in shown:
@@ -159,14 +202,120 @@ def write_master(folder, levels, audio):
             attrs.append('AUDIO="ovoz"')
         lines.append("#EXT-X-STREAM-INF:" + ",".join(attrs))
         lines.append("v%d/index.m3u8" % v["q"])
-    tmp = os.path.join(folder, "master.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-    os.replace(tmp, os.path.join(folder, "master.m3u8"))
+    return "\n".join(lines) + "\n"
 
 
 def _q(s):
     return re.sub(r'["\r\n]', "'", s)
+
+
+# ---- serverlararo nusxa -------------------------------------------------------
+# Har bir video papkasida files.json bor: fayl nomi -> hajmi. Boshqa server shu
+# ro'yxat bo'yicha oddiy imzolangan havolalar orqali ko'chirib oladi.
+
+FILE_RE = re.compile(r"(?:[va]\d{1,4}/(?:index\.m3u8|\d{5,6}\.ts)|poster\.jpg)")
+
+
+class Broken(Exception):
+    pass
+
+
+def write_files(folder):
+    out = {}
+    for sub in sorted(os.listdir(folder)):
+        p = os.path.join(folder, sub)
+        for name in ([sub + "/" + x for x in sorted(os.listdir(p))] if os.path.isdir(p) else [sub]):
+            if FILE_RE.fullmatch(name):
+                out[name] = os.path.getsize(os.path.join(folder, name))
+    write_text(os.path.join(folder, "files.json"), json.dumps(out))
+
+
+def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, workers=6):
+    """base manzildagi videoni papkaga ko'chiradi. Uzilsa, keyingi safar qolganini oladi."""
+    host = urlsplit(base)
+    local, lock, state = threading.local(), threading.Lock(), {"at": time.time(), "done": 0}
+
+    def get(path, target=None, want=None):
+        for attempt in range(5):
+            if stop is not None and stop.is_set():
+                raise Broken("to'xtatildi")
+            conn = getattr(local, "conn", None)
+            try:
+                if conn is None:
+                    conn = local.conn = (http.client.HTTPSConnection(host.netloc, timeout=30, context=ssl.create_default_context())
+                                         if host.scheme == "https" else http.client.HTTPConnection(host.netloc, timeout=30))
+                conn.request("GET", host.path + "/" + path, headers={"User-Agent": "tasma-node"})
+                r = conn.getresponse()
+                if r.status != 200:
+                    r.read()
+                    raise Broken("%s: manba %d qaytardi" % (path, r.status))
+                if target is None:
+                    return r.read()
+                with open(target + ".part", "wb") as f:
+                    while True:
+                        part = r.read(1 << 18)
+                        if not part:
+                            break
+                        f.write(part)
+                        pace(len(part))
+                if os.path.getsize(target + ".part") != want:
+                    raise Broken("%s: hajmi mos emas" % path)
+                os.replace(target + ".part", target)
+                return None
+            except (OSError, http.client.HTTPException, Broken) as e:
+                if conn is not None:
+                    conn.close()
+                local.conn = None
+                if attempt == 4 or (stop is not None and stop.is_set()):
+                    raise e if isinstance(e, Broken) else Broken("%s: %s" % (path, e))
+                time.sleep(1 + attempt * 2)
+
+    def pace(n):                                   # kanalni to'ldirib qo'ymaslik uchun tezlik cheklanadi
+        if not rate:
+            return
+        with lock:
+            state["at"] = max(state["at"], time.time() - 0.5) + n / rate
+            rest = state["at"] - time.time()
+        if rest > 0:
+            time.sleep(rest)
+
+    files = json.loads(get("files.json"))
+    if not files or not all(FILE_RE.fullmatch(n) and isinstance(s, int) for n, s in files.items()):
+        raise Broken("Fayllar ro'yxati noto'g'ri")
+    total = sum(files.values()) or 1
+    for sub in {n.split("/")[0] for n in files if "/" in n}:
+        os.makedirs(os.path.join(folder, sub), exist_ok=True)
+
+    def one(item):
+        name, size = item
+        target = os.path.join(folder, name)
+        if not (os.path.exists(target) and os.path.getsize(target) == size):
+            get(name, target, size)
+        with lock:
+            state["done"] += size
+            p = state["done"] / total
+        progress(min(0.999, p))
+
+    pool = ThreadPoolExecutor(workers)
+    try:
+        # Ro'yxatlar (index.m3u8) oxirida olinadi
+        for _ in pool.map(one, sorted(files.items(), key=lambda x: (x[0].endswith(".m3u8"), x[0]))):
+            pass
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    write_text(os.path.join(folder, "files.json"), json.dumps(files))
+
+
+def app_version():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION")) as f:
+            return f.read().strip()
+    except OSError:
+        return "0"
+
+
+def version_key(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
 
 
 # ---- domenlar ---------------------------------------------------------------

@@ -4,6 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash -s -- video.sayt.uz email@sayt.uz
 #
 # Qayta ishga tushirilsa, dastur yangilanadi: videolar, sozlamalar va parol joyida qoladi.
+# Node server uchun buyruqni panel beradi: "Serverlar" bo'limi, "Server qo'shish".
 set -Eeuo pipefail
 
 REPO=okebrat/Tasma; REF="${TASMA_REF:-main}"
@@ -65,8 +66,16 @@ main() {
   [ "${ID:-}" = ubuntu ] || die "Bu o‘rnatuvchi Ubuntu uchun. Sizda: ${PRETTY_NAME:-noma’lum}"
   case "$VERSION_ID" in 22.04|24.04|26.04) ;; *) echo "Diqqat: 22.04, 24.04 yoki 26.04 tavsiya etiladi, sizda $VERSION_ID." ;; esac
 
+  local role=main panel="" token=""
+  if [ -f "$ETC/env" ]; then role=$(sed -n 's/^TASMA_ROLE=//p' "$ETC/env"); role="${role:-main}"; fi
+  if [ "${1:-}" = node ]; then
+    [ $# -ge 4 ] || die "Buyruq to‘liq emas. Uni paneldagi “Serverlar” bo‘limidan to‘liq nusxalang."
+    [ ! -f "$ETC/env" ] || [ "$role" = node ] || die "Bu serverda Tasma paneli o‘rnatilgan. Node uchun boshqa, toza server oling."
+    role=node; panel="${2%/}"; token="$3"; shift 3
+    [[ "$panel" =~ ^https?://[A-Za-z0-9.:-]+$ && "$token" =~ ^[a-z0-9]+\.[a-f0-9]+$ ]] || die "Buyruqdagi panel manzili yoki kalit noto‘g‘ri."
+  fi
   DOMAIN="${1:-}"; EMAIL="${2:-}"
-  migrate_old
+  if [ "$role" = main ]; then migrate_old; fi
   local first=1
   if [ -f "$ETC/env" ]; then
     first=""
@@ -86,13 +95,14 @@ main() {
   say "1/5 Kerakli dasturlar o‘rnatilmoqda"
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   local apt=(apt-get -y -o DPkg::Lock::Timeout=600)
-  local p need=()
-  for p in nginx ffmpeg python3 python3-flask gunicorn certbot curl ca-certificates iproute2 openssl; do
+  local p need=() pkgs=(nginx python3 certbot curl ca-certificates iproute2 openssl)
+  if [ "$role" = main ]; then pkgs+=(ffmpeg python3-flask gunicorn); fi
+  for p in "${pkgs[@]}"; do
     if [ "$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null || true)" != installed ]; then need+=("$p"); fi
   done
   if [ ${#need[@]} -gt 0 ]; then
     "${apt[@]}" update
-    if ! apt-cache show ffmpeg >/dev/null 2>&1; then
+    if ! apt-cache show ffmpeg certbot >/dev/null 2>&1; then
       "${apt[@]}" install software-properties-common; add-apt-repository -y universe; "${apt[@]}" update
     fi
     "${apt[@]}" install "${need[@]}"
@@ -116,28 +126,38 @@ main() {
   rm -rf "$APP.new"; install -d -m 755 "$APP.new"
   cp -r "$here/app/." "$APP.new/"
   find "$APP.new" -name __pycache__ -prune -exec rm -rf {} +
-  if [ -f "$APP/static/hls.min.js" ]; then cp "$APP/static/hls.min.js" "$APP.new/static/"; fi
-  get_hlsjs "$APP.new/static"
+  if [ "$role" = main ]; then
+    if [ -f "$APP/static/hls.min.js" ]; then cp "$APP/static/hls.min.js" "$APP.new/static/"; fi
+    get_hlsjs "$APP.new/static"
+  fi
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   rm -rf "$APP"; mv "$APP.new" "$APP"
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma
-  install -m 644 "$here"/deploy/tasma-*.service "$here"/deploy/tasma-*.path /etc/systemd/system/
+  local units=(tasma-web.service tasma-worker.service tasma-stats.service) u
+  if [ "$role" = node ]; then units=(tasma-node.service); fi
+  units+=(tasma-domain.path tasma-update.path)
+  for u in "${units[@]}" tasma-domain.service tasma-update.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
-  if [ ! -f "$ETC/env" ]; then
+  if [ -n "$token" ]; then
+    say "Panelga ulanmoqda: $panel"
+    local keys; keys=$(cd "$APP" && PYTHONDONTWRITEBYTECODE=1 python3 node.py join "$panel" "$token" "$DOMAIN") || die "$keys"
+    ( umask 077; printf 'TASMA_ROLE=node\nTASMA_DATA=%s\nTASMA_PANEL=%s\n%s\nTASMA_HTTPS=0\n' "$DATA" "$panel" "$keys" > "$ETC/env" )
+  elif [ ! -f "$ETC/env" ]; then
     ( umask 077; printf 'TASMA_DATA=%s\nTASMA_SECRET_KEY=%s\nTASMA_LINK_SECRET=%s\nTASMA_HTTPS=0\n' \
         "$DATA" "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > "$ETC/env" )
   fi
   sed -i '/^TASMA_DOMAIN=/d;/^TASMA_EMAIL=/d' "$ETC/env"
   printf 'TASMA_DOMAIN=%s\nTASMA_EMAIL=%s\n' "$DOMAIN" "$EMAIL" >> "$ETC/env"
+  if [ "$REF" != main ] && ! grep -q '^TASMA_REF=' "$ETC/env"; then echo "TASMA_REF=$REF" >> "$ETC/env"; fi
   chmod 600 "$ETC/env"
 
   say "3/5 Xizmatlar yoqilmoqda"
   local pass=""
-  if [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; then pass=$(tasma password | sed 's/.*: //'); fi
+  if [ "$role" = main ] && { [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; }; then pass=$(tasma password | sed 's/.*: //'); fi
   systemctl daemon-reload
-  systemctl enable tasma-web tasma-worker tasma-stats tasma-domain.path tasma-update.path nginx
-  systemctl restart tasma-web tasma-worker tasma-stats tasma-domain.path tasma-update.path
+  systemctl enable "${units[@]}" nginx
+  systemctl restart "${units[@]}"
   if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; fi
   tasma nginx
 
@@ -152,7 +172,7 @@ main() {
 
   say "5/5 Tekshirilmoqda"
   local good=1 ip url
-  for _ in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
+  if [ "$role" = main ]; then for _ in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done; fi
   tasma test || good=""
   if [ -z "$good" ] && [ -n "${TASMA_STRICT:-}" ]; then die "Tekshiruv o‘tmadi."; fi
 
@@ -161,6 +181,13 @@ main() {
   echo
   echo "------------------------------------------------------------"
   if [ -n "$good" ]; then echo "Tayyor."; else echo "O‘rnatildi, lekin yuqoridagi ✗ belgili tekshiruv o‘tmadi. Batafsil: tasma logs"; fi
+  if [ "$role" = node ]; then
+    if grep -qx TASMA_HTTPS=1 "$ETC/env"; then echo "Server panelga ulandi: $url. Videolar o‘zi ko‘chiriladi, borishini panelda ko‘rasiz."
+    else echo "Server panelga ulandi, lekin SSL olinmadi. $DOMAIN uchun A yozuvini shu server IP manziliga (${ip:-?}) yo‘naltiring: Tasma har 20 daqiqada o‘zi qayta urinadi yoki darhol: sudo tasma ssl"; fi
+    echo "Boshqa buyruqlar:  tasma"
+    echo "------------------------------------------------------------"
+    return 0
+  fi
   echo "Panel:  $url"
   if [ -n "$pass" ]; then echo "Parol:  $pass   (saqlab qo‘ying)"; else echo "Parol:  avvalgisi (almashtirish: tasma password)"; fi
   echo "Katta fayllar uchun papka (SFTP):  $DATA/import"

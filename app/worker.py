@@ -315,6 +315,7 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None):
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "%.2f" % at,
                     "-i", os.path.join(out, "v%d" % levels[0]["q"], "index.m3u8"), "-frames:v", "1",
                     "-vf", "thumbnail=120,scale='min(1280,iw)':-2", "-q:v", "4", os.path.join(out, "poster.jpg")])
+    c.write_files(out)
     return {"levels": levels, "audio": good, "duration": secs, "size": total,
             "w": levels[0]["w"], "h": levels[0]["h"]}
 
@@ -346,7 +347,7 @@ def process(con, row):
         shutil.rmtree(final, ignore_errors=True)
         os.rename(tmp, final)
         con.execute("UPDATE videos SET status='ready', progress=1, eta=NULL, error=NULL, duration=?, width=?, "
-                    "height=?, levels=?, audio=?, hls_size=?, version=version+1 WHERE id=?",
+                    "height=?, levels=?, audio=?, hls_size=?, version=version+1, local=1 WHERE id=?",
                     (r["duration"], r["w"], r["h"], json.dumps(r["levels"]),
                      json.dumps(r["audio"], ensure_ascii=False), r["size"], vid))
         if not settings["keep_source"]:

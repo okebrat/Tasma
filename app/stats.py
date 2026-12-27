@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 
+import cluster
 import common as c
 
 PORT = 8098
@@ -18,6 +19,7 @@ WINDOW = 20       # kanal tezligi shuncha soniya bo'yicha o'rtachalanadi
 ACTIVE = 45       # shuncha soniya jim turgan tomoshabin ketgan hisoblanadi
 VIEW_AFTER = 20   # shuncha soniya ko'rilsa, bitta ko'rish sanaladi
 FORGET = 3 * 3600
+PLAN_EVERY = float(os.environ.get("TASMA_PLAN", 10))
 
 
 class Collector:
@@ -43,7 +45,7 @@ class Collector:
         with self.lock:
             if size and name not in ("ping", "bye"):
                 self.minute["bytes"] += size
-                if kind == "0":               # paneldagi rasmlar va ko'rib chiqish faqat jamiga qo'shiladi
+                if kind not in "px":          # paneldagi ko'rishlar va serverlararo nusxa faqat jamiga qo'shiladi
                     vid = ""
                 else:
                     for key in (vid, *self.series.get(vid, ())):
@@ -90,12 +92,17 @@ class Collector:
                     for key in (vid, *self.series.get(vid, ())):
                         people.setdefault(key, set()).add(who)
             watching = {key: len(s) for key, s in people.items()}
-            for vid, n in watching.items():
-                h = self._hour(vid)
-                h[1] = max(h[1], n)
-            self.minute["peak"] = max(self.minute["peak"], len(everyone))
         videos = {v: [watching.get(v, 0), int(speed.get(v, 0))] for v in set(speed) | set(watching)}
         return {"at": now, "viewers": len(everyone), "bps": int(total), "videos": videos}
+
+    def peaks(self, live):
+        """Eng ko'p tomoshabin soni: node'lar qo'shilgandan keyingi umumiy raqamdan."""
+        with self.lock:
+            for vid, (n, _) in live["videos"].items():
+                if n:
+                    h = self._hour(vid)
+                    h[1] = max(h[1], n)
+            self.minute["peak"] = max(self.minute["peak"], live["viewers"])
 
     def take(self, now=None):
         """Bazaga yoziladigan qismni olib, hisoblagichlarni nolga tushiradi."""
@@ -169,8 +176,21 @@ class Network:
         return max(0, int((new[1] - old[1]) * 8 / dt)), max(0, int((new[2] - old[2]) * 8 / dt))
 
 
+def puller(stop):
+    """Panel serverida yo'q, lekin kerak bo'lgan videolarni node'lardan qaytarib oladi."""
+    con = c.db()
+    while not stop.wait(5):
+        try:
+            while not stop.is_set() and cluster.pull(con, stop):
+                pass
+        except Exception as e:
+            print("Panel serveriga nusxa olinmadi:", e, flush=True)
+            stop.wait(20)
+
+
 def writer(col, stop):
     con, net, out, tx, rx = c.db(), Network(), None, None, None
+    planned = 0
     flushed = int(time.time()) // 60
     os.makedirs(c.RUN_STATS, exist_ok=True)
     col.series, checked = read_series(con), time.time()
@@ -185,6 +205,14 @@ def writer(col, stop):
             tx = a if tx is None else int(tx * 0.6 + a * 0.4)
             rx = b if rx is None else int(rx * 0.6 + b * 0.4)
         out = dict(col.live(now), tx=tx, rx=rx)
+        try:
+            cluster.merge(out, con.execute("SELECT * FROM nodes").fetchall(), col.series, now)
+            if now - planned >= PLAN_EVERY and not last:
+                planned = now
+                cluster.plan(con, now)
+        except Exception as e:
+            print("Serverlar rejasi:", repr(e), flush=True)
+        col.peaks(out)
         with open(path + ".new", "w") as f:
             json.dump(out, f)
         os.chmod(path + ".new", 0o644)
@@ -203,17 +231,12 @@ def writer(col, stop):
             return
 
 
-def main():
-    c.init()
+def listen(col, stop, t):
+    """nginx xabarlarini qabul qiladi, xizmat to'xtaguncha."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 << 20)
     sock.bind(("127.0.0.1", int(os.environ.get("TASMA_STATS_PORT", PORT))))
     sock.settimeout(1)
-    col, stop = Collector(), threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
-    t = threading.Thread(target=writer, args=(col, stop))
-    t.start()
     while not stop.is_set() and t.is_alive():
         try:
             data = sock.recv(2048)
@@ -222,6 +245,17 @@ def main():
         col.feed(data.partition(b"tasma: ")[2].decode("ascii", "replace"))
     stop.set()
     t.join()
+
+
+def main():
+    c.init()
+    col, stop = Collector(), threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    t = threading.Thread(target=writer, args=(col, stop))
+    t.start()
+    threading.Thread(target=puller, args=(stop,), daemon=True).start()
+    listen(col, stop, t)
 
 
 if __name__ == "__main__":

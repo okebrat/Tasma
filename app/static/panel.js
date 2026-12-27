@@ -191,6 +191,7 @@
       !ready ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), embedHint()),
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       ready && v.audio.length ? audioEditor(v) : null,
+      ready ? copiesBlock(id) : null,
       ready ? codeBox("m3u8 havola", location.origin + "/v/" + id + ".m3u8", "O‘z playeringiz bo‘lsa kerak bo‘ladi. Bu ham faqat ruxsat berilgan domenlarda ishlaydi.") : null,
       el("section", {}, el("h2", {}, "Fayl"),
         el("p", { className: "small mute" }, v.filename + (ready ? ". Tayyor video " + size(v.hls_size) + (v.has_source ? ", asl fayl " + size(v.size) : ", asl fayl o‘chirilgan") : ", " + size(v.size))),
@@ -343,13 +344,13 @@
     set("n", a ? a.n.toLocaleString("ru") : "–", a ? "" : "Statistika xizmati javob bermayapti");
     set("bps", a ? speed(a.bps) : "–");
     if (id) { set("day", size((T.day[id] || [0])[0])); set("views", (T.views[id] || 0).toLocaleString("ru")); return; }
-    var cap = S.settings.channel_mbps * 1e6, L = T.live, used = L && Math.max(L.bps, L.tx || 0), old = n.querySelector(".meter");
+    var cap = T.capacity * 1e6, L = T.live, used = L && (T.nodes ? L.bps : Math.max(L.bps, L.tx || 0)), old = n.querySelector(".meter");
     if (cap && L) {
-      set("bps", speed(L.bps), speed(cap) + " kanalning " + Math.round(used / cap * 100) + "% band");
+      set("bps", speed(L.bps), speed(cap) + (T.nodes ? " umumiy" : "") + " kanalning " + Math.round(used / cap * 100) + "% band");
       if (!old) { old = el("div", { className: "meter" }, el("i")); n.querySelector(".bps b").after(old); }
       old.firstChild.style.width = Math.min(100, used / cap * 100) + "%"; old.classList.toggle("hot", used / cap > 0.85);
     }
-    var net = $("net"); if (net) net.textContent = L && L.tx !== null ? "Serverning butun tarmog‘i: chiqish " + speed(L.tx) + ", kirish " + speed(L.rx) + "." : "";
+    var net = $("net"); if (net) net.textContent = L && L.tx !== null ? (T.nodes ? "Panel serverining o‘z tarmog‘i: chiqish " : "Serverning butun tarmog‘i: chiqish ") + speed(L.tx) + ", kirish " + speed(L.rx) + "." : "";
   }
 
   // Ikki o'lchov, ikki grafik: kanal va tomoshabinlar bitta vaqt o'qida
@@ -502,6 +503,124 @@
   })();
   loadUpdate().catch(quiet); setInterval(function () { if (!upd.busy) loadUpdate().catch(quiet); }, 3600000);
 
+  // ---- serverlar -----------------------------------------------------------------------------
+  var N = null;                                               // /api/nodes javobi
+  function pageServers() {
+    var st = S.settings;
+    function pick(key, opts, label) {
+      return el("select", { "aria-label": label, on: { change: function () { var d = {}; d[key] = this.value; act(api("PATCH", "/api/settings", d), "Saqlandi").then(loadNodes).catch(quiet); } } },
+        opts.map(function (o) { return el("option", { value: o[0], selected: String(st[key]) === String(o[0]) }, o[1]); }));
+    }
+    setTimeout(loadNodes, 0);
+    return [el("div", { className: "top" }, el("h1", {}, "Serverlar"), el("div", {}, btn("Server qo‘shish", addNode, "main"))),
+      el("p", { className: "small mute", style: "max-width:62ch;margin-bottom:16px" }, "Tomoshabin avval video turgan serverga boradi. Uning kanali 60% dan oshsa, boshqa serverlar ham ulanadi: ular ko‘rilayotgan bo‘laklarni keshlab uzatadi, to‘liq nusxa kerak emas. Server o‘chib qolsa, player boshqasiga o‘tadi."),
+      el("div", { id: "nodes", className: "rows" }),
+      el("div", { className: "field" }, el("h2", {}, "Videoning doimiy nusxasi"),
+        pick("copies", [[1, "1 ta serverda, qolganlari kesh"], [2, "2 ta serverda, qolganlari kesh"], [3, "3 ta serverda, qolganlari kesh"], [0, "Hamma serverda"], [-1, "Faqat panel serverida, hamma serverlar kesh"]], "Nusxalar soni"),
+        el("p", { className: "small mute" }, "Yuklamani taqsimlash uchun 1 ta nusxa yetadi. 2 ta nusxa bo‘lsa, bitta server butunlay ishdan chiqsa ham hamma video ochiladi.")),
+      el("div", { className: "field" }, el("h2", {}, "Panel serverining o‘zida"),
+        pick("main_role", [["backup", "Nusxa tursin, faqat boshqalar ishlamasa yoki to‘lib qolsa uzatsin"], ["stream", "Nusxa tursin va boshqalar bilan teng uzatsin"], ["none", "Nusxa turmasin, disk bo‘shatilsin"]], "Panel serverining vazifasi"),
+        el("p", { className: "small mute" }, "Nusxa boshqa serverlarda tayyor bo‘lgandan keyingina panel serveridan o‘chiriladi."))];
+  }
+  function loadNodes() { return api("GET", "/api/nodes").then(function (d) { N = d; paintNodes(); }).catch(quiet); }
+  function gauge(name, part, text) {
+    var i = el("i"); i.style.width = Math.min(100, Math.max(0, part * 100)) + "%";
+    return el("span", { className: "gauge" }, el("small", { className: "mute" }, name), el("span", { className: "meter" + (part > 0.85 ? " hot" : "") }, i), el("span", {}, text));
+  }
+  function nodeState(n) {
+    if (n.state === "new") return ["wait", "Ulanishi kutilyapti"];
+    if (!n.heard) return ["bad", n.seen ? "Aloqa yo‘q, " + span(N.now - n.seen) + "dan beri" : "Aloqa yo‘q"];
+    if (!n.https) return ["bad", "SSL yo‘q: " + n.domain + " DNS’da shu serverga yo‘naltirilganini tekshiring"];
+    if (n.state === "drain") return ["wait", n.sole ? "Bo‘shatilyapti, " + n.sole + " ta video ko‘chishi qoldi" : "Bo‘shatildi, olib tashlash mumkin"];
+    if (n.state === "paused") return ["wait", "To‘xtatib turilgan, yangi tomoshabin yuborilmaydi"];
+    return ["good", "Ishlayapti"];
+  }
+  function paintNodes() {
+    var box = $("nodes");
+    if (N && sheet.open && sheet.dataset.node) paintNodeSheet();
+    if (!box || !N) return;
+    var m = N.main, live = m.live || { viewers: 0, bps: 0 }, d = S.disk;
+    box.replaceChildren.apply(box, N.nodes.map(function (n) {
+      var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
+      return el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
+        el("span", { className: "state " + st[0] }, st[1]),
+        n.state === "new" ? null : gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)),
+        n.state === "new" ? null : gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"),
+        n.state === "new" ? null : el("span", { className: "small mute wide" }, L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" +
+          (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : "")));
+    }).concat(el("div", { className: "node" }, el("b", {}, "Panel serveri"),
+      el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat panel va tayyorlash" : "Zaxirada"),
+      gauge("Kanal", m.capacity ? live.bps / (m.capacity * 1e6) : 0, speed(live.bps) + (m.capacity ? " / " + speed(m.capacity * 1e6) : "")),
+      gauge("Disk", 1 - d.free / d.total, size(d.free) + " bo‘sh"),
+      el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"))));
+  }
+  function addNode() {
+    if (!N || !N.ready) return N ? toast("Avval “Domenlar” bo‘limida panel serverining o‘z domenini ulang.") : loadNodes().then(addNode);
+    var d = el("input", { placeholder: "n1.sayt.uz", inputMode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: false, name: "domain" }),
+      m = el("input", { type: "number", min: 1, inputMode: "numeric", value: 1000, name: "capacity" });
+    show("Server qo‘shish", [el("form", { id: "addnode", className: "stack", on: { submit: function (e) {
+      e.preventDefault();
+      act(api("POST", "/api/nodes", { domain: d.value, capacity: m.value })).then(function (r) { return loadNodes().then(function () { openNode(r.id, r.command); }); }).catch(quiet);
+    } } },
+      el("p", {}, "Toza Ubuntu 22.04, 24.04 yoki 26.04 server oling va unga alohida domen yo‘naltiring: DNS’da A yozuvi, qiymati yangi serverning IP manzili."),
+      el("label", {}, "Serverning domeni", d), el("label", {}, "Kanal kengligi, Mbit/s (1 Gbit/s = 1000)", m), el("div", {}, el("button", { className: "main" }, "Davom etish")))]);
+  }
+  function openNode(id, command) {
+    var n = byId(N.nodes, id); if (!n) return;
+    var name = el("input", { value: n.name, maxLength: 60 }), cap = el("input", { type: "number", min: 1, value: n.capacity });
+    function patch(d, done) { return act(api("PATCH", "/api/nodes/" + id, d), done).then(loadNodes).catch(quiet); }
+    function drop(force) {
+      api("DELETE", "/api/nodes/" + id + (force ? "?force=1" : "")).then(function () { toast("Server olib tashlandi"); sheet.close(); loadNodes(); }).catch(function (e) { toast(e.message); });
+    }
+    show(n.name, [el("section", { id: "nodestate" }),
+      command ? el("section", { id: "command" }, el("h2", {}, "Yangi serverda shu buyruqni ishga tushiring"),
+        el("textarea", { readOnly: true, rows: 5, value: command, "aria-label": "O‘rnatish buyrug‘i", on: { focus: function () { this.select(); } } }),
+        el("div", { className: "btns" }, btn("Nusxalash", function () { copy(command); }, "main")),
+        el("p", { className: "small mute" }, "Buyruq bir marta ishlaydi va 24 soat amal qiladi. 3–5 daqiqada server o‘zi ulanadi va yuklamani bo‘lisha boshlaydi."))
+        : el("div", {}, btn(n.state === "new" ? "O‘rnatish buyrug‘ini olish" : "Qayta o‘rnatish buyrug‘ini olish", function () {
+          if (n.state !== "new" && !confirm("Bu server qaytadan o‘rnatilsa kerak bo‘ladi. Yangi buyruq ishga tushgach, eski o‘rnatish paneldan uziladi. Davom etilsinmi?")) return;
+          api("POST", "/api/nodes/" + id + "/command").then(function (r) { openNode(id, r.command); }).catch(function (e) { toast(e.message); });
+        })),
+      n.state === "new" ? null : el("form", { className: "stack", on: { submit: function (e) { e.preventDefault(); patch({ name: name.value, capacity: cap.value }, "Saqlandi"); } } },
+        el("label", {}, "Nomi", name), el("label", {}, "Kanal kengligi, Mbit/s", cap), el("div", {}, el("button", {}, "Saqlash"))),
+      n.state === "new" ? el("div", {}, btn("Bekor qilish", function () { drop(true); }, "danger")) : el("section", {}, el("h2", {}, "Serverni to‘xtatish"),
+        el("p", { className: "small mute" }, "Ta’mirlash uchun vaqtincha to‘xtating. Butunlay voz kechish uchun avval bo‘shating: faqat shu yerdagi videolar boshqa serverga ko‘chadi, keyin olib tashlaysiz."),
+        el("div", { className: "btns" },
+          n.state === "active" ? btn("Vaqtincha to‘xtatish", function () { patch({ state: "paused" }, "Yangi tomoshabin yuborilmaydi").then(function () { openNode(id); }); })
+            : btn("Yana ishga qo‘shish", function () { patch({ state: "active" }, "Server yana ishlayapti").then(function () { openNode(id); }); }, "main"),
+          n.state !== "drain" ? btn("Bo‘shatish", function () { patch({ state: "drain" }, "Videolar ko‘chirilyapti").then(function () { openNode(id); }); }) : null,
+          btn("Olib tashlash", function () {
+            var x = byId(N.nodes, id) || n;
+            if (x.sole) { if (confirm(x.sole + " ta video FAQAT shu serverda turibdi va u bilan birga yo‘qoladi. Avval “Bo‘shatish”ni bosgan ma’qul. Baribir olib tashlansinmi?")) drop(true); }
+            else if (confirm(n.name + " olib tashlansinmi? Undagi videolarning nusxasi boshqa serverlarda bor.")) drop(false);
+          }, "danger")))]);
+    sheet.dataset.node = id; paintNodeSheet();
+  }
+  function paintNodeSheet() {
+    var n = byId(N.nodes, sheet.dataset.node), box = $("nodestate"); if (!n || !box) return;
+    var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
+    box.replaceChildren(el("p", { className: "state " + st[0] }, st[1]));
+    if (n.state !== "new") box.append(gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)), gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"),
+      el("p", { className: "small mute" }, n.domain + ", Tasma " + (n.version || "?") + ". " + L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" + (n.coming ? ", " + n.coming + " tasi ko‘chirilyapti" : "") + "."));
+    if (n.state !== "new") { var c = $("command"); if (c && n.online) c.remove(); }
+  }
+  sheet.addEventListener("close", function () { delete sheet.dataset.node; });
+  (function beat() { ($("nodes") || sheet.dataset.node) && !document.hidden ? loadNodes().then(again) : again(); function again() { setTimeout(beat, 3000); } })();
+  function copiesBlock(id) {
+    var box = el("section", {});
+    (function get() {
+      api("GET", "/api/videos/" + id + "/copies").then(function (d) {
+        if (!d.nodes) return box.remove();
+        var word = { ready: "tayyor", wait: "navbatda", copy: "ko‘chirilyapti", error: "xato" };
+        box.replaceChildren(el("h2", {}, "Qaysi serverlarda"), el("ul", { className: "notes" }, d.copies.map(function (k) {
+          return el("li", {}, k.name + ": " + word[k.state] + (k.state === "copy" ? " " + Math.floor(k.progress * 100) + "%" : "") + (k.error ? " (" + k.error + ")" : ""));
+        }), d.local ? el("li", {}, "Panel serveri: tayyor") : null), el("p", { className: "small mute" }, "Bu doimiy nusxalar. Yuklama oshsa, boshqa serverlar ham bu videoni kesh orqali uzatadi."));
+        if (d.copies.some(function (k) { return k.state !== "ready"; })) setTimeout(function () { if (box.isConnected) get(); }, 4000);
+      }).catch(quiet);
+    })();
+    return box;
+  }
+
   // ---- domenlar ----------------------------------------------------------------------
   var srv = { domain: "", email: "", text: "", error: "", busy: false };
   function pageDomains() {
@@ -596,13 +715,13 @@
   }
 
   // ---- chizish ----------------------------------------------------------------------------
-  var PAGES = { statistika: pageStats, videolar: pageVideos, seriallar: pageSeries, domenlar: pageDomains, sozlamalar: pageSettings }, drawn = "";
+  var PAGES = { statistika: pageStats, videolar: pageVideos, seriallar: pageSeries, serverlar: pageServers, domenlar: pageDomains, sozlamalar: pageSettings }, drawn = "";
   function draw(force) {
     if (!S || (sheet.open && force !== true)) return;
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.status === "ready"; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "sozlamalar" ? [S.settings, S.disk, U, upd] :[S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.disk, U, upd] :[S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "checkbox";
     if (force !== true && (key === drawn || (typing && a.value))) return;

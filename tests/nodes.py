@@ -1,0 +1,178 @@
+"""Panel va ikkita node: ulash, taqsimlash, kesh, server o'chishi. Docker konteynerlari: panel, n1, n2.
+
+    python3 tests/nodes.py https://video.tasma.test PAROL
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+os.environ.setdefault("CHROME", "/usr/bin/google-chrome")
+import e2e
+from e2e import BASE, TIME, WORK, check, make, wait
+from playwright.sync_api import sync_playwright
+
+NAMES = {"n1": "n1.tasma.test", "n2": "n2.tasma.test"}
+
+
+def sh(box, cmd, ok=True):
+    r = subprocess.run(["docker", "exec", box, "bash", "-c", cmd], capture_output=True, text=True)
+    if ok and r.returncode:
+        print(r.stdout[-3000:], r.stderr[-3000:], flush=True)
+    return r
+
+
+def main():
+    # Shovqinli tasvir: bitreyt haqiqiy filmdagidek yuqori chiqsin
+    film = make("Katta.Film.1080p.mkv", 90, [("uzb", 440), ("rus", 880)])
+    rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in [BASE.split("/")[2], *NAMES.values()]]
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=e2e.CHROME, args=[
+            "--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]),
+            "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+        ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 900})
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("dialog", lambda d: d.accept())
+        page.goto(BASE)
+        page.fill("input[type=password]", e2e.PASSWORD)
+        page.click("button")
+        page.wait_for_selector("#nav")
+
+        def api(method, path, data=None):
+            return page.evaluate("""async ([m, u, d]) => { const r = await fetch(u, {method: m,
+                headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: d ? JSON.stringify(d) : undefined});
+                return r.json(); }""", [method, path, data])
+        api("POST", "/api/domains", {"domain": "film.test"})
+        page.click("#nav >> text=Videolar")
+        with page.expect_file_chooser() as fc:
+            page.click("text=Video yuklash")
+        fc.value.set_files(film)
+
+        # ---- node'larni paneldagi buyruq bilan ulash
+        ids = {}
+        nodes = lambda: api("GET", "/api/nodes")["nodes"]
+        node = lambda k: next(n for n in nodes() if n["id"] == ids[k])
+        for k, domain in NAMES.items():
+            page.click("#nav >> text=Serverlar")
+            wait(lambda: page.locator("#nodes .node").count(), 10)
+            page.click("text=Server qo‘shish")
+            page.fill("#addnode input >> nth=0", domain)
+            page.click("#addnode button")
+            page.wait_for_selector("#command textarea")
+            command = page.input_value("#command textarea")
+            ids[k] = next(n["id"] for n in nodes() if n["domain"] == domain)
+            r = sh(k, "set -o pipefail; " + command)
+            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "Server panelga ulandi: https://" + domain in r.stdout, r.stdout[-300:])
+            check("%s: panelda “Ishlayapti”" % k, wait(lambda: "Ishlayapti" in page.inner_text("#nodestate"), 30), page.inner_text("#nodestate"))
+            page.click("text=Yopish >> nth=0")
+        check("ishlatilgan buyruq ikkinchi marta o‘tmaydi", sh("n2", command, False).returncode != 0)
+        check("node’da panel va ffmpeg yo‘q", sh("n1", "command -v ffmpeg gunicorn; ls /etc/systemd/system/tasma-web.service", False).stdout.strip() == "")
+
+        def video():
+            v = api("GET", "/api/state")["videos"]
+            return v[0] if v and v[0]["status"] == "ready" else None
+        vid = wait(video, 420, 2)["id"]
+        where = lambda: {c["name"]: c["state"] for c in api("GET", "/api/videos/%s/copies" % vid)["copies"]}
+        check("doimiy nusxa bitta node’ga ko‘chdi", wait(lambda: list(where().values()) == ["ready"], 120, 2), where())
+        home = next(k for k, d in NAMES.items() if d in where())
+        away = "n2" if home == "n1" else "n1"
+
+        # ---- tomoshabinlar
+        with open(os.path.join(WORK, "v.html"), "w") as f:
+            f.write('<!doctype html><body style="margin:0"><iframe src="%s/v/%s" allow="autoplay" style="width:100%%;height:560px;border:0"></iframe>' % (BASE, vid))
+        import functools
+        import http.server
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=WORK)
+        handler.func.log_message = lambda *a: None
+        threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 9000), handler).serve_forever, daemon=True).start()
+
+        def viewer():
+            c = browser.new_context(ignore_https_errors=True, viewport={"width": 1000, "height": 600})
+            pg = c.new_page()
+            pg.seg, pg.errs, pg.cache = [], [], []
+            pg.on("response", lambda r: (pg.seg.append(r.url), pg.cache.append(r.headers.get("x-cache"))) if ".ts" in r.url and r.status == 200 else None)
+            pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+            pg.goto("http://film.test:9000/v.html")
+            fr = wait(lambda: next((f for f in pg.frames if f != pg.main_frame and "/v/" in f.url), None), 10)
+            fr.click("#big")
+            return pg, fr
+        hosts = lambda pg: {u.split("/")[2] for u in pg.seg}
+
+        a, fa = viewer()
+        check("havola panelniki, video node’dan", wait(lambda: fa.evaluate(TIME) > 2, 30) and hosts(a) == {NAMES[home]}, (fa.url[:60], hosts(a)))
+
+        # Nusxa turgan server "to'ldi": keyingi tomoshabinlar kesh node'ga
+        api("PATCH", "/api/nodes/" + ids[home], {"capacity": 1})
+        b, fb = viewer()
+        check("kanal to‘lganda ikkinchi node’ga yo‘naltirildi", wait(lambda: fb.evaluate(TIME) > 2, 40) and hosts(b) == {NAMES[away]}, hosts(b))
+        check("u yerda to‘liq nusxa yo‘q, kesh bor", sh(away, "ls /var/lib/tasma/hls/%s 2>/dev/null | wc -l" % vid).stdout.strip() == "0"
+              and int(sh(away, "find /var/lib/tasma/cache -type f | wc -l").stdout) > 1)
+        c2, fc2 = viewer()
+        check("uchinchi tomoshabin keshdan oldi", wait(lambda: fc2.evaluate(TIME) > 2, 30) and hosts(c2) == {NAMES[away]} and "HIT" in c2.cache, c2.cache[:8])
+        live = lambda: api("GET", "/api/stats")["live"]
+        check("statistika: jami 3, serverlar bo‘yicha 1 va 2", wait(lambda: live()["viewers"] == 3 and live()["nodes"].get(ids[home], {}).get("viewers") == 1
+              and live()["nodes"].get(ids[away], {}).get("viewers") == 2, 30), live())
+        wrong = b.seg[0].replace(NAMES[away], NAMES[home])
+        check("bir node imzosi boshqasida o‘tmaydi", ctx.request.get(wrong).status == 403)
+        b.context.close()
+        c2.context.close()
+
+        # ---- nusxa turgan server birdan o'chadi
+        api("PATCH", "/api/nodes/" + ids[home], {"capacity": 1000})
+        fa.evaluate("() => { document.querySelector('video').currentTime = 8 }")
+        wait(lambda: fa.evaluate(TIME) > 10, 20)
+        subprocess.run(["docker", "kill", home], check=True, capture_output=True)
+        died, was = time.time(), fa.evaluate(TIME)
+        moved = wait(lambda: len(hosts(a)) > 1, 90)
+        check("server o‘chdi: player boshqasiga o‘tdi", moved, (hosts(a), round(time.time() - died)))
+        check("ko‘rish davom etdi", wait(lambda: fa.evaluate(TIME) > was + 35, 100) and not fa.locator("#note:visible").count(), (was, fa.evaluate(TIME)))
+        check("panel buni ko‘rsatdi", wait(lambda: not node(home)["online"], 40) and node(home)["state"] == "active", node(home)["online"])
+        d, fd = viewer()
+        check("yangi tomoshabin o‘chgan serverga yuborilmadi", wait(lambda: fd.evaluate(TIME) > 2, 40) and NAMES[home] not in hosts(d), hosts(d))
+        check("player xatosiz", not a.errs and not d.errs, a.errs + d.errs)
+        d.context.close()
+        a.context.close()
+
+        subprocess.run(["docker", "start", home], check=True, capture_output=True)
+        subprocess.run(["docker", "exec", home, "true"])
+        check("server qaytdi", wait(lambda: node(home)["online"], 90, 2), node(home)["online"])
+
+        # ---- panel diskini bo'shatish: nusxa faqat node'da
+        api("PATCH", "/api/settings", {"main_role": "none"})
+        check("panel serveridagi nusxa o‘chdi", wait(lambda: sh("panel", "find /var/lib/tasma/hls -name '*.ts' | wc -l").stdout.strip() == "0", 60, 2))
+        e, fe = viewer()
+        check("video baribir ochiladi", wait(lambda: fe.evaluate(TIME) > 2, 30), hosts(e))
+        e.context.close()
+
+        # ---- node o'zi yangilanadi, keyin bo'shatib olib tashlanadi
+        sh(away, "echo 0.9.0 > /opt/tasma/VERSION; systemctl restart tasma-node")
+        want = open(os.path.join(os.path.dirname(__file__), "..", "app", "VERSION")).read().strip()
+        check("node paneldan keyin o‘zi yangilandi", wait(lambda: sh(away, "cat /opt/tasma/VERSION").stdout.strip() == want
+              and "Ishlayapti" and node(away)["version"] == want, 150, 3), node(away)["version"])
+        check("yangilangan node sog‘lom", sh(away, "tasma test").returncode == 0)
+        r = page.evaluate("async u => { const r = await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}); return r.status }", "/api/nodes/" + ids[home])
+        check("yagona nusxasi bor serverni bilmay olib tashlab bo‘lmaydi", r == 409, r)
+        api("PATCH", "/api/nodes/" + ids[home], {"state": "drain"})
+        check("bo‘shatildi: video ikkinchi node’ga ko‘chdi", wait(lambda: node(home)["sole"] == 0 and where().get(NAMES[away]) == "ready", 120, 2), (where(), node(home)["sole"]))
+        api("DELETE", "/api/nodes/" + ids[home])
+        check("olib tashlandi", len(nodes()) == 1)
+        g, fg = viewer()
+        check("oxirida ham video ochiladi", wait(lambda: fg.evaluate(TIME) > 2, 30) and hosts(g) == {NAMES[away]}, hosts(g))
+        check("panelda xato yo‘q", not errors, errors)
+        browser.close()
+    print("\n%d ta o‘tdi, %d ta xato" % (len(e2e.passed), len(e2e.failed)))
+    sys.exit(1 if e2e.failed else 0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        check("sinov oxirigacha bormadi", False, e)
+        raise

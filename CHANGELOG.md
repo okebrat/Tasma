@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.3.0
+
+- Node serverlar: videolar paneldan alohida serverlarda turadi va uzatiladi, yangi server bitta buyruq bilan ulanadi
+- Yuklama taqsimlanadi: server kanali to'lib borsa, boshqa node'lar ko'rilayotgan bo'laklarni keshlab uzatadi
+- Server o'chib qolsa, player ko'rishni boshqa serverdan davom ettiradi
+- Statistikada har bir serverning kanali, tomoshabinlari va diski
+
 ## 1.2.0
 
 - Statistika sahifasi: hozir nechta tomoshabin borligi va qancha kanal band bo'lgani ko'rinadi
