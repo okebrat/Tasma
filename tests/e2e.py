@@ -74,7 +74,8 @@ near = lambda got, want: abs(got - want) < 25
 
 def main():
     film = make("Film.2024.1080p.mkv", 60, [("rus", 440), ("uzb", 880), ("eng", 1320)])
-    eps = [make("Serial.S0%dE0%d.avi" % (s, e), 12, [("uzb", hz)], "640x360")
+    # Birinchisi mp4: bitta sifatli H.264 qayta kodlanmasdan bo'laklanadi, player uni ham ijro eta olsin
+    eps = [make("Serial.S0%dE0%d.%s" % (s, e, "mp4" if (s, e) == (1, 1) else "avi"), 12, [("uzb", hz)], "640x360")
            for s, e, hz in ((1, 1, 440), (1, 2, 880), (2, 1, 1320))]
 
     with sync_playwright() as p:

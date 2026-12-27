@@ -11,6 +11,11 @@ EnvironmentFile=/etc/tasma/env
 Environment=PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/tasma
 ExecStart=/usr/bin/python3 worker.py
 Nice=10
+# Xotira tugasa, avval ffmpeg to'xtatiladi, xizmatning o'zi emas
+OOMPolicy=continue
+OOMScoreAdjust=600
+KillMode=mixed
+TimeoutStopSec=30
 IOSchedulingPriority=7
 Restart=always
 RestartSec=3

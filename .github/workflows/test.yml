@@ -54,6 +54,29 @@ jobs:
             code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login)
             echo "login: $code"; [ "$code" = 302 ]
             [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]'
+      - name: Yangilash ketayotgan konvertatsiyani uzmaydi
+        run: |
+          docker exec server tasma logs | grep -q "faqat bo'laklandi" || { echo "::error::mp4 qism qayta kodlandi"; exit 1; }
+          docker exec server perl -e 'our %nrconf; do "/etc/needrestart/conf.d/tasma.conf"; die $@ if $@; my ($k) = keys %{$nrconf{override_rc}}; die unless "tasma-worker.service" =~ $k and "tasma-web.service" !~ $k'
+          if docker exec server tasma logs | grep "Control server error"; then exit 1; fi
+          docker cp . server:/root/yangi
+          docker exec server bash -ec '
+            st() { python3 -c "import sqlite3; print(*sqlite3.connect(\"/var/lib/tasma/tasma.db\").execute(\"select status, tries from videos where id=?\", (\"uzunvideo1\",)).fetchone())"; }
+            pid() { systemctl show -p MainPID --value tasma-worker; }
+            until_is() { for _ in $(seq 500); do [[ "$(st)" == $1 ]] && return 0; sleep 1; done; echo "kutilgan $1, holat: $(st)"; return 1; }
+            ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=24:d=240 -c:v libx264 -preset ultrafast -f matroska /var/lib/tasma/uploads/uzunvideo1
+            chown tasma:www-data /var/lib/tasma/uploads/uzunvideo1
+            runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"insert into videos(id,title,filename,size,received,status,created,queued) values(\x27uzunvideo1\x27,\x27Uzun\x27,\x27uzun.mkv\x27,1,1,\x27queued\x27,1,1)\"); c.commit()"
+            until_is "processing 1"; old=$(pid)
+            tasma update /root/yangi
+            [ "$(st)" = "processing 1" ] && [ "$(pid)" = "$old" ] || { echo "ish uzildi: $(st)"; exit 1; }
+            until_is "ready 0"
+            for _ in $(seq 20); do [ "$(pid)" != "$old" ] && break; sleep 1; done
+            [ "$(pid)" != "$old" ] || { echo "konvertor yangi versiyaga o\x27tmadi"; exit 1; }
+            # xizmat to\x27xtatilsa, ish yo\x27qolmaydi va urinish hisoblanmaydi
+            sleep 3; runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"update videos set status=\x27queued\x27 where id=\x27uzunvideo1\x27\"); c.commit()"
+            until_is "processing 1"; sleep 3; systemctl stop tasma-worker; [ "$(st)" = "queued 0" ] || { st; exit 1; }
+            systemctl start tasma-worker; until_is "ready 0"'
       - name: Buzilgan yangilanish avvalgi versiyaga qaytadi
         run: |
           rm -rf /tmp/bad && cp -r . /tmp/bad && echo 'raise SystemExit("buzilgan")' >> /tmp/bad/app/app.py && echo 9.9.9 > /tmp/bad/app/VERSION

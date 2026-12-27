@@ -53,6 +53,17 @@ proxy_to() { # proxy_to "location qoidasi" : panel dasturiga uzatish
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 180s;
+        error_page 502 504 @tasma_wait;
+    }
+CONF
+}
+
+wait_page() { # panel qayta ishga tushayotganda quruq "502" o'rniga o'zi yangilanadigan sahifa
+  cat <<'CONF'
+    location @tasma_wait {
+        default_type "text/html; charset=utf-8";
+        add_header Cache-Control no-store always;
+        return 503 '<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="4"><title>Tasma</title></head><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#10161b;color:#e8eef2;font:16px/1.5 system-ui,sans-serif"><p>Tasma qayta ishga tushyapti.<br>Sahifa bir necha soniyada o‘zi ochiladi.</p></body></html>';
     }
 CONF
 }
@@ -62,9 +73,9 @@ static_block() { printf '    location ^~ /static/ {\n        alias %s/static/;\n
 site_body() { # site_body panel|public|node
   hls_block
   case "$1" in
-    panel) static_block; proxy_to / ;;
+    panel) static_block; proxy_to /; wait_page ;;
     public) # tomoshabinlar domeni: player ochiladi, panel esa umuman ko'rinmaydi
-      static_block; proxy_to '~ ^/(v|s|play)/'; proxy_to '^~ /api/node/'
+      static_block; proxy_to '~ ^/(v|s|play)/'; proxy_to '^~ /api/node/'; wait_page
       echo '    location / { return 404; }' ;;
     node) cat <<CONF
     # Shu node'da nusxasi yo'q bo'lak: bir marta manbadan olinadi, keyin keshdan uzatiladi
@@ -240,6 +251,22 @@ d = sqlite3.connect(c.DATA + "/backup.tmp"); c.db().backup(d); d.close()' &&
   find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -5 | xargs -r rm -rf
 }
 
+busy() { # hozir video tayyorlanyaptimi?
+  [ "$ROLE" = main ] && [ -f "$DATA/tasma.db" ] && systemctl is-active -q tasma-worker &&
+    as_app python3 -c 'import sys, common as c
+sys.exit(0 if c.db().execute("SELECT 1 FROM videos WHERE status=\"processing\"").fetchone() else 1)' 2>/dev/null
+}
+
+restart_worker() { # ketayotgan ish uzilmaydi: konvertor uni tugatgach qayta ishga tushadi
+  if busy; then
+    systemctl stop tasma-refresh 2>/dev/null || true
+    systemd-run -q --collect --unit=tasma-refresh /usr/local/bin/tasma worker-refresh "$(systemctl show -p MainPID --value tasma-worker)"
+    echo "Hozir video tayyorlanyapti. Konvertor uni tugatgach yangi versiyaga o'tadi."
+  else
+    systemctl restart tasma-worker
+  fi
+}
+
 wait_web() { local i; if [ "$ROLE" = node ]; then sleep 3; return 0; fi; for i in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then return 0; fi; sleep 1; done; return 1; }
 
 restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joyida qoladi
@@ -253,7 +280,9 @@ restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joy
   cp -a "$b"/units/* "$UNITS/"; cp -a "$b/env" "$ENVF"; cp -a "$b/site" "$SITE"
   systemctl daemon-reload
   if nginx -t; then systemctl reload-or-restart nginx; fi
-  for s in "${SERVICES[@]}"; do if [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi; done
+  for s in "${SERVICES[@]}"; do
+    if [ "$s" = tasma-worker ]; then restart_worker; elif [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi
+  done
   if wait_web && /usr/local/bin/tasma test; then return 0; fi
   [ "$ROLE" = main ] || return 1
   # Dastur eski bo'lsa ham ishlamadi: bazaning o'zi buzilgan, zaxiradagisi qo'yiladi
@@ -308,6 +337,12 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
     kind=panel; if [ "$1" = video-domain ] && [ "$ROLE" = main ]; then kind=video; fi
     if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
   domain-request) domain_request ;;
+  restart-worker) restart_worker ;;
+  worker-refresh)
+    while [ "$(systemctl show -p MainPID --value tasma-worker)" = "${2:-}" ]; do
+      if ! busy; then systemctl restart tasma-worker; break; fi
+      sleep 5
+    done ;;
   ssl) get_ssl ;;
   nginx) write_nginx ;;
   update)

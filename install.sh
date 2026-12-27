@@ -161,13 +161,22 @@ main() {
   printf 'TASMA_DOMAIN=%s\nTASMA_VIDEO_DOMAIN=%s\nTASMA_EMAIL=%s\n' "$DOMAIN" "$VIDEO" "$EMAIL" >> "$ETC/env"
   if [ "$REF" != main ] && ! grep -q '^TASMA_REF=' "$ETC/env"; then echo "TASMA_REF=$REF" >> "$ETC/env"; fi
   chmod 600 "$ETC/env"
+  # Yangi gunicorn boshqaruv soketini ochmoqchi bo'lib, jurnalga keraksiz xato yozadi
+  if [ "$role" = main ] && [[ "$(gunicorn --help 2>/dev/null)" == *--no-control-socket* ]] && ! grep -q '^GUNICORN_CMD_ARGS=' "$ETC/env"; then
+    echo "GUNICORN_CMD_ARGS=--no-control-socket" >> "$ETC/env"
+  fi
+  # Ubuntu o'zini yangilaganda xizmatlarni qayta ishga tushiradi: soatlab ketadigan konvertatsiya uzilmasin
+  install -d /etc/needrestart/conf.d
+  echo '$nrconf{override_rc}{qr(^tasma-(worker|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
 
   say "3/5 Xizmatlar yoqilmoqda"
   local pass=""
   if [ "$role" = main ] && { [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; }; then pass=$(tasma password | sed 's/.*: //'); fi
   systemctl daemon-reload
   systemctl enable "${units[@]}" nginx
-  systemctl restart "${units[@]}"
+  for u in "${units[@]}"; do
+    if [ "$u" = tasma-worker.service ]; then tasma restart-worker; else systemctl restart "$u"; fi
+  done
   if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; fi
   tasma nginx
 

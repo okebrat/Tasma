@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.3.1
+
+- Ubuntu yoki Tasma yangilanganda tayyorlanayotgan video endi boshidan boshlanmaydi
+- Bitta sifatli H.264 videolar qayta kodlanmaydi, faqat bo'laklanadi: tezroq tayyor bo'ladi va sifati o'zgarmaydi
+- Xotira kam bo'lsa, konvertor tejamli usulga o'zi o'tadi va cheksiz qaytadan boshlanmaydi
+- Panel qayta ishga tushayotganda "502" o'rniga o'zi yangilanadigan sahifa chiqadi
+
 ## 1.3.0
 
 - Node serverlar: videolar paneldan alohida serverlarda turadi va uzatiladi, yangi server bitta buyruq bilan ulanadi

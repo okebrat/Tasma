@@ -138,7 +138,7 @@
     if (v.status === "error") return el("span", { className: "small err" }, v.error);
     if (v.status === "queued") return el("span", { className: "small mute" }, "Tayyorlash navbatida");
     if (v.status === "uploading") return el("span", { className: "small err" }, "Yuklash " + Math.floor(v.received / v.size * 100) + "% da to‘xtagan. Shu faylni yana tanlang, qolgan joyidan davom etadi.");
-    return el("span", { className: "small mute" }, "Tayyorlanyapti: " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
+    return el("span", { className: "small mute" }, "Tayyorlanyapti" + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
   }
   function row(v) {
     var pic = el("div", { className: "pic" });

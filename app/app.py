@@ -144,7 +144,7 @@ def video_row(vid):
 
 def video_json(r, hours=6):
     d = {k: r[k] for k in ("id", "title", "filename", "size", "received", "status", "progress", "eta",
-                           "error", "duration", "width", "height", "hls_size", "created")}
+                           "error", "duration", "width", "height", "hls_size", "created", "tries")}
     d["levels"] = [l["q"] for l in json.loads(r["levels"])]
     d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden")} for a in json.loads(r["audio"])]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
@@ -287,7 +287,7 @@ def video_retry(vid):
         return bad("Bu video hozir navbatda yoki yuklanyapti.")
     if not os.path.exists(c.source_path(vid)):
         return bad("Asl fayl o‘chirilgan. Videoni qaytadan yuklang.")
-    g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0 WHERE id=?", (time.time(), vid))
+    g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0, tries=0 WHERE id=?", (time.time(), vid))
     return jsonify(ok=True)
 
 

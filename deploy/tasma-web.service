@@ -10,6 +10,7 @@ WorkingDirectory=/opt/tasma
 EnvironmentFile=/etc/tasma/env
 Environment=PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/tasma
 ExecStart=/usr/bin/gunicorn --preload --worker-class gthread --workers 2 --threads 8 --timeout 180 --bind 127.0.0.1:8099 app:app
+OOMScoreAdjust=-300
 Restart=always
 RestartSec=3
 NoNewPrivileges=yes

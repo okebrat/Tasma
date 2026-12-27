@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS copies(
 """
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
-COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1")]  # bo'laklar panel serverida ham bormi
+COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi
+           ("videos", "tries", "INTEGER NOT NULL DEFAULT 0")]  # nechta urinish yarmida uzildi
 
 DEFAULTS = {
     "qualities": [1080, 720, 480, 360],  # asl sifatdan pastdagi sifatlar
