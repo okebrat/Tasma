@@ -26,8 +26,8 @@ def sh(box, cmd, ok=True):
 
 
 def main():
-    # Shovqinli tasvir: bitreyt haqiqiy filmdagidek yuqori chiqsin
-    film = make("Katta.Film.1080p.mkv", 90, [("uzb", 440), ("rus", 880)])
+    # Player 60 soniyagacha oldindan yuklaydi: server o'chishini sinash uchun film undan ancha uzun
+    film = make("Katta.Film.720p.mkv", 300, [("uzb", 440), ("rus", 880)], "1280x720")
     rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in [BASE.split("/")[2], VIDEO, *NAMES.values()]]
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=e2e.CHROME, args=[
@@ -108,10 +108,14 @@ def main():
 
         # Nusxa turgan server "to'ldi": keyingi tomoshabinlar kesh node'ga
         api("PATCH", "/api/nodes/" + ids[home], {"capacity": 1})
+        full = lambda: (api("GET", "/api/stats")["live"]["nodes"].get(ids[home]) or {}).get("bps", 0) > 650000
+        fa.evaluate("() => { document.querySelector('video').currentTime = 150 }")
+        check("band kanal panelda ko‘rindi", wait(full, 40), api("GET", "/api/stats")["live"]["nodes"])
         b, fb = viewer()
         check("kanal to‘lganda ikkinchi node’ga yo‘naltirildi", wait(lambda: fb.evaluate(TIME) > 2, 40) and hosts(b) == {NAMES[away]}, hosts(b))
         check("u yerda to‘liq nusxa yo‘q, kesh bor", sh(away, "ls /var/lib/tasma/hls/%s 2>/dev/null | wc -l" % vid).stdout.strip() == "0"
               and int(sh(away, "find /var/lib/tasma/cache -type f | wc -l").stdout) > 1)
+        api("PATCH", "/api/nodes/" + ids[home], {"state": "paused"})     # to'xtatilgan serverga yangi tomoshabin bormaydi
         c2, fc2 = viewer()
         check("uchinchi tomoshabin keshdan oldi", wait(lambda: fc2.evaluate(TIME) > 2, 30) and hosts(c2) == {NAMES[away]} and "HIT" in c2.cache, c2.cache[:8])
         live = lambda: api("GET", "/api/stats")["live"]
@@ -123,7 +127,7 @@ def main():
         c2.context.close()
 
         # ---- nusxa turgan server birdan o'chadi
-        api("PATCH", "/api/nodes/" + ids[home], {"capacity": 1000})
+        api("PATCH", "/api/nodes/" + ids[home], {"capacity": 1000, "state": "active"})
         fa.evaluate("() => { document.querySelector('video').currentTime = 8 }")
         wait(lambda: fa.evaluate(TIME) > 10, 20)
         subprocess.run(["docker", "kill", home], check=True, capture_output=True)
