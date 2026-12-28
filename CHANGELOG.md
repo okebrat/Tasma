@@ -6,6 +6,7 @@
 - VAST uchun ikkita alohida son: film boshida nechta va film davomida yana necha marta
 - "Ketma-ketlikni ko'rish" tugmasi: panelda hammasini birga sinab, har birining natijasini ko'rsatadi
 - Birinchi bosishda saytdagi boshqa skript yangi oyna ochsa, boshidagi reklama yo'qolmaydi: tomoshabin qaytguncha kutadi
+- Bir xil VAST reklama ikkinchi marta chiqqanda ham ko'rishlar tarmoqqa yuboriladi
 
 ## 1.6.0
 

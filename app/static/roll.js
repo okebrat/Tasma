@@ -5,7 +5,7 @@ window.TasmaRoll = function (o) {
   var cfg = o.cfg, box = o.box, $ = function (id) { return document.getElementById(id); };
   var layer = $("roll"), v = $("rollv"), link = $("rolllink"), slot = $("rollslot"), label = $("rolltext"), skipB = $("rollskip"), counter = $("rollcount"), sound = $("rollsound"), big = $("rollplay");
   var SDK = "https://yandex.ru/ads/system/adsdk.js";
-  var on = false, now = null, shownAt = 0, askedAt = 0, keep = [];
+  var on = false, now = null, shownAt = 0, askedAt = 0, keep = [], sent = {};
   var steps = [], num = 0, limit = 99, mids = 0;               // shu tanaffusda: navbatdagilar, chiqqanlari, eng ko'pi; mids – film davomida chiqqan VAST
 
   // ---- qachon ko'rsatiladi ------------------------------------------------------
@@ -180,7 +180,14 @@ window.TasmaRoll = function (o) {
   function stamp(t) { t = t || 0; var p = function (n) { return (n < 10 ? "0" : "") + n; }; return p(Math.floor(t / 3600)) + ":" + p(Math.floor(t / 60) % 60) + ":" + p(Math.floor(t % 60)) + ".000"; }
   function secure(u) { return location.protocol === "https:" ? u.replace(/^http:/, "https:").replace(/^\/\//, "https://") : u; }
   function beacon(list, more) {
-    (list || []).forEach(function (u) { if (!u) return; var i = new Image(); keep.push(i); if (keep.length > 60) keep.shift(); i.src = secure(macros(u, more)); });
+    (list || []).forEach(function (u) {
+      if (!u) return;
+      u = secure(macros(u, more));
+      // Bir xil reklama ikkinchi marta chiqsa, brauzer o'sha manzildagi rasmni xotiradan oladi va ko'rish hisoblanmay qoladi
+      if (sent[u] && window.fetch) return fetch(u, { mode: "no-cors", credentials: "include", cache: "no-store", keepalive: true }).catch(function () {});
+      sent[u] = true;
+      var i = new Image(); keep.push(i); if (keep.length > 60) keep.shift(); i.src = u;
+    });
   }
 
   // So'rov faqat bir marta yuboriladi. Cookie bilan so'ralsa, ko'p tarmoqlar javobini brauzer to'sadi va qayta so'rashga
