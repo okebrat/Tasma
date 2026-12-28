@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.7.0
+
+- Televizorga uzatish: Safari'da AirPlay, Chrome'da (kompyuter va Android) Chromecast. Televizor videoni serverdan o'zi oladi, telefon pult bo'lib qoladi: pauza, vaqt, ovoz, til, keyingi qism
+- Telefonda xato oynasidagi "Qayta urinish" tugmasini pastki panel to'sib turmaydi
+
 ## 1.6.3
 
 - Playerdagi sifat tugmasida ham hozirgi sifat ko'rinadi: "Avto (720p)"

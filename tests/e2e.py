@@ -20,6 +20,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 import ads
+import castfake
 
 BASE, PASSWORD = sys.argv[1].rstrip("/"), sys.argv[2]
 VIDEO = "https://" + os.environ["VIDEO_DOMAIN"] if os.environ.get("VIDEO_DOMAIN") else BASE   # tomoshabinlar domeni
@@ -206,6 +207,7 @@ def main():
 
         def site(url):
             c = browser.new_context(ignore_https_errors=True, viewport={"width": 1000, "height": 600})
+            castfake.fake(c)
             pg = c.new_page()
             pg.reqs, pg.errs = [], []
             pg.on("request", lambda r: pg.reqs.append(r.url))
@@ -382,6 +384,25 @@ def main():
         check("keyingi qism o‘zi boshlandi", nxt, (fr.inner_text("#sub"), fr.evaluate(TIME)))
         check("serial xatosiz", not pg.errs, pg.errs)
         check("statistika: serialda 1 tomoshabin", wait(lambda: live("s:" + sid)[0] == 1, 15), live("s:" + sid))
+
+        # ---- Chromecast: soxta televizor. Film televizorda, player esa pult; uzilganda shu joyidan davom etadi
+        tv = lambda f="() => window.__tv.loads": fr.evaluate(f)
+        fr.hover("video")
+        seen = wait(lambda: fr.is_visible("#tv"), 10)
+        check("Chromecast tugmasi chiqdi", seen)
+        if seen:
+            fr.click("#tv")
+            check("televizorga imzolangan havola yuborildi", wait(lambda: len(tv()) == 1 and tv()[0]["url"].startswith(VIDEO + "/hls/") and "2-qism" in tv()[0]["sub"], 10), tv())
+            check("bu yerda ijro to‘xtadi", fr.evaluate("() => document.querySelector('video').paused") and "Zal televizori" in fr.inner_text("#tvbox"), fr.inner_text("#tvbox"))
+            got = pg.context.request.get(tv()[0]["url"])       # televizor saytdan emas, o'zidan so'raydi: Referer va cookie yo'q
+            check("televizor videoni ochadi", got.status == 200 and "#EXTM3U" in got.text() and got.headers.get("access-control-allow-origin") == "*", got.status)
+            fr.click("#next")
+            check("televizorda keyingi qism", wait(lambda: len(tv()) == 2 and "2-fasl, 1-qism" in tv()[1]["sub"], 10), tv())
+            fr.evaluate("() => { __tv.tick(7); __tv.stop() }")
+            check("televizor uzildi: shu joyidan davom etadi", wait(lambda: not fr.is_visible("#tvbox") and fr.inner_text("#time").startswith("0:07"), 10), fr.inner_text("#time"))
+            fr.click("#play")
+            check("bu yerda yana ijro etildi", wait(lambda: 7 <= fr.evaluate(TIME) < 12 and not fr.evaluate("() => document.querySelector('video').paused"), 20), fr.evaluate(TIME))
+            check("Chromecast xatosiz", not pg.errs, pg.errs)
         pg.context.close()
 
         # ---- tarix va ko'rishlar soni bazaga yoziladi (daqiqada bir marta)
