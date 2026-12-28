@@ -180,6 +180,12 @@
     var l = ((info && info.levels) || []).filter(function (x) { return x.w === level.width; })[0];
     return (l ? l.q : level.height) + "p";
   }
+  // Kadr tezligi yuqori bo'lsa, u ham yoziladi: 1080p60. Tanlov esa "1080p" deb eslab qolinadi va boshqa videolarga ham mos keladi
+  function named(q, fps) { return q + (fps > 31 ? Math.round(fps) : ""); }
+  function shownAs(name) {
+    var l = ((coming || info || {}).levels || []).filter(function (x) { return x.q + "p" === name; })[0];
+    return named(name, l && l.fps);
+  }
   function applyQuality() {
     var hit = -1;
     hls.levels.forEach(function (l, i) { if (picked && label(l) === picked) hit = i; });
@@ -187,7 +193,7 @@
   }
 
   function level() { return hls && hls.levels && hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel]; }
-  function autoName() { var l = level(); return "Avto" + (!picked && l ? " (" + label(l) + ")" : ""); }   // qavsda hozirgi sifat
+  function autoName() { var l = level(); return "Avto" + (!picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
 
   function drawButtons() {
     var list = tracks(), on = list.filter(function (t) { return t.on; })[0];
@@ -199,7 +205,7 @@
     if (many) {
       var l = level();
       if (menuFor === $("qual")) $("menu").firstChild.textContent = autoName();        // menyu ochiq turganda sifat almashsa
-      $("qual").textContent = picked || "Avto" + (l && innerWidth > 620 ? " " + label(l) : "");
+      $("qual").textContent = picked ? shownAs(picked) : "Avto" + (l && innerWidth > 620 ? " " + shownAs(label(l)) : "");
       $("qual").setAttribute("aria-label", "Sifat: " + $("qual").textContent);
     }
   }
@@ -231,9 +237,9 @@
   };
   $("qual").onclick = function () {
     var items = coming ? coming.levels.map(function (l) {
-      return { name: l.q + "p", h: l.q, on: l.q + "p" === picked, pick: function () { mem("quality", l.q + "p"); swap(l.q + "p"); } };
+      return { name: named(l.q + "p", l.fps), h: l.q, on: l.q + "p" === picked, pick: function () { mem("quality", l.q + "p"); swap(l.q + "p"); } };
     }) : hls.levels.map(function (l, i) {
-      return { name: label(l), h: l.bitrate, on: label(l) === picked, pick: function () { picked = label(l); mem("quality", picked); hls.nextLevel = i; } };
+      return { name: shownAs(label(l)), h: l.bitrate, on: label(l) === picked, pick: function () { picked = label(l); mem("quality", picked); hls.nextLevel = i; } };
     }).sort(function (a, b) { return b.h - a.h; });
     items.unshift({ name: autoName(), on: !picked, pick: function () { picked = null; mem("quality", null); if (coming) swap(null); else hls.nextLevel = -1; } });
     menu(this, items);

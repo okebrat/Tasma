@@ -147,6 +147,7 @@ def video_json(r, hours=6):
     d = {k: r[k] for k in ("id", "title", "filename", "size", "received", "status", "progress", "eta",
                            "error", "duration", "width", "height", "hls_size", "created", "tries")}
     d["levels"] = [l["q"] for l in json.loads(r["levels"])]
+    d["fps"] = max([l.get("fps") or 0 for l in json.loads(r["levels"])], default=0)
     d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden")} for a in json.loads(r["audio"])]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
     if r["status"] == "ready" or r["version"]:
@@ -990,7 +991,7 @@ def play(kind, ident, vid):
     resp = jsonify(base=base, src="%s/master.m3u8?v=%d-%s" % (base, r["version"], cluster.rev(r)),
                    node=server["id"] if server else "main", more=more,
                    poster=c.poster_path(r, hours, who), audio=audio, partial=r["partial"] == 1, ttl=hours * 3600,
-                   levels=[{"q": l["q"], "w": l["w"]} for l in json.loads(r["levels"])])
+                   levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps")} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp
 

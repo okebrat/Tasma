@@ -130,7 +130,7 @@
   // ---- videolar -----------------------------------------------------------------
   function tracks(v) {
     return el("div", { className: "tracks" },
-      el("div", { className: "v" }, v.levels.map(function (q) { return el("i", {}, q + "p"); })),
+      el("div", { className: "v" }, v.levels.map(function (q) { return el("i", {}, q + "p" + (v.fps > 31 ? Math.round(v.fps) : "")); })),
       v.audio.length ? el("div", { className: "a" }, v.audio.filter(function (a) { return !a.hidden; }).map(function (a) { return el("i", {}, a.name); })) : null);
   }
   function status(v) {

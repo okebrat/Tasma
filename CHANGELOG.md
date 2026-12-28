@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.4.3
+
+- Sekundiga 50 yoki 60 kadrli videolarda sifat yonida kadr tezligi ham ko'rinadi, masalan 1080p60
+
 ## 1.4.2
 
 - Sifat menyusida "Avto" yonida hozirgi sifat ko'rinadi, masalan "Avto (480p)"
