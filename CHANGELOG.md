@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.13.1
+
+- Pastroq sifatlar bitreyti asl fayl bitreytidan kelib chiqib cheklanadi: past bitreytli filmning 720p nusxasi asl 1080p'dan og'ir bo'lib qolmaydi. Disk va kanal tejaladi
+
 ## 1.13.0
 
 - Serial qismlari serialning o'z oynasida yuklanadi va faqat o'sha yerda ko'rinadi, umumiy "Videolar" ro'yxatida chiqmaydi. Yuklanish va tayyorlanish holati har bir qismning yonida

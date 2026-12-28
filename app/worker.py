@@ -167,6 +167,36 @@ def max_rate(q, fps):
     return int(r * (1.4 if fps > 31 else 1))
 
 
+DENSER = {"hevc": 1.6, "av1": 1.8, "vp9": 1.4}        # bir xil sifat uchun H.264 shuncha marta ko'p bitreyt oladi
+
+
+def level_rate(info, l):
+    """Sifatning eng yuqori bitreyti (kbit/s): jadvaldan, lekin asl fayldagidan kelib chiqib.
+
+    Asl fayl past bitreytli bo'lsa, undan kattaroq nusxa faqat joy va kanalni band qiladi: tasvir asldan yaxshilanmaydi.
+    """
+    top, rate = max_rate(l["q"], info["fps"]), info.get("rate") or 0
+    if not rate:
+        return top
+    part = min(1.0, l["w"] * l["h"] / float(info["w"] * info["h"]))
+    k = 1.5 if part > 0.95 else min(0.9, 1.6 * part ** 0.75)
+    return max(120, min(top, int(rate * DENSER.get(info["video"].get("codec_name"), 1) * k / 1000)))
+
+
+def source_rate(src, info):
+    """Asl tasvir bitreyti (bit/s), 0 – bilib bo'lmadi."""
+    v = info["video"]
+    tags = {k.lower(): x for k, x in (v.get("tags") or {}).items()}
+    for x in (v.get("bit_rate"), tags.get("bps"), tags.get("bps-eng")):
+        if str(x or "").isdigit() and int(x) > 0:
+            return int(x)
+    if not info["duration"] or not os.path.isfile(src):
+        return 0
+    sound = sum(int(a["bit_rate"]) if str(a.get("bit_rate") or "").isdigit() else 192000 for a in info["audio"])
+    total = os.path.getsize(src) * 8 / info["duration"]
+    return int(max(total * 0.5, total - sound))
+
+
 def plan_audio(streams, default_lang):
     out, used = [], set()
     for n, st in enumerate(streams):
@@ -217,6 +247,7 @@ def can_copy(src, info, levels):
     if not found:
         return False
     info["first"], gap, rate = found
+    info["rate"] = int(rate)
     if gap > SEG * 2.5:
         return False                                  # kalit kadrlar siyrak: vaqtni surish sekin bo'lardi
     return rate < max_rate(levels[0]["q"], info["fps"]) * 1000 * 2   # juda og'ir fayl kanalni band qiladi
@@ -446,7 +477,7 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
     if copy and levels:
         cmd += ["-map", "0:%d" % v["index"], "-c:v", "copy"] + hls("v%d" % levels[0]["q"])
     for l in [] if copy else levels:
-        rate = max_rate(l["q"], fps)
+        rate = level_rate(info, l)
         cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", "22",
                 "-maxrate", "%dk" % rate, "-bufsize", "%dk" % (rate * 2), "-profile:v", "high",
                 # cuts berilsa, kalit kadr faqat o'sha joylarda bo'ladi va har biridan yangi bo'lak boshlanadi
@@ -572,6 +603,8 @@ def copy_top(src, out, info, levels, audio, on_progress=lambda p: None):
 
 
 def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None):
+    info["rate"] = info.get("rate") or source_rate(src, info)
+
     def run(lite):
         for name in ["v%d" % l["q"] for l in levels] + ["a%d" % a["n"] for a in audio]:
             shutil.rmtree(os.path.join(out, name), ignore_errors=True)
@@ -800,6 +833,7 @@ def add_levels(con, row, src, tmp, final, settings, progress):
         src = os.path.join(folder, "index.m3u8")
         info = analyse(src)
         info["shift"], info["duration"] = top.get("first") or 0, row["duration"]
+        info["rate"] = top.get("avg") or 0
         if top.get("fps"):
             info["fps"] = Fraction(top["fps"]).limit_denominator(1001)
     cuts = grid(folder, top.get("first"), info["fps"])
