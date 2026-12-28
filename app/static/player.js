@@ -161,14 +161,14 @@
   // HDR faqat HDR ekranda o'zi tanlanadi: oddiy ekranda H.264 nusxaning ranglari to'g'riroq chiqadi.
   var ORIG = "asl", orig = null, broken = false, slow = false, dry = 0, dryAll = 0;
   function probe(d) {
-    var h = d.hevc, mse = window.Hls && Hls.isSupported(), MS = window.ManagedMediaSource || window.MediaSource || window.WebKitMediaSource;
-    if (!h) return d;
+    var h = d.hevc, MS = window.ManagedMediaSource || window.MediaSource || window.WebKitMediaSource;
+    if (!h || !(window.Hls && Hls.isSupported() && MS)) return d;                     // eski iPhone'ning o'z playeri: faqat H.264
     var type = 'video/mp4; codecs="' + h.codec + '"', caps = navigator.mediaCapabilities;
-    h.ok = mse ? !!(MS && MS.isTypeSupported(type)) : !!video.canPlayType(type);
+    h.ok = MS.isTypeSupported(type);
     if (!h.ok) return d;
     var bright = !h.range || matchMedia("(dynamic-range: high)").matches || matchMedia("(video-dynamic-range: high)").matches;
     h.auto = bright;
-    if (!mse || !caps || !caps.decodingInfo) return d;
+    if (!caps || !caps.decodingInfo) return d;
     return Promise.race([
       caps.decodingInfo({ type: "media-source", video: { contentType: type, width: h.w, height: h.h, bitrate: h.avg, framerate: h.fps } }),
       new Promise(function (r) { setTimeout(r, 1500); })
@@ -511,7 +511,6 @@
   video.addEventListener("seeked", function () { if (!box.classList.contains("fresh")) box.classList.remove("cover"); });
   video.addEventListener("resize", drawButtons);
   video.addEventListener("error", function () {
-    if (!hls && orig && video.error && video.error.code > 2) { broken = true; return again(); }
     if (!hls && info && refreshes < 3) { refreshes++; if (info.more > 0) bad.push({ id: info.node, at: Date.now() }); refresh(true); } else if (!hls) note("Video ijro etilmadi. Qayta urinib ko‘ring.");
   });
   function over() {
