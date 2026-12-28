@@ -822,7 +822,10 @@
     return el("span", { className: "gauge" }, el("small", { className: "mute" }, name), el("span", { className: "meter" + (part > 0.85 ? " hot" : "") }, i), el("span", {}, text));
   }
   // Protsessor va xotira. Server javob bermayotgan yoki hali yangilanmagan bo'lsa, chiziqcha turadi
-  function diskText(d) { return size(d.free) + " bo‘sh / " + size(d.total); }
+  function diskText(d) {                                      // telefonda bir qatorga sig'sin: 61 GB bo'sh / 100 GB
+    function short(b) { return b >= 1099511627776 ? num(b / 1099511627776, 1) + " TB" : b >= 10737418240 ? Math.round(b / 1073741824) + " GB" : size(b); }
+    return short(d.free) + " bo‘sh / " + short(d.total);
+  }
   function loadGauges(l) {
     l = l || {};
     return [gauge("CPU", (l.cpu || 0) / 100, l.cpu === undefined ? "–" : l.cpu + "% band, " + l.cores + " yadro"),
