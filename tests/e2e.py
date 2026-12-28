@@ -536,7 +536,7 @@ def main():
                 window.matchMedia = (f => q => /dynamic-range/.test(q) ? {matches: true} : f(q))(window.matchMedia.bind(window));"""
             for title, script in (("HEVC ocholmaydigan brauzer: H.264", ""), ("ocholaman deb ocholmagan brauzer: o‘zi H.264 ga o‘tdi", lie)):
                 full, seen_ = panel.context.new_page(), []
-                full.on("request", lambda r: seen_.append(r.url.split("?")[0].split("/", 7)[-1]) if "/hls/" in r.url else None)
+                full.on("request", lambda r: seen_.append(r.url.split("?")[0].split("/", 8)[-1]) if "/hls/" in r.url else None)
                 full.add_init_script(script)
                 full.goto(BASE + "/v/" + h["id"])
                 full.click("#big")
