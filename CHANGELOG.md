@@ -5,6 +5,8 @@
 - Havola orqali yuklash: faylni server o'zi yuklab oladi, sahifani yopsangiz ham davom etadi. Bir nechta havolani birdaniga qo'yish mumkin, seriallarga ham ishlaydi
 - Aloqa uzilsa yoki server qayta yoqilsa, yuklash qolgan joyidan davom etadi
 - Yandex Disk, Google Drive va Dropbox'ning ochiq ulashish havolalari ham qabul qilinadi
+- VAST reklama har bir tanaffusda faqat bir marta so'raladi: ikkinchi so'rovga ba'zi tarmoqlar "reklama yo'q" deb javob berardi
+- "Tekshirib ko'rish" qaysi server nima javob qaytarganini ham ko'rsatadi
 
 ## 1.5.0
 

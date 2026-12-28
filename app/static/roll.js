@@ -39,7 +39,7 @@ window.TasmaRoll = function (o) {
   }
 
   // ---- umumiy -------------------------------------------------------------------
-  function report(kind, ok, text) { if (o.test) o.test({ kind: kind, ok: ok, text: text }); }
+  function report(kind, ok, text) { if (o.test) o.test({ kind: kind, ok: ok, text: text, trail: kind === "vast" ? trail : [] }); }
   function clock(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60; }
   function pageUrl() { return document.referrer && document.referrer.indexOf(location.origin) ? document.referrer : (location.ancestorOrigins || [])[0] || location.href; }
   function clean() {
@@ -147,23 +147,32 @@ window.TasmaRoll = function (o) {
     (list || []).forEach(function (u) { if (!u) return; var i = new Image(); keep.push(i); if (keep.length > 60) keep.shift(); i.src = secure(macros(u, more)); });
   }
 
-  var plain = {};                                              // qaysi server cookie'siz so'rovni xohlaydi
+  // So'rov faqat bir marta yuboriladi. Cookie bilan so'ralsa, ko'p tarmoqlar javobini brauzer to'sadi va qayta so'rashga
+  // to'g'ri keladi, tarmoq esa bir kishining ikkinchi so'roviga ko'pincha "reklama yo'q" deydi
+  var trail = [];                                              // tekshirish uchun: qaysi server nima dedi
   function get(url) {
-    var host = url.split("/")[2], stop = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (stop) stop.abort(); }, 6000);
-    function ask(cred) { return fetch(url, { credentials: cred, signal: stop ? stop.signal : undefined }); }
-    return (plain[host] ? ask("omit") : ask("include").catch(function (e) {
-      if (e.name === "AbortError") throw e;
-      return ask("omit").then(function (r) { plain[host] = 1; return r; });
-    })).then(function (r) { if (!r.ok && r.status !== 204) throw fail(301, "Reklama serveri " + r.status + " xato qaytardi"); return r.text(); })
-      .catch(function (e) { throw e.vast ? e : fail(301, e.name === "AbortError" ? "Reklama serveri 6 soniyada javob bermadi" : "Reklama serveriga ulanib bo‘lmadi: havola noto‘g‘ri, reklama to‘sqichi (AdBlock) bor yoki tarmoq sizning saytingizga ruxsat (CORS) bermagan"); })
-      .finally(function () { clearTimeout(t); });
+    var host = url.split("/")[2], stop = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (stop) stop.abort(); }, 8000);
+    return fetch(url, { credentials: "omit", signal: stop ? stop.signal : undefined }).then(function (r) {
+      if (!r.ok) { trail.push(host + ": HTTP " + r.status); throw fail(301, "Reklama serveri " + r.status + " xato qaytardi"); }
+      return r.text();
+    }).catch(function (e) {
+      if (e.vast) throw e;
+      trail.push(host + ": javob o‘qilmadi (" + e.name + ")");
+      throw fail(301, e.name === "AbortError" ? "Reklama serveri 8 soniyada javob bermadi" : "Reklama serveriga ulanib bo‘lmadi: havola noto‘g‘ri, reklama to‘sqichi (AdBlock) bor yoki tarmoq sizning saytingizga ruxsat (CORS) bermagan");
+    }).finally(function () { clearTimeout(t); });
   }
   function fail(code, msg) { var e = new Error(msg); e.vast = code; return e; }
 
   // Havoladan boshlab, o'ramlar (Wrapper) ichidagi haqiqiy reklamagacha boradi va yo'l-yo'lakay hisoblagichlarni yig'adi
   function find(url, depth, up) {
     if (depth > 5) return Promise.reject(fail(302, "O‘ramlar juda ko‘p"));
-    return get(secure(macros(url))).then(function (xml) { return read(xml, depth, up); });
+    url = secure(macros(url));
+    return get(url).then(function (xml) {
+      var m = /<VAST[^>]*version="([^"]*)"/i.exec(xml), n = (xml.match(/<Ad[ >]/g) || []).length;
+      trail.push(url.split("/")[2] + ": " + (m ? "VAST " + m[1] + ", " : "") + (/<Wrapper/.test(xml) ? "boshqa serverga yo‘naltirdi" : n ? n + " ta reklama" : "reklama yo‘q") +
+        (/<MediaFile/.test(xml) ? ", format: " + (xml.match(/<MediaFile[^>]*?type="([^"]*)"/g) || []).map(function (x) { return /type="([^"]*)"/.exec(x)[1]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(", ") : ""));
+      return read(xml, depth, up);
+    });
   }
   function read(xml, depth, up) {
     if (!xml.trim()) return Promise.reject(fail(303, "Hozir reklama yo‘q (bo‘sh javob)"));
@@ -208,6 +217,7 @@ window.TasmaRoll = function (o) {
 
   function vast(cb) {
     var over = false;
+    trail = [];
     find(cfg.vast.url, 0, { imp: [], err: [], clicks: [], track: [] }).then(function (ad) { if (!over) play(ad, 0); }, function (e) { finish(false, e.message); });
     function finish(ok, msg) { if (over) return; over = true; if (ok) vastShown++; report("vast", ok, msg); cb(ok); }
 

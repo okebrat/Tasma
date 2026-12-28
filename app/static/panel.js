@@ -782,14 +782,6 @@
           adEdit = adEdit || JSON.parse(JSON.stringify(S.settings.ads)); adEdit[kind][key] = this.value.trim();
         } } }, extra)));
     }
-    function pasteCode() {
-      var code = this.value, got = 0, names = { page: "partnerId", category: "category", pre: "impId" };
-      Object.keys(names).forEach(function (k) {
-        var m = new RegExp(names[k] + "[\"']?\\s*[:=]\\s*[\"']?(\\d+)", "i").exec(code); if (!m) return;
-        adEdit = adEdit || JSON.parse(JSON.stringify(S.settings.ads)); adEdit.yandex[k] = m[1]; $("r-yandex-" + k).value = m[1]; got++;
-      });
-      if (got) toast("Qatorlar to‘ldirildi. Endi “Saqlash”ni bosing.");
-    }
     function save(kind, on, done) {
       var d = {}; d[kind] = Object.assign({}, (adEdit || S.settings.ads)[kind], { on: on });
       return act(api("PATCH", "/api/settings", { ads: d }), done).then(function () {
@@ -810,8 +802,6 @@
     return el("div", { className: "field", id: "rolls" }, el("h2", {}, "Playerdagi reklama"),
       el("p", { className: "small mute" }, "Ikkalasi ham yoqilsa, bir tanaffusda bittasi chiqadi: avval Yandex, unda reklama bo‘lmasa VAST. Reklama yuklanmasa, film kutdirmasdan davom etadi. Panelning o‘zida reklama chiqmaydi, faqat saytingizda."),
       card("yandex", "Yandex (РСЯ) video reklamasi", "РСЯ kabinetidagi “Реклама в видео” bo‘limidan olinadi. “R-V-123456-1” ko‘rinishidagi to‘liq raqamni qo‘ysangiz ham bo‘ladi.", [
-        el("label", { className: "rollf" }, "Tayyor kodingiz bo‘lsa, shu yerga joylang", el("small", { className: "mute" }, "PlayerJS yoki Yandex bergan kod: partnerId, category va impId o‘zi ajratib olinadi"),
-          el("textarea", { id: "r-paste", rows: 3, spellcheck: false, placeholder: "{ partnerId: '…', category: '0', impId: 1 }", on: { input: pasteCode } })),
         field("yandex", "page", "Page ID (partnerId)", "“Видеоресурсы” ro‘yxatidagi raqam", { placeholder: "123456", inputMode: "text" }),
         field("yandex", "category", "Kategoriya (category)", "Yandex bermagan bo‘lsa, 0 qoldiring", { inputMode: "numeric" }),
         field("yandex", "pre", "Blok ID (impId)", "Bo‘sh qoldirsangiz, Yandex o‘zi tanlaydi", { placeholder: "1" }),
@@ -826,14 +816,16 @@
     if (kind === "yandex" ? !st.page : !st.url) return toast(kind === "yandex" ? "Avval Page ID ni yozing." : "Avval VAST havolasini yozing.");
     if (!v) return toast("Tekshirish uchun kamida bitta tayyor video kerak.");
     var out = el("p", { id: "rollresult", role: "status" }, "Playerdagi “Ko‘rish” tugmasini bosing. Natija shu yerda chiqadi.");
+    var more = el("ol", { id: "rolltrail", className: "small mute", hidden: true });
     function hear(e) {
       var r = e.origin === location.origin && e.data && e.data.tasmaRoll; if (!r) return;
       out.textContent = (r.ok ? "Ishlayapti: " : "Chiqmadi: ") + r.text; out.className = r.ok ? "good" : "err";
+      more.replaceChildren.apply(more, (r.trail || []).map(function (t) { return el("li", {}, t); })); more.hidden = !(r.trail || []).length;
     }
     addEventListener("message", hear);
     sheet.addEventListener("close", function () { removeEventListener("message", hear); }, { once: true });
     show((kind === "vast" ? "VAST" : "Yandex") + " reklamasini tekshirish", [
-      el("iframe", { src: "/v/" + v.id + "?reklama=" + kind, allow: "autoplay; fullscreen", title: "Reklama sinovi" }), out,
+      el("iframe", { src: "/v/" + v.id + "?reklama=" + kind, allow: "autoplay; fullscreen", title: "Reklama sinovi" }), out, more,
       kind === "yandex" ? el("p", { className: "small mute" }, "Yandex reklamani faqat o‘zi tasdiqlagan domenlarda beradi. Shuning uchun panelda chiqmasa ham, saytingizda chiqishi mumkin: oxirgi tekshiruvni saytda qiling.") : null]);
   }
 

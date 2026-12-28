@@ -32,7 +32,7 @@ def fake(ctx, mp4, sdk=True):
     hits = []
 
     def serve(r):
-        u, h = r.request.url, {"Access-Control-Allow-Origin": r.request.headers.get("origin", "*"), "Access-Control-Allow-Credentials": "true"}
+        u, h = r.request.url, {"Access-Control-Allow-Origin": "*"}      # ko'p tarmoqlar shunday: cookie bilan so'ralsa, brauzer to'sadi
         name = u[len(AD) + 1:].split("?")[0]
         if name.startswith("px/"):
             hits.append(u[len(AD) + 4:])
@@ -83,6 +83,7 @@ def run(check, wait, open_site, save, mp4):
     check("VAST: film oldidan chiqdi, film kutib turibdi", wait(lambda: rolling(fr) and "Reklama 0:0" in fr.inner_text("#rolltext"), 15) and stopped(fr) and now(fr) < 0.1, (fr.inner_text("#roll"), hits))
     check("VAST: playerning o‘z tugmalari yashirin", not fr.locator("#bar").is_visible() and not fr.locator("#top").is_visible())
     check("VAST: ko‘rsatish hisoblandi", wait(lambda: count(hits, "imp") == count(hits, "wimp") == count(hits, "start") == 1, 5) and "CACHEBUSTING" not in " ".join(hits), hits)
+    check("VAST: har bir serverdan faqat bir marta so‘raldi", hits.count("so‘rov/wrap") == hits.count("so‘rov/inline") == 1, hits)
     skip = fr.locator("#rollskip")
     check("VAST: 2 soniyagacha o‘tkazib bo‘lmaydi", "O‘tkazib yuborish: " in skip.inner_text() and skip.is_disabled(), skip.inner_text())
     check("VAST: keyin o‘tkazish mumkin", wait(lambda: skip.is_enabled(), 5))
@@ -171,12 +172,13 @@ def run(check, wait, open_site, save, mp4):
 
 
 def panel(check, wait, pg):
-    """Paneldagi bo'lim: tayyor kodni joylash, yoqish, tekshirish. pg – kirilgan panel, soxta server ulangan."""
+    """Paneldagi bo'lim: saqlash, yoqish, tekshirish. pg – kirilgan panel, soxta server ulangan."""
     pg.evaluate("() => { location.hash = '#sozlamalar' }")
     pg.wait_for_selector("#roll-yandex")
     val = lambda k: pg.input_value("#r-" + k)
-    pg.fill("#r-paste", "var PlayerjsYandexConfig1 = {\n  partnerId: '123456',\n  category: '0',\n  impId: 1\n};")
-    check("panel: PlayerJS kodi qatorlarga ajraldi", (val("yandex-page"), val("yandex-category"), val("yandex-pre")) == ("123456", "0", "1"), val("yandex-page"))
+    pg.fill("#r-yandex-page", "123456")
+    pg.fill("#r-yandex-pre", "1")
+    check("panel: kategoriya o‘zi 0", val("yandex-category") == "0", val("yandex-category"))
     pg.click("#roll-yandex >> text=Saqlash")
     saved = lambda: pg.evaluate("async () => (await (await fetch('/api/state')).json()).settings.ads")
     check("panel: Yandex saqlandi, hali o‘chiq", wait(lambda: saved()["yandex"]["page"] == 123456, 5) and saved()["yandex"] == {"on": False, "page": 123456, "category": 0, "pre": 1, "mid": 0, "every": 0}, saved())
@@ -194,7 +196,8 @@ def panel(check, wait, pg):
         fr = next(f for f in pg.frames if "reklama=vast" in f.url)
         wait(lambda: fr.evaluate("() => document.querySelector('#cover').style.backgroundImage") != "", 10)
         fr.click("#big")
-        check("panel: tekshirish natijasi (%s)" % name, wait(lambda: words in pg.inner_text("#rollresult"), 25) and pg.locator("#rollresult.good").count() == int(good), pg.inner_text("#rollresult"))
+        check("panel: tekshirish natijasi (%s)" % name, wait(lambda: words in pg.inner_text("#rollresult"), 25) and pg.locator("#rollresult.good").count() == int(good)
+              and "reklama.test: VAST 3.0" in pg.inner_text("#rolltrail"), (pg.inner_text("#rollresult"), pg.inner_text("#rolltrail")))
         pg.click("#sheet >> text=Yopish")
         pg.wait_for_selector("#r-vast-url")
     pg.fill("#r-vast-url", "")
