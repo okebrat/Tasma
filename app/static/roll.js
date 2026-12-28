@@ -115,8 +115,11 @@ window.TasmaRoll = function (o) {
       });
       ctrl.subscribe("AdStopped", function () { shown = shown || (begun && Date.now() - begun > 3000); finish(shown, shown ? "Reklama ko‘rsatildi" : "Yandex reklama bermadi"); });
       now = { toggle: function () { v.paused ? ctrl.resumeAd() : ctrl.pauseAd(); } };
+      clearTimeout(slow); slow = setTimeout(function () { if (!shown) quit("Yandex reklamasi 10 soniyada yuklanmadi"); }, 10000);
       ctrl.playAd();
-    }).catch(function (e) { finish(false, "Yandex reklama bermadi: " + (e && (e.message || e.code) || e)); });
+    }).catch(function (e) {
+      finish(false, e && e.code === "NO_AD_SECTION" ? "Yandex javob berdi, lekin hozir bu tomoshabin uchun reklama yo‘q" : "Yandex reklama bermadi: " + (e && (e.code || e.message) || e));
+    });
   }
 
   // ---- VAST ---------------------------------------------------------------------

@@ -390,7 +390,8 @@ def main():
         spot = ads.media(WORK)
 
         def ad_site(long=False, sdk=True, phone=False):
-            x = browser.new_context(ignore_https_errors=True, viewport={"width": 390 if phone else 1000, "height": 620}, **({"has_touch": True, "is_mobile": True} if phone else {}))
+            x = browser.new_context(ignore_https_errors=True, viewport={"width": 390 if phone else 1000, "height": 620}, 
+                                    **({"has_touch": True, "is_mobile": True} if phone else {}), **({"locale": "ru-RU", "timezone_id": "Europe/Moscow"} if sdk is None else {}))
             hits = ads.fake(x, spot, sdk)
             if long:                                       # Yandex 2 daqiqadan qisqa videoda so'ralmaydi
                 x.route(VIDEO + "/v/" + v["id"], lambda r: (lambda q: r.fulfill(response=q, body=re.sub(r'"duration": ?[\d.]+', '"duration": 600', q.text())))(r.fetch()))

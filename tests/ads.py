@@ -143,12 +143,12 @@ def run(check, wait, open_site, save, mp4):
         pg, fr, hits = site(long=True, sdk=None)
         fr.click("#big")
         steps, end = [], time.time() + 90
-        while time.time() < end and (rolling(fr) or now(fr) < 0.5):
-            s = fr.evaluate("() => [!!(window.ya && ya.videoAd), document.getElementById('roll').className, document.getElementById('rollslot').childElementCount, document.getElementById('rollv').currentTime > 0]")
+        while time.time() < end and (rolling(fr) or now(fr) < 0.5):   # Yandex reklamani rus tilidagi brauzerga beradi
+            s = fr.evaluate("() => [!!(window.ya && ya.videoAd), document.getElementById('roll').className, document.getElementById('rollslot').childElementCount, Math.floor(document.getElementById('rollv').currentTime), document.querySelector('#video').paused]")
             if not steps or steps[-1] != s:
                 steps.append(s)
             time.sleep(0.3)
-        print("::notice title=Haqiqiy Yandex SDK::[yuklandi, holat, tugmalar, video yurdi]: %s" % steps)
+        print("::notice title=Haqiqiy Yandex SDK::[yuklandi, holat, tugmalar, reklama soniyasi, film kutyapti]: %s" % steps)
         check("haqiqiy Yandex SDK bilan film boshlandi", not rolling(fr) and now(fr) > 0.5, steps)
         pg.context.close()
 
