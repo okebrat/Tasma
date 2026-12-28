@@ -11,6 +11,8 @@
   <button id="big" type="button" aria-label="Ko‘rish"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
   <button id="cback" class="jump" type="button" aria-label="10 soniya orqaga"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
   <button id="cfwd" class="jump" type="button" aria-label="10 soniya oldinga"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
+  <button id="cprev" class="jump ep" type="button" aria-label="Oldingi qism" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
+  <button id="cnext" class="jump ep" type="button" aria-label="Keyingi qism" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
   <div id="note" role="alert" hidden><p></p><button type="button">Qayta urinish</button></div>
   <header id="top"><b id="title"></b><span id="sub"></span></header>
   <button id="epsbig" type="button" hidden aria-haspopup="true"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg>Qismlar</button>
@@ -18,14 +20,16 @@
   <div id="bar">
     <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Vaqt">
     <div class="row">
+      <button id="prev" class="ep" type="button" aria-label="Oldingi qism" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
       <button id="play" type="button" aria-label="Ko‘rish"></button>
+      <button id="next" class="ep" type="button" aria-label="Keyingi qism" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
       <button id="back" type="button" aria-label="10 soniya orqaga"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
       <button id="fwd" type="button" aria-label="10 soniya oldinga"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
       <button id="mute" type="button" aria-label="Ovozni o‘chirish"></button>
       <input id="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Ovoz balandligi">
       <span id="time">0:00</span>
       <span class="gap"></span>
-      <button id="eps" type="button" class="txt" hidden aria-haspopup="true">Qismlar</button>
+      <button id="eps" type="button" class="txt" hidden aria-haspopup="true" aria-label="Qismlar"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>Qismlar</span></button>
       <button id="aud" type="button" class="txt" hidden aria-haspopup="true"></button>
       <button id="qual" type="button" class="txt" hidden aria-haspopup="true"></button>
       <button id="full" type="button" aria-label="To‘liq ekran"><svg viewBox="0 0 24 24"><path class="l" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>

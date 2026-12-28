@@ -368,6 +368,13 @@ def main():
         fr.click("#seasons button:has-text('1-fasl')")
         fr.click("#items button:has-text('1-qism')")
         check("orqaga, 1-qismga qaytildi", wait(lambda: "1-fasl, 1-qism" in sub() and near(fr.evaluate(FREQ), 440), 30), (sub(), fr.evaluate(FREQ)))
+        check("birinchi qismda “oldingi” tugmasi o‘chiq", fr.is_disabled("#prev") and fr.is_enabled("#next"))
+        fr.hover("video")
+        fr.click("#next")
+        check("keyingi qism tugmasi", wait(lambda: "1-fasl, 2-qism" in sub() and near(fr.evaluate(FREQ), 880), 30), (sub(), fr.evaluate(FREQ)))
+        fr.hover("video")
+        fr.click("#prev")
+        check("oldingi qism tugmasi", wait(lambda: "1-fasl, 1-qism" in sub() and near(fr.evaluate(FREQ), 440), 30), (sub(), fr.evaluate(FREQ)))
 
         # ---- serial: tanlanmasa, keyingi qism o'zi boshlanadi
         fr.evaluate("() => { document.querySelector('video').currentTime = 10.5 }")

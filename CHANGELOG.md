@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.6.3
+
+- Playerdagi sifat tugmasida ham hozirgi sifat ko'rinadi: "Avto (720p)"
+- Sifatlar yonida rangli belgilar: HD (720p), FHD (1080p), 2K (1440p), 4K (2160p)
+- Seriallarda oldingi va keyingi qism tugmalari: kompyuterda pastda, telefonda o'rtadagi pauzaning ikki chetida
+
 ## 1.6.2
 
 - Ketma-ket reklamalar playerning to'liq o'lchamida chiqadi. "Reklama 2/3" soni VAST'da burchakdagi yozuvda, Yandex'da esa reklama yuklanayotganda ko'rinadi

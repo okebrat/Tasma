@@ -29,6 +29,12 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 .row>button.txt{padding:0 10px;font-size:14px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 @media(hover:hover){.row>button:hover{background:rgba(255,255,255,.16)}}
 .gap{flex:1}
+.row>button:disabled,.jump:disabled{opacity:.35;cursor:default}
+/* Sifat belgisi: HD, FHD, 2K, 4K */
+[data-tag]::after{content:attr(data-tag);display:inline-block;margin-left:6px;padding:0 4px;border-radius:3px;font-size:10.5px;line-height:15px;font-weight:700;color:#0b1318;background:#58c4ff;vertical-align:1px}
+[data-tag=FHD]::after{background:#4fdc8c}[data-tag="2K"]::after{background:#d0a2ff}[data-tag="4K"]::after{background:#ffc83d}
+.row>#qual{max-width:none;flex:none}.row>#aud{min-width:0}
+#eps svg{display:none}
 #time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 6px}
 
 input[type=range]{-webkit-appearance:none;appearance:none;background:none;margin:0;cursor:pointer;height:22px;--p:0%;--b:0%}
@@ -50,6 +56,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .jump{position:absolute;top:0;bottom:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(10,16,20,.62);display:grid;place-items:center;transition:opacity .2s}
 .jump svg{width:30px;height:30px}
 #cback{left:calc(50% - min(27vw,126px) - 26px)}#cfwd{left:calc(50% + min(27vw,126px) - 26px)}
+/* Serialda ular pauzaga yaqinroq, chetlarida oldingi va keyingi qism */
+.series #cback{left:calc(50% - min(19vw,96px) - 26px)}.series #cfwd{left:calc(50% + min(19vw,96px) - 26px)}
+.jump.ep{width:44px;height:44px}.jump.ep svg{width:24px;height:24px}
+#cprev{left:calc(50% - min(35vw,176px) - 22px)}#cnext{left:calc(50% + min(35vw,176px) - 22px)}
+.touch #prev,.touch #next{display:none}
 #player:not(.touch) .jump,.fresh .jump{display:none}
 .touch.idle .jump{opacity:0;pointer-events:none}
 .touch #back,.touch #fwd{display:none}
@@ -86,9 +97,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #items button[aria-current=true]{background:var(--accent);color:#0b1020;font-weight:600}
 #items button[aria-current=true] small{color:inherit}
 
-@media(max-width:620px){#back,#fwd,#vol{display:none}.row>button.txt{max-width:104px;padding:0 6px;font-size:13px}#time{font-size:12px;padding:0 2px}#bar{padding-left:6px;padding-right:6px}}
-@media(max-width:460px){#mute{display:none}.row>button{min-width:36px}#time{font-size:11.5px}}
-@media(max-width:300px){#time{display:none}}
+@media(max-width:620px){#back,#fwd,#vol,#eps span{display:none}.row>#eps{display:grid;padding:0}#eps svg{display:block}.row>button.txt{max-width:104px;padding:0 6px;font-size:13px}#time{font-size:12px;padding:0 2px}#bar{padding-left:6px;padding-right:6px}}
+@media(max-width:460px){#mute,.touch #play{display:none}.row>button{min-width:36px}#time{font-size:11.5px}}
+@media(max-width:340px){#time{display:none}}
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
   #big{width:60px;height:60px}#nextbig{bottom:72px}#top{padding:8px 12px 20px}}

@@ -71,6 +71,7 @@
     $("title").textContent = CFG.title;
     $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
     $("nextbig").hidden = true;
+    drawEps();
     hideNote();
     resumeAt = at;
     coming = null; clearTimeout(askT);
@@ -211,6 +212,13 @@
   function level() { return hls && hls.levels && hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel]; }
   function autoName() { var l = level(); return "Avto" + (!picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
 
+  // Sifat yozuvi va yonidagi rangli belgi: 720p – HD, 1080p – FHD, 1440p – 2K, 2160p – 4K
+  function mark(b, text) {
+    var q = +(/(\d+)p/.exec(text) || [])[1] || 0, tag = q >= 2160 ? "4K" : q >= 1440 ? "2K" : q >= 1080 ? "FHD" : q >= 720 ? "HD" : "";
+    b.textContent = text;
+    if (tag) b.dataset.tag = tag; else delete b.dataset.tag;
+  }
+
   function drawButtons() {
     var list = tracks(), on = list.filter(function (t) { return t.on; })[0];
     $("aud").hidden = list.length < 2;
@@ -219,9 +227,8 @@
     var many = hls && hls.levels && (hls.levels.length > 1 || coming && coming.levels.length > 1);
     $("qual").hidden = !many;
     if (many) {
-      var l = level();
-      if (menuFor === $("qual")) $("menu").firstChild.textContent = autoName();        // menyu ochiq turganda sifat almashsa
-      $("qual").textContent = picked ? shownAs(picked) : "Avto" + (l && innerWidth > 620 ? " " + shownAs(label(l)) : "");
+      if (menuFor === $("qual")) mark($("menu").firstChild, autoName());               // menyu ochiq turganda sifat almashsa
+      mark($("qual"), picked ? shownAs(picked) : autoName());
       $("qual").setAttribute("aria-label", "Sifat: " + $("qual").textContent);
     }
   }
@@ -235,7 +242,7 @@
     items.forEach(function (it) {
       var b = document.createElement("button");
       b.type = "button"; b.setAttribute("role", "menuitemradio");
-      b.setAttribute("aria-checked", String(!!it.on)); b.textContent = it.name;
+      b.setAttribute("aria-checked", String(!!it.on)); if (btn === $("qual")) mark(b, it.name); else b.textContent = it.name;
       b.onclick = function () { it.pick(); closeMenu(); drawButtons(); };
       m.appendChild(b);
     });
@@ -298,7 +305,15 @@
   $("eps").onclick = $("epsbig").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
     var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); };
   $("listx").onclick = function () { $("list").hidden = true; };
-  $("nextbig").onclick = function () { jump(cur + 1); };
+  $("nextbig").onclick = $("next").onclick = $("cnext").onclick = function () { jump(cur + 1); };
+  $("prev").onclick = $("cprev").onclick = function () { jump(cur - 1); };
+  function drawEps() {                                       // birinchi va oxirgi qismda tegishli tugma xira turadi
+    ["prev", "cprev", "next", "cnext"].forEach(function (id, n) {
+      var it = CFG.items[cur + (n < 2 ? -1 : 1)], b = $(id);
+      b.hidden = $("eps").hidden; b.disabled = !it; b.title = it ? epName(it) : "";
+    });
+  }
+  box.classList.toggle("series", !$("eps").hidden);
 
   // ---- statistika: "shu video hozir ko'rilyapti" belgisi, shaxsiy ma'lumotsiz ------
   function ping() {
