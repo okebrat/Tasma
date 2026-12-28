@@ -235,7 +235,8 @@ def plan(con, now=None):
     copies = {}
     for k in con.execute("SELECT * FROM copies"):
         copies.setdefault(k["video_id"], {})[k["node_id"]] = k
-    videos = con.execute("SELECT * FROM videos WHERE version>0 ORDER BY created DESC").fetchall()
+    # Sifatlari hali to'liq bo'lmagan video ko'chirilmaydi: u panel serveridan yoki node keshi orqali ko'riladi
+    videos = con.execute("SELECT * FROM videos WHERE version>0 AND partial<>1 ORDER BY created DESC").fetchall()
     count = dict.fromkeys(alive, 0)
     for v in videos:
         for i, k in copies.get(v["id"], {}).items():

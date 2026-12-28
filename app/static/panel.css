@@ -51,6 +51,7 @@ main.drop{outline:3px dashed var(--video);outline-offset:-10px}
 .rows{border-top:1px solid var(--line)}
 .item{display:grid;grid-template-columns:116px 1fr;grid-template-rows:auto auto 1fr;gap:4px 14px;padding:14px 0;border-bottom:1px solid var(--line);width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none;align-items:start}
 .item .pic{grid-row:span 3;aspect-ratio:16/9;width:100%;background:var(--line) center/cover;border-radius:4px;align-self:start}
+.cover{aspect-ratio:16/9;max-width:420px;background:#000 center/contain no-repeat;border-radius:6px}
 .item b{font-weight:600;overflow-wrap:anywhere;line-height:1.35}
 @media(min-width:560px){.item{grid-template-columns:176px 1fr}}
 

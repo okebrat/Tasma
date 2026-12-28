@@ -7,6 +7,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import subprocess
 import time
 import urllib.request
 from functools import wraps
@@ -149,7 +150,8 @@ def video_json(r, hours=6):
     d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden")} for a in json.loads(r["audio"])]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
     if r["status"] == "ready" or r["version"]:
-        d["poster"] = "%s/poster.jpg?v=%d" % (c.hls_base(r["id"], r["version"], hours), r["version"])
+        d["poster"] = c.poster_path(r, hours)
+    d["cover"], d["playable"], d["partial"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1
     return d
 
 
@@ -279,6 +281,41 @@ def video_edit(vid):
     return jsonify(video_json(video_row(vid)))
 
 
+@app.route("/api/videos/<vid>/cover", methods=["PUT", "DELETE"])
+@admin_api
+def video_cover(vid):
+    """Playerda chiqadigan rasm. Brauzer uni JPEG qilib yuboradi, bu yerda baribir qaytadan yoziladi."""
+    row = video_row(vid)
+    if not row["version"]:
+        return bad("Rasmni video tayyor bo‘lgandan keyin qo‘yish mumkin.")
+    path = os.path.join(c.HLS, vid, "cover.jpg")
+    if request.method == "DELETE":
+        g.db.execute("UPDATE videos SET cover=0 WHERE id=?", (vid,))
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return jsonify(video_json(video_row(vid)))
+    if not 0 < (request.content_length or 0) <= 8 << 20:
+        return bad("Rasm hajmi 8 MB dan oshmasin.")
+    data, tmp = request.get_data(), path + ".%s.new" % secrets.token_hex(4)
+    try:
+        ok = data[:3] == b"\xff\xd8\xff" and not subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-max_pixels", "40000000", "-f", "jpeg_pipe", "-i", "pipe:0", "-frames:v", "1",
+             "-map_metadata", "-1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", "-f", "mjpeg", tmp],
+            input=data, capture_output=True, timeout=30).returncode and os.path.getsize(tmp) > 0
+        if not ok:
+            return bad("Bu rasm ochilmadi. JPG yoki PNG rasm tanlang.")
+        os.replace(tmp, path)
+    except (OSError, subprocess.TimeoutExpired):
+        return bad("Rasm saqlanmadi. Diskda joy borligini tekshirib, qayta urining.")
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    g.db.execute("UPDATE videos SET cover=? WHERE id=?", (max(int(time.time()), row["cover"] + 1), vid))
+    return jsonify(video_json(video_row(vid)))
+
+
 @app.route("/api/videos/<vid>/retry", methods=["POST"])
 @admin_api
 def video_retry(vid):
@@ -287,7 +324,8 @@ def video_retry(vid):
         return bad("Bu video hozir navbatda yoki yuklanyapti.")
     if not os.path.exists(c.source_path(vid)):
         return bad("Asl fayl o‘chirilgan. Videoni qaytadan yuklang.")
-    g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0, tries=0 WHERE id=?", (time.time(), vid))
+    g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0, tries=0, "
+                 "partial=CASE WHEN version=0 THEN 0 ELSE partial END WHERE id=?", (time.time(), vid))
     return jsonify(ok=True)
 
 
@@ -902,7 +940,7 @@ def watch_video(vid):
     if not r:
         return viewer_page("message.html", 404, title="Video topilmadi", text="U o‘chirilgan bo‘lishi mumkin.")
     if not r["version"]:
-        return viewer_page("message.html", 503, title="Video tayyorlanyapti", text="Birozdan keyin sahifani yangilang.")
+        return viewer_page("message.html", 503, title="Video tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=r["title"], cfg={
         "title": r["title"], "token": c.page_token("v", vid),
         "items": [{"id": vid, "title": r["title"], "duration": r["duration"]}]})
@@ -921,7 +959,7 @@ def watch_series(sid):
                  "SELECT e.*, v.duration FROM episodes e JOIN videos v ON v.id=e.video_id "
                  "WHERE e.series_id=? AND v.version>0 ORDER BY e.season, e.episode", (sid,))]
     if not items:
-        return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Birozdan keyin sahifani yangilang.")
+        return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=s["title"], cfg={
         "title": s["title"], "series": sid, "token": c.page_token("s", sid), "items": items,
         "start": {"season": request.args.get("s", type=int), "episode": request.args.get("e", type=int)}})
@@ -951,7 +989,7 @@ def play(kind, ident, vid):
              for a in json.loads(r["audio"]) if not a.get("hidden")]
     resp = jsonify(base=base, src="%s/master.m3u8?v=%d-%s" % (base, r["version"], cluster.rev(r)),
                    node=server["id"] if server else "main", more=more,
-                   poster="%s/poster.jpg?v=%d" % (c.hls_base(vid, r["version"], hours, who), r["version"]), audio=audio, ttl=hours * 3600,
+                   poster=c.poster_path(r, hours, who), audio=audio, partial=r["partial"] == 1, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"]} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -977,6 +1015,23 @@ def direct_m3u8(vid):
         resp.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
     resp.headers["Vary"] = "Origin, Referer"
     resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/v/<vid>.jpg")
+def direct_poster(vid):
+    """O'z playeri bor saytlar uchun doimiy rasm manzili. Begona sayt uni o'zida ko'rsata olmaydi."""
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if origin and not is_admin():
+        host = host_of(origin)
+        if not (host == own_host() or c.host_allowed(g.db, host)):
+            return bad("Bu domenga ruxsat berilmagan.", 403)
+    r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
+    if not r or not r["version"]:
+        abort(404)
+    resp = redirect(c.poster_path(r, c.get_settings(g.db)["link_hours"]))
+    resp.headers["Vary"] = "Origin, Referer"
+    resp.headers["Cache-Control"] = "private, max-age=300"
     return resp
 
 

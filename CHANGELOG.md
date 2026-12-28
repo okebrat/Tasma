@@ -1,5 +1,13 @@
 # O'zgarishlar
 
+## 1.4.0
+
+- Yuklangan video darhol asl sifatida ochiladi, navbat kutmaydi. Qolgan sifatlar tayyor bo'lgach, playerdagi tanlovga o'zi qo'shiladi
+- Bir nechta sifat tanlangan bo'lsa ham asl sifat qayta kodlanmaydi, faqat undan pastlari tayyorlanadi
+- Player ishga tushguncha videodan olingan kadr ko'rinadi, uni paneldan o'z rasmingizga almashtirish mumkin
+- Har bir videoning doimiy rasm havolasi bor: /v/ID.jpg
+- Avtomatik kadr videoning besh joyidan tanlanadi, qorong'i kadr kamroq chiqadi
+
 ## 1.3.2
 
 - Piksel nisbati sal farq qiladigan videolar (masalan 852x480) ham qayta kodlanmaydi

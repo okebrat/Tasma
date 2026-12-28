@@ -10,7 +10,7 @@
   };
   var touch = matchMedia("(hover: none)").matches;
   var hls = null, cur = 0, info = null, loadedAt = 0, resumeAt = 0, dragging = false, wantPlay = false, idleT, mediaFix = 0, refreshes = 0,
-      started = false, picked = mem("quality"), pinged = 0,
+      started = false, shown = -1, picked = mem("quality"), pinged = 0,
       who = (Math.random().toString(36) + Math.random().toString(36)).replace(/[^a-z0-9]/g, "").slice(1, 15);
 
   // Boshqa sayt ichida brauzer xotirasi yopiq bo'lishi mumkin
@@ -59,6 +59,9 @@
     $("nextbig").hidden = true;
     hideNote();
     resumeAt = at;
+    coming = null; clearTimeout(askT);
+    if (box.classList.contains("fresh") || i !== shown) { $("cover").style.backgroundImage = ""; box.classList.add("cover"); }
+    shown = i;
     return fetch(address(i)).then(function (r) {
       if (r.status === 403) throw new Error("Sahifa eskirdi. Uni yangilang.");
       if (r.status === 404) throw new Error("Bu video o‘chirilgan.");
@@ -68,8 +71,9 @@
     }).then(function (d) {
       if (cur !== i) return;
       info = d; loadedAt = Date.now();
-      video.poster = at ? "" : d.poster;
+      if (box.classList.contains("cover")) $("cover").style.backgroundImage = "url('" + d.poster + "')";
       start(d.src, autoplay);
+      ask();
       drawList();
       if (CFG.series) mem("last:" + CFG.series, it.id);
     }).catch(function (e) {
@@ -77,7 +81,34 @@
     });
   }
 
-  function start(src, autoplay) {
+  // ---- video hali asl sifatida: qolgan sifatlar tayyor bo'lgach, tanlovga o'zi qo'shiladi ---------
+  var coming = null, askT;
+  function ask() {
+    clearTimeout(askT);
+    if (!info || !info.partial) return;
+    var i = cur;
+    askT = setTimeout(function () {
+      if (document.hidden) return ask();
+      fetch(address(i)).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (cur !== i || coming) return;
+        if (!d || d.partial) return ask();
+        askT = setTimeout(function () {                      // node'lardagi ro'yxat keshi 10 soniyada yangilanadi
+          if (cur !== i) return;
+          d.at = Date.now() - 12000; coming = d;
+          if (box.classList.contains("fresh")) swap(); else drawButtons();
+        }, 12000);
+      }).catch(ask);
+    }, 15000);
+  }
+  // Almashtirishda bufer yangilanadi, shuning uchun u tomoshabin sifat tanlaganda yoki video o'zi to'xtab qolganda qilinadi
+  function swap(want) {
+    var on = !video.paused, was = box.classList.contains("fresh");
+    info = coming; coming = null; loadedAt = info.at; resumeAt = video.currentTime || resumeAt;
+    picked = want === undefined ? mem("quality") : want;
+    start(info.src, on, !was);
+  }
+
+  function start(src, autoplay, load) {
     if (hls) { hls.destroy(); hls = null; }
     wantPlay = !!autoplay;
     var go = function () {
@@ -85,7 +116,7 @@
     };
     if (window.Hls && Hls.isSupported()) {
       // Tomoshabin "Ko'rish"ni bosmaguncha video yuklanmaydi: trafik tejaladi
-      started = !!autoplay;
+      started = !!(autoplay || load);
       var retry = { default: { maxTimeToFirstByteMs: 8000, maxLoadTimeMs: 60000,
         timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 } } };
       hls = new Hls({ fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
@@ -160,7 +191,7 @@
     $("aud").hidden = list.length < 2;
     $("aud").textContent = on ? on.name : "Ovoz";
     $("aud").setAttribute("aria-label", "Ovoz tili: " + (on ? on.name : ""));
-    var many = hls && hls.levels && hls.levels.length > 1;
+    var many = hls && hls.levels && (hls.levels.length > 1 || coming && coming.levels.length > 1);
     $("qual").hidden = !many;
     if (many) {
       var l = hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel];
@@ -195,10 +226,12 @@
     }));
   };
   $("qual").onclick = function () {
-    var items = hls.levels.map(function (l, i) {
+    var items = coming ? coming.levels.map(function (l) {
+      return { name: l.q + "p", h: l.q, on: l.q + "p" === picked, pick: function () { mem("quality", l.q + "p"); swap(l.q + "p"); } };
+    }) : hls.levels.map(function (l, i) {
       return { name: label(l), h: l.bitrate, on: label(l) === picked, pick: function () { picked = label(l); mem("quality", picked); hls.nextLevel = i; } };
     }).sort(function (a, b) { return b.h - a.h; });
-    items.unshift({ name: "Avto (internetga qarab)", on: !picked, pick: function () { picked = null; mem("quality", null); hls.nextLevel = -1; } });
+    items.unshift({ name: "Avto (internetga qarab)", on: !picked, pick: function () { picked = null; mem("quality", null); if (coming) swap(null); else hls.nextLevel = -1; } });
     menu(this, items);
   };
 
@@ -327,10 +360,11 @@
   ["play", "pause"].forEach(function (e) { video.addEventListener(e, state); });
   ["timeupdate", "progress", "durationchange", "seeking"].forEach(function (e) { video.addEventListener(e, paint); });
   video.addEventListener("volumechange", sound);
-  video.addEventListener("waiting", function () { $("spin").hidden = false; });
+  video.addEventListener("waiting", function () { $("spin").hidden = false; if (coming && hls && !video.paused && video.currentTime > 1) swap(); });
   ["playing", "canplay", "seeked", "pause"].forEach(function (e) { video.addEventListener(e, function () { $("spin").hidden = true; }); });
   video.addEventListener("canplay", function () { if (wantPlay && video.paused) video.play().catch(function () {}); });
-  video.addEventListener("playing", function () { wantPlay = false; hideNote(); box.classList.remove("fresh"); });
+  video.addEventListener("playing", function () { wantPlay = false; hideNote(); box.classList.remove("fresh", "cover"); });
+  video.addEventListener("seeked", function () { if (!box.classList.contains("fresh")) box.classList.remove("cover"); });
   video.addEventListener("resize", drawButtons);
   video.addEventListener("error", function () {
     if (!hls && info && refreshes < 3) { refreshes++; if (info.more > 0) bad.push({ id: info.node, at: Date.now() }); refresh(true); } else if (!hls) note("Video ijro etilmadi. Qayta urinib ko‘ring.");

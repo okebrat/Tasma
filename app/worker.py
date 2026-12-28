@@ -136,6 +136,7 @@ def analyse(path):
     return {"video": video, "audio": audio, "w": w, "h": h, "turned": bool(int(float(rot)) % 360),
             "square": abs(sar - 1) < Fraction(1, 50),   # 852x480 da 640:639 bo'ladi, ko'zga bilinmaydi
             "format": (data.get("format") or {}).get("format_name", ""),
+            "start": float((data.get("format") or {}).get("start_time") or 0),
             "fps": pick_fps(video), "duration": duration}
 
 
@@ -198,13 +199,13 @@ GOOD_TIMES = ("matroska", "mov", "mpegts", "flv")   # AVI va VOB da kadr vaqtlar
 
 
 def can_copy(src, info, levels):
-    """Bitta sifat chiqadigan H.264 videoni qayta kodlash shart emasmi?"""
+    """Asl sifatni qayta kodlash shart emasmi? H.264 bo'lsa va brauzerlar uni shundayligicha ocha olsa."""
     v = info["video"]
-    if len(levels) != 1 or v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p":
+    if v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p":
         return False
     if v.get("profile") not in ("Constrained Baseline", "Baseline", "Main", "High") or int(v.get("level") or 99) > 51:
         return False
-    if info["turned"] or not info["square"] or v.get("field_order", "progressive") not in ("progressive", "unknown"):
+    if (frac(v.get("avg_frame_rate")) or 0) > 61 or info["turned"] or not info["square"] or v.get("field_order", "progressive") not in ("progressive", "unknown"):
         return False
     if v["width"] % 2 or v["height"] % 2 or not any(f in info["format"] for f in GOOD_TIMES):
         return False
@@ -222,6 +223,7 @@ def can_copy(src, info, levels):
         first, last = t if first is None else min(first, t), t if last is None else max(last, t)
         if "K" in flags:
             keys.append(t)
+    info["first"] = (first or 0) - info["start"]      # tasvir fayl boshidan qancha keyin boshlanadi
     if p.returncode or not keys or last - first < 1:
         return False
     marks = [first] + sorted(keys) + [last]
@@ -232,7 +234,18 @@ def can_copy(src, info, levels):
 
 # ---- ffmpeg -----------------------------------------------------------------
 
-def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False):
+def cut_times(folder, first, fps):
+    """Nusxalangan sifat bo'laklari qayerda boshlanadi: qolgan sifatlar ham aynan shu joylarda bo'linadi."""
+    t, out = first, []
+    with open(os.path.join(folder, "index.m3u8")) as f:
+        for line in f:
+            if line.startswith("#EXTINF:"):
+                t += float(line[8:].split(",")[0])
+                out.append("%.4f" % max(0, t - 0.5 / float(fps)))   # yarim kadr oldin: eng yaqin kadr tanlanadi
+    return out[:-1] or ["0"]
+
+
+def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None):
     v, fps = info["video"], info["fps"]
     chain = []
     if v.get("field_order") in ("tt", "bb", "tb", "bt"):
@@ -256,11 +269,11 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False):
            "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts"] + (["-threads", "2"] if lite else []) + [
            "-i", src] + ([] if copy or not levels else ["-filter_complex", ";".join(graph)])
 
-    def hls(folder):
+    def hls(folder, seg=SEG):
         os.makedirs(os.path.join(out, folder), exist_ok=True)
         # Umumiy 1 soniyalik siljish: busiz B-kadrlar sabab tasvir ovozdan ~80 ms kech qoladi
         return ["-output_ts_offset", "1", "-max_muxing_queue_size", "9999", "-map_metadata", "-1", "-map_chapters", "-1",
-                "-f", "hls", "-hls_time", str(SEG), "-hls_playlist_type", "vod",
+                "-f", "hls", "-hls_time", str(seg), "-hls_playlist_type", "vod",
                 "-hls_list_size", "0", "-hls_flags", "independent_segments",
                 "-hls_segment_filename", os.path.join(out, folder, "%05d.ts"),
                 os.path.join(out, folder, "index.m3u8")]
@@ -271,8 +284,10 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False):
         rate = max_rate(l["q"], fps)
         cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", "22",
                 "-maxrate", "%dk" % rate, "-bufsize", "%dk" % (rate * 2), "-profile:v", "high",
-                "-g", str(int(fps * SEG * 2)), *(["-threads", "2", "-rc-lookahead", "8", "-x264-params", "sliced-threads=1:sync-lookahead=0"] if lite else []),
-                "-force_key_frames", "expr:gte(t,n_forced*%d)" % SEG] + hls("v%d" % l["q"])
+                # cuts berilsa, kalit kadr faqat o'sha joylarda bo'ladi va har biridan yangi bo'lak boshlanadi
+                "-g", str(int(fps * (64 if cuts else SEG * 2))), *(["-keyint_min", str(int(fps * 32))] if cuts else []),
+                *(["-threads", "2", "-rc-lookahead", "8", "-x264-params", "sliced-threads=1:sync-lookahead=0"] if lite else []),
+                "-force_key_frames", ",".join(cuts) if cuts else "expr:gte(t,n_forced*%d)" % SEG] + hls("v%d" % l["q"], 0.1 if cuts else SEG)
     for a in audio:
         cmd += ["-map", "0:%d" % a["index"]] + (["-c:a", "copy"] if copy and levels and a["copy"] else [
             "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000", "-af", "aresample=async=1:first_pts=0"]) + hls("a%d" % a["n"])
@@ -343,6 +358,21 @@ def video_codec(folder):
     return "avc1.%s%02X" % (prof, int(st.get("level") or 40))
 
 
+def make_poster(folder, secs, target):
+    """Videoning besh joyidan kadr olinadi va eng tiniq, tafsiloti ko'pi qoladi: qorong'i yoki bir xil rangli kadr chiqmasin."""
+    best, tmp = 0, target + ".new.jpg"
+    for part in (0.06, 0.15, 0.28, 0.42, 0.6):
+        subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "%.2f" % (secs * part),
+                        "-i", os.path.join(folder, "index.m3u8"), "-frames:v", "1",
+                        "-vf", "scale='min(1280,iw)':-2,thumbnail=24", "-q:v", "4", tmp])
+        size = os.path.getsize(tmp) if os.path.exists(tmp) else 0     # bir xil sifatda tafsilot ko'p bo'lsa, fayl katta chiqadi
+        if size > best:
+            best = size
+            os.replace(tmp, target)
+    if os.path.exists(tmp):
+        os.remove(tmp)
+
+
 def tight(levels):
     """Hamma sifatni birdaniga tayyorlashga bo'sh xotira yetmaydimi? (MB, o'lchovlarga zaxira bilan)"""
     try:
@@ -354,53 +384,67 @@ def tight(levels):
     return 200 + pixels * 110 * (1 + (os.cpu_count() or 1) / 8) > free
 
 
-def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False):
-    info = analyse(src)
-    levels = plan_levels(info, settings["qualities"])
-    audio = plan_audio(info["audio"], settings["default_lang"])
+def fresh(folder):
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
 
-    def run(copy=False, lite=False):
-        shutil.rmtree(out, ignore_errors=True)
-        os.makedirs(out)
+
+def copy_top(src, out, info, levels, audio, on_progress=lambda p: None):
+    """Asl sifatni qayta kodlamasdan bo'laklaydi, ovozlarni ham tayyorlaydi. Bunday qilib bo'lmasa, False."""
+    if not can_copy(src, info, levels):
+        return False
+    try:
+        run_ffmpeg(build_cmd(src, out, info, levels[:1], audio, "", copy=True), info["duration"], on_progress)
+        if not healthy(os.path.join(out, "v%d" % levels[0]["q"]), info["duration"]):
+            return False
+    except (Bad, OSError) as e:
+        print("Qayta kodlamasdan bo'lmadi:", e, flush=True)
+        return False
+    levels[0].update(w=int(info["video"]["width"]), h=int(info["video"]["height"]), first=info["first"])
+    print("Asl sifat nusxalandi, kodlanadi: " + ", ".join("%dp" % l["q"] for l in levels[1:]) if levels[1:]
+          else "Qayta kodlanmadi, faqat bo'laklandi", flush=True)
+    return True
+
+
+def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None):
+    def run(lite):
+        for name in ["v%d" % l["q"] for l in levels] + ["a%d" % a["n"] for a in audio]:
+            shutil.rmtree(os.path.join(out, name), ignore_errors=True)
         steps = [(levels, audio, 1.0)]
         if lite:                                      # tejamli: sifatlar bittadan tayyorlanadi, sekinroq, lekin xotira kam ketadi
             cost = [l["w"] * l["h"] + info["w"] * info["h"] * 0.25 for l in levels]
             steps = [([l], [], 0.96 * x / sum(cost)) for l, x in zip(levels, cost)] + ([([], audio, 0.04)] if audio else [])
         done = 0.0
         for ls, au, share in steps:
-            run_ffmpeg(build_cmd(src, out, info, ls, au, settings["preset"], copy, lite), info["duration"],
+            run_ffmpeg(build_cmd(src, out, info, ls, au, preset, lite=lite, cuts=cuts), info["duration"],
                        lambda p, base=done, part=share: on_progress(min(0.99, base + part * p)))
             done += share
 
-    copied = False
-    if can_copy(src, info, levels):
-        try:
-            run(copy=True)
-            copied = healthy(os.path.join(out, "v%d" % levels[0]["q"]), info["duration"])
-            if copied:
-                levels[0].update(w=int(info["video"]["width"]), h=int(info["video"]["height"]))
-        except (Bad, OSError) as e:
-            print("Qayta kodlamasdan bo'lmadi:", e, flush=True)
-    if copied:
-        print("Qayta kodlanmadi, faqat bo'laklandi", flush=True)
-    else:
-        lite = lite or (len(levels) > 1 and tight(levels))
-        try:
-            run(lite=lite)
-        except Killed:
-            if lite:
-                raise
-            print("Xotira yetmadi, tejamli usulda qaytadan", flush=True)
-            run(lite=True)
+    lite = lite or (len(levels) > 1 and tight(levels))
+    try:
+        run(lite)
+    except Killed:
+        if lite:
+            raise
+        print("Xotira yetmadi, tejamli usulda qaytadan", flush=True)
+        run(True)
 
-    total, secs = 0, 0
+
+def measure_levels(out, info, levels):
+    """Sifatlarga bitreyt va kodek ma'lumotini qo'shadi, (davomiylik, hajm) qaytaradi."""
+    total = secs = 0
     for l in levels:
         folder = os.path.join(out, "v%d" % l["q"])
-        l["peak"], l["avg"], secs, size = measure(folder)
+        l["peak"], l["avg"], took, size = measure(folder)
         l["fps"] = float(info["fps"])
         l["codec"] = video_codec(folder)
+        secs = secs or took
         total += size
-    good = []
+    return secs, total
+
+
+def measure_audio(out, audio, old=None):
+    total, good = 0, []
     for a in audio:
         try:
             a["peak"], a["avg"], _, size = measure(os.path.join(out, "a%d" % a["n"]))
@@ -412,23 +456,117 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite
         good.append(a)
     if good and not any(a["default"] for a in good):
         good[0]["default"] = True
-
     # Qayta tayyorlashda paneldagi nomlar va tartib saqlanadi
-    if old_audio and sorted(a["n"] for a in old_audio) == sorted(a["n"] for a in good):
-        fresh = {a["n"]: a for a in good}
-        good = [dict(o, peak=fresh[o["n"]]["peak"], avg=fresh[o["n"]]["avg"]) for o in old_audio]
+    if old and sorted(a["n"] for a in old) == sorted(a["n"] for a in good):
+        now = {a["n"]: a for a in good}
+        good = [dict(o, peak=now[o["n"]]["peak"], avg=now[o["n"]]["avg"]) for o in old]
+    return good, total
 
-    c.write_master(out, levels, good)
-    at = min(secs * 0.12, 300)
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "%.2f" % at,
-                    "-i", os.path.join(out, "v%d" % levels[0]["q"], "index.m3u8"), "-frames:v", "1",
-                    "-vf", "scale='min(1280,iw)':-2,thumbnail=72", "-q:v", "4", os.path.join(out, "poster.jpg")])
+
+def finish(out, info, levels, audio, old_audio=None):
+    """Tayyor bo'laklardan master.m3u8, rasm va fayllar ro'yxatini yasaydi."""
+    secs, size = measure_levels(out, info, levels)
+    audio, more = measure_audio(out, audio, old_audio)
+    c.write_master(out, levels, audio)
+    make_poster(os.path.join(out, "v%d" % levels[0]["q"]), secs, os.path.join(out, "poster.jpg"))
     c.write_files(out)
-    return {"copied": copied, "levels": levels, "audio": good, "duration": secs, "size": total,
-            "w": levels[0]["w"], "h": levels[0]["h"]}
+    return {"levels": levels, "audio": audio, "duration": secs, "size": size + more, "w": levels[0]["w"], "h": levels[0]["h"]}
+
+
+def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False):
+    """Hamma sifatni birga tayyorlaydi: asl sifat iloji bo'lsa nusxalanadi, faqat undan pastlari kodlanadi."""
+    info = analyse(src)
+    levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
+    fresh(out)
+    copied = copy_top(src, out, info, levels, audio, on_progress if len(levels) == 1 else lambda p: None)
+    if not copied:
+        encode(src, out, info, levels, audio, settings["preset"], lite, on_progress)
+    elif levels[1:]:
+        encode(src, out, info, levels[1:], [], settings["preset"], lite, on_progress,
+               cut_times(os.path.join(out, "v%d" % levels[0]["q"]), info["first"], info["fps"]))
+    return dict(finish(out, info, levels, audio, old_audio), copied=copied)
 
 
 # ---- navbat -----------------------------------------------------------------
+
+def next_new(con):
+    """Hali ochilmagan yangi video: uni asl sifatida darhol ochib ko'rish mumkin."""
+    return con.execute("SELECT * FROM videos WHERE status='queued' AND version=0 AND partial=0 ORDER BY queued LIMIT 1").fetchone()
+
+
+def open_new(con):
+    """Yangi yuklangan videolarning asl sifati navbat kutmasdan ochiladi, boshqa video kodlanayotgan paytda ham."""
+    row = next_new(con)
+    while row:
+        quick(con, row)
+        row = next_new(con)
+
+
+def quick(con, row):
+    vid, src = row["id"], c.source_path(row["id"])
+    tmp, final = os.path.join(c.HLS, vid + ".tmp"), os.path.join(c.HLS, vid)
+    # Yarmida uzilib qolsa yoki nusxalab bo'lmasa, video odatdagi yo'l bilan tayyorlanadi
+    con.execute("UPDATE videos SET partial=-1 WHERE id=?", (vid,))
+    try:
+        settings = c.get_settings(con)
+        info = analyse(src)
+        levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
+        fresh(tmp)
+        if not copy_top(src, tmp, info, levels, audio):
+            return
+        r = finish(tmp, info, levels[:1], audio, json.loads(row["audio"]))
+        if publish(con, vid, tmp, final, r, "queued", more=len(levels) > 1):
+            print("Asl sifatda ochildi" if levels[1:] else "Tayyor", vid, "%dp" % levels[0]["q"], flush=True)
+            if not levels[1:] and not settings["keep_source"]:
+                os.remove(src)
+    except Stopping:
+        con.execute("UPDATE videos SET partial=0 WHERE id=? AND partial=-1", (vid,))
+        raise
+    except Exception as e:                             # xato sababi odatdagi yo'lda aniqlanadi va panelda chiqadi
+        print("Darhol ochilmadi", vid, repr(e), flush=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def publish(con, vid, tmp, final, r, was, more=False):
+    """Tayyor papkani tomoshabinlarga ochadi. more: qolgan sifatlar keyin qo'shiladi, video navbatda qoladi."""
+    try:                                              # qo'lda yuklangan rasm qayta tayyorlashdan keyin ham qoladi
+        shutil.copy2(os.path.join(final, "cover.jpg"), os.path.join(tmp, "cover.jpg"))
+    except FileNotFoundError:
+        pass
+    shutil.rmtree(final, ignore_errors=True)
+    os.rename(tmp, final)
+    done = con.execute(
+        "UPDATE videos SET status=?, partial=?, progress=?, eta=NULL, error=NULL, duration=?, width=?, "
+        "height=?, levels=?, audio=?, hls_size=?, version=version+1, local=1, tries=0 WHERE id=? AND status=?",
+        ("queued" if more else "ready", int(more), int(not more), r["duration"], r["w"], r["h"], json.dumps(r["levels"]),
+         json.dumps(r["audio"], ensure_ascii=False), r["size"], vid, was)).rowcount
+    if not done:                                      # shu orada video o'chirilgan
+        shutil.rmtree(final, ignore_errors=True)
+    return bool(done)
+
+
+def add_levels(con, row, src, tmp, final, settings, progress):
+    """Asl sifatda ochilgan videoga qolgan sifatlarni qo'shadi. Ko'rayotganlarga xalaqit bermaydi: eski fayllar joyida qoladi."""
+    vid, have = row["id"], json.loads(row["levels"])[:1]
+    info = analyse(src)
+    todo = [l for l in plan_levels(info, settings["qualities"]) if l["q"] < have[0]["q"]]
+    fresh(tmp)
+    size = 0
+    if todo:
+        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress,
+               cut_times(os.path.join(final, "v%d" % have[0]["q"]), have[0]["first"], info["fps"]))
+        _, size = measure_levels(tmp, info, todo)
+    if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
+        raise Cancelled()
+    for l in todo:
+        shutil.rmtree(os.path.join(final, "v%d" % l["q"]), ignore_errors=True)
+        os.rename(os.path.join(tmp, "v%d" % l["q"]), os.path.join(final, "v%d" % l["q"]))
+    c.write_files(final)
+    c.write_master(final, have + todo, json.loads(row["audio"]))
+    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hls_size=hls_size+?, tries=0 "
+                "WHERE id=? AND status='processing'", (json.dumps(have + todo), size, vid))
+
 
 def process(con, row):
     vid, src = row["id"], c.source_path(row["id"])
@@ -439,26 +577,26 @@ def process(con, row):
         now = time.time()
         if now - last[0] < 2:
             return
-        last[0] = now
         eta = int((now - started) * (1 - p) / p) if p > 0.005 else None
         cur = con.execute("UPDATE videos SET progress=?, eta=? WHERE id=? AND status='processing'", (p, eta, vid))
         if not cur.rowcount:
             raise Cancelled()
+        open_new(con)
+        last[0] = time.time()
 
     try:
         if not os.path.exists(src):
             raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
         settings = c.get_settings(con)
-        # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
-        r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0)
-        if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
-            raise Cancelled()
-        shutil.rmtree(final, ignore_errors=True)
-        os.rename(tmp, final)
-        con.execute("UPDATE videos SET status='ready', progress=1, eta=NULL, error=NULL, duration=?, width=?, "
-                    "height=?, levels=?, audio=?, hls_size=?, version=version+1, local=1, tries=0 WHERE id=?",
-                    (r["duration"], r["w"], r["h"], json.dumps(r["levels"]),
-                     json.dumps(r["audio"], ensure_ascii=False), r["size"], vid))
+        if row["partial"] == 1 and os.path.exists(os.path.join(final, "v%d" % json.loads(row["levels"])[0]["q"], "index.m3u8")):
+            add_levels(con, row, src, tmp, final, settings, progress)
+        else:
+            # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
+            r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0)
+            if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
+                raise Cancelled()
+            publish(con, vid, tmp, final, r, "processing")
+        shutil.rmtree(tmp, ignore_errors=True)
         if not settings["keep_source"]:
             os.remove(src)
     except Cancelled:
@@ -504,7 +642,9 @@ def main():
         if not os.path.exists(here) or os.stat(here).st_mtime_ns != born:
             print("Yangi versiyaga o'tilmoqda", flush=True)
             return
-        row = con.execute("SELECT * FROM videos WHERE status='queued' ORDER BY queued LIMIT 1").fetchone()
+        open_new(con)
+        # Avval umuman ochilmaydiganlari, keyin qo'shimcha sifat kutayotganlari
+        row = con.execute("SELECT * FROM videos WHERE status='queued' ORDER BY version>0, queued LIMIT 1").fetchone()
         if not row:
             time.sleep(2)
             continue

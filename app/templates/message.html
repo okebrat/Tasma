@@ -4,4 +4,4 @@
 <style>html,body{height:100%;margin:0}body{display:grid;place-content:center;background:#10161b;color:#e8eef2;
 font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;padding:16px;box-sizing:border-box}
 h1{font-size:1.15rem;margin:0 0 6px}p{margin:0;color:#a3b2bd}</style></head>
-<body><h1>{{ title }}</h1><p>{{ text }}</p></body></html>
+<body><h1>{{ title }}</h1><p>{{ text }}</p>{% if again %}<script>setTimeout(function () { location.reload(); }, {{ again }}000);</script>{% endif %}</body></html>

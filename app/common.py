@@ -64,7 +64,9 @@ CREATE TABLE IF NOT EXISTS copies(
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
 COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi
-           ("videos", "tries", "INTEGER NOT NULL DEFAULT 0")]  # nechta urinish yarmida uzildi
+           ("videos", "tries", "INTEGER NOT NULL DEFAULT 0"),  # nechta urinish yarmida uzildi
+           ("videos", "cover", "INTEGER NOT NULL DEFAULT 0"),  # qo'lda yuklangan rasm vaqti, 0 = videodan olingan kadr
+           ("videos", "partial", "INTEGER NOT NULL DEFAULT 0")]  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi
 
 DEFAULTS = {
     "qualities": [1080, 720, 480, 360],  # asl sifatdan pastdagi sifatlar
@@ -140,6 +142,11 @@ def hls_base(vid, ver, hours, who="0", secret=None):
     exp = (int(time.time()) // 300 + 1) * 300 + int(hours * 3600)
     name = "%s.%d" % (vid, ver)
     return "/hls/%s/%d/%s/%s" % (link_hash(name, exp, who, secret), exp, who, name)
+
+
+def poster_path(r, hours, who="0"):
+    """Playerda va panelda chiqadigan rasm. Qo'lda yuklangani (cover.jpg) node'larga ko'chmaydi, uni panel serveri uzatadi."""
+    return "%s/%s.jpg?v=%d-%d" % (hls_base(r["id"], r["version"], hours, who), "cover" if r["cover"] else "poster", r["version"], r["cover"])
 
 
 def link_hash(name, exp, who="0", secret=None):

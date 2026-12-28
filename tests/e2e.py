@@ -52,7 +52,7 @@ def make(name, secs, tones, size="1920x1080"):
     cmd += ["-map", "0"]
     for i in range(len(tones)):
         cmd += ["-map", str(i + 1), "-metadata:s:a:%d" % i, "language=" + tones[i][0]]
-    subprocess.run(cmd + ["-c:v", "libx264", "-preset", "ultrafast", *(["-crf", "33", "-vf", "setsar=640/639"] if size == "640x360" else []), "-c:a", "aac", path], check=True)
+    subprocess.run(cmd + ["-c:v", "libx264", "-preset", "ultrafast", *(["-crf", "33", "-vf", "setsar=640/639"] if size == "640x360" else ["-crf", "30"]), "-c:a", "aac", path], check=True)
     return path
 
 
@@ -141,6 +141,19 @@ def main():
                 headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: d ? JSON.stringify(d) : undefined});
                 return r.json(); }""", [method, path, data])
 
+        # ---- asl sifat darhol ochiladi, qolganlari ko'rib turganda tanlovga qo'shiladi
+        film_now = lambda: next((v for v in api("GET", "/api/state")["videos"] if v["filename"].startswith("Film")), {})
+        early = wait(lambda: film_now().get("playable") and film_now(), 90, 0.3) or {}
+        check("video yuklangach darhol asl sifatda ochildi", early.get("levels") == [1080] and early.get("partial"), early)
+        now = ctx.new_page()
+        now.goto(BASE + "/v/" + early.get("id", "yoq"))
+        img = wait(lambda: now.evaluate("() => (getComputedStyle(document.getElementById('cover')).backgroundImage.match(/url\\(\"(.+)\"\\)/) || [])[1]"), 10)
+        check("playerda boshlashdan oldin rasm ko‘rindi", img and now.locator("#cover").is_visible() and now.evaluate(
+            "async u => { const i = new Image(); i.src = u; await i.decode(); return i.naturalWidth }", img) == 1280, img)
+        now.click("#big")
+        check("asl sifat ijro etildi, rasm yopildi", wait(lambda: now.evaluate(TIME) > 2, 30) and not now.locator("#cover").is_visible(), now.evaluate(TIME))
+        now.evaluate("() => { window.__shu = 1; document.querySelector('video').pause() }")
+
         sid = api("POST", "/api/series", {"title": "Sinov seriali"})["id"]
         wait(lambda: page.locator(".item:has-text('Film 2024')").count(), 30)
         page.reload()
@@ -158,6 +171,19 @@ def main():
         cookies = ctx.storage_state()
         check("hamma video tayyorlandi", len(videos) >= 4 and all(v["status"] == "ready" for v in videos),
               [(v["filename"], v["status"], v["error"]) for v in videos])
+        now.bring_to_front()
+        at = now.evaluate(TIME)
+        check("qolgan sifatlar playerda o‘zi chiqdi", wait(lambda: now.locator("#qual").is_visible(), 60) and now.evaluate("() => window.__shu") == 1)
+        now.hover("video")
+        now.click("#qual")
+        names = now.eval_on_selector_all("#menu button", "x => x.map(b => b.innerText)")
+        check("tanlovda hamma sifat", names[1:5] == ["1080p", "720p", "480p", "360p"], names)
+        now.click("#menu button:text-is('360p')")
+        h = wait(lambda: now.evaluate("() => document.querySelector('video').videoHeight") == 360, 30)
+        now.evaluate("() => { document.querySelector('video').play() }")
+        check("yangi sifat shu joydan davom etdi", h and wait(lambda: at + 1 < now.evaluate(TIME) < at + 15, 15), (at, now.evaluate(TIME)))
+        now.close()
+        page.bring_to_front()
         v = [x for x in videos if x["filename"].startswith("Film")][0]
         check("sifatlar", v["levels"] == [1080, 720, 480, 360], v["levels"])
         check("ovoz tartibi", [a["lang"] for a in v["audio"]] == ["ru", "uz", "en"], [a["name"] for a in v["audio"]])
@@ -265,6 +291,24 @@ def main():
             code = panel.input_value("#sheetbody textarea >> nth=0")
             check("saytga qo‘yish kodi video domenida", 'src="%s/v/%s"' % (VIDEO, v["id"]) in code, code)
             panel.click("text=Yopish >> nth=0")
+        # ---- qo'lda yuklangan rasm
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=900x1350", "-frames:v", "1", os.path.join(WORK, "rasm.png")], check=True)
+        panel.evaluate("() => { location.hash = '#videolar'; }")
+        panel.click(".item:has-text('Film 2024')")
+        with panel.expect_file_chooser() as fc:
+            panel.click("text=Rasm yuklash")
+        fc.value.set_files(os.path.join(WORK, "rasm.png"))
+        check("rasm paneldan yuklandi", wait(lambda: panel.locator("text=Videodagi kadrga qaytarish").count() == 1, 20), panel.inner_text("#toast"))
+        r = c.request.get(VIDEO + "/v/" + v["id"] + ".jpg", headers={"Referer": "https://film.test/"})
+        check("rasm havolasi ishlaydi", r.status == 200 and r.headers["content-type"] == "image/jpeg" and "cover.jpg" in r.url, (r.status, r.url[-60:]))
+        check("rasm havolasi begona saytga yopiq", c.request.get(VIDEO + "/v/" + v["id"] + ".jpg", headers={"Referer": "https://evil.test/"}).status == 403)
+        pg3, fr3 = site("http://film.test:9000/v.html")
+        check("playerda yuklangan rasm", wait(lambda: "cover.jpg" in fr3.evaluate("() => document.getElementById('cover').style.backgroundImage"), 10) and fr3.locator("#cover").is_visible())
+        pg3.context.close()
+        panel.click("text=Videodagi kadrga qaytarish")
+        check("videodagi kadrga qaytdi", wait(lambda: panel.locator("text=Videodagi kadrga qaytarish").count() == 0, 20))
+        panel.click("text=Yopish >> nth=0")
+
         check("to‘g‘ridan ochish yopiq", st(BASE + "/v/" + v["id"]) == 403)
         parts = seg.split("/")
         parts[4] = ("A" if parts[4][0] != "A" else "B") + parts[4][1:]
