@@ -203,7 +203,7 @@ change_domain() { # change_domain panel|video DOMEN EMAIL : avval sertifikat, xa
 }
 
 get_ssl() {
-  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain panel.sayt.uz"; return 1; }
+  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain nom.sayt.uz"; return 1; }
   if get_cert "$TASMA_DOMAIN" "${TASMA_EMAIL:-}" && { [ -z "${TASMA_VIDEO_DOMAIN:-}" ] || get_cert "$TASMA_VIDEO_DOMAIN" "${TASMA_EMAIL:-}"; }; then
     write_nginx
     echo "HTTPS yoqildi: https://$TASMA_DOMAIN${TASMA_VIDEO_DOMAIN:+ va https://$TASMA_VIDEO_DOMAIN}"
@@ -341,6 +341,7 @@ from werkzeug.security import generate_password_hash as h
 c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], method="pbkdf2:sha256")); con.execute("DELETE FROM login_fails")'
     echo "Panel paroli: $new" ;;
   domain|video-domain)
+    [ "$1" = domain ] || [ "$ROLE" = main ] || { echo "Bu node server. Tomoshabinlar domeni panel serverida ulanadi."; exit 1; }
     [[ "${2:-}" =~ $DOMAIN_RE ]] && [[ -z "${3:-}" || "$3" =~ $EMAIL_RE ]] || { echo "Namuna: tasma $1 nom.sayt.uz email@sayt.uz"; exit 1; }
     kind=panel; if [ "$1" = video-domain ] && [ "$ROLE" = main ]; then kind=video; fi
     if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
@@ -367,7 +368,20 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
     systemctl --no-pager --lines=0 status "${SERVICES[@]}" nginx || true
     df -h "$DATA" ;;
   logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
-  *) cat <<'H'
+  *)
+    if [ "$ROLE" = node ]; then cat <<'H'
+Bu node server: videolarni saqlaydi va uzatadi. Sozlamalari panelda, "Serverlar" bo'limida.
+
+tasma domain n1.sayt.uz          shu server domenini almashtirish va SSL olish
+tasma ssl                        SSL sertifikatni qayta so'rash
+tasma update                     yangilash (paneldan keyin o'zi ham yangilanadi)
+tasma rollback                   oxirgi yangilashdan oldingi versiyaga qaytish
+tasma test                       hammasi ishlayotganini tekshirish
+tasma status                     xizmat holati va disk
+tasma logs                       oxirgi yozuvlar
+tasma restart                    qayta ishga tushirish
+H
+    else cat <<'H'
 tasma password [yangi]           panel parolini almashtirish
 tasma domain panel.sayt.uz       panel domenini almashtirish va SSL olish
 tasma video-domain video.sayt.uz tomoshabinlar uchun alohida domen
@@ -379,5 +393,5 @@ tasma status                     xizmatlar holati va disk
 tasma logs                       oxirgi yozuvlar
 tasma restart                    qayta ishga tushirish
 H
-  ;;
+    fi ;;
 esac

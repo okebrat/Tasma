@@ -78,7 +78,11 @@ def main():
         page.click("#nav >> text=Serverlar")
         check("panelda CPU va RAM ko‘rindi", wait(lambda: page.inner_text("#nodes").count("% band, ") == 3 and page.inner_text("#nodes").count("RAM") == 3, 15), page.inner_text("#nodes"))
         check("ishlatilgan buyruq ikkinchi marta o‘tmaydi", sh("n2", command, False).returncode != 0)
-        check("node’da panel va ffmpeg yo‘q", sh("n1", "command -v ffmpeg gunicorn; ls /etc/systemd/system/tasma-web.service", False).stdout.strip() == "")
+        check("node’da panel va ffmpeg yo‘q", sh("n1", "command -v ffmpeg gunicorn; ls -d /etc/systemd/system/tasma-web.service /opt/tasma/{app.py,worker.py,static,templates} /var/lib/tasma/uploads", False).stdout.strip() == "")
+        text = sh("n1", "tasma").stdout
+        check("node’da faqat o‘ziga tegishli buyruqlar", "tasma domain n1.sayt.uz" in text and "password" not in text and "video-domain" not in text, text)
+        check("panel buyruqlari node’da rad etiladi", all(sh("n1", "tasma " + x, False).returncode == 1 for x in ("password", "video-domain video.sayt.uz")))
+        check("panel serverida ro‘yxat to‘liq", "tasma password" in sh("panel", "tasma").stdout and "video-domain" in sh("panel", "tasma").stdout)
 
         def video():
             v = api("GET", "/api/state")["videos"]

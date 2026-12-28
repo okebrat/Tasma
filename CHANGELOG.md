@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.13.3
+
+- Node serverda `tasma` faqat o'ziga tegishli buyruqlarni ko'rsatadi, panel dasturining fayllari esa unga ko'chirilmaydi
+
 ## 1.13.2
 
 - "Qayta tayyorlash" serial oynasida har bir qismning yonida turadi, "Hamma qismni qayta tayyorlash" esa hammasini birdaniga navbatga qo'yadi. Tayyor bo'lguncha eski nusxalar ko'rsatiladi

@@ -135,13 +135,17 @@ main() {
   fi
   id tasma >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin tasma
   install -d -m 700 "$ETC"
-  install -d -m 750 -o tasma -g www-data "$DATA" "$DATA/uploads" "$DATA/hls" "$DATA/import"
+  install -d -m 750 -o tasma -g www-data "$DATA" "$DATA/hls"
+  if [ "$role" = main ]; then install -d -m 750 -o tasma -g www-data "$DATA/uploads" "$DATA/import"
+  else rmdir "$DATA/uploads" "$DATA/import" 2>/dev/null || true; fi      # node'da yuklash yo'q, bo'sh papkalar kerak emas
   rm -rf "$APP.new"; install -d -m 755 "$APP.new"
   cp -r "$here/app/." "$APP.new/"
   find "$APP.new" -name __pycache__ -prune -exec rm -rf {} +
   if [ "$role" = main ]; then
     if [ -f "$APP/static/hls.min.js" ]; then cp "$APP/static/hls.min.js" "$APP.new/static/"; fi
     get_hlsjs "$APP.new/static"
+  else                                                    # panel sahifalari va konvertor node'da ishlatilmaydi
+    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py}
   fi
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   rm -rf "$APP"; mv "$APP.new" "$APP"
