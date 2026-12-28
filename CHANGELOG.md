@@ -2,7 +2,7 @@
 
 ## 1.12.0
 
-- Player burchagida sayt nomi: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Kichik va xira, ikki daqiqada bir boshqa burchakka o'tadi, reklama paytida ko'rinmaydi. Sozlamalarda yoqiladi, matni ham o'sha yerda o'zgartiriladi
+- Player burchagida sayt nomi: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Player qaysi ruxsat etilgan saytda ochilsa, o'shaning nomi chiqadi, o'rniga o'z matningizni ham yozsa bo'ladi. Yozuv kichik va xira, ikki daqiqada bir boshqa burchakka o'tadi, reklama paytida ko'rinmaydi. Sozlamalarda yoqiladi
 
 ## 1.11.0
 

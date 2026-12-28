@@ -94,7 +94,7 @@ DEFAULTS = {
     "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
             "vast": {"on": False, "url": "", "pre": 1, "mid": 0}, "gap": 300},
     "geo": {"mode": "off", "list": []},  # hudud cheklovi: off | only (faqat shu davlatlarda) | except (shulardan tashqari)
-    "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv (sayt nomi)
+    "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv; matn bo'sh = player qo'yilgan sayt nomi
     "password": "",
 }
 
@@ -444,10 +444,12 @@ def clean_domain(text, keep_www=False):
     return None
 
 
-def host_allowed(con, host):
-    host = (host or "").lower().rstrip(".")
-    if not host:
-        return False
+def allowed_site(con, host):
+    """Shu manzil ruxsat etilgan saytlardan qaysi biriga tegishli (m.sayt.uz ham sayt.uz niki). Hech biriga bo'lmasa, None."""
     names = {r["domain"] for r in con.execute("SELECT domain FROM domains")}
-    parts = host.split(".")
-    return any(".".join(parts[i:]) in names for i in range(len(parts)))
+    parts = (host or "").lower().rstrip(".").split(".")
+    return next((n for n in (".".join(parts[i:]) for i in range(len(parts))) if n in names), None)
+
+
+def host_allowed(con, host):
+    return bool(host) and allowed_site(con, host) is not None

@@ -556,6 +556,16 @@ def main():
                     panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + x["id"])
             files.shutdown()
 
+        # ---- burchakdagi yozuv: player ochilgan saytning nomi
+        mark_ = lambda on, text="": panel.evaluate("async m => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({mark: m})})).status", {"on": on, "text": text})
+        mark_(True)
+        pg, fr = site("http://film.test:9000/v.html")
+        fr.click("#big")
+        dim = wait(lambda: float(fr.eval_on_selector("#mark", "e => getComputedStyle(e).opacity")) > 0.3, 20)
+        check("burchakda sayt nomi chiqdi", dim and fr.inner_text("#mark") == "film.test", fr.inner_text("#mark"))
+        pg.close()
+        mark_(False)
+
         # ---- playerdagi reklama
         spot = ads.media(WORK)
 

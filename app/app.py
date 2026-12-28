@@ -945,8 +945,12 @@ def player_ads():
 
 
 def player_extra():
-    mark = c.get_settings(g.db)["mark"]
-    return dict(player_ads(), **({"mark": mark["text"]} if mark["on"] else {}))
+    """Reklama va burchakdagi yozuv: o'z matni bo'lmasa, player ochilgan saytning nomi."""
+    out, mark = player_ads(), c.get_settings(g.db)["mark"]
+    if mark["on"]:
+        first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # panelda yoki manzil kelmasa
+        out["mark"] = mark["text"] or c.allowed_site(g.db, host_of(request.headers.get("Referer") or "")) or (first["domain"] if first else own_host())
+    return out
 
 
 @app.route("/api/settings", methods=["PATCH"])
@@ -1005,10 +1009,7 @@ def settings_save():
             return bad(str(e))
     if "mark" in d:
         m = d["mark"] if isinstance(d["mark"], dict) else {}
-        text = " ".join(str(m.get("text") or "").split())[:40]
-        if m.get("on") and not text:
-            return bad("Player burchagida chiqadigan yozuvni kiriting.")
-        c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": text})
+        c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": " ".join(str(m.get("text") or "").split())[:40]})
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
