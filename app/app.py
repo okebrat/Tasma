@@ -944,6 +944,11 @@ def player_ads():
     return {"roll": dict(out, gap=ads["gap"]), "test": bool(test)} if out else {}
 
 
+def player_extra():
+    mark = c.get_settings(g.db)["mark"]
+    return dict(player_ads(), **({"mark": mark["text"]} if mark["on"] else {}))
+
+
 @app.route("/api/settings", methods=["PATCH"])
 @admin_api
 def settings_save():
@@ -998,6 +1003,12 @@ def settings_save():
             c.set_setting(g.db, "geo", geo.check(d["geo"], bool(geo.base())))
         except ValueError as e:
             return bad(str(e))
+    if "mark" in d:
+        m = d["mark"] if isinstance(d["mark"], dict) else {}
+        text = " ".join(str(m.get("text") or "").split())[:40]
+        if m.get("on") and not text:
+            return bad("Player burchagida chiqadigan yozuvni kiriting.")
+        c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": text})
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
@@ -1098,7 +1109,7 @@ def watch_video(vid):
         return viewer_page("message.html", 503, title="Video tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=r["title"], cfg={
         "title": r["title"], "token": c.page_token("v", vid),
-        "items": [{"id": vid, "title": r["title"], "duration": r["duration"]}], **player_ads()})
+        "items": [{"id": vid, "title": r["title"], "duration": r["duration"]}], **player_extra()})
 
 
 @app.route("/s/<sid>")
@@ -1118,7 +1129,7 @@ def watch_series(sid):
         return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=s["title"], cfg={
         "title": s["title"], "series": sid, "token": c.page_token("s", sid), "items": items,
-        "start": {"season": request.args.get("s", type=int), "episode": request.args.get("e", type=int)}, **player_ads()})
+        "start": {"season": request.args.get("s", type=int), "episode": request.args.get("e", type=int)}, **player_extra()})
 
 
 @app.route("/play/<kind>/<ident>/<vid>")

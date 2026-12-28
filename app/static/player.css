@@ -29,6 +29,9 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 @media(hover:hover){#tv:hover{background:rgba(255,255,255,.16)}}
 #tvbox{position:absolute;inset:0;background:#0e151b;color:#d5dde3;text-align:center;padding:44px 60px 0;font-size:14px;pointer-events:none}
 .idle #top,.idle #bar{opacity:0;pointer-events:none}
+/* Sayt nomi tasvir burchagida: boshqaruv tugmalari ko'rinib turganda, reklama va televizorga uzatish paytida chiqmaydi */
+#mark{position:absolute;pointer-events:none;font-weight:600;font-size:clamp(11px,1.5vw,22px);line-height:1;white-space:nowrap;text-shadow:0 0 3px rgba(0,0,0,.65);opacity:0;transition:opacity 1s}
+#player.idle:not(.fresh) #mark:not(.off){opacity:.38}#tvbox:not([hidden])~#mark{display:none}
 .row{display:flex;align-items:center;gap:2px}
 .row>button{min-width:40px;height:40px;display:grid;place-items:center;border-radius:6px}
 .row>button.txt{padding:0 10px;font-size:14px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}

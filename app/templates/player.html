@@ -8,7 +8,8 @@
   <video id="video" playsinline preload="metadata"></video>
   <div id="cover"></div>
   <div id="tvbox" role="status" hidden></div>
-  <div id="spin" hidden></div>
+{% if cfg.mark %}  <div id="mark" aria-hidden="true">{{ cfg.mark }}</div>
+{% endif %}  <div id="spin" hidden></div>
   <button id="big" type="button" aria-label="Ko‘rish"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
   <button id="cback" class="jump" type="button" aria-label="10 soniya orqaga"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
   <button id="cfwd" class="jump" type="button" aria-label="10 soniya oldinga"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>

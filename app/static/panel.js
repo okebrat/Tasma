@@ -923,6 +923,10 @@
       el("div", { className: "field", id: "geo" }, el("h2", {}, "Qaysi davlatlarda ko‘rsatiladi"),
         el("p", { className: "small mute" }, "Hamma videoga ta’sir qiladi. Alohida video uchun boshqacha qilish kerak bo‘lsa, videoning o‘zini ochib belgilang. Davlat IP manzil bo‘yicha aniqlanadi: VPN ishlatgan tomoshabin cheklovni aylanib o‘tishi mumkin."),
         geoEditor(st.geo, null, function (r) { act(api("PATCH", "/api/settings", { geo: r }), "Saqlandi").then(function () { geoEdit = null; draw(true); }).catch(quiet); })),
+      el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-mark", checked: st.mark.on, on: { change: function () {
+        save({ mark: { on: this.checked, text: st.mark.text || S.domains[0] || location.hostname } }); } } }), el("h2", {}, "Player burchagida sayt nomi")),
+        el("p", { className: "small mute" }, "Kichik va xira yozuv: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Ikki daqiqada bir boshqa burchakka o‘tadi. Reklama paytida va iPhone’ning to‘liq ekranida ko‘rinmaydi."),
+        !st.mark.on ? null : el("input", { id: "f-marktext", value: st.mark.text, maxLength: 40, "aria-label": "Yozuv", on: { change: function () { save({ mark: { on: true, text: this.value } }); } } })),
       el("div", { className: "field" }, el("h2", {}, "Tayyorlanadigan sifatlar"),
         el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-split", checked: st.split, on: { change: function () { save({ split: this.checked }); } } }), "Yangi videolar o‘zi sifatlarga bo‘linsin"),
         el("p", { className: "small mute" }, st.split ? "Video asl sifatida darhol ochiladi, belgilangan pastroq sifatlar keyin o‘zi qo‘shiladi. Eski videolarga ta’sir qilmaydi."

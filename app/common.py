@@ -94,6 +94,7 @@ DEFAULTS = {
     "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
             "vast": {"on": False, "url": "", "pre": 1, "mid": 0}, "gap": 300},
     "geo": {"mode": "off", "list": []},  # hudud cheklovi: off | only (faqat shu davlatlarda) | except (shulardan tashqari)
+    "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv (sayt nomi)
     "password": "",
 }
 

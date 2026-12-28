@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.12.0
+
+- Player burchagida sayt nomi: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Kichik va xira, ikki daqiqada bir boshqa burchakka o'tadi, reklama paytida ko'rinmaydi. Sozlamalarda yoqiladi, matni ham o'sha yerda o'zgartiriladi
+
 ## 1.11.0
 
 - Yuklagan faylingizning o'zi HEVC (H.265) bo'lsa, uni qayta kodlamasdan asl holicha ham uzatish mumkin, HDR10 va HLG ham saqlanadi. Har bir videoda uning o'z oynasida yoqiladi, hamma yangi video uchun Sozlamalarda. Boshqa kodekdagi fayldan HEVC yasalmaydi
