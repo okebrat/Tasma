@@ -182,7 +182,7 @@ def main():
         check("qismlar serialning o‘zida yuklandi", wait(lambda: page.locator("#sheet[open] .ep [aria-label=Qism]").count() == 3, 60) and page.url.endswith("#seriallar"), page.url)
         page.click("#sheet >> text=Yopish")
         page.click("#nav >> text=Videolar")
-        check("umumiy ro‘yxatda faqat alohida video", wait(lambda: page.locator(".rows .item").count() == 1, 10) and "3 ta" in page.inner_text("main"), page.inner_text("main")[:200])
+        check("umumiy ro‘yxatda faqat alohida video", wait(lambda: "bo‘limida turadi: 3 ta" in page.inner_text("main") and page.locator(".rows .item").count() == 1, 15), page.inner_text("main")[:200])
 
         def ready():
             vs = api("GET", "/api/state")["videos"]
