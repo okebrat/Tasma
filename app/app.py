@@ -20,6 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import cluster
 import common as c
 import fetch as links
+import geo
 
 app = Flask(__name__)
 app.secret_key = c.SECRET_KEY
@@ -106,9 +107,13 @@ def panel():
     return panel_headers(make_response(render_template("panel.html")))
 
 
+def viewer_ip():
+    return request.headers.get("X-Real-IP") or request.remote_addr or "?"
+
+
 @app.route("/login", methods=["POST"])
 def login():
-    ip = request.headers.get("X-Real-IP") or request.remote_addr or "?"
+    ip = viewer_ip()
     now = time.time()
     g.db.execute("DELETE FROM login_fails WHERE at<?", (now - 900,))
     n = g.db.execute("SELECT COUNT(*) FROM login_fails WHERE ip=?", (ip,)).fetchone()[0]
@@ -155,6 +160,7 @@ def video_json(r, hours=6):
     if r["url"]:
         d["host"] = urlsplit(r["url"]).hostname
         d["refetch"] = r["status"] == "error" and r["queued"] is None
+    d["geo"] = json.loads(r["geo"]) if r["geo"] else None
     d["cover"], d["playable"], d["partial"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1
     return d
 
@@ -178,6 +184,7 @@ def state():
     live = live_stats()
     disk = shutil.disk_usage(c.DATA)
     return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
+                   geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
                    disk={"free": disk.free, "total": disk.total})
 
@@ -274,6 +281,12 @@ def video_edit(vid):
         if not title:
             return bad("Nom bo‘sh bo‘lmasin.")
         g.db.execute("UPDATE videos SET title=? WHERE id=?", (title, vid))
+    if "geo" in d:
+        try:
+            rule = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
+        except ValueError as e:
+            return bad(str(e))
+        g.db.execute("UPDATE videos SET geo=? WHERE id=?", (rule, vid))
     if "audio" in d:
         if row["status"] != "ready":
             return bad("Ovozlarni video tayyor bo‘lgandan keyin o‘zgartirish mumkin.")
@@ -927,6 +940,11 @@ def settings_save():
             c.set_setting(g.db, "ads", check_ads(d["ads"], c.get_settings(g.db)["ads"]))
         except ValueError as e:
             return bad(str(e))
+    if "geo" in d:
+        try:
+            c.set_setting(g.db, "geo", geo.check(d["geo"], bool(geo.base())))
+        except ValueError as e:
+            return bad(str(e))
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
@@ -1001,6 +1019,19 @@ def denied():
                        text="Video faqat ruxsat berilgan saytlarda ko‘rsatiladi.")
 
 
+def away(row):
+    """Video tomoshabin turgan davlatda yopiqmi? Panel egasi hamma videoni ko'raveradi."""
+    if is_admin():
+        return False
+    return geo.closed(json.loads(row["geo"]) if row["geo"] else c.get_settings(g.db)["geo"], viewer_ip())
+
+
+def not_here():
+    return viewer_page("message.html", 451, title="Kontent sizning hududingizda ko‘rsatilmaydi", globe=True,
+                       text="VPN yoqilgan bo‘lsa, uni o‘chirib, sahifani yangilang.",
+                       more=["Контент недоступен в вашем регионе", "This content is not available in your region"])
+
+
 @app.route("/v/<vid>")
 def watch_video(vid):
     if not viewer_allowed():
@@ -1008,6 +1039,8 @@ def watch_video(vid):
     r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
     if not r:
         return viewer_page("message.html", 404, title="Video topilmadi", text="U o‘chirilgan bo‘lishi mumkin.")
+    if away(r):
+        return not_here()
     if not r["version"]:
         return viewer_page("message.html", 503, title="Video tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=r["title"], cfg={
@@ -1022,11 +1055,12 @@ def watch_series(sid):
     s = g.db.execute("SELECT * FROM series WHERE id=?", (sid,)).fetchone()
     if not s:
         return viewer_page("message.html", 404, title="Serial topilmadi", text="U o‘chirilgan bo‘lishi mumkin.")
+    rows = g.db.execute("SELECT e.*, v.duration, v.geo FROM episodes e JOIN videos v ON v.id=e.video_id "
+                        "WHERE e.series_id=? AND v.version>0 ORDER BY e.season, e.episode", (sid,)).fetchall()
+    if rows and all(away(e) for e in rows):       # bir qismi yopiq bo'lsa, player o'sha qismda aytadi
+        return not_here()
     items = [{"id": e["video_id"], "season": e["season"], "episode": e["episode"], "title": e["title"],
-              "duration": e["duration"]}
-             for e in g.db.execute(
-                 "SELECT e.*, v.duration FROM episodes e JOIN videos v ON v.id=e.video_id "
-                 "WHERE e.series_id=? AND v.version>0 ORDER BY e.season, e.episode", (sid,))]
+              "duration": e["duration"]} for e in rows]
     if not items:
         return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=s["title"], cfg={
@@ -1047,6 +1081,8 @@ def play(kind, ident, vid):
     r = video_row(vid)
     if not r["version"]:
         abort(404)
+    if away(r):
+        return bad("Video sizning hududingizda ko‘rsatilmaydi.", 451)
     hours = c.get_settings(g.db)["link_hours"]
     who = re.sub(r"[^a-z0-9]", "", request.args.get("w", ""))[:16] or secrets.token_hex(8)
     who = "0" if is_admin() else "p" + who
@@ -1074,6 +1110,8 @@ def direct_m3u8(vid):
     r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
     if not r or not r["version"]:
         abort(404)
+    if away(r):
+        return bad("Video sizning hududingizda ko‘rsatilmaydi.", 451)
     server, _ = cluster.pick(g.db, r, c.get_settings(g.db))
     if server == "none":
         return bad("Video turgan server vaqtincha ishlamayapti.", 503)

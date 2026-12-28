@@ -196,6 +196,9 @@
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       v.poster ? coverEditor(v) : null,
       ready && v.audio.length ? audioEditor(v) : null,
+      up ? null : el("section", { id: "vgeo" }, el("h2", {}, "Qaysi davlatlarda ko‘rsatiladi"), geoEditor(v.geo, S.settings.geo, function (r) {
+        act(api("PATCH", "/api/videos/" + id, { geo: r }), "Saqlandi").catch(quiet);
+      })),
       ready ? copiesBlock(id) : null,
       play ? codeBox("m3u8 havola", publicUrl("/v/" + id + ".m3u8"), "O‘z playeringiz bo‘lsa kerak bo‘ladi. Bu ham faqat ruxsat berilgan domenlarda ishlaydi.") : null,
       play ? codeBox("Rasm havolasi", publicUrl("/v/" + id + ".jpg"), "Rasmni saytingizda yoki o‘z playeringizda ko‘rsatish uchun. Almashtirsangiz ham havola o‘zgarmaydi.") : null,
@@ -253,6 +256,39 @@
       el("p", { className: "small mute" }, v.cover ? "Siz yuklagan rasm. Player ishga tushguncha shu ko‘rinadi." : "Videodan olingan kadr. Player ishga tushguncha shu ko‘rinadi."), pic, input,
       el("div", { className: "btns" }, btn("Rasm yuklash", function () { input.click(); }, "main"),
         v.cover && btn("Videodagi kadrga qaytarish", function () { save(api("DELETE", "/api/videos/" + v.id + "/cover"), "Videodagi kadr qo‘yildi"); })));
+  }
+
+  // ---- hudud cheklovi: umumiy sozlamada (parent yo'q) va har bir videoda ----------------------
+  var geoEdit = null;                                         // saqlanmagan tanlov sahifa yangilanganda yo'qolmasin
+  var NEAR = ["UZ", "KZ", "KG", "TJ", "TM", "RU", "AZ", "TR"], CIS = ["UZ", "KZ", "KG", "TJ", "TM", "RU", "BY", "AZ", "AM", "MD"];
+  function land(x) { return DAVLATLAR[x] || x; }
+  function geoText(r) {
+    var names = r.list.slice(0, 4).map(land).join(", ") + (r.list.length > 4 ? " va yana " + (r.list.length - 4) + " ta" : "");
+    return r.mode === "only" ? "faqat shu yerlarda ochiladi: " + names : r.mode === "except" ? "shu yerlarda yopiq: " + names : "hamma joyda ochiq";
+  }
+  function geoEditor(rule, parent, save) {
+    var now = rule ? { mode: rule.mode, list: rule.list.slice() } : { mode: parent ? "" : "off", list: [] }, box = el("div", { className: "geo" });
+    if (!parent) now = geoEdit = geoEdit || now;
+    var all = Object.keys(DAVLATLAR).sort(function (a, b) { return land(a).localeCompare(land(b), "uz"); });
+    function add(x) { if (x) (x === "CIS" ? CIS : [x]).forEach(function (k) { if (now.list.indexOf(k) < 0) now.list.push(k); }); paint(); }
+    function option(x) { return now.list.indexOf(x) < 0 ? el("option", { value: x }, land(x)) : null; }
+    function paint() {
+      var me = S.geo.me, shut = now.mode === "only" ? now.list.length && now.list.indexOf(me) < 0 : now.mode === "except" && now.list.indexOf(me) >= 0;
+      var modes = [["off", "Hamma joyda ochiq"], ["only", "Faqat tanlangan davlatlarda ochiq"], ["except", "Tanlangan davlatlarda yopiq"]];
+      if (parent) modes.unshift(["", "Umumiy sozlamadagidek"]);
+      box.replaceChildren.apply(box, [
+        el("select", { "aria-label": "Qayerda ko‘rsatiladi", on: { change: function () { now.mode = this.value; paint(); } } }, modes.map(function (m) { return el("option", { value: m[0], selected: m[0] === now.mode }, m[1]); })),
+        parent && !now.mode ? el("p", { className: "small mute" }, "Hozir: " + geoText(parent) + ".") : null,
+        now.mode === "only" || now.mode === "except" ? el("div", { className: "lands" }, now.list.map(function (x) {
+          return el("button", { type: "button", "aria-label": land(x) + " olib tashlansin", on: { click: function () { now.list.splice(now.list.indexOf(x), 1); paint(); } } }, land(x), el("span", { "aria-hidden": "true" }, "×"));
+        }), el("select", { className: "add", "aria-label": "Davlat qo‘shish", on: { change: function () { add(this.value); } } }, el("option", { value: "" }, "+ Davlat qo‘shish"), el("option", { value: "CIS" }, "MDH davlatlari, hammasi"),
+          el("optgroup", { label: "Yaqin davlatlar" }, NEAR.map(option)), el("optgroup", { label: "Hamma davlatlar" }, all.map(option)))) : null,
+        me && shut ? el("p", { className: "small err" }, "Diqqat: siz hozir turgan davlat (" + land(me) + ") ham yopiladi. Panelda siz videoni ko‘raverasiz.") : null,
+        !S.geo.ready && now.mode && now.mode !== "off" ? el("p", { className: "small mute" }, "Davlatlar bazasi yuklanyapti, bir-ikki daqiqadan keyin saqlash mumkin.") : null,
+        el("div", { className: "btns" }, btn("Saqlash", function () { save(now.mode ? now : null); }, "main"))].filter(Boolean));
+    }
+    paint();
+    return box;
   }
 
   function audioEditor(v) {
@@ -850,6 +886,9 @@
     }
     var o1 = el("input", { type: "password", autocomplete: "current-password" }), o2 = el("input", { type: "password", autocomplete: "new-password", minLength: 10 });
     return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")), versionBlock(), adsBlock(),
+      el("div", { className: "field", id: "geo" }, el("h2", {}, "Qaysi davlatlarda ko‘rsatiladi"),
+        el("p", { className: "small mute" }, "Hamma videoga ta’sir qiladi. Alohida video uchun boshqacha qilish kerak bo‘lsa, videoning o‘zini ochib belgilang. Davlat IP manzil bo‘yicha aniqlanadi: VPN ishlatgan tomoshabin cheklovni aylanib o‘tishi mumkin."),
+        geoEditor(st.geo, null, function (r) { act(api("PATCH", "/api/settings", { geo: r }), "Saqlandi").then(function () { geoEdit = null; draw(true); }).catch(quiet); })),
       el("div", { className: "field" }, el("h2", {}, "Tayyorlanadigan sifatlar"),
         el("p", { className: "small mute" }, "Videoning o‘z sifati doim qoladi. Undan pastdagilardan qaysilari kerakligini belgilang. Yangi yuklangan videolarga ta’sir qiladi."),
         el("div", { className: "checks" }, [1440, 1080, 720, 480, 360, 240].map(function (q) {
@@ -881,7 +920,7 @@
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.disk, U, upd] :[S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd] :[S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     if (force !== true && (key === drawn || (typing && (a.value || page === "sozlamalar")))) return;

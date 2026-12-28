@@ -107,6 +107,7 @@
     return fetch(address(i)).then(function (r) {
       if (r.status === 403) throw new Error("Sahifa eskirdi. Uni yangilang.");
       if (r.status === 404) throw new Error("Bu video o‘chirilgan.");
+      if (r.status === 451) throw new Error((CFG.series ? "Bu qism" : "Bu video") + " sizning hududingizda ko‘rsatilmaydi. VPN yoqilgan bo‘lsa, uni o‘chirib ko‘ring.");
       if (r.status === 503) throw new Error("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.");
       if (!r.ok) throw new Error("Server javob bermadi. Internetni tekshirib, qayta urining.");
       return r.json();
@@ -337,7 +338,7 @@
     open(i, savedPos(i), true);
   }
   $("eps").hidden = $("epsbig").hidden = !CFG.series || CFG.items.length < 2;
-  $("eps").onclick = $("epsbig").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
+  $("eps").onclick = $("epsbig").onclick = $("other").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
     var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); };
   $("listx").onclick = function () { $("list").hidden = true; };
   $("nextbig").onclick = $("next").onclick = $("cnext").onclick = function () { jump(cur + 1); };
@@ -492,7 +493,7 @@
     if (k !== "Escape") e.preventDefault();
   });
 
-  function note(text) { $("spin").hidden = true; $("note").querySelector("p").textContent = text; $("note").hidden = false; }
+  function note(text) { $("spin").hidden = true; $("note").querySelector("p").textContent = text; $("other").hidden = $("eps").hidden; $("note").hidden = false; }
   function hideNote() { $("note").hidden = true; }
   $("note").querySelector("button").onclick = function () { mediaFix = refreshes = 0; box.classList.remove("fresh"); refresh(true); };
 

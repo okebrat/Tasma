@@ -69,7 +69,8 @@ COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel
            ("videos", "tries", "INTEGER NOT NULL DEFAULT 0"),  # nechta urinish yarmida uzildi
            ("videos", "cover", "INTEGER NOT NULL DEFAULT 0"),  # qo'lda yuklangan rasm vaqti, 0 = videodan olingan kadr
            ("videos", "partial", "INTEGER NOT NULL DEFAULT 0"),  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi
-           ("videos", "url", "TEXT NOT NULL DEFAULT ''")]          # havola orqali yuklangan bo'lsa, manbasi
+           ("videos", "url", "TEXT NOT NULL DEFAULT ''"),          # havola orqali yuklangan bo'lsa, manbasi
+           ("videos", "geo", "TEXT NOT NULL DEFAULT ''")]          # hudud cheklovi (JSON), bo'sh = umumiy sozlamadagidek
 
 DEFAULTS = {
     "qualities": [1080, 720, 480, 360],  # asl sifatdan pastdagi sifatlar
@@ -85,6 +86,7 @@ DEFAULTS = {
     # mid: film davomida yana necha marta, gap: ular orasi, soniya
     "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
             "vast": {"on": False, "url": "", "pre": 1, "mid": 0}, "gap": 300},
+    "geo": {"mode": "off", "list": []},  # hudud cheklovi: off | only (faqat shu davlatlarda) | except (shulardan tashqari)
     "password": "",
 }
 

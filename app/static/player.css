@@ -73,7 +73,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @keyframes r{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#spin{animation-duration:3s}#top,#bar{transition:none}}
 #note{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
-#note p{margin:0;max-width:34ch}
+#note p{margin:0;max-width:34ch}#note div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#note #other{background:rgba(255,255,255,.16);color:#fff}
 #note button,#nextbig{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
 #nextbig{position:absolute;right:16px;bottom:96px}
 
@@ -90,7 +90,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #menu .x{display:none;color:#b9c6cf}
 @media(hover:hover){#menu button:hover,#items button:hover{background:rgba(255,255,255,.1)}}
 
-#list{position:absolute;inset:0 0 0 auto;width:min(340px,86%);background:var(--sheet);display:flex;flex-direction:column}
+#list{position:absolute;z-index:3;inset:0 0 0 auto;width:min(340px,86%);background:var(--sheet);display:flex;flex-direction:column}
 #list .head{display:flex;align-items:center;border-bottom:1px solid var(--line);padding:6px 6px 6px 10px}
 #seasons{flex:1;display:flex;gap:4px;overflow-x:auto}
 #seasons button{padding:8px 12px;border-radius:6px;white-space:nowrap;color:#b9c6cf}

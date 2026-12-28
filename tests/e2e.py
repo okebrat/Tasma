@@ -405,6 +405,28 @@ def main():
             check("Chromecast xatosiz", not pg.errs, pg.errs)
         pg.context.close()
 
+        # ---- hudud cheklovi: haqiqiy baza yuklangan, keyin sinov tarmog'i "O'zbekiston" deb belgilanadi
+        if CI:
+            def inside(code):
+                r = subprocess.run(["docker", "exec", "server", "bash", "-c", "set -a; . /etc/tasma/env; cd /opt/tasma && PYTHONDONTWRITEBYTECODE=1 python3 -c \"$1\"", "-", code], capture_output=True, text=True)
+                return (r.stdout + r.stderr).strip()
+            check("davlatlar bazasi o‘zi yuklandi", wait(lambda: api("GET", "/api/state")["geo"]["ready"], 150, 2))
+            check("davlat to‘g‘ri aniqlanadi", inside("import geo; print(geo.country('213.230.64.1'), geo.country('8.8.8.8'), geo.country('2a02:6b8::1'))") == "UZ US RU")
+            swap = inside("import geo, shutil, os; shutil.copy(geo.PATH, '/root/geo.bin'); geo.build(['2886729728,2887778303,UZ'], []); shutil.chown(geo.PATH, 'tasma', 'www-data'); print('ok')")
+            rule = lambda mode, *names: api("PATCH", "/api/settings", {"geo": {"mode": mode, "list": list(names)}})
+            check("sinov bazasi qo‘yildi", swap == "ok" and rule("only", "DE").get("ok"), swap)
+            pg, fr = site("http://film.test:9000/v.html")
+            check("boshqa hududda player o‘rnida xabar", "hududingizda ko‘rsatilmaydi" in text(fr) and not fr.locator("#player").count(), text(fr))
+            pg.context.close()
+            api("PATCH", "/api/videos/" + v["id"], {"geo": {"mode": "only", "list": ["UZ"]}})
+            pg, fr = site("http://film.test:9000/v.html")
+            fr.click("#big")
+            check("videoning o‘z qoidasi ustun: ochildi va ijro etildi", wait(lambda: fr.evaluate(TIME) > 1, 30))
+            pg.context.close()
+            api("PATCH", "/api/videos/" + v["id"], {"geo": None})
+            rule("off")
+            inside("import geo, shutil; shutil.copy('/root/geo.bin', geo.PATH); shutil.chown(geo.PATH, 'tasma', 'www-data')")
+
         # ---- tarix va ko'rishlar soni bazaga yoziladi (daqiqada bir marta)
         stats = lambda: panel.evaluate("async () => (await fetch('/api/stats')).json()")
         check("ko‘rishlar sanaldi", wait(lambda: stats()["views"].get(v["id"], 0) >= 1 and stats()["day"][v["id"]][0] > 1e6, 80, 2), stats()["day"])

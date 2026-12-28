@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.8.0
+
+- Hudud bo'yicha cheklash: videolar faqat tanlangan davlatlarda ochiladi yoki tanlangan davlatlarda yopiladi. Hamma video uchun "Sozlamalar"da, bitta video uchun uning o'z oynasida
+- Yopiq hududdagi tomoshabin player o'rnida "Kontent sizning hududingizda ko'rsatilmaydi" degan yozuvni ko'radi
+- Davlatlar bazasi serverning o'zida turadi va haftada bir yangilanadi, tomoshabin manzili hech qayerga yuborilmaydi
+
 ## 1.7.1
 
 - "Serverlar" bo'limida har bir server, panel serverining o'zi ham, CPU va RAM holatini ko'rsatadi. 3 soniyada bir yangilanadi
