@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.10.0
+
+- 5.1 ovoz endi stereoga aylantirilmaydi, 5.1 holicha uzatiladi va playerda "5.1" belgisi bilan ko'rinadi. Avval yuklangan video uchun uni ochib, "Qayta tayyorlash"ni bosing
+
 ## 1.9.0
 
 - Sifatlarga bo'lish endi majburiy emas: yangi video faqat asl sifatida tayyor bo'ladi. Pastroq sifatlar har bir videoning o'z oynasida tanlanadi, istalgan paytda qo'shiladi yoki o'chiriladi

@@ -248,6 +248,10 @@
   function level() { return hls && hls.levels && hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel]; }
   function autoName() { var l = level(); return "Avto" + (!picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
 
+  // Ko'p kanalli ovoz yonida "5.1" belgisi turadi
+  function surround(name) { return (info && info.audio || []).some(function (a) { return a.name === name && a.ch === 6; }); }
+  function voice(b, name, full) { b.textContent = name; if (full) b.dataset.tag = "5.1"; else delete b.dataset.tag; }
+
   // Sifat yozuvi va yonidagi rangli belgi: 720p – HD, 1080p – FHD, 1440p – 2K, 2160p – 4K
   function mark(b, text) {
     var q = +(/(\d+)p/.exec(text) || [])[1] || 0, tag = q >= 2160 ? "4K" : q >= 1440 ? "2K" : q >= 1080 ? "FHD" : q >= 720 ? "HD" : "";
@@ -257,9 +261,11 @@
 
   function drawButtons() {
     var list = tracks(), on = list.filter(function (t) { return t.on; })[0];
-    $("aud").hidden = list.length < 2;
-    $("aud").textContent = on ? on.name : "Ovoz";
-    $("aud").setAttribute("aria-label", "Ovoz tili: " + (on ? on.name : ""));
+    var full = on && surround(on.name);                       // bitta ovoz bo'lsa ham, 5.1 ekani ko'rinib tursin
+    $("aud").hidden = list.length < 2 && !full;
+    $("aud").disabled = list.length < 2;
+    voice($("aud"), list.length < 2 ? "" : on ? on.name : "Ovoz", full);
+    $("aud").setAttribute("aria-label", "Ovoz tili: " + (on ? on.name : "") + (full ? ", 5.1 ovoz" : ""));
     var many = !tv.on() && hls && hls.levels && (hls.levels.length > 1 || coming && coming.levels.length > 1);
     $("qual").hidden = !many;
     if (many) {
@@ -278,7 +284,7 @@
     items.forEach(function (it) {
       var b = document.createElement("button");
       b.type = "button"; b.setAttribute("role", "menuitemradio");
-      b.setAttribute("aria-checked", String(!!it.on)); if (btn === $("qual")) mark(b, it.name); else b.textContent = it.name;
+      b.setAttribute("aria-checked", String(!!it.on)); if (btn === $("qual")) mark(b, it.name); else voice(b, it.name, surround(it.name));
       b.onclick = function () { it.pick(); closeMenu(); drawButtons(); };
       m.appendChild(b);
     });

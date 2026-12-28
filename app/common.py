@@ -237,7 +237,7 @@ def master_text(levels, audio):
             attrs.append('LANGUAGE="%s"' % _q(a["lang"]))
         attrs.append("DEFAULT=" + ("YES" if a.get("default") else "NO"))
         attrs.append("AUTOSELECT=YES")
-        attrs.append('CHANNELS="2"')
+        attrs.append('CHANNELS="%d"' % a.get("ch", 2))
         attrs.append('URI="a%d/index.m3u8"' % a["n"])
         lines.append("#EXT-X-MEDIA:" + ",".join(attrs))
     a_peak = max([a["peak"] for a in shown], default=0)

@@ -153,7 +153,7 @@ def video_json(r, hours=6):
                            "error", "duration", "width", "height", "hls_size", "created", "tries")}
     d["levels"] = [l["q"] for l in json.loads(r["levels"])]
     d["fps"] = max([l.get("fps") or 0 for l in json.loads(r["levels"])], default=0)
-    d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden")} for a in json.loads(r["audio"])]
+    d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden", "ch")} for a in json.loads(r["audio"])]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
     if r["status"] == "ready" or r["version"]:
         d["poster"] = c.poster_path(r, hours)
@@ -1130,7 +1130,7 @@ def play(kind, ident, vid):
     if server == "none":
         return bad("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.", 503)
     base = cluster.base_url(server, vid, r["version"], hours, who)
-    audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"]}
+    audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"], "ch": a.get("ch", 2)}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
     resp = jsonify(base=base, src="%s/master.m3u8?v=%d-%s" % (base, r["version"], cluster.rev(r)),
                    node=server["id"] if server else "main", more=more,

@@ -131,7 +131,7 @@
   function tracks(v) {
     return el("div", { className: "tracks" },
       el("div", { className: "v" }, v.levels.map(function (q) { return el("i", {}, q + "p" + (v.fps > 31 ? Math.round(v.fps) : "")); })),
-      v.audio.length ? el("div", { className: "a" }, v.audio.filter(function (a) { return !a.hidden; }).map(function (a) { return el("i", {}, a.name); })) : null);
+      v.audio.length ? el("div", { className: "a" }, v.audio.filter(function (a) { return !a.hidden; }).map(function (a) { return el("i", {}, a.name + (a.ch === 6 ? " 5.1" : "")); })) : null);
   }
   function status(v) {
     if (v.status === "ready") return el("span", { className: "small mute" }, span(v.duration) + ", " + size(v.hls_size + (v.has_source ? v.size : 0)));
@@ -328,7 +328,7 @@
           el("input", { value: a.name, maxLength: 80, "aria-label": i + 1 + "-ovoz nomi", on: { input: function () { a.name = this.value; } } }),
           btn("↑", function () { move(i, -1); }, "", { disabled: !i, "aria-label": "Yuqoriga" }),
           btn("↓", function () { move(i, 1); }, "", { disabled: i === list.length - 1, "aria-label": "Pastga" }),
-          el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !a.hidden, on: { change: function () { a.hidden = !this.checked; } } }), "Playerda ko‘rinsin"));
+          el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !a.hidden, on: { change: function () { a.hidden = !this.checked; } } }), "Playerda ko‘rinsin"), a.ch === 6 ? el("span", { className: "small mute" }, "5.1") : null);
       }));
     }
     paint();

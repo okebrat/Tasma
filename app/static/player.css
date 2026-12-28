@@ -37,7 +37,10 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 .row>button:disabled,.jump:disabled{opacity:.35;cursor:default}
 /* Sifat belgisi: HD, FHD, 2K, 4K */
 [data-tag]::after{content:attr(data-tag);display:inline-block;margin-left:6px;padding:0 4px;border-radius:3px;font-size:10.5px;line-height:15px;font-weight:700;color:#0b1318;background:#58c4ff;vertical-align:1px}
-[data-tag=FHD]::after{background:#4fdc8c}[data-tag="2K"]::after{background:#d0a2ff}[data-tag="4K"]::after{background:#ffc83d}
+[data-tag=FHD]::after{background:#4fdc8c}[data-tag="2K"]::after{background:#d0a2ff}[data-tag="4K"]::after{background:#ffc83d}[data-tag="5.1"]::after{background:#ff9f7d}
+.row>#aud:disabled{opacity:1}
+/* Til nomi uzun bo'lsa qisqaradi, 5.1 belgisi esa ko'rinib turadi */
+.row>#aud[data-tag]{position:relative;padding-right:33px;max-width:132px}#aud[data-tag]::after{position:absolute;right:6px;top:50%;margin:0;transform:translateY(-50%)}
 .row>#qual{max-width:none;flex:none}.row>#aud{min-width:0}
 #eps svg{display:none}
 #time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 6px}

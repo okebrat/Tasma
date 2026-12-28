@@ -181,9 +181,11 @@ def plan_audio(streams, default_lang):
         while name in used:
             name, k = "%s %d" % (base, k), k + 1
         used.add(name)
-        out.append({"n": n, "index": st["index"], "lang": lang, "name": name, "default": False,
-                    "copy": st.get("codec_name") == "aac" and st.get("profile") == "LC" and int(st["channels"]) <= 2
-                    and str(st.get("sample_rate")) in ("44100", "48000"),
+        # 5.1 ovoz 5.1 holicha qoladi: stereo qurilma uni ijro paytida o'zi qo'shib oladi
+        ch = 6 if int(st["channels"]) >= 5 else 2
+        out.append({"n": n, "index": st["index"], "lang": lang, "name": name, "default": False, "ch": ch,
+                    "copy": st.get("codec_name") == "aac" and st.get("profile") == "LC" and str(st.get("sample_rate")) in ("44100", "48000")
+                    and (int(st["channels"]) <= 2 or st.get("channel_layout") == "5.1"),
                     "flag": bool((st.get("disposition") or {}).get("default"))})
     if out:
         pick = next((a for a in out if default_lang and a["lang"] == default_lang), None) \
@@ -301,7 +303,7 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
                 "-force_key_frames", ",".join(cuts) if cuts else "expr:gte(t,n_forced*%d)" % SEG] + hls("v%d" % l["q"], 0.1 if cuts else SEG)
     for a in audio:
         cmd += ["-map", "0:%d" % a["index"]] + (["-c:a", "copy"] if copy and levels and a["copy"] else [
-            "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000", "-af", "aresample=async=1:first_pts=0"]) + hls("a%d" % a["n"])
+            "-c:a", "aac", "-b:a", "384k" if a["ch"] == 6 else "160k", "-ac", str(a["ch"]), "-ar", "48000", "-af", "aresample=async=1:first_pts=0"]) + hls("a%d" % a["n"])
     return cmd
 
 
@@ -470,7 +472,7 @@ def measure_audio(out, audio, old=None):
     # Qayta tayyorlashda paneldagi nomlar va tartib saqlanadi
     if old and sorted(a["n"] for a in old) == sorted(a["n"] for a in good):
         now = {a["n"]: a for a in good}
-        good = [dict(o, peak=now[o["n"]]["peak"], avg=now[o["n"]]["avg"]) for o in old]
+        good = [dict(o, peak=now[o["n"]]["peak"], avg=now[o["n"]]["avg"], ch=now[o["n"]]["ch"]) for o in old]
     return good, total
 
 

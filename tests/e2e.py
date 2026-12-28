@@ -464,7 +464,11 @@ def main():
 
         # ---- havola orqali yuklash: aloqa yarmida uziladi, server qolgan joyidan davom ettiradi
         if os.environ.get("FETCH_HOST"):
-            clip, asked = open(make("Havola.mp4", 40, [("uzb", 440)], "640x360"), "rb").read(), []
+            six = [440, 550, 660, 60, 1320, 1650]          # 5.1 ovoz: har bir kanalda o'z tovushi
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", make("Havola.mp4", 40, [("uzb", 440)], "640x360"), "-f", "lavfi", "-i",
+                            "aevalsrc='" + "|".join("0.12*sin(2*PI*%d*t)" % f for f in six) + "':c=5.1(side):s=48000:d=40", "-map", "0:v", "-map", "1", "-c:v", "copy",
+                            "-c:a", "ac3", "-b:a", "448k", "-metadata:s:a:0", "language=uzb", os.path.join(WORK, "Havola51.mp4")], check=True)
+            clip, asked = open(os.path.join(WORK, "Havola51.mp4"), "rb").read(), []
 
             class Files(http.server.BaseHTTPRequestHandler):
                 log_message = lambda *a: None
@@ -493,6 +497,19 @@ def main():
             check("havoladan yuklandi va tayyorlandi", wait(lambda: named("Havola.2026.mp4").get("status") == "ready", 120, 1) and named("Havola.2026.mp4")["title"] == "Havola 2026", (named("Havola.2026.mp4"), asked))
             check("havola: uzilgan joyidan davom etdi", asked.count(("/Havola.2026.mp4", 0)) == 1 and ("/Havola.2026.mp4", len(clip) // 2) in asked and named("Havola.2026.mp4")["size"] == len(clip), asked)
             check("havola: sahifa bo‘lsa, sababi aytiladi", "veb-sahifa" in (named("sahifa").get("error") or ""), named("sahifa"))
+            full = panel.context.new_page()
+            full.goto(BASE + "/v/" + named("Havola.2026.mp4")["id"])
+            full.click("#big")
+            check("5.1 ovozli video ijro etildi, belgisi bor", wait(lambda: full.evaluate(TIME) > 1.5, 30) and full.get_attribute("#aud", "data-tag") == "5.1"
+                  and named("Havola.2026.mp4")["audio"][0]["ch"] == 6, named("Havola.2026.mp4")["audio"])
+            got = full.evaluate("""async () => { const v = document.querySelector('video'), c = new AudioContext(); await c.resume();
+                const s = c.createMediaElementSource(v), sp = c.createChannelSplitter(6), an = []; s.connect(sp);
+                for (let i = 0; i < 6; i++) { const a = c.createAnalyser(); a.fftSize = 16384; a.smoothingTimeConstant = 0; sp.connect(a, i); a.connect(c.destination); an.push(a); }
+                await new Promise(r => setTimeout(r, 1500));
+                return an.map(a => { const d = new Float32Array(a.frequencyBinCount); a.getFloatFrequencyData(d); let k = 0; d.forEach((x, i) => { if (x > d[k]) k = i; });
+                    return d[k] < -80 ? 0 : Math.round(k * c.sampleRate / a.fftSize); }); }""")
+            check("oltita kanal ham brauzergacha alohida yetib keldi", all(near(a, b) for a, b in zip(got, six)), got)
+            full.close()
             for x in state():
                 if x.get("host"):
                     panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + x["id"])
