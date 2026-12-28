@@ -3,6 +3,7 @@
 ## 1.4.2
 
 - Sifat menyusida "Avto" yonida hozirgi sifat ko'rinadi, masalan "Avto (480p)"
+- Telefonda pauza tugmasining ikki yonida 10 soniya orqaga va oldinga tugmalari chiqadi
 
 ## 1.4.1
 

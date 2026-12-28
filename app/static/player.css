@@ -46,6 +46,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #player.touch:not(.fresh) #big{width:64px;height:64px;background:rgba(10,16,20,.62);color:#fff;transition:opacity .2s}
 #player.touch.idle:not(.fresh) #big{opacity:0;pointer-events:none}
 #player.touch:not(.fresh) #spin{width:80px;height:80px}
+/* Uning ikki yonida 10 soniya orqaga va oldinga */
+.jump{position:absolute;top:0;bottom:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(10,16,20,.62);display:grid;place-items:center;transition:opacity .2s}
+.jump svg{width:30px;height:30px}
+#cback{left:calc(50% - min(27vw,126px) - 26px)}#cfwd{left:calc(50% + min(27vw,126px) - 26px)}
+#player:not(.touch) .jump,.fresh .jump{display:none}
+.touch.idle .jump{opacity:0;pointer-events:none}
+.touch #back,.touch #fwd{display:none}
 #spin{position:absolute;inset:0;margin:auto;width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;animation:r .9s linear infinite;pointer-events:none}
 @keyframes r{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#spin{animation-duration:3s}#top,#bar{transition:none}}
@@ -85,3 +92,5 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
   #big{width:60px;height:60px}#nextbig{bottom:72px}#top{padding:8px 12px 20px}}
+/* Juda past oynada o'rtadagi tugmalar vaqt chizig'ini to'smasin */
+@media(max-height:200px){#player.touch:not(.fresh) #big,#player.touch:not(.fresh) #spin,.jump{bottom:30px}.jump{width:44px;height:44px}}

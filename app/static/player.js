@@ -327,8 +327,8 @@
     } else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone
   }
   $("play").onclick = $("big").onclick = toggle;
-  $("back").onclick = function () { skip(-10); };
-  $("fwd").onclick = function () { skip(10); };
+  $("back").onclick = $("cback").onclick = function () { skip(-10); };
+  $("fwd").onclick = $("cfwd").onclick = function () { skip(10); };
   $("mute").onclick = mute;
   $("full").onclick = full;
   vol.oninput = function () { video.volume = +vol.value; video.muted = !+vol.value; };
