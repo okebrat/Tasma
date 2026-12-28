@@ -860,16 +860,35 @@ def publish(con, vid, tmp, final, r, was, more=False):
         shutil.copy2(os.path.join(final, "cover.jpg"), os.path.join(tmp, "cover.jpg"))
     except FileNotFoundError:
         pass
-    shutil.rmtree(final, ignore_errors=True)
-    os.rename(tmp, final)
-    done = con.execute(
+    old = final + ".old.tmp"
+    shutil.rmtree(old, ignore_errors=True)
+    con.execute("BEGIN IMMEDIATE")                    # paneldan "To'xtatish" bosilsa, yo undan oldin, yo keyin ulguradi: o'rtasida emas
+    try:
+        if not con.execute("SELECT 1 FROM videos WHERE id=? AND status=?", (vid, was)).fetchone():
+            con.execute("ROLLBACK")                   # shu orada o'chirilgan yoki to'xtatilgan: eski nusxasi joyida qoladi
+            return False
+        if os.path.exists(final):
+            os.rename(final, old)
+        os.rename(tmp, final)
+        put(con, vid, r, more)
+        con.execute("COMMIT")
+    except BaseException:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        if os.path.exists(old):
+            shutil.rmtree(final, ignore_errors=True)
+            os.rename(old, final)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+    return True
+
+
+def put(con, vid, r, more):
+    con.execute(
         "UPDATE videos SET status=?, partial=?, progress=?, eta=NULL, error=NULL, duration=?, width=?, "
-        "height=?, levels=?, audio=?, hls_size=?, hevc=?, codec=?, version=version+1, local=1, tries=0 WHERE id=? AND status=?",
+        "height=?, levels=?, audio=?, hls_size=?, hevc=?, codec=?, version=version+1, local=1, tries=0 WHERE id=?",
         ("queued" if more else "ready", int(more), int(not more), r["duration"], r["w"], r["h"], json.dumps(r["levels"]),
-         json.dumps(r["audio"], ensure_ascii=False), r["size"], r["hevc"], r["codec"], vid, was)).rowcount
-    if not done:                                      # shu orada video o'chirilgan
-        shutil.rmtree(final, ignore_errors=True)
-    return bool(done)
+         json.dumps(r["audio"], ensure_ascii=False), r["size"], r["hevc"], r["codec"], vid))
 
 
 def add_levels(con, row, src, tmp, final, settings, progress):
@@ -902,8 +921,20 @@ def add_levels(con, row, src, tmp, final, settings, progress):
     if todo:
         encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts)
         size += measure_levels(tmp, info, todo)[1]
-    if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
-        raise Cancelled()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
+            raise Cancelled()
+        merge_levels(con, row, tmp, final, have, todo, kept, hevc, size)
+        con.execute("COMMIT")
+    finally:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+    return True
+
+
+def merge_levels(con, row, tmp, final, have, todo, kept, hevc, size):
+    vid = row["id"]
     for name in ["v%d" % l["q"] for l in todo] + ([kept] if kept else []):
         shutil.rmtree(os.path.join(final, name), ignore_errors=True)
         os.rename(os.path.join(tmp, name), os.path.join(final, name))
@@ -914,7 +945,6 @@ def add_levels(con, row, src, tmp, final, settings, progress):
     con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hevc=?, hls_size=hls_size+?, tries=0, "
                 "version=version+(? AND EXISTS(SELECT 1 FROM copies WHERE video_id=videos.id)) WHERE id=? AND status='processing'",
                 (json.dumps(levels), hevc, size, bool(todo or kept), vid))
-    return True
 
 
 def process(con, row):
@@ -945,7 +975,8 @@ def process(con, row):
             r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0)
             if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
                 raise Cancelled()
-            publish(con, vid, tmp, final, r, "processing")
+            if not publish(con, vid, tmp, final, r, "processing"):
+                raise Cancelled()
         shutil.rmtree(tmp, ignore_errors=True)
         if not settings["keep_source"] and os.path.exists(src):
             os.remove(src)
@@ -966,7 +997,7 @@ def process(con, row):
 def fail(con, vid, tmp, text):
     print("XATO", vid, text, flush=True)
     shutil.rmtree(tmp, ignore_errors=True)
-    con.execute("UPDATE videos SET status='error', error=?, eta=NULL WHERE id=?", (text, vid))
+    con.execute("UPDATE videos SET status='error', error=?, eta=NULL WHERE id=? AND status='processing'", (text, vid))
 
 
 def stop(*_):
@@ -986,7 +1017,9 @@ def main():
                 ("Tayyorlash 3 marta yarmida uzildi. Ko‘pincha sababi server xotirasi yetmasligi: sifatlar sonini kamaytirib, qayta urining.",))
     con.execute("UPDATE videos SET status='queued', progress=0, eta=NULL WHERE status='processing'")
     for name in os.listdir(c.HLS):
-        if name.endswith(".tmp"):
+        if name.endswith(".old.tmp") and not os.path.exists(os.path.join(c.HLS, name[:-8])):      # almashish lahzasida o'chib qolgan
+            os.rename(os.path.join(c.HLS, name), os.path.join(c.HLS, name[:-8]))
+        elif name.endswith(".tmp"):
             shutil.rmtree(os.path.join(c.HLS, name), ignore_errors=True)
     while True:
         # Tasma yangilangan bo'lsa, ish orasida chiqadi va systemd yangi versiyani ishga tushiradi
@@ -1000,7 +1033,9 @@ def main():
         if not row:
             time.sleep(2)
             continue
-        con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=?", (row["id"],))
+        if not con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=? AND status='queued'",
+                           (row["id"],)).rowcount:
+            continue                                  # shu lahzada to'xtatilgan
         print("Boshlandi", row["id"], row["filename"], flush=True)
         process(con, row)
         swap(con)

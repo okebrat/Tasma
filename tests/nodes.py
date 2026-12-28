@@ -172,6 +172,24 @@ def main():
         r = fix([])
         check("olib tashlangan sifat node’dan ham o‘chdi", wait(lambda: low() == ["0", "0"] and where().get(NAMES[holder]) == "ready", 60, 2), (r, low()))
 
+        # ---- to'xtatish: tayyorlash ham, ko'chirish ham
+        now_ = lambda: next(v for v in api("GET", "/api/state")["videos"] if v["id"] == vid)
+        fix([480, 360])
+        wait(lambda: now_()["status"] == "processing", 30)
+        r = api("POST", "/api/videos/%s/stop" % vid)
+        time.sleep(6)
+        check("sifat qo‘shish to‘xtatildi, video o‘z holicha", r.get("ok") and now_()["status"] == "ready" and now_()["levels"] == [720] and where().get(NAMES[holder]) == "ready", (r, now_()["levels"], where()))
+        api("POST", "/api/videos/%s/copies" % vid, {"hold": True})
+        api("PATCH", "/api/settings", {"copies": 2})
+        time.sleep(15)
+        check("ko‘chirish to‘xtatilgan: ikkinchi node’ga bormadi, tayyoriga tegilmadi", where() == {NAMES[holder]: "ready"}, where())
+        api("POST", "/api/videos/%s/copies" % vid, {"hold": False})
+        check("qayta yoqilsa, ikkinchi node’ga ham ko‘chdi", wait(lambda: sorted(where().values()) == ["ready", "ready"], 120, 2), where())
+        api("PATCH", "/api/settings", {"copies": 1})
+        wait(lambda: len(where()) == 1, 60, 2)
+        home = holder = next(k for k, d in NAMES.items() if d in where())      # ortiqcha nusxa qaysi biridan olingani farqsiz
+        away = "n2" if home == "n1" else "n1"
+
         # ---- asl HEVC nusxa node'ga ham ko'chadi, nusxasi yo'q node esa uni kesh qilib beradi
         api("PATCH", "/api/settings", {"hevc": True})
         page.click("#nav >> text=Videolar")

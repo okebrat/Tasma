@@ -77,7 +77,8 @@ COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel
            ("videos", "hevc", "TEXT NOT NULL DEFAULT ''"),         # asl HEVC nusxa (JSON) yoki nega bo'lmagani ({"error"})
            ("videos", "codec", "TEXT NOT NULL DEFAULT ''"),        # yuklangan fayl tasvirining kodeki: h264, hevc, ...
            ("videos", "top", "INTEGER NOT NULL DEFAULT 0"),        # uning o'z sifati (1080, 720, ...): 0 hali noma'lum, -1 aniqlab bo'lmadi
-           ("videos", "replaces", "TEXT NOT NULL DEFAULT ''")]     # shu videoning yangi fayli: tayyor bo'lgach, uning o'rnini egallaydi
+           ("videos", "replaces", "TEXT NOT NULL DEFAULT ''"),     # shu videoning yangi fayli: tayyor bo'lgach, uning o'rnini egallaydi
+           ("videos", "hold", "INTEGER NOT NULL DEFAULT 0")]       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
 
 DEFAULTS = {
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi

@@ -65,7 +65,7 @@ class Store:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.have, self.jobs, self.want, self.gone = {}, {}, {}, {}
+        self.have, self.jobs, self.want, self.gone, self.synced = {}, {}, {}, {}, False
         for vid in os.listdir(c.HLS):
             if vid.endswith(".tmp"):
                 continue
@@ -103,7 +103,7 @@ class Store:
     def set_want(self, want):
         now = time.time()
         with self.lock:
-            self.want = want
+            self.want, self.synced = want, True
             for vid in [v for v in self.jobs if v not in want]:
                 del self.jobs[vid]
             self.gone = {v: self.gone.get(v, now) for v in self.have if v not in want}
@@ -113,6 +113,14 @@ class Store:
         for v in dead:
             shutil.rmtree(os.path.join(c.HLS, v), ignore_errors=True)
             print("O'chirildi:", v, flush=True)
+
+
+    def sweep(self):
+        """Ko'chirish to'xtatilgan bo'lsa, chala nusxasi diskda qolib ketmasin."""
+        with self.lock:
+            left = [n for n in os.listdir(c.HLS) if n.endswith(".tmp") and n.split(".")[0] not in self.want] if self.synced else []
+        for name in left:
+            shutil.rmtree(os.path.join(c.HLS, name), ignore_errors=True)
 
 
 def masters(folder, src):
@@ -301,6 +309,7 @@ def downloader(store, stop):
     while not stop.is_set():
         vid = store.next()
         if not vid:
+            store.sweep()
             stop.wait(2)
             continue
         try:

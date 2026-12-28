@@ -252,7 +252,7 @@ def plan(con, now=None):
         steady = [k for i, k in ks.items() if i in alive]
         ready = [k for k in steady if k["state"] == "ready" and k["version"] == v["version"]]
         taken = set(ks)
-        for _ in range(target - len(steady)):
+        for _ in range(0 if v["hold"] else target - len(steady)):
             fit = [i for i in alive if i not in taken and alive[i]["state"] == "active" and online(alive[i], now)
                    and free[i] > v["hls_size"] * 1.05 + 2 * 1024 ** 3]
             if not fit:

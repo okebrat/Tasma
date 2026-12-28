@@ -146,6 +146,7 @@
   }
   function stateBits(v) {
     var x = swapping(v), out = v.status === "ready" || x && !v.playable ? [] : [status(v)];
+    if (canStop(v)) out.push(el("div", { className: "btns" }, stopBtn(v)));
     if (x) out.push(el("div", { className: "swap" }, el("b", {}, "Yangi fayl: " + (x.u ? x.u.file.name : x.n.filename)), x.u ? upBits(x.u) : status(x.n),
       v.playable ? el("span", { className: "small mute" }, "U tayyor bo‘lguncha eski video ko‘rsatiladi.") : null,
       el("div", { className: "btns" },
@@ -160,6 +161,15 @@
   // Asl fayli serverda bo'lsa, qayta tayyorlash mumkin; tayyor bo'lguncha eski nusxa ko'rsatilaveradi
   function canRedo(v) { return v.has_source && !v.refetch && (v.status === "ready" || v.status === "error") && !swapping(v); }
   function redo(v) { return api("POST", "/api/videos/" + v.id + "/retry"); }
+  // Navbatdagi yoki ketayotgan ishni to'xtatish
+  function canStop(v) { return /queued|processing|fetching/.test(v.status) && !swapping(v); }
+  function halt(v) { return api("POST", "/api/videos/" + v.id + "/stop"); }
+  function stopBtn(v) {
+    return btn("To‘xtatish", function () {
+      if (confirm(v.playable ? "To‘xtatilsinmi? Video hozirgi holicha ko‘rsatilaveradi." : v.status === "fetching" ? "Yuklash to‘xtatilsinmi? Keyin qolgan joyidan davom ettirish mumkin." : "Tayyorlash to‘xtatilsinmi? Keyin boshidan tayyorlanadi."))
+        act(halt(v), "To‘xtatildi").catch(quiet);
+    }, "danger");
+  }
   function replaceSheet(v) {
     show("Faylni almashtirish", [el("section", {},
       el("p", {}, "“" + v.title + "” o‘rniga to‘g‘ri faylni tanlang."),
@@ -460,8 +470,17 @@
       head = el("div", { className: "ep th" }, el("span", {}, "Fasl"), el("span", {}, "Qism"), el("span", {}, "Nomi (ixtiyoriy)")),
       save = el("div", { className: "btns" }, btn("Qismlarni saqlash", function () { store("Qismlar saqlandi").then(function () { openSeries(id); }).catch(quiet); }, "main"));
     // Hammasini birdaniga: asl fayli yo'q yoki hozir band qismlar o'tkazib yuboriladi
+    function mine() { return list.map(function (e) { return byId(S.videos, e.video_id); }).filter(Boolean); }
+    var none = el("div", { className: "btns" }, btn("Hammasini to‘xtatish", async function () {
+      var vs = mine().filter(canStop), n = 0;
+      if (!confirm(vs.length + " ta qismdagi ish to‘xtatilsinmi? Ochiq qismlar hozirgi holicha ko‘rsatilaveradi.")) return;
+      this.disabled = true;
+      for (var i = 0; i < vs.length; i++) try { await halt(vs[i]); n++; } catch (e) {}
+      this.disabled = false;
+      toast(n + " ta qismda to‘xtatildi"); load().catch(quiet);
+    }, "danger"));
     var all = el("div", { className: "btns" }, btn("Hamma qismni qayta tayyorlash", async function () {
-      var vs = list.map(function (e) { return byId(S.videos, e.video_id); }).filter(Boolean), can = vs.filter(canRedo), rest = vs.length - can.length;
+      var vs = mine(), can = vs.filter(canRedo), rest = vs.length - can.length;
       if (!confirm(can.length + " ta qism navbatga qo‘yiladi. Tayyor bo‘lguncha eski nusxalari ko‘rsatiladi." + (rest ? " Qolgan " + rest + " tasi o‘tkazib yuboriladi: asl fayli serverda yo‘q yoki hozir band." : ""))) return;
       this.disabled = true;
       var n = 0, wrong = "";
@@ -487,6 +506,7 @@
         info.replaceChildren.apply(info, [el("span", { className: "name" }, v.filename)].concat(
           swapping(v) ? [el("span", { className: "name" }, "Yangi fayl: " + (u ? u.file.name : v.swap.filename))].concat(u ? upBits(u) : status(v.swap)) : u ? upBits(u) : [status(v), v.status === "ready" ? liveLine(v.id) : null],
           el("div", { className: "btns" }, btn("Ochish", leave(function () { openVideo(v.id); })), swapping(v) ? null : btn("Faylni almashtirish", leave(function () { replaceSheet(v); })),
+            canStop(v) ? stopBtn(v) : null,
             canRedo(v) ? btn("Qayta tayyorlash", function () { act(redo(v), "Navbatga qo‘yildi").catch(quiet); }) : null,
             v.refetch ? btn("Qayta yuklash", function () { act(redo(v), "Yuklash davom etadi").catch(quiet); }) : null)).filter(Boolean));
       };
@@ -512,7 +532,7 @@
       var wait = ups.filter(function (u) { return u.series === id && !(u.id && known[u.id]); }), key = JSON.stringify(wait.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; }));
       if (queue.dataset.key !== key) { queue.dataset.key = key; queue.replaceChildren.apply(queue, wait.map(function (u) { return el("div", { className: "ep" }, el("div", { className: "file" }, el("span", { className: "name" }, u.file.name), upBits(u))); })); }
       empty.hidden = list.length || wait.length; head.hidden = !list.length; save.hidden = !list.length && !dirty;
-      all.hidden = list.filter(function (e) { var v = byId(S.videos, e.video_id); return v && canRedo(v); }).length < 2;
+      all.hidden = mine().filter(canRedo).length < 2; none.hidden = mine().filter(canStop).length < 2;
       paintLive();
     }
     show(s.title, [
@@ -520,7 +540,7 @@
       el("section", {}, el("h2", {}, "Qismlar"),
         el("div", { className: "btns" }, btn("Qismlarni yuklash", function () { choose(id); }, "main"),
           btn("Yuklanganlardan tanlash", leave(function () { pickVideos(id); })), btn("Serverdan", leave(function () { importSheet(id); })), btn("Havoladan", leave(function () { linkSheet(id); }))),
-        empty, head, wrap, queue, save, all),
+        empty, head, wrap, queue, save, all, none),
       had ? el("section", {}, el("h2", {}, "Statistika"), figures("s:" + id), charts("s:" + id)) : null,
       s.episodes.some(function (e) { return (byId(S.videos, e.video_id) || {}).playable; }) ? el("section", {}, el("h2", {}, "Ko‘rib chiqish"), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, "Nomi"), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),
@@ -877,17 +897,24 @@
   sheet.addEventListener("close", function () { delete sheet.dataset.node; });
   (function beat() { ($("nodes") || sheet.dataset.node) && !document.hidden ? loadNodes().then(again) : again(); function again() { setTimeout(beat, 3000); } })();
   function copiesBlock(id) {
-    var box = el("section", {});
-    (function get() {
+    var box = el("section", { id: "vcopies" });
+    function busy(d) { return d.copies.some(function (k) { return k.state !== "ready"; }); }
+    function hold(on) {
+      if (on && !confirm("Ko‘chirish to‘xtatilsinmi? Video panel serveridan ko‘rsatilaveradi.")) return;
+      api("POST", "/api/videos/" + id + "/copies", { hold: on }).then(function () { toast(on ? "Ko‘chirish to‘xtatildi" : "Bir necha soniyada boshlanadi"); get(); if (!on) setTimeout(get, 12000); }).catch(function (e) { toast(e.message); });
+    }
+    function get() {
       api("GET", "/api/videos/" + id + "/copies").then(function (d) {
         if (!d.nodes) return box.remove();
         var word = { ready: "tayyor", wait: "navbatda", copy: "ko‘chirilyapti", error: "xato" };
         box.replaceChildren(el("h2", {}, "Qaysi serverlarda"), el("ul", { className: "notes" }, d.copies.map(function (k) {
           return el("li", {}, k.name + ": " + word[k.state] + (k.state === "copy" ? " " + Math.floor(k.progress * 100) + "%" : "") + (k.error ? " (" + k.error + ")" : ""));
-        }), d.local ? el("li", {}, "Panel serveri: tayyor") : null), el("p", { className: "small mute" }, "Bu doimiy nusxalar. Yuklama oshsa, boshqa serverlar ham bu videoni kesh orqali uzatadi."));
-        if (d.copies.some(function (k) { return k.state !== "ready"; })) setTimeout(function () { if (box.isConnected) get(); }, 4000);
+        }), d.local ? el("li", {}, "Panel serveri: tayyor") : null), el("p", { className: "small mute" }, d.hold ? "Bu video boshqa serverlarga ko‘chirilmaydi. Yuklama oshsa, ular uni kesh orqali uzatadi." : "Bu doimiy nusxalar. Yuklama oshsa, boshqa serverlar ham bu videoni kesh orqali uzatadi."),
+          el("div", { className: "btns" }, d.hold ? btn("Ko‘chirishni yoqish", function () { hold(false); }) : busy(d) ? btn("Ko‘chirishni to‘xtatish", function () { hold(true); }, "danger") : null));
+        if (busy(d)) { clearTimeout(box.t); box.t = setTimeout(function () { if (box.isConnected) get(); }, 4000); }
       }).catch(quiet);
-    })();
+    }
+    get();
     return box;
   }
 

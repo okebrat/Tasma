@@ -468,6 +468,25 @@ def video_retry(vid):
     return jsonify(ok=True)
 
 
+@app.route("/api/videos/<vid>/stop", methods=["POST"])
+@admin_api
+def video_stop(vid):
+    """Tayyorlashni yoki havoladan yuklashni to'xtatadi. Ochiq video hozirgi holicha qoladi. Konvertor buni 2 soniyada sezadi."""
+    row = video_row(vid)
+    if row["version"]:
+        have, none = [l["q"] for l in json.loads(row["levels"])], not c.original(row["hevc"])
+        n = g.db.execute("UPDATE videos SET status='ready', progress=1, eta=NULL, error=NULL, tries=0, "
+                         # qo'shilayotgan sifat bo'lsa, tanlov ham hozirgi holatga qaytadi
+                         "qualities=CASE WHEN partial=1 THEN ? ELSE qualities END, keep=CASE WHEN partial=1 AND ? THEN 0 ELSE keep END, partial=0 "
+                         "WHERE id=? AND status IN ('queued','processing')", (json.dumps(have[1:]), none, vid)).rowcount
+    elif row["status"] == "fetching":
+        n = g.db.execute("UPDATE videos SET status='error', eta=NULL, error='Yuklash to‘xtatildi.' WHERE id=? AND status='fetching'", (vid,)).rowcount
+    else:
+        n = g.db.execute("UPDATE videos SET status='error', eta=NULL, tries=0, error='Tayyorlash to‘xtatildi.' "
+                         "WHERE id=? AND version=0 AND status IN ('queued','processing')", (vid,)).rowcount
+    return jsonify(ok=True) if n else bad("Bu ish allaqachon tugagan.")
+
+
 @app.route("/api/videos/<vid>", methods=["DELETE"])
 @admin_api
 def video_delete(vid):
@@ -850,8 +869,20 @@ def node_rejoin(nid):
 def video_copies(vid):
     v = video_row(vid)
     rows = g.db.execute("SELECT k.*, n.name, n.seen FROM copies k JOIN nodes n ON n.id=k.node_id WHERE k.video_id=? ORDER BY n.created", (vid,))
-    return jsonify(local=bool(v["local"]), nodes=g.db.execute("SELECT COUNT(*) FROM nodes").fetchone()[0], copies=[
+    return jsonify(local=bool(v["local"]), hold=bool(v["hold"]), nodes=g.db.execute("SELECT COUNT(*) FROM nodes").fetchone()[0], copies=[
         {"name": r["name"], "state": r["state"], "progress": r["progress"], "error": r["error"]} for r in rows])
+
+
+@app.route("/api/videos/<vid>/copies", methods=["POST"])
+@admin_api
+def copies_hold(vid):
+    """Boshqa serverlarga ko'chirishni to'xtatadi yoki qayta yoqadi. Tayyor nusxalarga tegilmaydi."""
+    video_row(vid)
+    hold = bool(body().get("hold"))
+    g.db.execute("UPDATE videos SET hold=? WHERE id=?", (int(hold), vid))
+    if hold:
+        g.db.execute("DELETE FROM copies WHERE video_id=? AND state<>'ready'", (vid,))
+    return jsonify(ok=True)
 
 
 @app.route("/api/node/join", methods=["POST"])
