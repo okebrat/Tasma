@@ -145,9 +145,9 @@
     return el("span", { className: "small " + (bad ? "err" : "mute") }, "Fayl almashtirilyapti: " + (x.u ? bad ? x.u.error : "yangisi yuklanyapti" : status(x.n).textContent));
   }
   function stateBits(v) {
-    var x = swapping(v), out = v.status === "ready" || x && !v.playable ? [] : [status(v)];
+    var x = swapping(v), out = v.status === "ready" || x && !v.playable ? [] : [status(v), laneOf(v)].filter(Boolean);
     if (canStop(v)) out.push(el("div", { className: "btns" }, stopBtn(v)));
-    if (x) out.push(el("div", { className: "swap" }, el("b", {}, "Yangi fayl: " + (x.u ? x.u.file.name : x.n.filename)), x.u ? upBits(x.u) : status(x.n),
+    if (x) out.push(el("div", { className: "swap" }, el("b", {}, "Yangi fayl: " + (x.u ? x.u.file.name : x.n.filename)), x.u ? upBits(x.u) : [status(x.n), laneOf(x.n)],
       v.playable ? el("span", { className: "small mute" }, "U tayyor bo‘lguncha eski video ko‘rsatiladi.") : null,
       el("div", { className: "btns" },
         !x.u && x.n.status === "error" && (x.n.has_source || x.n.refetch) ? btn("Qayta urinish", function () { act(api("POST", "/api/videos/" + x.n.id + "/retry"), "Navbatga qo‘yildi").catch(quiet); }) : null,
@@ -193,13 +193,18 @@
     if (v.status === "uploading") return el("span", { className: "small err" }, "Yuklash " + Math.floor(v.received / v.size * 100) + "% da to‘xtagan. Shu faylni yana tanlang, qolgan joyidan davom etadi.");
     return el("span", { className: "small mute" }, (v.partial ? "Ochiq, qo‘shimcha sifatlar tayyorlanyapti" : "Tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
   }
+  function laneOf(v) {                                        // ketayotgan ishning yurib turadigan chizig'i
+    var get = v.status === "fetching", bar = el("i");
+    if (!get && v.status !== "processing") return null;
+    bar.style.width = (get ? v.size ? v.received / v.size : 0 : v.progress) * 100 + "%";
+    return el("div", { className: "lane" + (get ? " up" : "") }, bar);
+  }
   function row(v) {
     var pic = el("div", { className: "pic" });
     if (v.poster) pic.style.backgroundImage = "url('" + v.poster + "')";
-    var bar = el("i"), get = v.status === "fetching"; bar.style.width = (get ? v.size ? v.received / v.size : 0 : v.progress) * 100 + "%";
     return el("button", { type: "button", className: "item", on: { click: function () { openVideo(v.id); } } },
       pic, el("b", {}, v.title), swapText(v) || status(v),
-      el("div", {}, (v.status === "processing" || get) && el("div", { className: "lane" + (get ? " up" : "") }, bar), v.playable && [tracks(v), liveLine(v.id)]));
+      el("div", {}, laneOf(v), v.playable && [tracks(v), liveLine(v.id)]));
   }
   function pageVideos() {
     var live = ups.map(function (u) { return u.id; }), own = ups.filter(function (u) { return !u.series && !u.replace; });
@@ -442,11 +447,17 @@
   // ---- seriallar ------------------------------------------------------------------
   function seriesOf(vid) { return S.series.filter(function (s) { return s.episodes.some(function (e) { return e.video_id === vid; }); })[0]; }
   function seriesState(s) {                                   // ro'yxatda: nechta qism yuklanyapti, tayyorlanyapti yoki xato
-    var vs = s.episodes.map(function (e) { return byId(S.videos, e.video_id); }).filter(Boolean), n = { up: 0, work: 0, bad: 0 };
-    vs.forEach(function (v) { var x = v.swap || v; if (upOf(v.id)) return; x.status === "error" || x.status === "uploading" ? n.bad++ : x.status === "fetching" ? n.up++ : x.status !== "ready" ? n.work++ : 0; });
+    var n = { up: 0, work: 0, bad: 0 }, cur = null;
+    s.episodes.forEach(function (e) {
+      var v = byId(S.videos, e.video_id), x = v && v.swap || v;
+      if (!v || upOf(v.id)) return;
+      if (x.status === "processing") cur = { e: e, v: x };
+      else x.status === "error" || x.status === "uploading" ? n.bad++ : x.status === "fetching" ? n.up++ : x.status !== "ready" ? n.work++ : 0;
+    });
     ups.forEach(function (u) { if (u.series === s.id || u.replace && s.episodes.some(function (e) { return e.video_id === u.replace; })) u.state === "fail" ? n.bad++ : n.up++; });
-    var t = [n.up && n.up + " ta fayl yuklanyapti", n.work && n.work + " qism tayyorlanyapti", n.bad && n.bad + " qismda xato"].filter(Boolean).join(", ");
-    return t ? el("span", { className: "small " + (n.bad ? "err" : "mute") }, t) : null;
+    var t = [cur && cur.e.season + "-fasl " + cur.e.episode + "-qism tayyorlanyapti: " + Math.floor(cur.v.progress * 100) + "%", n.work && "navbatda " + n.work + " qism",
+      n.up && n.up + " ta fayl yuklanyapti", n.bad && n.bad + " qismda xato"].filter(Boolean).join(", ");
+    return t ? [el("span", { className: "small " + (n.bad ? "err" : "mute") }, t.charAt(0).toUpperCase() + t.slice(1)), cur && laneOf(cur.v)] : [];
   }
   function pageSeries() {
     var i = el("input", { placeholder: "Serial nomi", maxLength: 200, "aria-label": "Serial nomi" });
@@ -458,7 +469,7 @@
         var seasons = {}; s.episodes.forEach(function (e) { seasons[e.season] = 1; });
         return el("button", { type: "button", className: "item", on: { click: function () { openSeries(s.id); } } }, pic, el("b", {}, s.title),
           el("span", { className: "small mute" }, s.episodes.length ? Object.keys(seasons).length + " fasl, " + s.episodes.length + " qism" : "Hali qism yo‘q"),
-          el("div", {}, [seriesState(s), s.episodes.length ? liveLine("s:" + s.id) : null]));
+          el("div", {}, seriesState(s).concat(s.episodes.length ? liveLine("s:" + s.id) : [])));
       })),
       !S.series.length && el("p", { className: "mute", style: "padding:14px 0" }, "Serial yarating va qismlarini yuklang. Hammasi bitta havolada, bitta playerda ochiladi.")];
   }
@@ -504,7 +515,7 @@
         if (key === last) return;
         last = key;
         info.replaceChildren.apply(info, [el("span", { className: "name" }, v.filename)].concat(
-          swapping(v) ? [el("span", { className: "name" }, "Yangi fayl: " + (u ? u.file.name : v.swap.filename))].concat(u ? upBits(u) : status(v.swap)) : u ? upBits(u) : [status(v), v.status === "ready" ? liveLine(v.id) : null],
+          swapping(v) ? [el("span", { className: "name" }, "Yangi fayl: " + (u ? u.file.name : v.swap.filename))].concat(u ? upBits(u) : [status(v.swap), laneOf(v.swap)]) : u ? upBits(u) : [status(v), laneOf(v), v.status === "ready" ? liveLine(v.id) : null],
           el("div", { className: "btns" }, btn("Ochish", leave(function () { openVideo(v.id); })), swapping(v) ? null : btn("Faylni almashtirish", leave(function () { replaceSheet(v); })),
             canStop(v) ? stopBtn(v) : null,
             canRedo(v) ? btn("Qayta tayyorlash", function () { act(redo(v), "Navbatga qo‘yildi").catch(quiet); }) : null,
@@ -811,6 +822,7 @@
     return el("span", { className: "gauge" }, el("small", { className: "mute" }, name), el("span", { className: "meter" + (part > 0.85 ? " hot" : "") }, i), el("span", {}, text));
   }
   // Protsessor va xotira. Server javob bermayotgan yoki hali yangilanmagan bo'lsa, chiziqcha turadi
+  function diskText(d) { return size(d.free) + " bo‘sh / " + size(d.total); }
   function loadGauges(l) {
     l = l || {};
     return [gauge("CPU", (l.cpu || 0) / 100, l.cpu === undefined ? "–" : l.cpu + "% band, " + l.cores + " yadro"),
@@ -834,13 +846,13 @@
       return el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
         el("span", { className: "state " + st[0] }, st[1]),
         n.state === "new" ? null : el("span", { className: "gauges" }, gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)),
-          gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"), loadGauges(n.load)),
+          gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)),
         n.state === "new" ? null : el("span", { className: "small mute wide" }, L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" +
           (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : "")));
     }).concat(el("div", { className: "node" }, el("b", {}, "Panel serveri"),
       el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat panel va tayyorlash" : "Zaxirada"),
       el("span", { className: "gauges" }, gauge("Kanal", m.capacity ? live.bps / (m.capacity * 1e6) : 0, speed(live.bps) + (m.capacity ? " / " + speed(m.capacity * 1e6) : "")),
-        gauge("Disk", 1 - d.free / d.total, size(d.free) + " bo‘sh"), loadGauges(m.load)),
+        gauge("Disk", 1 - d.free / d.total, diskText(d)), loadGauges(m.load)),
       m.load && m.load.cpu > 85 && S.videos.some(function (v) { return v.status === "processing"; }) ? el("span", { className: "small mute wide" }, "Video tayyorlanyapti, shuning uchun CPU band. Bu odatiy hol, ko‘rishga deyarli ta’sir qilmaydi.") : null,
       el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"))));
   }
@@ -890,7 +902,7 @@
     var n = byId(N.nodes, sheet.dataset.node), box = $("nodestate"); if (!n || !box) return;
     var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
     box.replaceChildren(el("p", { className: "state " + st[0] }, st[1]));
-    if (n.state !== "new") box.append(gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)), gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
+    if (n.state !== "new") box.append(gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)), gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
       el("p", { className: "small mute" }, n.domain + ", Tasma " + (n.version || "?") + ". " + L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" + (n.coming ? ", " + n.coming + " tasi ko‘chirilyapti" : "") + "."));
     if (n.state !== "new") { var c = $("command"); if (c && n.online) c.remove(); }
   }
@@ -1089,7 +1101,7 @@
       el("form", { className: "field", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/password", { old: o1.value, new: o2.value }), "Parol almashtirildi").then(function () { o1.value = o2.value = ""; }).catch(quiet); } } },
         el("h2", {}, "Parolni almashtirish"), el("label", {}, "Hozirgi parol", o1), el("label", {}, "Yangi parol, kamida 10 belgi", o2), el("div", {}, el("button", {}, "Parolni almashtirish"))),
       el("div", { className: "field", style: "border:0" }, el("div", {}, btn("Paneldan chiqish", function () { api("POST", "/logout").then(function () { location.reload(); }).catch(function (e) { toast(e.message); }); }))),
-      el("p", { className: "small mute" }, "Diskda " + size(S.disk.free) + " bo‘sh joy bor.")];
+      el("p", { className: "small mute" }, "Diskda " + size(S.disk.free) + " bo‘sh joy bor, jami " + size(S.disk.total) + ".")];
   }
 
   // ---- chizish ----------------------------------------------------------------------------
@@ -1110,7 +1122,7 @@
     scrollTo(0, y);
     document.querySelectorAll("#nav a").forEach(function (l) { l.hash === "#" + page ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
     var used = 1 - S.disk.free / S.disk.total, bar = el("i"); bar.style.width = used * 100 + "%";
-    $("disk").replaceChildren(el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, size(S.disk.free) + " bo‘sh"));
+    $("disk").replaceChildren(el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, diskText(S.disk)));
   }
   function load() {
     return api("GET", "/api/state").then(function (d) {
@@ -1118,14 +1130,16 @@
       if (S) d.videos.forEach(function (v) { var o = byId(S.videos, v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
       delete d.live;                                          // jonli raqamlar /api/stats dan olinadi
       S = d; draw(); freshSheet();
-    });
+    }).finally(later);
   }
-  (function tick() {
-    load().catch(quiet).then(function () {
-      var hot = S && S.videos.some(function (v) { return /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); });
-      setTimeout(tick, document.hidden ? 15000 : hot || busy ? 3000 : 10000);
-    });
-  })();
+  // Ish ketayotganda har 3 soniyada yangilanadi. Tugma bosilgach ham kutib qolmaydi: oraliq shu zahoti qayta hisoblanadi
+  var tickT;
+  function later() {
+    clearTimeout(tickT);
+    var hot = S && S.videos.some(function (v) { return /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); });
+    tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : hot || busy ? 3000 : 10000);
+  }
+  load().catch(quiet);
   addEventListener("hashchange", function () { scrollTo(0, 0); draw(true); });
   main.addEventListener("dragover", function (e) { e.preventDefault(); main.classList.add("drop"); });
   main.addEventListener("dragleave", function () { main.classList.remove("drop"); });
