@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.12.1
+
+- Yangi video oynasida faqat faylning o'z sifatidan past sifatlar ko'rinadi. Asl sifati fayl yuklanayotgan paytdayoq aniqlanadi
+
 ## 1.12.0
 
 - Player burchagida sayt nomi: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Player qaysi ruxsat etilgan saytda ochilsa, o'shaning nomi chiqadi, o'rniga o'z matningizni ham yozsa bo'ladi. Yozuv kichik va xira, ikki daqiqada bir boshqa burchakka o'tadi, reklama paytida ko'rinmaydi. Sozlamalarda yoqiladi

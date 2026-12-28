@@ -665,16 +665,28 @@ def wants_hevc(row, settings):
     return row["keep"] == 1 or row["keep"] < 0 and settings["hevc"]
 
 
+asked = {}
+
+
 def learn(con):
-    """Oldingi versiyada yuklangan fayl kodeki: panel HEVC tanlovini faqat HEVC faylda ko'rsatadi. Bo'sh paytda bittadan o'qiladi."""
-    for row in con.execute("SELECT id FROM videos WHERE codec='' AND status IN ('ready','error') AND version>0").fetchall():
-        src, codec = c.source_path(row["id"]), "?"
+    """Fayl kodeki va asl sifatini bilib oladi: panel tanlovda faqat undan pastlarini va (HEVC bo'lsa) HEVC'ni ko'rsatadi.
+
+    Yuklanayotgan faylning boshi yetadi (oxirida ma'lumoti turadigan MP4 dan tashqari). Har safar bittasi o'qiladi.
+    """
+    for row in con.execute("SELECT id, status, received FROM videos WHERE (codec='' OR (version=0 AND top=0)) "
+                           "AND (status NOT IN ('uploading','fetching') OR received>=2000000)").fetchall():
+        src, codec, top, part = c.source_path(row["id"]), "?", -1, row["status"] in ("uploading", "fetching")
+        if part and row["received"] < asked.get(row["id"], 0) * 4:
+            continue
+        asked[row["id"]] = row["received"]
         if os.path.exists(src):
             try:
-                codec = analyse(src)["video"].get("codec_name") or "?"
+                info = analyse(src)
+                codec, top = info["video"].get("codec_name") or "?", nominal(info["w"], info["h"])
             except Bad:
-                pass
-        con.execute("UPDATE videos SET codec=? WHERE id=? AND codec=''", (codec, row["id"]))
+                if part:
+                    return
+        con.execute("UPDATE videos SET codec=?, top=? WHERE id=?", (codec, top, row["id"]))
         if codec != "?":
             return
 
@@ -701,7 +713,7 @@ def quick(con, row):
         settings = c.get_settings(con)
         settings["qualities"] = wanted(row, settings)
         info = analyse(src)
-        con.execute("UPDATE videos SET codec=? WHERE id=?", (info["video"].get("codec_name") or "?", vid))
+        con.execute("UPDATE videos SET codec=?, top=? WHERE id=?", (info["video"].get("codec_name") or "?", nominal(info["w"], info["h"]), vid))
         levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
         fresh(tmp)
         if not copy_top(src, tmp, info, levels, audio):
@@ -796,6 +808,7 @@ def process(con, row):
         if not cur.rowcount:
             raise Cancelled()
         open_new(con)
+        learn(con)
         last[0] = time.time()
 
     try:
@@ -860,8 +873,8 @@ def main():
         open_new(con)
         # Avval umuman ochilmaydiganlari, keyin qo'shimcha sifat kutayotganlari
         row = con.execute("SELECT * FROM videos WHERE status='queued' ORDER BY version>0, queued LIMIT 1").fetchone()
+        learn(con)
         if not row:
-            learn(con)
             time.sleep(2)
             continue
         con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=?", (row["id"],))

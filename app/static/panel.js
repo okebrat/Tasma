@@ -217,7 +217,7 @@
               act(api("DELETE", "/api/videos/" + id), "Video o‘chirildi").then(function () { sheet.close(); }).catch(quiet);
           }, "danger")))
     ]);
-    sheet.dataset.video = id; sheet.dataset.seen = v.status + v.playable;
+    sheet.dataset.video = id; sheet.dataset.seen = v.status + v.playable; sheet.dataset.own = v.top + v.codec;
   }
   sheet.addEventListener("close", function () { delete sheet.dataset.video; });
   // Ochiq turgan oynada tayyorlash holati yangilanib turadi; video ochilsa yoki tayyor bo'lsa, oyna qayta chiziladi
@@ -225,6 +225,7 @@
     var v = sheet.open && sheet.dataset.video && byId(S.videos, sheet.dataset.video), a = document.activeElement;
     if (!v) return;
     if ($("vstate")) { $("vstate").replaceChildren(status(v)); $("vstate").hidden = v.status === "ready"; }
+    if (sheet.dataset.own !== v.top + v.codec && !v.playable) { sheet.dataset.own = v.top + v.codec; $("vlevels").replaceWith(levelEditor(v)); }
     if (sheet.dataset.seen === v.status + v.playable) return;
     var typing = a && sheet.contains(a) && /INPUT|TEXTAREA|IFRAME/.test(a.tagName);
     if (typing || (v.playable && sheet.dataset.seen.slice(-4) === "true" && v.status !== "ready")) return;
@@ -295,7 +296,7 @@
   // ---- sifatlar: asl sifat doim bor, qolganlari har bir videoga tanlanadi ----------------------
   var LOWER = [1440, 1080, 720, 480, 360, 240];
   function levelEditor(v) {
-    var top = v.playable ? v.levels[0] : 0, can = LOWER.filter(function (q) { return !top || q <= top * 0.87; }), have = v.levels.slice(1);
+    var top = v.playable ? v.levels[0] : 0, own = top || v.top, can = LOWER.filter(function (q) { return q <= own * 0.87; }), have = v.levels.slice(1);
     var on = (v.choice || (v.playable && !v.partial ? have : S.settings.split ? S.settings.qualities : [])).filter(function (q) { return can.indexOf(q) >= 0; });
     var box = el("section", { id: "vlevels" }), h = v.hevc, hd = h && h.q;
     var was = !!hd || v.keep === 1 || v.keep < 0 && S.settings.hevc && !v.playable, keep = was, hevc = v.codec === "hevc" && (v.has_source || hd);
@@ -303,8 +304,8 @@
     function paint() {
       var gone = have.filter(function (q) { return on.indexOf(q) < 0; }), add = on.filter(function (q) { return have.indexOf(q) < 0; });
       box.replaceChildren.apply(box, [el("h2", {}, "Sifatlar"),
-        el("p", { className: "small mute" }, (top ? "Video asl sifatida ochiladi: " + top + "p" + (v.sizes[top] ? " (" + size(v.sizes[top]) + ")" : "") + ". " : "Video asl sifatida ochiladi. ") +
-          (can.length ? "Interneti sekin tomoshabinlar uchun pastroq sifat ham kerak bo‘lsa, belgilang. Tayyorlash vaqt oladi va diskda joy egallaydi." : "Undan pastroq sifat kerak emas.")),
+        el("p", { className: "small mute" }, (top ? "Video asl sifatida ochiladi: " + top + "p" + (v.sizes[top] ? " (" + size(v.sizes[top]) + ")" : "") + ". " : own ? "Faylning asl sifati: " + own + "p. " : "") +
+          (!own ? v.codec ? "Faylning asl sifatini aniqlab bo‘lmadi." : "Faylning asl sifati aniqlangach, undan pastlari shu yerda chiqadi." : can.length ? "Interneti sekin tomoshabinlar uchun pastroq sifat ham kerak bo‘lsa, belgilang. Tayyorlash vaqt oladi va diskda joy egallaydi." : "Undan pastroq sifat kerak emas.")),
         can.length ? el("div", { className: "checks" }, can.map(function (q) {
           return el("label", {}, el("input", { type: "checkbox", checked: on.indexOf(q) >= 0, on: { change: function () {
             on = on.filter(function (x) { return x !== q; }).concat(this.checked ? q : []); paint(); } } }), q + "p", have.indexOf(q) >= 0 && v.sizes[q] ? el("span", { className: "small mute" }, size(v.sizes[q])) : null);
