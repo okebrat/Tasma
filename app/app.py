@@ -818,6 +818,61 @@ def stats_history():
     return jsonify(step=step, points=out)
 
 
+def check_ads(new, old):
+    """Reklama sozlamalari: faqat yuborilgan bo'lim o'zgaradi. Xato bo'lsa, ValueError tushunarli matn bilan."""
+    if not isinstance(new, dict):
+        raise ValueError("Reklama sozlamasi noto‘g‘ri.")
+    out = json.loads(json.dumps(old))
+
+    def number(v, name, lo, hi):
+        v = str(v if v is not None else "").strip() or "0"
+        if not re.fullmatch(r"[0-9]{1,12}", v) or not lo <= int(v) <= hi:
+            raise ValueError("“%s” maydoniga %s yozing." % (name, "%d dan %d gacha son" % (lo, hi) if hi < 10000 else "faqat raqam"))
+        return int(v)
+
+    y = new.get("yandex")
+    if isinstance(y, dict):
+        page, blocks = str(y.get("page") or "").strip(), {}
+        m = re.fullmatch(r"R-[A-Z]+-(\d+)(?:-\d+)?", page, re.I)
+        if m:
+            page = m.group(1)
+        for key, name in (("pre", "Blok ID"), ("mid", "Film orasidagi blok ID")):
+            v = str(y.get(key) or "").strip()
+            m = re.fullmatch(r"R-[A-Z]+-(\d+)-(\d+)", v, re.I)          # kabinetdagi to'liq ko'rinishi: R-V-123456-1
+            if m:
+                if page not in ("", "0", m.group(1)):
+                    raise ValueError("“%s” boshqa Page ID ga tegishli: %s." % (name, m.group(1)))
+                page, v = m.groups()
+            blocks[key] = number(v, name, 0, 10 ** 9)
+        out["yandex"] = {"on": bool(y.get("on")), "page": number(page, "Page ID", 0, 10 ** 12), "category": number(y.get("category"), "Kategoriya", 0, 10 ** 9),
+                         "every": number(y.get("every"), "Film orasida, har necha daqiqada", 0, 180), **blocks}
+        if out["yandex"]["on"] and not out["yandex"]["page"]:
+            raise ValueError("Yandex reklamasini yoqish uchun Page ID (partnerId) ni yozing.")
+    v = new.get("vast")
+    if isinstance(v, dict):
+        url = str(v.get("url") or "").strip()
+        if url and (len(url) > 3000 or not re.fullmatch(r"https://[^\s\"'<>]+", url)):
+            raise ValueError("VAST havolasi https:// bilan boshlansin va ichida bo‘sh joy bo‘lmasin.")
+        out["vast"] = {"on": bool(v.get("on")), "url": url, "count": number(v.get("count") or 1, "Bir videoda necha marta", 1, 10)}
+        if out["vast"]["on"] and not url:
+            raise ValueError("VAST reklamasini yoqish uchun havolani yozing.")
+    if "gap" in new:
+        out["gap"] = number(new["gap"], "Reklamalar orasi, soniya", 5, 7200)
+    return out
+
+
+def player_ads():
+    """Playerga beriladigan reklama: faqat yoqilganlari. Panelda chiqmaydi, u yerda "Tekshirib ko'rish" bilan sinaladi."""
+    test = request.args.get("reklama") if is_admin() else None
+    if is_admin() and test not in ("yandex", "vast"):
+        return {}
+    ads, out = c.get_settings(g.db)["ads"], {}
+    for kind, need in (("yandex", "page"), ("vast", "url")):
+        if ads[kind][need] and (test == kind if test else ads[kind]["on"]):
+            out[kind] = {k: x for k, x in ads[kind].items() if k != "on"}
+    return {"roll": dict(out, gap=ads["gap"]), "test": bool(test)} if out else {}
+
+
 @app.route("/api/settings", methods=["PATCH"])
 @admin_api
 def settings_save():
@@ -859,6 +914,11 @@ def settings_save():
         if d["main_role"] not in ("backup", "stream", "none"):
             return bad("Panel serverining vazifasi noto‘g‘ri tanlangan.")
         c.set_setting(g.db, "main_role", d["main_role"])
+    if "ads" in d:
+        try:
+            c.set_setting(g.db, "ads", check_ads(d["ads"], c.get_settings(g.db)["ads"]))
+        except ValueError as e:
+            return bad(str(e))
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
@@ -944,7 +1004,7 @@ def watch_video(vid):
         return viewer_page("message.html", 503, title="Video tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=r["title"], cfg={
         "title": r["title"], "token": c.page_token("v", vid),
-        "items": [{"id": vid, "title": r["title"], "duration": r["duration"]}]})
+        "items": [{"id": vid, "title": r["title"], "duration": r["duration"]}], **player_ads()})
 
 
 @app.route("/s/<sid>")
@@ -963,7 +1023,7 @@ def watch_series(sid):
         return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=s["title"], cfg={
         "title": s["title"], "series": sid, "token": c.page_token("s", sid), "items": items,
-        "start": {"season": request.args.get("s", type=int), "episode": request.args.get("e", type=int)}})
+        "start": {"season": request.args.get("s", type=int), "episode": request.args.get("e", type=int)}, **player_ads()})
 
 
 @app.route("/play/<kind>/<ident>/<vid>")

@@ -19,6 +19,8 @@ import time
 
 from playwright.sync_api import sync_playwright
 
+import ads
+
 BASE, PASSWORD = sys.argv[1].rstrip("/"), sys.argv[2]
 VIDEO = "https://" + os.environ["VIDEO_DOMAIN"] if os.environ.get("VIDEO_DOMAIN") else BASE   # tomoshabinlar domeni
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
@@ -383,6 +385,27 @@ def main():
         panel.evaluate("() => { location.hash = '#statistika'; }")
         wait(lambda: panel.locator(".plot svg").count() == 2, 10)
         check("statistika sahifasi xatosiz", panel.locator(".plot svg").count() == 2 and not perrs, perrs)
+
+        # ---- playerdagi reklama
+        spot = ads.media(WORK)
+
+        def ad_site(long=False, sdk=True, phone=False):
+            x = browser.new_context(ignore_https_errors=True, viewport={"width": 390 if phone else 1000, "height": 620}, **({"has_touch": True, "is_mobile": True} if phone else {}))
+            hits = ads.fake(x, spot, sdk)
+            if long:                                       # Yandex 2 daqiqadan qisqa videoda so'ralmaydi
+                x.route(VIDEO + "/v/" + v["id"], lambda r: (lambda q: r.fulfill(response=q, body=re.sub(r'"duration": ?[\d.]+', '"duration": 600', q.text())))(r.fetch()))
+            g = x.new_page()
+            g.goto("http://film.test:9000/v.html")
+            fr = wait(lambda: (g.evaluate("() => 1"), [f for f in g.frames if "/v/" in f.url])[1], 10)[0]
+            fr.wait_for_selector("#big")
+            wait(lambda: fr.evaluate("() => document.getElementById('cover').style.backgroundImage") != "", 10)
+            return g, fr, hits
+        ads.run(check, wait, ad_site, lambda a: panel.evaluate("""async a => (await fetch('/api/settings', {method: 'PATCH',
+            headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({ads: a})})).json()""", a), spot)
+        ads.fake(admin, spot)
+        panel.reload()
+        ads.panel(check, wait, panel)
+        check("reklama: panelda xato yo‘q", not perrs, perrs)
 
         # ---- paneldan yangilash
         if os.environ.get("UPDATE_TO"):

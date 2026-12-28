@@ -78,6 +78,9 @@ DEFAULTS = {
     "update_check": None,
     "copies": 1,                         # doimiy nusxa nechta node'da turadi, 0 = hammasida, -1 = faqat kesh
     "main_role": "backup",               # panel serveri: backup | stream | none
+    # Playerdagi reklama. yandex: РСЯ (Video Ads SDK), vast: istalgan tarmoqning VAST havolasi, gap: VAST reklamalari orasi, soniya
+    "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
+            "vast": {"on": False, "url": "", "count": 1}, "gap": 300},
     "password": "",
 }
 

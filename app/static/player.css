@@ -92,5 +92,20 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
   #big{width:60px;height:60px}#nextbig{bottom:72px}#top{padding:8px 12px 20px}}
+/* Reklama oynasi hamma narsaning ustida turadi, playerning o'z tugmalari shu payt yashirin. SDK tugmalarini #rollslot ichida chizadi */
+#roll{position:absolute;inset:0;background:#000;z-index:5}
+#roll.wait{background:rgba(0,0,0,.35)}
+#roll.wait #rollv{visibility:hidden}
+#rollv,#rolllink,#rollslot{position:absolute;inset:0;width:100%;height:100%}
+#rollslot:empty{pointer-events:none}
+#roll i{display:none;position:absolute;inset:0;margin:auto;width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;animation:r .9s linear infinite}
+#roll.wait i{display:block}
+#rolltext{position:absolute;left:12px;bottom:12px;padding:5px 10px;border-radius:4px;background:rgba(10,16,20,.72);font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none}
+#rollskip,#rollsound{position:absolute;right:12px;min-height:42px;padding:0 16px;border-radius:6px;background:rgba(10,16,20,.82);border:1px solid rgba(255,255,255,.4);font-weight:600;font-variant-numeric:tabular-nums}
+#rollskip{bottom:12px}#rollskip:disabled{color:#c4ced5;border-color:var(--line);cursor:default}
+#rollsound{top:12px}
+#rollplay{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:rgba(10,16,20,.72);display:grid;place-items:center}
+#rollplay svg{width:34px;height:34px}
+.rolling #bar,.rolling #top,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}
 /* Juda past oynada o'rtadagi tugmalar vaqt chizig'ini to'smasin */
 @media(max-height:200px){#player.touch:not(.fresh) #big,#player.touch:not(.fresh) #spin,.jump{bottom:30px}.jump{width:44px;height:44px}}

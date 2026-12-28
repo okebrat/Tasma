@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.5.0
+
+- Playerda reklama: Yandex (РСЯ) video reklamasi va istalgan tarmoqning VAST havolasi, ikkalasi ham paneldan yoqiladi va o'chiriladi
+- Yandex uchun Page ID (partnerId), kategoriya va blok ID (impId) yoziladi yoki tayyor kod joylanadi
+- VAST uchun havola va bir videoda necha marta chiqishi tanlanadi
+- "Tekshirib ko'rish" tugmasi reklama nega chiqmaganini aytadi. Reklama yuklanmasa, film kutdirmasdan davom etadi
+
 ## 1.4.3
 
 - Sekundiga 50 yoki 60 kadrli videolarda sifat yonida kadr tezligi ham ko'rinadi, masalan 1080p60

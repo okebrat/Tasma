@@ -175,7 +175,7 @@
   }
   function publicUrl(path) { return (S.server.video_https ? "https://" + S.server.video : location.origin) + path; }
   function frame(path) {
-    return '<iframe src="' + publicUrl(path) + '" style="width:100%;aspect-ratio:16/9;border:0" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
+    return '<iframe src="' + publicUrl(path) + '" style="width:100%;aspect-ratio:16/9;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
   }
   function titleForm(val, save) {
     var i = el("input", { value: val, maxLength: 200, "aria-label": "Nomi" });
@@ -758,6 +758,72 @@
       : !S.domains.length ? "Avval “Domenlar” bo‘limida saytingizni qo‘shing, aks holda video ochilmaydi." : text || "";
   }
 
+  // ---- reklama ---------------------------------------------------------------------------
+  var adEdit = null;                                          // saqlanmagan yozuvlar sahifa yangilanganda yo'qolmasin
+  function adsBlock() {
+    var st = adEdit || S.settings.ads;
+    function field(kind, key, name, hint, extra) {
+      var id = "r-" + kind + "-" + key, val = st[kind][key];
+      return el("label", { htmlFor: id, className: "rollf" }, name, hint && el("small", { className: "mute" }, hint),
+        el("input", Object.assign({ id: id, value: val === 0 && key !== "category" ? "" : String(val), autocomplete: "off", spellcheck: false, on: { input: function () {
+          adEdit = adEdit || JSON.parse(JSON.stringify(S.settings.ads)); adEdit[kind][key] = this.value.trim();
+        } } }, extra)));
+    }
+    function pasteCode() {
+      var code = this.value, got = 0, names = { page: "partnerId", category: "category", pre: "impId" };
+      Object.keys(names).forEach(function (k) {
+        var m = new RegExp(names[k] + "[\"']?\\s*[:=]\\s*[\"']?(\\d+)", "i").exec(code); if (!m) return;
+        adEdit = adEdit || JSON.parse(JSON.stringify(S.settings.ads)); adEdit.yandex[k] = m[1]; $("r-yandex-" + k).value = m[1]; got++;
+      });
+      if (got) toast("Qatorlar to‘ldirildi. Endi “Saqlash”ni bosing.");
+    }
+    function save(kind, on, done) {
+      var d = {}; d[kind] = Object.assign({}, (adEdit || S.settings.ads)[kind], { on: on });
+      return act(api("PATCH", "/api/settings", { ads: d }), done).then(function () {
+        if (adEdit) adEdit[kind] = JSON.parse(JSON.stringify(S.settings.ads[kind]));
+        draw(true);
+      });
+    }
+    function card(kind, title, text, fields) {
+      var on = S.settings.ads[kind].on, name = kind === "vast" ? "VAST" : "Yandex";
+      return el("div", { className: "rollcard", id: "roll-" + kind },
+        el("label", { className: "check" }, el("input", { type: "checkbox", checked: on, on: { change: function () {
+          var box = this; save(kind, box.checked, name + (box.checked ? " reklamasi yoqildi" : " reklamasi o‘chirildi")).catch(function () { box.checked = on; });
+        } } }), el("h3", {}, title), el("span", { className: "small " + (on ? "on" : "mute") }, on ? "Yoqilgan" : "O‘chiq")),
+        el("p", { className: "small mute" }, text), fields,
+        el("div", { className: "btns" }, btn("Saqlash", function () { save(kind, on, "Saqlandi").catch(quiet); }, "main"),
+          btn("Tekshirib ko‘rish", function () { save(kind, on).then(function () { adTry(kind); }).catch(quiet); })));
+    }
+    return el("div", { className: "field", id: "rolls" }, el("h2", {}, "Playerdagi reklama"),
+      el("p", { className: "small mute" }, "Ikkalasi ham yoqilsa, bir tanaffusda bittasi chiqadi: avval Yandex, unda reklama bo‘lmasa VAST. Reklama yuklanmasa, film kutdirmasdan davom etadi. Panelning o‘zida reklama chiqmaydi, faqat saytingizda."),
+      card("yandex", "Yandex (РСЯ) video reklamasi", "РСЯ kabinetidagi “Реклама в видео” bo‘limidan olinadi. “R-V-123456-1” ko‘rinishidagi to‘liq raqamni qo‘ysangiz ham bo‘ladi.", [
+        el("label", { className: "rollf" }, "Tayyor kodingiz bo‘lsa, shu yerga joylang", el("small", { className: "mute" }, "PlayerJS yoki Yandex bergan kod: partnerId, category va impId o‘zi ajratib olinadi"),
+          el("textarea", { id: "r-paste", rows: 3, spellcheck: false, placeholder: "{ partnerId: '…', category: '0', impId: 1 }", on: { input: pasteCode } })),
+        field("yandex", "page", "Page ID (partnerId)", "“Видеоресурсы” ro‘yxatidagi raqam", { placeholder: "123456", inputMode: "text" }),
+        field("yandex", "category", "Kategoriya (category)", "Yandex bermagan bo‘lsa, 0 qoldiring", { inputMode: "numeric" }),
+        field("yandex", "pre", "Blok ID (impId)", "Bo‘sh qoldirsangiz, Yandex o‘zi tanlaydi", { placeholder: "1" }),
+        field("yandex", "every", "Film orasida ham, har necha daqiqada", "Masalan 20. Bo‘sh bo‘lsa, reklama faqat boshida chiqadi", { type: "number", min: 0, max: 180, inputMode: "numeric" }),
+        field("yandex", "mid", "Film orasidagi blok ID", "Kabinetda yaratilgan Mid-roll blok raqami. Bo‘sh bo‘lsa, yuqoridagi blok ishlatiladi", { placeholder: "2" })]),
+      card("vast", "VAST reklama", "Reklama tarmog‘i bergan havola. VAST 2.0–4.x, oddiy video (MP4) reklamalar.", [
+        field("vast", "url", "VAST havola", "https:// bilan boshlanadi", { type: "url", placeholder: "https://…", maxLength: 3000 }),
+        field("vast", "count", "Bir videoda necha marta", "1 – faqat boshida. Ko‘proq bo‘lsa, qolganlari film davomiga teng taqsimlanadi, orasi kamida 5 daqiqa", { type: "number", min: 1, max: 10, inputMode: "numeric" })]));
+  }
+  function adTry(kind) {
+    var st = S.settings.ads[kind], v = S.videos.filter(function (x) { return x.playable && x.duration >= 120; })[0] || S.videos.filter(function (x) { return x.playable; })[0];
+    if (kind === "yandex" ? !st.page : !st.url) return toast(kind === "yandex" ? "Avval Page ID ni yozing." : "Avval VAST havolasini yozing.");
+    if (!v) return toast("Tekshirish uchun kamida bitta tayyor video kerak.");
+    var out = el("p", { id: "rollresult", role: "status" }, "Playerdagi “Ko‘rish” tugmasini bosing. Natija shu yerda chiqadi.");
+    function hear(e) {
+      var r = e.origin === location.origin && e.data && e.data.tasmaRoll; if (!r) return;
+      out.textContent = (r.ok ? "Ishlayapti: " : "Chiqmadi: ") + r.text; out.className = r.ok ? "good" : "err";
+    }
+    addEventListener("message", hear);
+    sheet.addEventListener("close", function () { removeEventListener("message", hear); }, { once: true });
+    show((kind === "vast" ? "VAST" : "Yandex") + " reklamasini tekshirish", [
+      el("iframe", { src: "/v/" + v.id + "?reklama=" + kind, allow: "autoplay; fullscreen", title: "Reklama sinovi" }), out,
+      kind === "yandex" ? el("p", { className: "small mute" }, "Yandex reklamani faqat o‘zi tasdiqlagan domenlarda beradi. Shuning uchun panelda chiqmasa ham, saytingizda chiqishi mumkin: oxirgi tekshiruvni saytda qiling.") : null]);
+  }
+
   // ---- sozlamalar ----------------------------------------------------------------------
   function pageSettings() {
     var st = S.settings;
@@ -766,7 +832,7 @@
       return el("select", { id: "f-" + key, on: { change: function () { var d = {}; d[key] = this.value; save(d); } } }, opts.map(function (o) { return el("option", { value: o[0], selected: String(st[key]) === String(o[0]) }, o[1]); }));
     }
     var o1 = el("input", { type: "password", autocomplete: "current-password" }), o2 = el("input", { type: "password", autocomplete: "new-password", minLength: 10 });
-    return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")), versionBlock(),
+    return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")), versionBlock(), adsBlock(),
       el("div", { className: "field" }, el("h2", {}, "Tayyorlanadigan sifatlar"),
         el("p", { className: "small mute" }, "Videoning o‘z sifati doim qoladi. Undan pastdagilardan qaysilari kerakligini belgilang. Yangi yuklangan videolarga ta’sir qiladi."),
         el("div", { className: "checks" }, [1440, 1080, 720, 480, 360, 240].map(function (q) {
@@ -800,8 +866,8 @@
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
     var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.disk, U, upd] :[S, ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
-    var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "checkbox";
-    if (force !== true && (key === drawn || (typing && a.value))) return;
+    var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
+    if (force !== true && (key === drawn || (typing && (a.value || page === "sozlamalar")))) return;
     drawn = key;
     var y = scrollY;
     main.replaceChildren.apply(main, [page === "sozlamalar" ? null : updateNote()].concat(PAGES[page]()).filter(Boolean));

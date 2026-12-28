@@ -1,0 +1,272 @@
+/* Playerdagi reklama: Yandex Video Ads SDK (РСЯ) va VAST 2.0–4.x havolasi.
+   Faqat paneldan yoqilganda yuklanadi. Reklama chiqmasa yoki xato bo'lsa, film kutdirmasdan davom etadi. */
+window.TasmaRoll = function (o) {
+  "use strict";
+  var cfg = o.cfg, box = o.box, $ = function (id) { return document.getElementById(id); };
+  var layer = $("roll"), v = $("rollv"), link = $("rolllink"), slot = $("rollslot"), label = $("rolltext"), skipB = $("rollskip"), sound = $("rollsound"), big = $("rollplay");
+  var SDK = "https://yandex.ru/ads/system/adsdk.js";
+  var on = false, now = null, shownAt = 0, askedAt = 0, vastShown = 0, keep = [];
+
+  // ---- qachon ko'rsatiladi ------------------------------------------------------
+  // Bir tanaffusda bitta reklama: avval Yandex, unda bo'lmasa VAST
+  var breaks = [];
+  function plan(duration) {
+    var i, n;
+    breaks = []; vastShown = 0;
+    function add(at, key, val) {
+      var near = breaks.filter(function (b) { return Math.abs(b.at - at) < 60 && (b.at > 0) === (at > 0); })[0];
+      if (!near) breaks.push(near = { at: at });
+      near[key] = val;
+    }
+    if (cfg.yandex) {
+      add(0, "yandex", cfg.yandex.pre || 0);
+      if (cfg.yandex.every) for (i = 1; i <= 7 && i * cfg.yandex.every * 60 < duration - 60; i++) add(i * cfg.yandex.every * 60, "yandex", cfg.yandex.mid || cfg.yandex.pre || 0);
+    }
+    if (cfg.vast) {
+      n = Math.max(1, Math.min(cfg.vast.count, Math.floor(duration / (cfg.gap || 300))));
+      for (i = 0; i < n; i++) add(i * duration / n, "vast", true);
+    }
+    breaks.sort(function (a, b) { return a.at - b.at; });
+  }
+  // t soniyagacha kelgan tanaffuslardan faqat oxirgisi olinadi: oldinga surilganda reklamalar ustma-ust chiqmaydi
+  // first: video endi boshlanyapti, yarmidan davom etsa ham boshidagi (pre-roll) reklama olinadi
+  function due(t, first) {
+    var hit = null;
+    if (on || (document.hidden && t > 0)) return null;
+    breaks.forEach(function (b) { if (!b.done && b.at <= t + 0.2) { b.done = true; hit = first && hit ? hit : b; } });
+    if (hit && !o.test && Date.now() - shownAt < Math.min(60, cfg.gap || 60) * 1000) return null;   // qismlar tez almashtirilsa
+    return hit;
+  }
+
+  // ---- umumiy -------------------------------------------------------------------
+  function report(kind, ok, text) { if (o.test) o.test({ kind: kind, ok: ok, text: text }); }
+  function clock(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60; }
+  function pageUrl() { return document.referrer && document.referrer.indexOf(location.origin) ? document.referrer : (location.ancestorOrigins || [])[0] || location.href; }
+  function clean() {
+    [link, label, skipB, sound, big].forEach(function (n) { n.hidden = true; });
+    slot.textContent = ""; layer.classList.remove("wait");
+    v.pause(); v.removeAttribute("src"); v.load();
+  }
+  function run(b, done) {
+    var steps = [];
+    on = true; layer.hidden = false; layer.classList.add("wait"); box.classList.add("rolling");
+    if (cfg.yandex && b.yandex !== undefined) steps.push(function (cb) { yandex(b.yandex, cb); });
+    if (cfg.vast && vastShown < cfg.vast.count) steps.push(vast);
+    (function next() {
+      var step = steps.shift();
+      if (!step) return end();
+      clean(); layer.classList.add("wait");
+      step(function (ok) { now = null; if (ok) { shownAt = Date.now(); end(); } else next(); });
+    })();
+    function end() { clean(); on = false; layer.hidden = true; box.classList.remove("rolling"); done(); }
+  }
+  // Ovoz bilan boshlashga brauzer ruxsat bermasa, ovozsiz boshlanadi va "Ovozni yoqish" tugmasi chiqadi
+  function start() {
+    v.volume = o.video.volume; v.muted = o.video.muted;
+    var p = v.play();
+    if (p && p.catch) p.catch(function (e) {
+      if (e.name !== "NotAllowedError") return;
+      v.muted = true; sound.hidden = false;
+      var q = v.play(); if (q && q.catch) q.catch(function () { big.hidden = false; layer.classList.remove("wait"); });
+    });
+  }
+  sound.onclick = function () { v.muted = false; if (!v.volume) v.volume = 0.7; sound.hidden = true; };
+  big.onclick = function () { toggle(); };
+  layer.onclick = function (e) { if (e.target === layer || e.target === v) toggle(); };
+  function toggle() { if (now && now.toggle) now.toggle(); }
+
+  // ---- Yandex -------------------------------------------------------------------
+  var sdk = null;
+  function loadSdk() {
+    return sdk || (sdk = new Promise(function (ok, no) {
+      var s = document.createElement("script");
+      s.src = SDK; s.async = true; s.charset = "utf-8";
+      s.onload = function () { window.ya && ya.videoAd ? ok() : no(new Error("SDK yuklandi, lekin ishlamadi")); };
+      s.onerror = function () { sdk = null; no(new Error("Yandex kutubxonasi yuklanmadi: internet yoki reklama to‘sqichi (AdBlock) sabab bo‘lishi mumkin")); };
+      document.head.appendChild(s);
+    }));
+  }
+  function yandex(imp, cb) {
+    var y = cfg.yandex, ctrl = null, over = false, shown = false, r = box.getBoundingClientRect(), len = o.duration();
+    function finish(ok, text) {
+      if (over) return;
+      over = true; clearTimeout(slow); clearTimeout(cap);
+      report("yandex", ok, text); cb(ok);
+    }
+    function quit(text) { var c = ctrl; finish(shown, text); if (c) try { c.stopAd(); } catch (e) {} }
+    var begun = 0, slow = setTimeout(function () { if (!shown && !begun) quit("Yandex 12 soniyada javob bermadi"); }, 12000), cap = setTimeout(function () { quit("ko‘rsatildi"); }, 240000);
+    // Yandex qoidalari: player kamida 320x180, video kamida 2 daqiqa, so'rovlar orasi kamida 30 soniya
+    var tall = r.height > r.width, small = tall ? r.width < 180 || r.height < 320 : r.width < 320 || r.height < 180;
+    if (small) return finish(false, "Player juda kichik: Yandex uchun kamida 320×180 kerak");
+    if (len && len < 120) return finish(false, "Video 2 daqiqadan qisqa: Yandex bunday videoda reklama bermaydi");
+    if (Date.now() - askedAt < 30000) return finish(false, "Oldingi so‘rovdan beri 30 soniya o‘tmadi, birozdan keyin qayta sinang");
+    askedAt = Date.now();
+    loadSdk().then(function () { return ya.videoAd.loadModule("AdLoader"); }).then(function (m) {
+      var c = { partnerId: y.page, category: y.category, videoContentUrl: location.origin + location.pathname, targetRef: pageUrl(), preferableAdSize: { width: Math.round(r.width), height: Math.round(r.height) } };
+      if (len) c.videoContentDuration = Math.round(len);
+      if (imp) c.impId = imp;
+      return m.AdLoader.create(c);
+    }).then(function (loader) { return loader.loadAd(); }).then(function (store) {
+      if (over) return;
+      v.volume = o.video.volume; v.muted = o.video.muted;
+      ctrl = store.createPlaybackController(v, slot);
+      ["AdStarted", "AdPodStarted", "AdPodImpression"].forEach(function (e) {
+        ctrl.subscribe(e, function () { if (e === "AdStarted") begun = begun || Date.now(); else shown = true; layer.classList.remove("wait"); });
+      });
+      ctrl.subscribe("AdStopped", function () { shown = shown || (begun && Date.now() - begun > 3000); finish(shown, shown ? "Reklama ko‘rsatildi" : "Yandex reklama bermadi"); });
+      now = { toggle: function () { v.paused ? ctrl.resumeAd() : ctrl.pauseAd(); } };
+      ctrl.playAd();
+    }).catch(function (e) { finish(false, "Yandex reklama bermadi: " + (e && (e.message || e.code) || e)); });
+  }
+
+  // ---- VAST ---------------------------------------------------------------------
+  function all(n, name) { return Array.prototype.filter.call(n.getElementsByTagName("*"), function (x) { return x.localName === name; }); }
+  function kids(n, name) { return Array.prototype.filter.call(n.children, function (x) { return x.localName === name; }); }
+  function text(n) { return n ? n.textContent.trim() : ""; }
+  function secs(s, total) {
+    var m = /^(\d+):(\d\d):(\d\d(?:\.\d+)?)$/.exec(s || "");
+    return m ? m[1] * 3600 + m[2] * 60 + +m[3] : /^\d+(\.\d+)?%$/.test(s || "") ? parseFloat(s) / 100 * total : null;
+  }
+  function macros(url, more) {
+    var r = box.getBoundingClientRect(), rnd = String(Math.floor(1e8 + Math.random() * 9e8)), m = {
+      CACHEBUSTING: rnd, CACHEBUSTER: rnd, CB: rnd, RANDOM: rnd, RND: rnd, TIMESTAMP: new Date().toISOString(), PAGEURL: pageUrl(), REFERRER: pageUrl(), REFERER: pageUrl(), URL: pageUrl(),
+      DOMAIN: pageUrl().split("/")[2] || "", WIDTH: Math.round(r.width), HEIGHT: Math.round(r.height), PLAYERSIZE: Math.round(r.width) + "," + Math.round(r.height),
+      DURATION: Math.round(o.duration() || 0), CONTENTPLAYHEAD: stamp(o.video.currentTime), MEDIAPLAYHEAD: stamp(o.video.currentTime), ADPLAYHEAD: stamp(v.currentTime), ASSETURI: v.currentSrc || ""
+    }, k;
+    for (k in more) m[k] = more[k];
+    return url.replace(/(?:\[|%5B)([A-Za-z_]+)(?:\]|%5D)|(?:\{|%7B)([A-Za-z_]+)(?:\}|%7D)/g, function (s, a, b) {
+      var key = (a || b).toUpperCase(); return key in m ? encodeURIComponent(m[key]) : s;
+    });
+  }
+  function stamp(t) { t = t || 0; var p = function (n) { return (n < 10 ? "0" : "") + n; }; return p(Math.floor(t / 3600)) + ":" + p(Math.floor(t / 60) % 60) + ":" + p(Math.floor(t % 60)) + ".000"; }
+  function secure(u) { return location.protocol === "https:" ? u.replace(/^http:/, "https:").replace(/^\/\//, "https://") : u; }
+  function beacon(list, more) {
+    (list || []).forEach(function (u) { if (!u) return; var i = new Image(); keep.push(i); if (keep.length > 60) keep.shift(); i.src = secure(macros(u, more)); });
+  }
+
+  var plain = {};                                              // qaysi server cookie'siz so'rovni xohlaydi
+  function get(url) {
+    var host = url.split("/")[2], stop = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (stop) stop.abort(); }, 6000);
+    function ask(cred) { return fetch(url, { credentials: cred, signal: stop ? stop.signal : undefined }); }
+    return (plain[host] ? ask("omit") : ask("include").catch(function (e) {
+      if (e.name === "AbortError") throw e;
+      return ask("omit").then(function (r) { plain[host] = 1; return r; });
+    })).then(function (r) { if (!r.ok && r.status !== 204) throw fail(301, "Reklama serveri " + r.status + " xato qaytardi"); return r.text(); })
+      .catch(function (e) { throw e.vast ? e : fail(301, e.name === "AbortError" ? "Reklama serveri 6 soniyada javob bermadi" : "Reklama serveriga ulanib bo‘lmadi: havola noto‘g‘ri, reklama to‘sqichi (AdBlock) bor yoki tarmoq sizning saytingizga ruxsat (CORS) bermagan"); })
+      .finally(function () { clearTimeout(t); });
+  }
+  function fail(code, msg) { var e = new Error(msg); e.vast = code; return e; }
+
+  // Havoladan boshlab, o'ramlar (Wrapper) ichidagi haqiqiy reklamagacha boradi va yo'l-yo'lakay hisoblagichlarni yig'adi
+  function find(url, depth, up) {
+    if (depth > 5) return Promise.reject(fail(302, "O‘ramlar juda ko‘p"));
+    return get(secure(macros(url))).then(function (xml) { return read(xml, depth, up); });
+  }
+  function read(xml, depth, up) {
+    if (!xml.trim()) return Promise.reject(fail(303, "Hozir reklama yo‘q (bo‘sh javob)"));
+    var doc = new DOMParser().parseFromString(xml.trim(), "text/xml"), root = doc.documentElement;
+    if (!root || doc.getElementsByTagName("parsererror").length) return Promise.reject(fail(100, "Javob VAST formatida emas"));
+    if (root.localName === "VMAP") {
+      var tag = all(root, "AdTagURI")[0], inner = all(root, "VAST")[0];
+      if (inner) root = inner; else return tag ? find(text(tag), depth + 1, up) : Promise.reject(fail(303, "Hozir reklama yo‘q (bo‘sh VMAP)"));
+    }
+    if (root.localName !== "VAST") return Promise.reject(fail(100, "Javob VAST formatida emas"));
+    var ads = kids(root, "Ad"), last = fail(303, "Hozir reklama yo‘q (bo‘sh VAST)");
+    if (!ads.length) { beacon(kids(root, "Error").map(text).concat(up.err), { ERRORCODE: 303 }); return Promise.reject(last); }
+    return ads.reduce(function (p, ad) {
+      return p.catch(function (e) { last = e || last; return one(ad, depth, up).catch(function (e2) { last = e2; throw e2; }); });
+    }, Promise.reject(null)).catch(function () { throw last; });
+  }
+  function one(ad, depth, up) {
+    var body = kids(ad, "InLine")[0] || kids(ad, "Wrapper")[0];
+    if (!body) return Promise.reject(fail(101, "Bo‘sh reklama"));
+    var got = { imp: up.imp.concat(kids(body, "Impression").map(text)), err: up.err.concat(kids(body, "Error").map(text)), clicks: up.clicks.slice(), track: up.track.slice() };
+    all(body, "Linear").forEach(function (l) {
+      all(l, "Tracking").forEach(function (t) { got.track.push({ event: t.getAttribute("event"), offset: t.getAttribute("offset"), url: text(t) }); });
+      all(l, "ClickTracking").forEach(function (c) { got.clicks.push(text(c)); });
+    });
+    if (body.localName === "Wrapper") return find(text(kids(body, "VASTAdTagURI")[0]), depth + 1, got);
+    var lin = all(body, "Linear")[0], files = lin ? all(lin, "MediaFile") : [], vpaid = false, w = box.clientWidth * Math.min(2, window.devicePixelRatio || 1);
+    files = files.map(function (f) {
+      if (/vpaid/i.test(f.getAttribute("apiFramework") || "") || /javascript/i.test(f.getAttribute("type") || "")) { vpaid = true; return null; }
+      var type = f.getAttribute("type") || "video/mp4", ok = v.canPlayType(/mp4$/i.test(type) ? "video/mp4" : type);
+      return ok ? { url: secure(text(f)), type: type, w: +f.getAttribute("width") || 0, rate: +f.getAttribute("bitrate") || 0 } : null;
+    }).filter(function (f) { return f && /^(https?:)?\/\//.test(f.url); });
+    if (!files.length) {
+      beacon(got.err, { ERRORCODE: 403 });
+      return Promise.reject(fail(403, vpaid ? "Reklama VPAID formatida, bu player faqat oddiy video (MP4) reklamani ko‘rsatadi" : "Reklamada mos video fayl yo‘q"));
+    }
+    // Player o'lchamiga eng yaqini, juda og'iri emas
+    files.sort(function (a, b) { return cost(a) - cost(b); });
+    function cost(f) { return (f.w && f.w < w * 0.7 ? 2000 + w - f.w : Math.abs((f.w || w) - w)) + Math.max(0, f.rate - 2500); }
+    got.files = files; got.skip = lin.getAttribute("skipoffset"); got.click = text(all(lin, "ClickThrough")[0]); got.dur = secs(text(all(lin, "Duration")[0])) || 0;
+    return Promise.resolve(got);
+  }
+
+  function vast(cb) {
+    var over = false;
+    find(cfg.vast.url, 0, { imp: [], err: [], clicks: [], track: [] }).then(function (ad) { if (!over) play(ad, 0); }, function (e) { finish(false, e.message); });
+    function finish(ok, msg) { if (over) return; over = true; if (ok) vastShown++; report("vast", ok, msg); cb(ok); }
+
+    function play(ad, n) {
+      var shown = false, still = 0, last = -1, fired = {}, gone = false, holds = [];
+      function listen(e, f) { v.addEventListener(e, f); holds.push([e, f]); }
+      function drop() { gone = true; clearInterval(beat); holds.forEach(function (h) { v.removeEventListener(h[0], h[1]); }); }
+      function hit(name) { ad.track.forEach(function (t) { if (t.event === name) beacon([t.url]); }); }
+      function once(name) { if (!fired[name]) { fired[name] = 1; hit(name); } }
+      function quit(ok, code, msg) {
+        if (gone) return;
+        drop();
+        if (!shown && ad.files[n + 1]) { v.pause(); return play(ad, n + 1); }
+        if (code) beacon(ad.err, { ERRORCODE: code });
+        finish(shown || ok, msg);
+      }
+      function len() { return v.duration && isFinite(v.duration) ? v.duration : ad.dur; }
+      function skipAt() { return ad.skip ? secs(ad.skip, len()) : null; }
+      function paint() {
+        var d = len(), t = v.currentTime, s = skipAt();
+        label.textContent = "Reklama" + (d ? " " + clock(d - t) : "");
+        if (s !== null && s < d) {
+          skipB.hidden = false; skipB.disabled = t < s;
+          skipB.textContent = t < s ? "O‘tkazib yuborish: " + Math.ceil(s - t) : "O‘tkazib yuborish";
+        }
+      }
+      listen("playing", function () {
+        layer.classList.remove("wait"); big.hidden = true; label.hidden = false;
+        if (!shown) { shown = true; beacon(ad.imp); once("creativeView"); once("start"); if (v.muted) hit("mute"); } else hit("resume");
+        if (ad.click) { link.href = macros(ad.click); link.hidden = false; }
+        paint();
+      });
+      listen("timeupdate", function () {
+        var d = len(), t = v.currentTime;
+        if (!shown || !d) return;
+        if (t >= d * 0.25) once("firstQuartile");
+        if (t >= d * 0.5) once("midpoint");
+        if (t >= d * 0.75) once("thirdQuartile");
+        ad.track.forEach(function (x, i) { if (x.event === "progress" && !fired["p" + i] && t >= (secs(x.offset, d) || 0)) { fired["p" + i] = 1; beacon([x.url]); } });
+        paint();
+      });
+      listen("pause", function () { if (shown && !v.ended && !gone) { hit("pause"); big.hidden = false; } });
+      listen("volumechange", function () { if (shown && !!fired.quiet !== v.muted) { fired.quiet = v.muted; hit(v.muted ? "mute" : "unmute"); } });
+      listen("ended", function () { once("complete"); quit(true, 0, "Reklama to‘liq ko‘rsatildi"); });
+      listen("error", function () { quit(false, 405, "Reklama videosi ochilmadi"); });
+      skipB.onclick = function () { hit("skip"); quit(true, 0, "Reklama ko‘rsatildi, o‘tkazib yuborildi"); };
+      link.onclick = function () { beacon(ad.clicks); setTimeout(function () { v.pause(); }, 0); };
+      // Reklama qotib qolsa, film kutib turmaydi
+      var beat = setInterval(function () {
+        if (document.hidden || (shown && v.paused)) { still = 0; return; }
+        still = v.currentTime === last ? still + 1 : 0; last = v.currentTime;
+        if (still >= (shown ? 12 : 8)) quit(shown, 402, "Reklama videosi yuklanmadi");
+      }, 1000);
+      fired.quiet = o.video.muted;
+      now = { toggle: function () { if (v.paused) { big.hidden = true; v.play().catch(function () { big.hidden = false; }); } else v.pause(); } };
+      v.src = ad.files[n].url; start();
+    }
+  }
+
+  return {
+    plan: plan, due: due, run: run, toggle: toggle, on: function () { return on; },
+    // iPhone ovozli videoni faqat bosilganda ochadi: shu bosishning o'zida reklama elementiga ham ruxsat olinadi
+    unlock: function () { if (!on && !v.getAttribute("src")) v.load(); }
+  };
+};

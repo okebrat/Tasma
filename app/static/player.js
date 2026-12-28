@@ -10,7 +10,7 @@
   };
   var touch = matchMedia("(hover: none)").matches;
   var hls = null, cur = 0, info = null, loadedAt = 0, resumeAt = 0, dragging = false, wantPlay = false, idleT, mediaFix = 0, refreshes = 0,
-      started = false, shown = -1, picked = mem("quality"), pinged = 0,
+      started = false, shown = -1, fromStart = true, picked = mem("quality"), pinged = 0,
       who = (Math.random().toString(36) + Math.random().toString(36)).replace(/[^a-z0-9]/g, "").slice(1, 15);
 
   // Boshqa sayt ichida brauzer xotirasi yopiq bo'lishi mumkin
@@ -26,6 +26,20 @@
     return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x;
   }
   function epName(it) { return it.season + "-fasl, " + it.episode + "-qism"; }
+
+  // ---- reklama (roll.js faqat paneldan yoqilganda yuklanadi) --------------------
+  var ads = CFG.roll && window.TasmaRoll ? TasmaRoll({ cfg: CFG.roll, box: box, video: video, duration: function () { return (CFG.items[cur] || {}).duration || video.duration || 0; },
+    test: CFG.test ? function (r) { parent.postMessage({ tasmaRoll: r }, location.origin); } : null }) : null;
+  // Shu joyda ko'rsatiladigan reklama bo'lsa, film uning orqasida yuklanib turadi va tugagach o'zi boshlanadi
+  function adBreak(at, first) {
+    var b = ads && info && ads.due(at, first);
+    if (!b) return false;
+    wantPlay = false; closeMenu(); $("list").hidden = true; box.classList.remove("fresh");
+    if (video.webkitDisplayingFullscreen && video.webkitExitFullscreen) video.webkitExitFullscreen();   // iPhone'ning to'liq ekranida reklama ko'rinmaydi
+    video.pause();
+    ads.run(b, function () { wantPlay = true; if (hls && !started) { started = true; hls.startLoad(resumeAt || -1); } var p = video.play(); if (p && p.catch) p.catch(function () {}); wake(); });
+    return true;
+  }
 
   // ---- server ishlamay qolsa, boshqasiga o'tish -------------------------------
   var bad = [], trouble = 0, hopping = false;
@@ -60,6 +74,7 @@
     hideNote();
     resumeAt = at;
     coming = null; clearTimeout(askT);
+    if (ads && i !== shown) { ads.plan(it.duration || 0); fromStart = true; }
     if (box.classList.contains("fresh") || i !== shown) { $("cover").style.backgroundImage = ""; box.classList.add("cover"); }
     shown = i;
     return fetch(address(i)).then(function (r) {
@@ -73,6 +88,7 @@
       info = d; loadedAt = Date.now();
       if (box.classList.contains("cover")) $("cover").style.backgroundImage = "url('" + d.poster + "')";
       start(d.src, autoplay);
+      if (autoplay) { adBreak(at, fromStart); fromStart = false; }   // keyingi qism o'zi ochilganda ham avval reklama
       ask();
       drawList();
       if (CFG.series) mem("last:" + CFG.series, it.id);
@@ -312,6 +328,7 @@
 
   // ---- boshqaruv -------------------------------------------------------------
   function toggle() {
+    if (ads && ads.on()) return ads.toggle();
     if (!info) return;
     wantPlay = false;
     if (!video.paused) return video.pause();
@@ -319,9 +336,11 @@
     if (Date.now() - loadedAt > info.ttl * 900) { box.classList.remove("fresh"); return refresh(true); }
     box.classList.remove("fresh");
     if (hls && !started) { started = true; hls.startLoad(resumeAt || -1); }
+    if (ads) ads.unlock();
     var p = video.play(); if (p && p.catch) p.catch(function () {});
+    adBreak(video.currentTime || resumeAt, fromStart); fromStart = false;
   }
-  function skip(d) { video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
+  function skip(d) { if (ads && ads.on()) return; video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
   function mute() { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume = 0.5; }
   function full() {
     var el = document.fullscreenElement || document.webkitFullscreenElement;
@@ -371,6 +390,9 @@
   }
   ["play", "pause"].forEach(function (e) { video.addEventListener(e, state); });
   ["timeupdate", "progress", "durationchange", "seeking"].forEach(function (e) { video.addEventListener(e, paint); });
+  if (ads) video.addEventListener("timeupdate", function () {
+    if (!video.paused && !video.seeking && video.duration - video.currentTime > 30) adBreak(video.currentTime);
+  });
   video.addEventListener("volumechange", sound);
   video.addEventListener("waiting", function () { $("spin").hidden = false; if (coming && hls && !video.paused && video.currentTime > 1) swap(); });
   ["playing", "canplay", "seeked", "pause"].forEach(function (e) { video.addEventListener(e, function () { $("spin").hidden = true; }); });
