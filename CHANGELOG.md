@@ -3,7 +3,7 @@
 ## 1.14.0
 
 - "To'xtatish" tugmasi: qayta tayyorlash, sifat qo'shish yoki havoladan yuklash istalgan payt to'xtatiladi, ochiq video hozirgi holicha ko'rsatilaveradi. Serial oynasida hammasini birdaniga to'xtatsa ham bo'ladi
-- Videoni boshqa serverga ko'chirishni to'xtatish va qayta yoqish: videoning oynasida, "Qaysi serverlarda" bo'limida
+- Videoning to'liq nusxasini boshqa serverga ko'chirishni to'xtatish va qayta yoqish: videoning oynasida, "Qaysi serverlarda" bo'limida. Kesh orqali uzatish davom etaveradi
 
 ## 1.13.3
 

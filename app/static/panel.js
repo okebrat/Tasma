@@ -900,7 +900,7 @@
     var box = el("section", { id: "vcopies" });
     function busy(d) { return d.copies.some(function (k) { return k.state !== "ready"; }); }
     function hold(on) {
-      if (on && !confirm("Ko‘chirish to‘xtatilsinmi? Video panel serveridan ko‘rsatilaveradi.")) return;
+      if (on && !confirm("To‘liq nusxani ko‘chirish to‘xtatilsinmi? Video ochilaveradi: boshqa serverlar uni kesh orqali uzatadi.")) return;
       api("POST", "/api/videos/" + id + "/copies", { hold: on }).then(function () { toast(on ? "Ko‘chirish to‘xtatildi" : "Bir necha soniyada boshlanadi"); get(); if (!on) setTimeout(get, 12000); }).catch(function (e) { toast(e.message); });
     }
     function get() {
@@ -909,7 +909,7 @@
         var word = { ready: "tayyor", wait: "navbatda", copy: "ko‘chirilyapti", error: "xato" };
         box.replaceChildren(el("h2", {}, "Qaysi serverlarda"), el("ul", { className: "notes" }, d.copies.map(function (k) {
           return el("li", {}, k.name + ": " + word[k.state] + (k.state === "copy" ? " " + Math.floor(k.progress * 100) + "%" : "") + (k.error ? " (" + k.error + ")" : ""));
-        }), d.local ? el("li", {}, "Panel serveri: tayyor") : null), el("p", { className: "small mute" }, d.hold ? "Bu video boshqa serverlarga ko‘chirilmaydi. Yuklama oshsa, ular uni kesh orqali uzatadi." : "Bu doimiy nusxalar. Yuklama oshsa, boshqa serverlar ham bu videoni kesh orqali uzatadi."),
+        }), d.local ? el("li", {}, "Panel serveri: tayyor") : null), el("p", { className: "small mute" }, d.hold ? "To‘liq nusxasi boshqa serverlarga ko‘chirilmaydi. Ular bu videoni kesh orqali uzataveradi: bo‘laklarini kerak bo‘lganda shu serverdan oladi." : "Bu doimiy nusxalar. Yuklama oshsa, boshqa serverlar ham bu videoni kesh orqali uzatadi."),
           el("div", { className: "btns" }, d.hold ? btn("Ko‘chirishni yoqish", function () { hold(false); }) : busy(d) ? btn("Ko‘chirishni to‘xtatish", function () { hold(true); }, "danger") : null));
         if (busy(d)) { clearTimeout(box.t); box.t = setTimeout(function () { if (box.isConnected) get(); }, 4000); }
       }).catch(quiet);
