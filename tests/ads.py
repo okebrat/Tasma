@@ -5,7 +5,7 @@ import subprocess
 import time
 
 AD = "https://reklama.test"
-EVENTS = ("creativeView", "start", "firstQuartile", "midpoint", "thirdQuartile", "complete", "skip", "pause", "resume")
+EVENTS = ("creativeView", "start", "firstQuartile", "midpoint", "thirdQuartile", "complete", "skip", "pause", "resume", "mute", "unmute")
 INLINE = """<?xml version="1.0"?><VAST version="3.0"><Ad id="1"><InLine><AdSystem>s</AdSystem><AdTitle>t</AdTitle>
 <Error><![CDATA[%(a)s/px/err?c=[ERRORCODE]]]></Error><Impression><![CDATA[%(a)s/px/imp?r=[CACHEBUSTING]]]></Impression><Creatives><Creative><Linear skipoffset="00:00:02">
 <Duration>00:00:05</Duration><TrackingEvents>%(t)s</TrackingEvents><VideoClicks><ClickThrough><![CDATA[%(a)s/klik]]></ClickThrough><ClickTracking><![CDATA[%(a)s/px/click]]></ClickTracking></VideoClicks>
@@ -140,46 +140,65 @@ def run(check, wait, open_site, save, mp4):
     pg.context.close()
 
     # ---- boshida ketma-ket: "Reklama 1/3", 2/3, 3/3
+    def watch(fr):
+        """Ekranga chiqqan "Reklama 1/3" yozuvlarini tartib bilan yozib boradi."""
+        fr.evaluate("""() => { window.__seen = []; new MutationObserver(function () { ['rollcount', 'rolltext'].forEach(function (i) {
+            var e = document.getElementById(i), m = e.hidden ? null : /^Reklama \\d\\/\\d/.exec(e.textContent), s = window.__seen; if (m && s[s.length - 1] !== m[0]) s.push(m[0]); });
+        }).observe(document.getElementById('roll'), { subtree: true, childList: true, characterData: true, attributes: true }) }""")
+
     def row(fr):
-        """Film boshlanguncha hisoblagich nimalarni ko'rsatdi va film shu payt kutib turdimi."""
-        seen, still, end = [], True, time.time() + 60
+        """Film boshlanguncha qanday sonlar ko'rindi va film shu payt kutib turdimi."""
+        still, end = True, time.time() + 60
         while time.time() < end and (rolling(fr) or now(fr) < 0.3):
-            s = fr.evaluate("() => { var c = document.getElementById('rollcount'); return [c.hidden ? '' : c.textContent, document.querySelector('#video').paused, document.getElementById('player').classList.contains('rolling')]; }")
-            if s[0] and (not seen or seen[-1] != s[0]):
-                seen.append(s[0])
-            still = still and (s[1] or not s[2])
+            s = fr.evaluate("() => [document.querySelector('#video').paused, document.getElementById('player').classList.contains('rolling')]")
+            still = still and (s[0] or not s[1])
             time.sleep(0.15)
-        return seen, still and not rolling(fr)
+        return fr.evaluate("() => window.__seen"), still and not rolling(fr)
     three = ["Reklama 1/3", "Reklama 2/3", "Reklama 3/3"]
     save({"yandex": Y, "vast": VAST("inline", 2)})
     pg, fr, hits = site(long=1200)
+    watch(fr)
     fr.click("#big")
-    wait(lambda: fr.locator("#ytest").is_visible() and fr.locator("#rollcount").is_visible(), 15)
-    over = fr.evaluate("() => ['rollslot', 'rollv'].map(function (i) { return Math.round(document.getElementById(i).getBoundingClientRect().top - document.getElementById('rollcount').getBoundingClientRect().bottom) })")
-    check("ketma-ket: hisoblagich Yandex reklamasining ustiga chiqmaydi", over == [0, 0], over)
+    wait(lambda: fr.locator("#ytest").is_visible(), 15)
+    over = fr.evaluate("() => [document.getElementById('rollcount').hidden, document.getElementById('rolltext').hidden, document.getElementById('rollv').clientHeight - document.getElementById('player').clientHeight]")
+    check("ketma-ket: Yandex reklamasi to‘liq o‘lchamda, ustida yozuv yo‘q", over == [True, True, 0], over)
     got = row(fr)
     check("ketma-ket: Yandex, VAST, VAST, keyin film", got == (three, True) and wait(lambda: count(hits, "imp") == count(hits, "complete") == 2, 5) and count(hits, "so‘rov/inline") == 2, (got, hits))
     pg.context.close()
     save({"vast": VAST("inline", 4)})
     pg, fr, hits = site(long=True)
+    watch(fr)
     fr.click("#big")
     got = row(fr)
     check("ketma-ket: 10 daqiqagacha bo‘lgan videoda jami 2 ta", got == (["Reklama 1/2", "Reklama 2/2"], True) and count(hits, "imp") == count(hits, "so‘rov/inline") == 1, (got, hits))
     pg.context.close()
     save({"vast": VAST("bosh", 3)})
     pg, fr, hits = site(long=1200)
+    watch(fr)
     fr.click("#big")
     got = row(fr)
-    check("ketma-ket: VAST’da reklama yo‘q, bir marta so‘raldi, Yandex’dan keyin film", got[1] and got[0][-1:] == ["Reklama"] and count(hits, "so‘rov/bosh") == 1, (got, hits))
+    check("ketma-ket: VAST’da reklama yo‘q, bir marta so‘raldi, Yandex’dan keyin film", got[1] and "Reklama 2" not in " ".join(got[0]) and count(hits, "so‘rov/bosh") == 1, (got, hits))
     pg.context.close()
     save({"yandex": dict(Y, on=False), "vast": VAST("inline", 2)})
     pg, fr, hits = site(phone=True)
     fr.evaluate("() => { window.__hid = true; Object.defineProperty(document, 'hidden', { get: function () { return window.__hid; } }) }")
+    watch(fr)
     fr.tap("#big")
     time.sleep(1.5)
     check("bosishda boshqa oyna ochilsa, reklama ham, film ham kutadi", rolling(fr) and stopped(fr) and not hits, hits)
     fr.evaluate("() => { window.__hid = false; document.dispatchEvent(new Event('visibilitychange')) }")
+    loud = lambda: fr.evaluate("() => [!document.getElementById('rollv').muted, document.getElementById('rollsound').getAttribute('aria-label')]")
+    wait(lambda: count(hits, "imp") == 1 and fr.locator("#rollsound").is_visible(), 10)
+    first = loud()
+    fr.tap("#rollsound")
+    check("VAST: ovoz tugma bilan o‘chdi", first == [True, "Ovozni o‘chirish"] and loud() == [False, "Ovozni yoqish"] and wait(lambda: count(hits, "mute") == 1, 3) and not count(hits, "click"), (first, loud(), hits))
+    wait(lambda: count(hits, "imp") == 2, 15)
+    check("VAST: keyingi reklama ham ovozsiz", loud() == [False, "Ovozni yoqish"], loud())
+    fr.tap("#rollsound")
+    check("VAST: ovoz qayta yoqildi", loud() == [True, "Ovozni o‘chirish"] and wait(lambda: count(hits, "unmute") == 1, 3), (loud(), hits))
+    fr.tap("#rollsound")
     got = row(fr)
+    check("VAST ovozsiz bo‘lsa ham, film o‘z ovozida boshlandi", fr.evaluate("() => !document.querySelector('#video').muted"))
     check("qaytganda ikkala VAST ham chiqdi", got == (["Reklama 1/2", "Reklama 2/2"], True) and wait(lambda: count(hits, "imp") == 2, 5), (got, hits))
     pg.context.close()
 
@@ -190,7 +209,7 @@ def run(check, wait, open_site, save, mp4):
         fr.click("#big")
         steps, end = [], time.time() + 130
         while time.time() < end and (rolling(fr) or now(fr) < 0.5):   # Yandex reklamani rus tilidagi brauzerga beradi
-            s = fr.evaluate("() => [!!(window.ya && ya.videoAd), document.getElementById('roll').className, document.getElementById('rollcount').hidden ? '' : document.getElementById('rollcount').textContent, document.getElementById('rollslot').childElementCount, Math.floor(document.getElementById('rollv').currentTime), document.querySelector('#video').paused]")
+            s = fr.evaluate("() => [!!(window.ya && ya.videoAd), document.getElementById('roll').className, ['rollcount', 'rolltext'].map(function (i) { var e = document.getElementById(i); return e.hidden ? '' : e.textContent.slice(0, 11); }).join(''), document.getElementById('rollslot').childElementCount, Math.floor(document.getElementById('rollv').currentTime), document.querySelector('#video').paused]")
             if not steps or steps[-1] != s:
                 steps.append(s)
             time.sleep(0.3)

@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.6.2
+
+- Ketma-ket reklamalar playerning to'liq o'lchamida chiqadi. "Reklama 2/3" soni VAST'da burchakdagi yozuvda, Yandex'da esa reklama yuklanayotganda ko'rinadi
+- VAST reklamada ovozni o'chirish va yoqish tugmasi (kompyuterda M tugmasi ham). Tanlov ketma-ket kelgan keyingi reklamaga o'tadi, film esa o'z ovozida boshlanadi
+
 ## 1.6.1
 
 - Film boshida reklamalar ketma-ket chiqadi: avval Yandex, keyin bir nechta VAST. Tepasida "Reklama 1/3", "2/3" deb sanab turadi

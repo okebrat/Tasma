@@ -28,7 +28,7 @@
   function epName(it) { return it.season + "-fasl, " + it.episode + "-qism"; }
 
   // ---- reklama (roll.js faqat paneldan yoqilganda yuklanadi) --------------------
-  var ads = CFG.roll && window.TasmaRoll ? TasmaRoll({ cfg: CFG.roll, box: box, video: video, duration: function () { return (CFG.items[cur] || {}).duration || video.duration || 0; },
+  var ads = CFG.roll && window.TasmaRoll ? TasmaRoll({ cfg: CFG.roll, box: box, video: video, icon: ICON, duration: function () { return (CFG.items[cur] || {}).duration || video.duration || 0; },
     test: CFG.test ? function (r) { parent.postMessage({ tasmaRoll: r }, location.origin); } : null }) : null;
   // Shu joyda ko'rsatiladigan reklama bo'lsa, film uning orqasida yuklanib turadi va tugagach o'zi boshlanadi
   function adBreak(at, first) {
@@ -341,7 +341,7 @@
     adBreak(video.currentTime || resumeAt, fromStart); fromStart = false;
   }
   function skip(d) { if (ads && ads.on()) return; video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
-  function mute() { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume = 0.5; }
+  function mute() { if (ads && ads.on()) return ads.mute(); video.muted = !video.muted; if (!video.muted && !video.volume) video.volume = 0.5; }
   function full() {
     var el = document.fullscreenElement || document.webkitFullscreenElement;
     if (el) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);

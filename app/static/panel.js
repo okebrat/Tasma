@@ -800,7 +800,7 @@
           btn("Tekshirib ko‘rish", function () { save(kind, on).then(function () { adTry(kind); }).catch(quiet); })));
     }
     return el("div", { className: "field", id: "rolls" }, el("h2", {}, "Playerdagi reklama"),
-      el("p", { className: "small mute" }, "Ikkalasi ham yoqilsa, film boshida ketma-ket chiqadi: avval Yandex, keyin VAST, tepasida “Reklama 1/3” deb sanab turadi. Reklama yuklanmasa, navbat keyingisiga yoki filmga o‘tadi. Panelning o‘zida reklama chiqmaydi, faqat saytingizda."),
+      el("p", { className: "small mute" }, "Ikkalasi ham yoqilsa, film boshida ketma-ket chiqadi: avval Yandex, keyin VAST, “Reklama 1/3” deb sanab turadi. Reklama yuklanmasa, navbat keyingisiga yoki filmga o‘tadi. Panelning o‘zida reklama chiqmaydi, faqat saytingizda."),
       card("yandex", "Yandex (РСЯ) video reklamasi", "РСЯ kabinetidagi “Реклама в видео” bo‘limidan olinadi. “R-V-123456-1” ko‘rinishidagi to‘liq raqamni qo‘ysangiz ham bo‘ladi.", [
         field("yandex", "page", "Page ID (partnerId)", "“Видеоресурсы” ro‘yxatidagi raqam", { placeholder: "123456", inputMode: "text" }),
         field("yandex", "category", "Kategoriya (category)", "Yandex bermagan bo‘lsa, 0 qoldiring", { inputMode: "numeric" }),

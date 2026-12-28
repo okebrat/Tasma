@@ -98,15 +98,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #roll.wait #rollv{visibility:hidden}
 #rollv,#rolllink,#rollslot{position:absolute;inset:0;width:100%;height:100%}
 #rollslot:empty{pointer-events:none}
-/* Yandex qoidasi: reklama ustiga hech narsa qo'yilmaydi. "Reklama 1/3" uchun tepadan yo'lak ajratiladi, reklama uning ostida */
-#rollcount{position:absolute;top:0;left:0;right:0;height:24px;font-size:13px;line-height:24px;text-align:center;font-variant-numeric:tabular-nums}
-#roll.many #rollv,#roll.many #rolllink,#roll.many #rollslot{top:24px;height:calc(100% - 24px)}#roll.many #rollsound{top:36px}
+/* "Reklama 1/3" reklama yuklanayotganda turadi, boshlangach yo'qoladi: Yandex reklamasi ustiga hech narsa qo'yib bo'lmaydi */
+#rollcount{position:absolute;top:calc(50% + 32px);left:0;right:0;font-size:13px;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
 #roll i{display:none;position:absolute;inset:0;margin:auto;width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;animation:r .9s linear infinite}
 #roll.wait i{display:block}
 #rolltext{position:absolute;left:12px;bottom:12px;padding:5px 10px;border-radius:4px;background:rgba(10,16,20,.72);font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none}
 #rollskip,#rollsound{position:absolute;right:12px;min-height:42px;padding:0 16px;border-radius:6px;background:rgba(10,16,20,.82);border:1px solid rgba(255,255,255,.4);font-weight:600;font-variant-numeric:tabular-nums}
 #rollskip{bottom:12px}#rollskip:disabled{color:#c4ced5;border-color:var(--line);cursor:default}
-#rollsound{top:12px}
+#rollsound{top:12px;min-width:44px;min-height:44px;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:8px}#rollsound[hidden]{display:none}
 #rollplay{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:rgba(10,16,20,.72);display:grid;place-items:center}
 #rollplay svg{width:34px;height:34px}
 .rolling #bar,.rolling #top,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}

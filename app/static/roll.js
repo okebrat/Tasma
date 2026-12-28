@@ -6,7 +6,7 @@ window.TasmaRoll = function (o) {
   var layer = $("roll"), v = $("rollv"), link = $("rolllink"), slot = $("rollslot"), label = $("rolltext"), skipB = $("rollskip"), counter = $("rollcount"), sound = $("rollsound"), big = $("rollplay");
   var SDK = "https://yandex.ru/ads/system/adsdk.js";
   var on = false, now = null, shownAt = 0, askedAt = 0, keep = [], sent = {};
-  var steps = [], num = 0, limit = 99, mids = 0;               // shu tanaffusda: navbatdagilar, chiqqanlari, eng ko'pi; mids – film davomida chiqqan VAST
+  var steps = [], num = 0, cur = 0, limit = 99, mids = 0;      // shu tanaffusda: navbatdagilar, chiqqanlari, hozirgisi, eng ko'pi; mids – film davomida chiqqan VAST
 
   // ---- qachon ko'rsatiladi ------------------------------------------------------
   // Boshida ketma-ket: avval Yandex, keyin VAST'lar. Film davomidagi tanaffusda bittasi: Yandex, unda bo'lmasa VAST
@@ -51,17 +51,17 @@ window.TasmaRoll = function (o) {
   }
   function run(b, done) {
     var start = !b.at, y = cfg.yandex && b.yandex !== undefined, n = !cfg.vast ? 0 : start ? b.vast || 0 : +(mids < cfg.vast.mid);
-    on = true; layer.hidden = false; layer.classList.add("wait"); box.classList.add("rolling");
-    steps = []; num = 0; trail = []; limit = 99;
+    on = true; forced = false; v.volume = o.video.volume; v.muted = o.video.muted; layer.hidden = false; layer.classList.add("wait"); box.classList.add("rolling");
+    steps = []; num = cur = 0; trail = []; limit = 99;
     if (y) { steps.push({ go: function (cb) { yandex(b.yandex, cb); } }); if (start) limit = o.duration() > 600 ? 4 : 2; }   // Yandex qoidasi: 10 daqiqadan uzun videoda 4 tagacha, qisqasida 2 tagacha
     while (n--) steps.push({ vast: true, go: vast });
     count();
     seen(function () { if (start) ask(); next(); });
     function next() {
-      count();
       var step = steps.shift();
       if (!step) return end();
-      clean(); layer.classList.add("wait"); layer.classList.toggle("many", num + 1 + steps.length > 1 && start);
+      clean(); layer.classList.add("wait");
+      cur = num + 1; count(); counter.hidden = !which();
       step.go(function (ok) {
         now = null;
         if (ok) shownAt = Date.now();
@@ -69,7 +69,7 @@ window.TasmaRoll = function (o) {
         next();
       }, step);
     }
-    function end() { clean(); on = false; layer.hidden = true; layer.classList.remove("many"); box.classList.remove("rolling"); done(); }
+    function end() { clean(); on = false; layer.hidden = true; box.classList.remove("rolling"); done(); }
   }
   // Bosish boshqa oynani ochib yuborgan bo'lsa (saytdagi boshqa reklama), tomoshabin qaytguncha kutiladi
   function seen(f) {
@@ -89,22 +89,31 @@ window.TasmaRoll = function (o) {
   function load() { return find(cfg.vast.url, 0, { imp: [], err: [], clicks: [], track: [] }); }
   function tell(e) { if (!e.told) { e.told = true; report("vast", false, e.message); } }
   function count() {
-    while (steps.length && num + steps.length > limit) steps.pop();
-    var all = num + steps.length;
-    counter.textContent = "Reklama" + (all > 1 ? " " + num + "/" + all : "");
+    while (steps.length && cur + steps.length > limit) steps.pop();
+    counter.textContent = "Reklama" + which();
   }
-  function begin() { num++; count(); counter.hidden = !layer.classList.contains("many"); }
-  // Ovoz bilan boshlashga brauzer ruxsat bermasa, ovozsiz boshlanadi va "Ovozni yoqish" tugmasi chiqadi
+  function which() { var all = cur + steps.length; return all > 1 ? " " + cur + "/" + all : ""; }
+  function begin() { cur = ++num; count(); counter.hidden = true; }
+  // Ovoz bilan boshlashga brauzer ruxsat bermasa, ovozsiz boshlanadi va tugmada "Ovozni yoqish" deb yoziladi
   function start() {
-    v.volume = o.video.volume; v.muted = o.video.muted;
     var p = v.play();
     if (p && p.catch) p.catch(function (e) {
       if (e.name !== "NotAllowedError") return;
-      v.muted = true; sound.hidden = false;
+      v.muted = forced = true; paintSound();
       var q = v.play(); if (q && q.catch) q.catch(function () { big.hidden = false; layer.classList.remove("wait"); });
     });
   }
-  sound.onclick = function () { v.muted = false; if (!v.volume) v.volume = 0.7; sound.hidden = true; };
+  // Ovoz tugmasi: tanlov shu tanaffusdagi keyingi reklamalarga ham o'tadi, filmning ovoziga tegmaydi
+  var forced = false;
+  function quiet() { return v.muted || !v.volume; }
+  function paintSound() {
+    var off = quiet(), name = off ? "Ovozni yoqish" : "Ovozni o‘chirish";
+    sound.innerHTML = off ? o.icon.off : o.icon.on;
+    if (off && forced) sound.appendChild(document.createTextNode(name));
+    sound.setAttribute("aria-label", name);
+  }
+  sound.onclick = function () { if (quiet()) { v.muted = forced = false; if (!v.volume) v.volume = 0.7; } else v.muted = true; paintSound(); };
+  v.addEventListener("volumechange", paintSound);
   big.onclick = function () { toggle(); };
   layer.onclick = function (e) { if (e.target === layer || e.target === v) toggle(); };
   function toggle() { if (now && now.toggle) now.toggle(); }
@@ -121,8 +130,7 @@ window.TasmaRoll = function (o) {
     }));
   }
   function yandex(imp, cb) {
-    var y = cfg.yandex, ctrl = null, over = false, shown = false, was = num, r = slot.getBoundingClientRect(), len = o.duration();
-    if (r.height < 180 && box.clientHeight >= 180) { layer.classList.remove("many"); r = slot.getBoundingClientRect(); }   // kichik playerda yo'lakka joy yo'q
+    var y = cfg.yandex, ctrl = null, over = false, shown = false, was = num, r = box.getBoundingClientRect(), len = o.duration();
     function finish(ok, text) {
       if (over) return;
       over = true; clearTimeout(slow); clearTimeout(cap);
@@ -144,7 +152,7 @@ window.TasmaRoll = function (o) {
       return m.AdLoader.create(c);
     }).then(function (loader) { return loader.loadAd(); }).then(function (store) {
       if (over) return;
-      v.volume = o.video.volume; v.muted = o.video.muted;
+      counter.hidden = true;                                   // Yandex qoidasi: reklama ustida begona yozuv bo'lmasin
       ctrl = store.createPlaybackController(v, slot);
       ["AdStarted", "AdPodStarted", "AdPodImpression"].forEach(function (e) {
         ctrl.subscribe(e, function () { if (over) return; if (e === "AdStarted") begun = begun || Date.now(); else shown = true; if (e === "AdPodStarted") begin(); layer.classList.remove("wait"); });
@@ -280,14 +288,14 @@ window.TasmaRoll = function (o) {
       function skipAt() { return ad.skip ? secs(ad.skip, len()) : null; }
       function paint() {
         var d = len(), t = v.currentTime, s = skipAt();
-        label.textContent = (counter.hidden ? "Reklama " : "") + (d ? clock(d - t) : "");
+        label.textContent = "Reklama" + which() + (d ? (which() ? ", " : " ") + clock(d - t) : "");
         if (s !== null && s < d) {
           skipB.hidden = false; skipB.disabled = t < s;
           skipB.textContent = t < s ? "O‘tkazib yuborish: " + Math.ceil(s - t) : "O‘tkazib yuborish";
         }
       }
       listen("playing", function () {
-        layer.classList.remove("wait"); big.hidden = true; label.hidden = false;
+        layer.classList.remove("wait"); big.hidden = true; label.hidden = sound.hidden = false; paintSound();
         if (!shown) { shown = true; begin(); beacon(ad.imp); once("creativeView"); once("start"); if (v.muted) hit("mute"); } else hit("resume");
         if (ad.click) { link.href = macros(ad.click); link.hidden = false; }
         paint();
@@ -313,14 +321,14 @@ window.TasmaRoll = function (o) {
         still = v.currentTime === last ? still + 1 : 0; last = v.currentTime;
         if (still >= (shown ? 12 : 8)) quit(shown, 402, "Reklama videosi yuklanmadi");
       }, 1000);
-      fired.quiet = o.video.muted;
+      fired.quiet = v.muted;
       now = { toggle: function () { if (v.paused) { big.hidden = true; v.play().catch(function () { big.hidden = false; }); } else v.pause(); } };
       v.src = ad.files[n].url; start();
     }
   }
 
   return {
-    plan: plan, due: due, run: run, toggle: toggle, on: function () { return on; },
+    plan: plan, due: due, run: run, toggle: toggle, mute: function () { if (!sound.hidden) sound.onclick(); }, on: function () { return on; },
     // iPhone ovozli videoni faqat bosilganda ochadi: shu bosishning o'zida reklama elementiga ham ruxsat olinadi
     unlock: function () { if (!on && !v.getAttribute("src")) v.load(); }
   };
