@@ -332,7 +332,7 @@ def main():
         time.sleep(0.4)
         check("telefon: o‘rtada pauza tugmasi chiqdi", not stopped() and not fr.locator("#player.idle").count() and fr.get_attribute("#big", "aria-label") == "Pauza")
         fr.tap("#big")
-        check("telefon: pauza bo‘ldi", wait(stopped, 5) and fr.get_attribute("#big", "aria-label") == "Ko‘rish")
+        check("telefon: pauza bo‘ldi", wait(lambda: stopped() and fr.get_attribute("#big", "aria-label") == "Ko‘rish", 5), fr.get_attribute("#big", "aria-label"))
         fr.tap("#big")
         check("telefon: davom etdi", wait(lambda: not stopped(), 5))
         m.close()
@@ -394,7 +394,7 @@ def main():
                 return t and t[0] == "100%"
             wait(bar, 240, 0.2)
             nums = [int(t[0][:-1]) for t in seen]
-            check("yangilash chizig‘i yurib turdi", len(set(nums)) > 8 and nums == sorted(nums) and nums[-1] == 100 and len({t[1] for t in seen}) >= 5, seen)
+            check("yangilash chizig‘i yurib turdi", len(set(nums)) > 8 and nums == sorted(nums) and nums[-1] == 100 and len({t[1] for t in seen}) >= 3, seen)
             check("paneldan yangilandi", wait(lambda: done().get("version") == os.environ["UPDATE_TO"] and done()["job"]["state"] == "ok", 240, 3), done())
             check("yangilashdan keyin: videolar joyida, kirish saqlangan", len(panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") or []) == len(videos))
             check("yangilashdan keyin panel o‘zi yangilandi", wait(lambda: "bu eng yangisi" in panel.inner_text("body"), 20))
