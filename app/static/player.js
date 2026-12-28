@@ -512,18 +512,18 @@
   video.addEventListener("resize", drawButtons);
 
   // ---- tasvir burchagidagi sayt nomi: ikki daqiqada bir boshqa burchakka o'tadi ----
-  var mark = $("mark"), corner = Math.floor(Math.random() * 4);
+  var stamp = $("mark"), corner = Math.floor(Math.random() * 4);
   function place() {                                         // qora hoshiyada emas, tasvirning o'zida tursin
     var W = box.clientWidth, H = box.clientHeight, w = video.videoWidth, h = video.videoHeight, k = w ? Math.min(W / w, H / h) : 0, gap = Math.max(8, W * 0.018);
     var x = (k ? (W - w * k) / 2 : 0) + gap + "px", y = (k ? (H - h * k) / 2 : 0) + gap + "px", right = corner % 2, low = corner > 1;
-    mark.style.left = right ? "auto" : x; mark.style.right = right ? x : "auto";
-    mark.style.top = low ? "auto" : y; mark.style.bottom = low ? y : "auto";
+    stamp.style.left = right ? "auto" : x; stamp.style.right = right ? x : "auto";
+    stamp.style.top = low ? "auto" : y; stamp.style.bottom = low ? y : "auto";
   }
-  if (mark) {
+  if (stamp) {
     place(); addEventListener("resize", place); video.addEventListener("resize", place);
     setInterval(function () {
-      mark.classList.add("off");
-      setTimeout(function () { corner = (corner + 1 + Math.floor(Math.random() * 3)) % 4; place(); mark.classList.remove("off"); }, 1100);
+      stamp.classList.add("off");
+      setTimeout(function () { corner = (corner + 1 + Math.floor(Math.random() * 3)) % 4; place(); stamp.classList.remove("off"); }, 1100);
     }, 120000);
   }
   video.addEventListener("error", function () {
