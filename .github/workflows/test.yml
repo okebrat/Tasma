@@ -42,8 +42,8 @@ jobs:
           command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
           # "Yangi versiya bor" holati: o'rnatilgani eskiroq deb yoziladi, manba – shu commit
-          docker exec server sh -c "echo 0.9.0 > /opt/tasma/VERSION; echo TASMA_REF=$GITHUB_SHA >> /etc/tasma/env; systemctl restart tasma-web"
-          UPDATE_TO=$(cat app/VERSION) VIDEO_DOMAIN=cdn.tasma.test FIRST_URL=http://$IP SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
+          docker exec server sh -c "echo 0.9.0 > /opt/tasma/VERSION; echo TASMA_REF=$GITHUB_SHA >> /etc/tasma/env; echo TASMA_FETCH_LOCAL=1 >> /etc/tasma/env; systemctl restart tasma-web tasma-worker"
+          FETCH_HOST=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' server) UPDATE_TO=$(cat app/VERSION) VIDEO_DOMAIN=cdn.tasma.test FIRST_URL=http://$IP SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
           docker exec server tasma test
       - name: Yangilash ma'lumotni saqlaydi
         run: |

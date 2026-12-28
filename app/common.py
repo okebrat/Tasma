@@ -24,6 +24,8 @@ RUN_STATS = os.environ.get("TASMA_RUN_STATS", "/run/tasma-stats")  # statistika 
 SECRET_KEY = os.environ.get("TASMA_SECRET_KEY", "dev-secret")
 LINK_SECRET = os.environ.get("TASMA_LINK_SECRET", "devlink")
 
+FREE_RESERVE = 1024 ** 3                                           # diskda doim 1 GB bo'sh qoladi
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS videos(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, filename TEXT NOT NULL,
@@ -66,7 +68,8 @@ CREATE TABLE IF NOT EXISTS copies(
 COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi
            ("videos", "tries", "INTEGER NOT NULL DEFAULT 0"),  # nechta urinish yarmida uzildi
            ("videos", "cover", "INTEGER NOT NULL DEFAULT 0"),  # qo'lda yuklangan rasm vaqti, 0 = videodan olingan kadr
-           ("videos", "partial", "INTEGER NOT NULL DEFAULT 0")]  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi
+           ("videos", "partial", "INTEGER NOT NULL DEFAULT 0"),  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi
+           ("videos", "url", "TEXT NOT NULL DEFAULT ''")]          # havola orqali yuklangan bo'lsa, manbasi
 
 DEFAULTS = {
     "qualities": [1080, 720, 480, 360],  # asl sifatdan pastdagi sifatlar
@@ -130,6 +133,33 @@ def new_id():
 
 def source_path(vid):
     return os.path.join(UPLOADS, vid)
+
+
+def title_from(filename):
+    t = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", os.path.basename(filename.replace("\\", "/")))
+    t = re.sub(r"[._]+", " ", t).strip()
+    return t[:200] or "Nomsiz video"
+
+
+def guess_episode(name):
+    """'Serial.S02E05.mkv', '2x05', '5-qism', 'qism 5', '05.mp4' -> (fasl, qism)"""
+    t = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", name).lower()
+    t = re.sub(r"\b(2160|1440|1080|720|576|480|360)[pi]?\b|\b[xh]\.?26[45]\b|\b(19|20)\d\d\b", " ", t)
+    m = re.search(r"s(\d{1,2})[ ._-]*e(\d{1,4})", t) or re.search(r"\b(\d{1,2})x(\d{1,3})\b", t)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    season = None
+    m = re.search(r"(\d{1,2})[ ._-]*(?:fasl|mavsum|sezon|season|сезон|фасл)", t) \
+        or re.search(r"(?:fasl|mavsum|sezon|season|сезон|фасл)[ ._-]*(\d{1,2})", t)
+    if m:
+        season = int(m.group(1))
+        t = t[:m.start()] + " " + t[m.end():]
+    m = re.search(r"(\d{1,4})[ ._-]*(?:qism|кисм|қисм|серия|seriya|bolum|bölüm|episode|ep)\b", t) \
+        or re.search(r"(?:qism|кисм|қисм|серия|seriya|bolum|bölüm|episode|ep|e)[ ._-]*(\d{1,4})\b", t)
+    if not m:
+        nums = re.findall(r"\d{1,4}", t)
+        return season, int(nums[-1]) if nums else None
+    return season, int(m.group(1))
 
 
 # ---- imzolangan havolalar ---------------------------------------------------

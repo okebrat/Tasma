@@ -44,6 +44,7 @@ nav a[aria-current]{color:var(--video)}
 }
 .top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:18px}
 .top>div{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:430px){.top>div button{padding:8px 10px;font-size:.94rem}}
 .meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0}
 .meter i{display:block;height:100%;background:var(--mute)}
 main.drop{outline:3px dashed var(--video);outline-offset:-10px}

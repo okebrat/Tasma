@@ -386,6 +386,42 @@ def main():
         wait(lambda: panel.locator(".plot svg").count() == 2, 10)
         check("statistika sahifasi xatosiz", panel.locator(".plot svg").count() == 2 and not perrs, perrs)
 
+        # ---- havola orqali yuklash: aloqa yarmida uziladi, server qolgan joyidan davom ettiradi
+        if os.environ.get("FETCH_HOST"):
+            clip, asked = open(make("Havola.mp4", 40, [("uzb", 440)], "640x360"), "rb").read(), []
+
+            class Files(http.server.BaseHTTPRequestHandler):
+                log_message = lambda *a: None
+
+                def do_GET(self):
+                    page_ = self.path == "/sahifa"
+                    data, rng = b"<!doctype html><p>salom</p>" if page_ else clip, self.headers.get("Range")
+                    at = int(rng[6:-1]) if rng else 0
+                    asked.append((self.path, at))
+                    self.send_response(206 if at else 200)
+                    self.send_header("Content-Type", "text/html" if page_ else "video/mp4")
+                    self.send_header("Content-Length", str(len(data) - at))
+                    if at:
+                        self.send_header("Content-Range", "bytes %d-%d/%d" % (at, len(data) - 1, len(data)))
+                    self.end_headers()
+                    self.wfile.write(data[at:] if page_ or at else data[:len(data) // 2])
+            files = http.server.ThreadingHTTPServer(("0.0.0.0", 9100), Files)
+            threading.Thread(target=files.serve_forever, daemon=True).start()
+            at = "http://%s:9100" % os.environ["FETCH_HOST"]
+            state = lambda: panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos")
+            named = lambda n: next((x for x in state() if x["filename"] == n), {})
+            panel.evaluate("() => { location.hash = '#videolar'; }")
+            panel.click("text=Havoladan")
+            panel.fill("#sheet textarea", at + "/Havola.2026.mp4\n" + at + "/sahifa")
+            panel.click("text=Yuklab olish")
+            check("havoladan yuklandi va tayyorlandi", wait(lambda: named("Havola.2026.mp4").get("status") == "ready", 120, 1) and named("Havola.2026.mp4")["title"] == "Havola 2026", (named("Havola.2026.mp4"), asked))
+            check("havola: uzilgan joyidan davom etdi", asked.count(("/Havola.2026.mp4", 0)) == 1 and ("/Havola.2026.mp4", len(clip) // 2) in asked and named("Havola.2026.mp4")["size"] == len(clip), asked)
+            check("havola: sahifa bo‘lsa, sababi aytiladi", "veb-sahifa" in (named("sahifa").get("error") or ""), named("sahifa"))
+            for x in state():
+                if x.get("host"):
+                    panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + x["id"])
+            files.shutdown()
+
         # ---- playerdagi reklama
         spot = ads.media(WORK)
 

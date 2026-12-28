@@ -137,22 +137,24 @@
     if (v.status === "ready") return el("span", { className: "small mute" }, span(v.duration) + ", " + size(v.hls_size + (v.has_source ? v.size : 0)));
     if (v.status === "error") return el("span", { className: "small err" }, v.error);
     if (v.status === "queued") return el("span", { className: "small mute" }, v.partial ? "Asl sifatda ochildi, qolgan sifatlar navbatda" : "Tayyorlash navbatida");
+    if (v.status === "fetching") return el("span", { className: "small " + (v.error ? "err" : "mute") }, v.error || (!v.received ? "Havoladan yuklash navbatida: " + v.host
+      : "Serverga yuklanyapti: " + (v.size ? Math.floor(v.received / v.size * 100) + "%, " + size(v.received) + " / " + size(v.size) : size(v.received)) + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : "")));
     if (v.status === "uploading") return el("span", { className: "small err" }, "Yuklash " + Math.floor(v.received / v.size * 100) + "% da to‘xtagan. Shu faylni yana tanlang, qolgan joyidan davom etadi.");
     return el("span", { className: "small mute" }, (v.partial ? "Asl sifatda ochildi, qolganlari tayyorlanyapti" : "Tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
   }
   function row(v) {
     var pic = el("div", { className: "pic" });
     if (v.poster) pic.style.backgroundImage = "url('" + v.poster + "')";
-    var bar = el("i"); bar.style.width = v.progress * 100 + "%";
+    var bar = el("i"), get = v.status === "fetching"; bar.style.width = (get ? v.size ? v.received / v.size : 0 : v.progress) * 100 + "%";
     return el("button", { type: "button", className: "item", on: { click: function () { openVideo(v.id); } } },
       pic, el("b", {}, v.title), status(v),
-      el("div", {}, v.status === "processing" && el("div", { className: "lane" }, bar), v.playable && [tracks(v), liveLine(v.id)]));
+      el("div", {}, (v.status === "processing" || get) && el("div", { className: "lane" + (get ? " up" : "") }, bar), v.playable && [tracks(v), liveLine(v.id)]));
   }
   function pageVideos() {
     var live = ups.map(function (u) { return u.id; });
     var list = S.videos.filter(function (v) { return !(v.status === "uploading" && live.indexOf(v.id) >= 0); });
     return [el("div", { className: "top" }, el("h1", {}, "Videolar"),
-        el("div", {}, btn("Serverdagi fayllar", openImport), btn("Video yuklash", function () { choose(); }, "main"))),
+        el("div", {}, btn("Serverdan", openImport), btn("Havoladan", function () { linkSheet(null); }), btn("Video yuklash", function () { choose(); }, "main"))),
       !list.length && !ups.length
         ? el("div", { className: "empty" }, el("h2", {}, "Birinchi videoni yuklang"),
             el("p", { className: "mute" }, "MP4, MKV, AVI, MOV, TS va boshqa formatlar bo‘ladi. Sifatlar va ovoz tillari o‘zi ajratiladi."))
@@ -198,9 +200,10 @@
       play ? codeBox("m3u8 havola", publicUrl("/v/" + id + ".m3u8"), "O‘z playeringiz bo‘lsa kerak bo‘ladi. Bu ham faqat ruxsat berilgan domenlarda ishlaydi.") : null,
       play ? codeBox("Rasm havolasi", publicUrl("/v/" + id + ".jpg"), "Rasmni saytingizda yoki o‘z playeringizda ko‘rsatish uchun. Almashtirsangiz ham havola o‘zgarmaydi.") : null,
       el("section", {}, el("h2", {}, "Fayl"),
-        el("p", { className: "small mute" }, v.filename + (play ? ". Tayyor video " + size(v.hls_size) + (v.has_source ? ", asl fayl " + size(v.size) : ", asl fayl o‘chirilgan") : ", " + size(v.size))),
+        el("p", { className: "small mute" }, v.filename + (play ? ". Tayyor video " + size(v.hls_size) + (v.has_source ? ", asl fayl " + size(v.size) : ", asl fayl o‘chirilgan") : v.size ? ", " + size(v.size) : ""), v.host && ". Manba: " + v.host),
         el("div", { className: "btns" },
-          v.has_source && (ready || v.status === "error") && btn("Qayta tayyorlash", function () { act(api("POST", "/api/videos/" + id + "/retry"), "Navbatga qo‘yildi").then(function () { sheet.close(); }).catch(quiet); }),
+          v.refetch && btn("Qayta yuklash", function () { act(api("POST", "/api/videos/" + id + "/retry"), "Yuklash davom etadi").then(function () { sheet.close(); }).catch(quiet); }, "main"),
+          v.has_source && !v.refetch && (ready || v.status === "error") && btn("Qayta tayyorlash", function () { act(api("POST", "/api/videos/" + id + "/retry"), "Navbatga qo‘yildi").then(function () { sheet.close(); }).catch(quiet); }),
           v.has_source && ready && btn("Asl faylni o‘chirish", function () {
             if (confirm("Asl fayl o‘chirilsinmi? Video ishlayveradi, lekin uni boshqa sifatlarda qayta tayyorlab bo‘lmaydi."))
               act(api("DELETE", "/api/videos/" + id + "/source"), "Asl fayl o‘chirildi").then(function () { openVideo(id); }).catch(quiet);
@@ -273,6 +276,16 @@
       }, "main")));
   }
 
+  function linkSheet(series) {
+    var box = el("textarea", { rows: 5, spellcheck: false, placeholder: "https://…/film.mkv", "aria-label": "Havolalar" });
+    show("Havola orqali yuklash", [
+      el("section", {}, el("p", { className: "mute" }, "Faylni server o‘zi yuklab oladi, telefon yoki kompyuteringizdan o‘tmaydi. Sahifani yopsangiz ham davom etadi."), box,
+        el("p", { className: "small mute" }, "Bir nechta bo‘lsa, har birini yangi qatorga yozing. Faylning o‘ziga olib boradigan havola kerak. Yandex Disk, Google Drive va Dropbox’ning ochiq ulashish havolasi ham bo‘ladi."),
+        el("div", { className: "btns" }, btn("Yuklab olish", function () {
+          act(api("POST", "/api/videos/fetch", { urls: box.value, series_id: series }), "Yuklash boshlandi").then(function () { series ? openSeries(series) : sheet.close(); }).catch(quiet);
+        }, "main")))]);
+    box.focus();
+  }
   function openImport() { importSheet(null); }
   function importSheet(series) {
     api("GET", "/api/import").then(function (d) {
@@ -318,7 +331,7 @@
         wrap.append(el("div", { className: "ep" }, num(e, "season", "Fasl"), num(e, "episode", "Qism"),
           el("input", { value: e.title, maxLength: 200, "aria-label": "Qism nomi", on: { input: function () { e.title = this.value; } } }),
           btn("×", function () { list.splice(i, 1); paint(); }, "danger", { "aria-label": "Serialdan olish" }),
-          el("span", { className: "file" }, v.filename + (v.status === "ready" ? "" : v.status === "error" ? " (xato: tayyorlanmadi)" : v.status === "uploading" ? " (yuklanyapti)" : " (tayyorlanyapti)"), v.status === "ready" ? liveLine(v.id) : null)));
+          el("span", { className: "file" }, v.filename + (v.status === "ready" ? "" : v.status === "error" ? " (xato: tayyorlanmadi)" : /uploading|fetching/.test(v.status) ? " (yuklanyapti)" : " (tayyorlanyapti)"), v.status === "ready" ? liveLine(v.id) : null)));
       });
     }
     paint();
@@ -326,7 +339,7 @@
       s.episodes.length ? codeBox("Saytga qo‘yish kodi", frame("/s/" + id), embedHint("Barcha qismlar shu bitta havolada. Tayyor bo‘lgan qismlar o‘zi qo‘shiladi.")) : null,
       el("section", {}, el("h2", {}, "Qismlar"),
         el("div", { className: "btns" }, btn("Qismlarni yuklash", function () { sheet.close(); location.hash = "#videolar"; choose(id); }, "main"),
-          btn("Yuklanganlardan tanlash", function () { pickVideos(id); }), btn("Serverdagi fayllar", function () { importSheet(id); })),
+          btn("Yuklanganlardan tanlash", function () { pickVideos(id); }), btn("Serverdan", function () { importSheet(id); }), btn("Havoladan", function () { linkSheet(id); })),
         wrap, list.length ? el("div", { className: "btns" }, btn("Qismlarni saqlash", function () {
           act(api("PATCH", "/api/series/" + id, { episodes: list }), "Qismlar saqlandi").then(function () { openSeries(id); }).catch(quiet);
         }, "main")) : null),
@@ -887,7 +900,7 @@
   }
   (function tick() {
     load().catch(quiet).then(function () {
-      var hot = S && S.videos.some(function (v) { return v.status === "processing" || v.status === "queued"; });
+      var hot = S && S.videos.some(function (v) { return /processing|queued|fetching/.test(v.status); });
       setTimeout(tick, document.hidden ? 15000 : hot || busy ? 3000 : 10000);
     });
   })();

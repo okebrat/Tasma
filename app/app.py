@@ -19,6 +19,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import cluster
 import common as c
+import fetch as links
 
 app = Flask(__name__)
 app.secret_key = c.SECRET_KEY
@@ -30,7 +31,6 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=30 * 86400,
 )
 CHUNK_MAX = 32 * 1024 * 1024
-FREE_RESERVE = 1024 ** 3  # diskda doim 1 GB bo'sh qoladi
 QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
 PRESETS = ["ultrafast", "veryfast", "faster", "medium"]
 
@@ -152,14 +152,11 @@ def video_json(r, hours=6):
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
     if r["status"] == "ready" or r["version"]:
         d["poster"] = c.poster_path(r, hours)
+    if r["url"]:
+        d["host"] = urlsplit(r["url"]).hostname
+        d["refetch"] = r["status"] == "error" and r["queued"] is None
     d["cover"], d["playable"], d["partial"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1
     return d
-
-
-def title_from(filename):
-    t = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", os.path.basename(filename.replace("\\", "/")))
-    t = re.sub(r"[._]+", " ", t).strip()
-    return t[:200] or "Nomsiz video"
 
 
 @app.route("/api/state")
@@ -201,17 +198,41 @@ def upload_start():
                        "ORDER BY created DESC LIMIT 1", (name, size)).fetchone()
     if not row:
         free = shutil.disk_usage(c.DATA).free
-        if size + FREE_RESERVE > free:
+        if size + c.FREE_RESERVE > free:
             return bad("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB."
                        % (size / 1024 ** 3, free / 1024 ** 3), 507)
         vid = c.new_id()
         g.db.execute("INSERT INTO videos(id,title,filename,size,status,created) VALUES(?,?,?,?, 'uploading', ?)",
-                     (vid, title_from(name), name, size, time.time()))
+                     (vid, c.title_from(name), name, size, time.time()))
         open(c.source_path(vid), "wb").close()
         row = video_row(vid)
     if d.get("series_id"):
         attach(str(d["series_id"]), row["id"], name)
     return jsonify(id=row["id"], received=row["received"])
+
+
+@app.route("/api/videos/fetch", methods=["POST"])
+@admin_api
+def upload_urls():
+    """Havolalar ro'yxati, har biri yangi qatorda. Fayllarni konvertor xizmati yuklab oladi (fetch.py)."""
+    d = body()
+    urls = list(dict.fromkeys(str(d.get("urls") or "").split()))
+    if not urls:
+        return bad("Kamida bitta havola qo‘ying.")
+    if len(urls) > 100:
+        return bad("Bir martada ko‘pi bilan 100 ta havola qo‘shish mumkin.")
+    for u in urls:
+        wrong = links.check(u)
+        if wrong:
+            return bad(wrong)
+    now = time.time()
+    for i, u in enumerate(urls):
+        vid, name = c.new_id(), links.file_name(None, u) or urlsplit(u).hostname
+        g.db.execute("INSERT INTO videos(id,title,filename,status,created,url) VALUES(?,?,?,'fetching',?,?)",
+                     (vid, c.title_from(name), name, now + i / 1000, u))
+        if d.get("series_id"):
+            attach(str(d["series_id"]), vid, name)
+    return jsonify(added=len(urls))
 
 
 @app.route("/api/videos/<vid>/data", methods=["PUT"])
@@ -323,6 +344,9 @@ def video_retry(vid):
     row = video_row(vid)
     if row["status"] not in ("ready", "error"):
         return bad("Bu video hozir navbatda yoki yuklanyapti.")
+    if row["url"] and row["queued"] is None:              # havoladan oxirigacha yuklanmagan: qolgan joyidan
+        g.db.execute("UPDATE videos SET status='fetching', error=NULL, eta=NULL WHERE id=?", (vid,))
+        return jsonify(ok=True)
     if not os.path.exists(c.source_path(vid)):
         return bad("Asl fayl o‘chirilgan. Videoni qaytadan yuklang.")
     g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0, tries=0, "
@@ -379,7 +403,7 @@ def import_folder():
         now = time.time()
         g.db.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) "
                      "VALUES(?,?,?,?,?,'queued',?,?)",
-                     (vid, title_from(name), name, files[name], files[name], now, now))
+                     (vid, c.title_from(name), name, files[name], files[name], now, now))
         if d.get("series_id"):
             attach(str(d["series_id"]), vid, name)
         added += 1
@@ -388,31 +412,10 @@ def import_folder():
 
 # ---- seriallar --------------------------------------------------------------
 
-def guess_episode(name):
-    """'Serial.S02E05.mkv', '2x05', '5-qism', 'qism 5', '05.mp4' -> (fasl, qism)"""
-    t = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", name).lower()
-    t = re.sub(r"\b(2160|1440|1080|720|576|480|360)[pi]?\b|\b[xh]\.?26[45]\b|\b(19|20)\d\d\b", " ", t)
-    m = re.search(r"s(\d{1,2})[ ._-]*e(\d{1,4})", t) or re.search(r"\b(\d{1,2})x(\d{1,3})\b", t)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    season = None
-    m = re.search(r"(\d{1,2})[ ._-]*(?:fasl|mavsum|sezon|season|сезон|фасл)", t) \
-        or re.search(r"(?:fasl|mavsum|sezon|season|сезон|фасл)[ ._-]*(\d{1,2})", t)
-    if m:
-        season = int(m.group(1))
-        t = t[:m.start()] + " " + t[m.end():]
-    m = re.search(r"(\d{1,4})[ ._-]*(?:qism|кисм|қисм|серия|seriya|bolum|bölüm|episode|ep)\b", t) \
-        or re.search(r"(?:qism|кисм|қисм|серия|seriya|bolum|bölüm|episode|ep|e)[ ._-]*(\d{1,4})\b", t)
-    if not m:
-        nums = re.findall(r"\d{1,4}", t)
-        return season, int(nums[-1]) if nums else None
-    return season, int(m.group(1))
-
-
 def attach(sid, vid, name):
     if not g.db.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
         return
-    season, ep = guess_episode(name)
+    season, ep = c.guess_episode(name)
     if season is None:
         season = g.db.execute("SELECT COALESCE(MAX(season),1) FROM episodes WHERE series_id=?", (sid,)).fetchone()[0]
     if ep is None:

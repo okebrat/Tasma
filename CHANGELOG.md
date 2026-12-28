@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.6.0
+
+- Havola orqali yuklash: faylni server o'zi yuklab oladi, sahifani yopsangiz ham davom etadi. Bir nechta havolani birdaniga qo'yish mumkin, seriallarga ham ishlaydi
+- Aloqa uzilsa yoki server qayta yoqilsa, yuklash qolgan joyidan davom etadi
+- Yandex Disk, Google Drive va Dropbox'ning ochiq ulashish havolalari ham qabul qilinadi
+
 ## 1.5.0
 
 - Playerda reklama: Yandex (РСЯ) video reklamasi va istalgan tarmoqning VAST havolasi, ikkalasi ham paneldan yoqiladi va o'chiriladi

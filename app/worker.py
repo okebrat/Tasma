@@ -11,6 +11,7 @@ import time
 from fractions import Fraction
 
 import common as c
+import fetch
 
 SEG = 6  # bo'lak uzunligi, soniya
 
@@ -630,6 +631,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     c.init()
     con = c.db()
+    fetch.run()
     # Server o'chib-yonsa, chala qolgan video qaytadan navbatga turadi, lekin cheksiz emas
     con.execute("UPDATE videos SET status='error', eta=NULL, error=? WHERE status='processing' AND tries>=3",
                 ("Tayyorlash 3 marta yarmida uzildi. Ko‘pincha sababi server xotirasi yetmasligi: sifatlar sonini kamaytirib, qayta urining.",))
