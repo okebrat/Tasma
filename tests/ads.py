@@ -184,6 +184,7 @@ def panel(check, wait, pg):
     check("panel: Yandex yoqildi", wait(lambda: saved()["yandex"]["on"] and "Yoqilgan" in pg.inner_text("#roll-yandex"), 5))
     pg.uncheck("#roll-yandex input[type=checkbox]")
     check("panel: Yandex o‘chirildi", wait(lambda: not saved()["yandex"]["on"] and "O‘chiq" in pg.inner_text("#roll-yandex"), 5))
+    pg.fill("#r-vast-url", "")
     pg.click("#roll-vast input[type=checkbox]")
     check("panel: havolasiz VAST yoqilmadi", wait(lambda: "havolani yozing" in pg.inner_text("#toast"), 5) and not pg.is_checked("#roll-vast input[type=checkbox]") and not saved()["vast"]["on"])
     for name, good, words in (("inline", True, "Ishlayapti"), ("vpaid", False, "VPAID"), ("bosh", False, "reklama yo‘q")):
