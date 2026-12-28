@@ -11,25 +11,24 @@ window.TasmaTv = function (o) {
   var api = { air: false, on: function () { return active; } };
 
   // ---- AirPlay ------------------------------------------------------------------
-  // hls.js ijro etayotgan videoni televizor ololmaydi. Shuning uchun tugma bosilganda Safari'ga oddiy HLS manzil ham beriladi,
-  // televizor ulangach esa player o'sha manzilga o'tadi va uzilguncha shunda qoladi (air). Bosilmasa, hech narsa o'zgarmaydi
-  var extra = null;
-  function spare() {
-    var src = o.src();
-    if (extra) extra.remove();
-    extra = null;
-    if (!src) return;
-    extra = document.createElement("source"); extra.type = "application/x-mpegURL"; extra.src = src;
-    video.disableRemotePlayback = false; video.appendChild(extra);
-  }
-  api.plain = function () { if (extra) extra.remove(); extra = null; if (safari) video.disableRemotePlayback = false; };
+  // hls.js ijro etayotgan videoni televizor ololmaydi. Tugma bosilganda player oddiy HLS manzilga o'tadi (air) va televizor
+  // uzilguncha yoki boshqa qism ochilguncha shunda qoladi. Tugma bosilmasa, hech narsa o'zgarmaydi
+  api.plain = function () { if (safari) video.disableRemotePlayback = false; };
+  api.renew = function () { if (safari && !video.webkitCurrentPlaybackTargetIsWireless) api.air = false; };
   if (safari) {
     btn.innerHTML = ICON.air; btn.hidden = false;
-    btn.onclick = function () { spare(); video.webkitShowPlaybackTargetPicker(); };
+    var phone = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+    var pick = function () { video.webkitShowPlaybackTargetPicker(); };
+    btn.onclick = function () {
+      if (api.air || !o.plays()) return pick();
+      api.air = true; o.air(true);
+      if (phone) pick(); else setTimeout(pick, 900);           // Mac'da ro'yxat video ochilgandan keyingina chiqadi
+    };
     video.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", function () {
       var now = !!video.webkitCurrentPlaybackTargetIsWireless;
+      btn.classList.toggle("on", now);
       if (now === api.air) return;
-      api.air = now; btn.classList.toggle("on", now); o.air(now);
+      api.air = now; o.air(now);
     });
   }
 

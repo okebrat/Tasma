@@ -30,7 +30,7 @@
   // ---- televizor (tv.js): AirPlay va Chromecast. Uzatilayotganda pastdagi tugmalar televizorni boshqaradi ----
   var lastT = 0, tv = window.TasmaTv ? TasmaTv({
     video: video, btn: $("tv"), time: function () { return video.currentTime || resumeAt; },
-    src: function () { return hls && info ? info.src : ""; },
+    plays: function () { return !!(hls && info); },
     air: function (on) {                                    // AirPlay ulandi yoki uzildi: ijro shu joyidan davom etadi
       var play = !video.paused || wantPlay;
       resumeAt = video.currentTime || lastT || resumeAt;
@@ -45,7 +45,7 @@
     },
     fail: function (at) { $("tvbox").hidden = true; resumeAt = at; note("Televizor bu videoni ocha olmadi. Shu yerda davom ettirish mumkin."); },
     changed: function () { tvDraw(); state(); paint(); sound(); drawButtons(); }, ended: over
-  }) : { on: function () { return false; }, plain: function () {}, look: function () {} };
+  }) : { on: function () { return false; }, plain: function () {}, renew: function () {}, look: function () {} };
   function tvDraw() {
     $("tvbox").hidden = !tv.on();
     if (tv.on()) $("tvbox").textContent = "“" + tv.name() + "” " + (tv.busy() ? "ulanyapti…" : "ekranida ko‘rsatilyapti");
@@ -99,6 +99,7 @@
     hideNote();
     resumeAt = lastT = at;
     if (tv.on() && autoplay) tv.wait(at);
+    if (i !== shown) tv.renew();
     coming = null; clearTimeout(askT);
     if (ads && i !== shown) { ads.plan(it.duration || 0); fromStart = true; }
     if (box.classList.contains("fresh") || i !== shown) { $("cover").style.backgroundImage = ""; box.classList.add("cover"); }
