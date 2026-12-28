@@ -800,7 +800,7 @@
           btn("Tekshirib ko‘rish", function () { save(kind, on).then(function () { adTry(kind); }).catch(quiet); })));
     }
     return el("div", { className: "field", id: "rolls" }, el("h2", {}, "Playerdagi reklama"),
-      el("p", { className: "small mute" }, "Ikkalasi ham yoqilsa, bir tanaffusda bittasi chiqadi: avval Yandex, unda reklama bo‘lmasa VAST. Reklama yuklanmasa, film kutdirmasdan davom etadi. Panelning o‘zida reklama chiqmaydi, faqat saytingizda."),
+      el("p", { className: "small mute" }, "Ikkalasi ham yoqilsa, film boshida ketma-ket chiqadi: avval Yandex, keyin VAST, tepasida “Reklama 1/3” deb sanab turadi. Reklama yuklanmasa, navbat keyingisiga yoki filmga o‘tadi. Panelning o‘zida reklama chiqmaydi, faqat saytingizda."),
       card("yandex", "Yandex (РСЯ) video reklamasi", "РСЯ kabinetidagi “Реклама в видео” bo‘limidan olinadi. “R-V-123456-1” ko‘rinishidagi to‘liq raqamni qo‘ysangiz ham bo‘ladi.", [
         field("yandex", "page", "Page ID (partnerId)", "“Видеоресурсы” ro‘yxatidagi raqam", { placeholder: "123456", inputMode: "text" }),
         field("yandex", "category", "Kategoriya (category)", "Yandex bermagan bo‘lsa, 0 qoldiring", { inputMode: "numeric" }),
@@ -809,24 +809,29 @@
         field("yandex", "mid", "Film orasidagi blok ID", "Kabinetda yaratilgan Mid-roll blok raqami. Bo‘sh bo‘lsa, yuqoridagi blok ishlatiladi", { placeholder: "2" })]),
       card("vast", "VAST reklama", "Reklama tarmog‘i bergan havola. VAST 2.0–4.x, oddiy video (MP4) reklamalar.", [
         field("vast", "url", "VAST havola", "https:// bilan boshlanadi", { type: "url", placeholder: "https://…", maxLength: 3000 }),
-        field("vast", "count", "Bir videoda necha marta", "1 – faqat boshida. Ko‘proq bo‘lsa, qolganlari film davomiga teng taqsimlanadi, orasi kamida 5 daqiqa", { type: "number", min: 1, max: 10, inputMode: "numeric" })]));
+        field("vast", "pre", "Film boshida nechta", "Ketma-ket chiqadi, 4 tagacha. Yandex ham yoqilgan bo‘lsa, uning qoidasi bo‘yicha ikkalasi birga 4 tadan, 10 daqiqadan qisqa videoda 2 tadan oshmaydi", { type: "number", min: 0, max: 4, inputMode: "numeric" }),
+        field("vast", "mid", "Film davomida yana necha marta", "Teng taqsimlanadi, orasi kamida 5 daqiqa. Bo‘sh bo‘lsa, faqat boshida chiqadi", { type: "number", min: 0, max: 10, inputMode: "numeric" })]),
+      el("div", { className: "btns" }, btn("Ketma-ketlikni ko‘rish", function () { adTry("hammasi"); })));
   }
   function adTry(kind) {
-    var st = S.settings.ads[kind], v = S.videos.filter(function (x) { return x.playable && x.duration >= 120; })[0] || S.videos.filter(function (x) { return x.playable; })[0];
-    if (kind === "yandex" ? !st.page : !st.url) return toast(kind === "yandex" ? "Avval Page ID ni yozing." : "Avval VAST havolasini yozing.");
+    var all = kind === "hammasi", st = S.settings.ads[kind], v = S.videos.filter(function (x) { return x.playable && x.duration >= 120; })[0] || S.videos.filter(function (x) { return x.playable; })[0];
+    if (all && !S.settings.ads.yandex.on && !S.settings.ads.vast.on) return toast("Avval Yandex yoki VAST reklamasini yoqing.");
+    if (all) v = S.videos.filter(function (x) { return x.playable && x.duration > 600; })[0] || v;
+    else if (kind === "yandex" ? !st.page : !st.url) return toast(kind === "yandex" ? "Avval Page ID ni yozing." : "Avval VAST havolasini yozing.");
     if (!v) return toast("Tekshirish uchun kamida bitta tayyor video kerak.");
     var out = el("p", { id: "rollresult", role: "status" }, "Playerdagi “Ko‘rish” tugmasini bosing. Natija shu yerda chiqadi.");
     var more = el("ol", { id: "rolltrail", className: "small mute", hidden: true });
     function hear(e) {
       var r = e.origin === location.origin && e.data && e.data.tasmaRoll; if (!r) return;
+      if (all) { out.textContent = "Natijalar:"; more.hidden = false; return more.append(el("li", { className: r.ok ? "good" : "err" }, (r.kind === "vast" ? "VAST: " : "Yandex: ") + r.text)); }
       out.textContent = (r.ok ? "Ishlayapti: " : "Chiqmadi: ") + r.text; out.className = r.ok ? "good" : "err";
       more.replaceChildren.apply(more, (r.trail || []).map(function (t) { return el("li", {}, t); })); more.hidden = !(r.trail || []).length;
     }
     addEventListener("message", hear);
     sheet.addEventListener("close", function () { removeEventListener("message", hear); }, { once: true });
-    show((kind === "vast" ? "VAST" : "Yandex") + " reklamasini tekshirish", [
+    show(all ? "Reklamalar ketma-ketligi" : (kind === "vast" ? "VAST" : "Yandex") + " reklamasini tekshirish", [
       el("iframe", { src: "/v/" + v.id + "?reklama=" + kind, allow: "autoplay; fullscreen", title: "Reklama sinovi" }), out, more,
-      kind === "yandex" ? el("p", { className: "small mute" }, "Yandex reklamani faqat o‘zi tasdiqlagan domenlarda beradi. Shuning uchun panelda chiqmasa ham, saytingizda chiqishi mumkin: oxirgi tekshiruvni saytda qiling.") : null]);
+      kind !== "vast" ? el("p", { className: "small mute" }, "Yandex reklamani faqat o‘zi tasdiqlagan domenlarda beradi. Shuning uchun panelda chiqmasa ham, saytingizda chiqishi mumkin: oxirgi tekshiruvni saytda qiling.") : null]);
   }
 
   // ---- sozlamalar ----------------------------------------------------------------------

@@ -856,9 +856,11 @@ def check_ads(new, old):
         url = str(v.get("url") or "").strip()
         if url and (len(url) > 3000 or not re.fullmatch(r"https://[^\s\"'<>]+", url)):
             raise ValueError("VAST havolasi https:// bilan boshlansin va ichida bo‘sh joy bo‘lmasin.")
-        out["vast"] = {"on": bool(v.get("on")), "url": url, "count": number(v.get("count") or 1, "Bir videoda necha marta", 1, 10)}
+        out["vast"] = {"on": bool(v.get("on")), "url": url, "pre": number(v.get("pre"), "Film boshida nechta", 0, 4), "mid": number(v.get("mid"), "Film davomida yana necha marta", 0, 10)}
         if out["vast"]["on"] and not url:
             raise ValueError("VAST reklamasini yoqish uchun havolani yozing.")
+        if out["vast"]["on"] and not out["vast"]["pre"] + out["vast"]["mid"]:
+            raise ValueError("VAST film boshida yoki davomida kamida bir marta chiqsin.")
     if "gap" in new:
         out["gap"] = number(new["gap"], "Reklamalar orasi, soniya", 5, 7200)
     return out
@@ -867,12 +869,14 @@ def check_ads(new, old):
 def player_ads():
     """Playerga beriladigan reklama: faqat yoqilganlari. Panelda chiqmaydi, u yerda "Tekshirib ko'rish" bilan sinaladi."""
     test = request.args.get("reklama") if is_admin() else None
-    if is_admin() and test not in ("yandex", "vast"):
+    if is_admin() and test not in ("yandex", "vast", "hammasi"):
         return {}
     ads, out = c.get_settings(g.db)["ads"], {}
     for kind, need in (("yandex", "page"), ("vast", "url")):
-        if ads[kind][need] and (test == kind if test else ads[kind]["on"]):
+        if ads[kind][need] and (test == kind or test in (None, "hammasi") and ads[kind]["on"]):
             out[kind] = {k: x for k, x in ads[kind].items() if k != "on"}
+    if test == "vast" and out:
+        out["vast"]["pre"] = 1                # bittasi tekshiriladi, ketma-ketlik "hammasi" bilan ko'riladi
     return {"roll": dict(out, gap=ads["gap"]), "test": bool(test)} if out else {}
 
 

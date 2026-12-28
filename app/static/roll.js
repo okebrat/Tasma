@@ -3,16 +3,17 @@
 window.TasmaRoll = function (o) {
   "use strict";
   var cfg = o.cfg, box = o.box, $ = function (id) { return document.getElementById(id); };
-  var layer = $("roll"), v = $("rollv"), link = $("rolllink"), slot = $("rollslot"), label = $("rolltext"), skipB = $("rollskip"), sound = $("rollsound"), big = $("rollplay");
+  var layer = $("roll"), v = $("rollv"), link = $("rolllink"), slot = $("rollslot"), label = $("rolltext"), skipB = $("rollskip"), counter = $("rollcount"), sound = $("rollsound"), big = $("rollplay");
   var SDK = "https://yandex.ru/ads/system/adsdk.js";
-  var on = false, now = null, shownAt = 0, askedAt = 0, vastShown = 0, keep = [];
+  var on = false, now = null, shownAt = 0, askedAt = 0, keep = [];
+  var steps = [], num = 0, limit = 99, mids = 0;               // shu tanaffusda: navbatdagilar, chiqqanlari, eng ko'pi; mids – film davomida chiqqan VAST
 
   // ---- qachon ko'rsatiladi ------------------------------------------------------
-  // Bir tanaffusda bitta reklama: avval Yandex, unda bo'lmasa VAST
+  // Boshida ketma-ket: avval Yandex, keyin VAST'lar. Film davomidagi tanaffusda bittasi: Yandex, unda bo'lmasa VAST
   var breaks = [];
   function plan(duration) {
     var i, n;
-    breaks = []; vastShown = 0;
+    breaks = []; mids = 0;
     function add(at, key, val) {
       var near = breaks.filter(function (b) { return Math.abs(b.at - at) < 60 && (b.at > 0) === (at > 0); })[0];
       if (!near) breaks.push(near = { at: at });
@@ -23,8 +24,9 @@ window.TasmaRoll = function (o) {
       if (cfg.yandex.every) for (i = 1; i <= 7 && i * cfg.yandex.every * 60 < duration - 60; i++) add(i * cfg.yandex.every * 60, "yandex", cfg.yandex.mid || cfg.yandex.pre || 0);
     }
     if (cfg.vast) {
-      n = Math.max(1, Math.min(cfg.vast.count, Math.floor(duration / (cfg.gap || 300))));
-      for (i = 0; i < n; i++) add(i * duration / n, "vast", true);
+      if (cfg.vast.pre) add(0, "vast", cfg.vast.pre);
+      n = Math.min(cfg.vast.mid + 1, Math.floor(duration / (cfg.gap || 300)));
+      for (i = 1; i < n; i++) add(i * duration / n, "vast", 1);
     }
     breaks.sort(function (a, b) { return a.at - b.at; });
   }
@@ -32,7 +34,7 @@ window.TasmaRoll = function (o) {
   // first: video endi boshlanyapti, yarmidan davom etsa ham boshidagi (pre-roll) reklama olinadi
   function due(t, first) {
     var hit = null;
-    if (on || (document.hidden && t > 0)) return null;
+    if (on || (document.hidden && !first)) return null;
     breaks.forEach(function (b) { if (!b.done && b.at <= t + 0.2) { b.done = true; hit = first && hit ? hit : b; } });
     if (hit && !o.test && Date.now() - shownAt < Math.min(60, cfg.gap || 60) * 1000) return null;   // qismlar tez almashtirilsa
     return hit;
@@ -43,23 +45,55 @@ window.TasmaRoll = function (o) {
   function clock(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60; }
   function pageUrl() { return document.referrer && document.referrer.indexOf(location.origin) ? document.referrer : (location.ancestorOrigins || [])[0] || location.href; }
   function clean() {
-    [link, label, skipB, sound, big].forEach(function (n) { n.hidden = true; });
+    [link, label, skipB, sound, big, counter].forEach(function (n) { n.hidden = true; });
     slot.textContent = ""; layer.classList.remove("wait");
     v.pause(); v.removeAttribute("src"); v.load();
   }
   function run(b, done) {
-    var steps = [];
+    var start = !b.at, y = cfg.yandex && b.yandex !== undefined, n = !cfg.vast ? 0 : start ? b.vast || 0 : +(mids < cfg.vast.mid);
     on = true; layer.hidden = false; layer.classList.add("wait"); box.classList.add("rolling");
-    if (cfg.yandex && b.yandex !== undefined) steps.push(function (cb) { yandex(b.yandex, cb); });
-    if (cfg.vast && vastShown < cfg.vast.count) steps.push(vast);
-    (function next() {
+    steps = []; num = 0; trail = []; limit = 99;
+    if (y) { steps.push({ go: function (cb) { yandex(b.yandex, cb); } }); if (start) limit = o.duration() > 600 ? 4 : 2; }   // Yandex qoidasi: 10 daqiqadan uzun videoda 4 tagacha, qisqasida 2 tagacha
+    while (n--) steps.push({ vast: true, go: vast });
+    count();
+    seen(function () { if (start) ask(); next(); });
+    function next() {
+      count();
       var step = steps.shift();
       if (!step) return end();
-      clean(); layer.classList.add("wait");
-      step(function (ok) { now = null; if (ok) { shownAt = Date.now(); end(); } else next(); });
-    })();
-    function end() { clean(); on = false; layer.hidden = true; box.classList.remove("rolling"); done(); }
+      clean(); layer.classList.add("wait"); layer.classList.toggle("many", num + 1 + steps.length > 1 && start);
+      step.go(function (ok) {
+        now = null;
+        if (ok) shownAt = Date.now();
+        if (ok && !start) { if (step.vast) mids++; steps = []; }
+        next();
+      }, step);
+    }
+    function end() { clean(); on = false; layer.hidden = true; layer.classList.remove("many"); box.classList.remove("rolling"); done(); }
   }
+  // Bosish boshqa oynani ochib yuborgan bo'lsa (saytdagi boshqa reklama), tomoshabin qaytguncha kutiladi
+  function seen(f) {
+    if (!document.hidden) return f();
+    document.addEventListener("visibilitychange", function g() { if (!document.hidden) { document.removeEventListener("visibilitychange", g); f(); } });
+  }
+  // Boshidagi VAST'lar oldindan, birin-ketin so'raladi: orada kutish bo'lmaydi va jami nechtaligi ma'lum turadi.
+  // Tarmoq biriga "yo'q" desa, keyingilari so'ralmaydi va hisobdan chiqadi
+  function ask() {
+    var prev = null;
+    steps.forEach(function (s) {
+      if (!s.vast) return;
+      s.ad = prev = prev ? prev.then(load) : load();
+      s.ad.catch(function (e) { var i = steps.indexOf(s); if (i >= 0) { steps.splice(i, 1); tell(e); count(); } });
+    });
+  }
+  function load() { return find(cfg.vast.url, 0, { imp: [], err: [], clicks: [], track: [] }); }
+  function tell(e) { if (!e.told) { e.told = true; report("vast", false, e.message); } }
+  function count() {
+    while (steps.length && num + steps.length > limit) steps.pop();
+    var all = num + steps.length;
+    counter.textContent = "Reklama" + (all > 1 ? " " + num + "/" + all : "");
+  }
+  function begin() { num++; count(); counter.hidden = !layer.classList.contains("many"); }
   // Ovoz bilan boshlashga brauzer ruxsat bermasa, ovozsiz boshlanadi va "Ovozni yoqish" tugmasi chiqadi
   function start() {
     v.volume = o.video.volume; v.muted = o.video.muted;
@@ -87,10 +121,12 @@ window.TasmaRoll = function (o) {
     }));
   }
   function yandex(imp, cb) {
-    var y = cfg.yandex, ctrl = null, over = false, shown = false, r = box.getBoundingClientRect(), len = o.duration();
+    var y = cfg.yandex, ctrl = null, over = false, shown = false, was = num, r = slot.getBoundingClientRect(), len = o.duration();
+    if (r.height < 180 && box.clientHeight >= 180) { layer.classList.remove("many"); r = slot.getBoundingClientRect(); }   // kichik playerda yo'lakka joy yo'q
     function finish(ok, text) {
       if (over) return;
       over = true; clearTimeout(slow); clearTimeout(cap);
+      if (!ok) num = was;
       report("yandex", ok, text); cb(ok);
     }
     function quit(text) { var c = ctrl; finish(shown, text); if (c) try { c.stopAd(); } catch (e) {} }
@@ -111,7 +147,7 @@ window.TasmaRoll = function (o) {
       v.volume = o.video.volume; v.muted = o.video.muted;
       ctrl = store.createPlaybackController(v, slot);
       ["AdStarted", "AdPodStarted", "AdPodImpression"].forEach(function (e) {
-        ctrl.subscribe(e, function () { if (e === "AdStarted") begun = begun || Date.now(); else shown = true; layer.classList.remove("wait"); });
+        ctrl.subscribe(e, function () { if (over) return; if (e === "AdStarted") begun = begun || Date.now(); else shown = true; if (e === "AdPodStarted") begin(); layer.classList.remove("wait"); });
       });
       ctrl.subscribe("AdStopped", function () { shown = shown || (begun && Date.now() - begun > 3000); finish(shown, shown ? "Reklama ko‘rsatildi" : "Yandex reklama bermadi"); });
       now = { toggle: function () { v.paused ? ctrl.resumeAd() : ctrl.pauseAd(); } };
@@ -215,11 +251,10 @@ window.TasmaRoll = function (o) {
     return Promise.resolve(got);
   }
 
-  function vast(cb) {
+  function vast(cb, step) {
     var over = false;
-    trail = [];
-    find(cfg.vast.url, 0, { imp: [], err: [], clicks: [], track: [] }).then(function (ad) { if (!over) play(ad, 0); }, function (e) { finish(false, e.message); });
-    function finish(ok, msg) { if (over) return; over = true; if (ok) vastShown++; report("vast", ok, msg); cb(ok); }
+    (step.ad || load()).then(function (ad) { play(ad, 0); }, function (e) { over = true; tell(e); cb(false); });
+    function finish(ok, msg) { if (over) return; over = true; report("vast", ok, msg); cb(ok); }
 
     function play(ad, n) {
       var shown = false, still = 0, last = -1, fired = {}, gone = false, holds = [];
@@ -238,7 +273,7 @@ window.TasmaRoll = function (o) {
       function skipAt() { return ad.skip ? secs(ad.skip, len()) : null; }
       function paint() {
         var d = len(), t = v.currentTime, s = skipAt();
-        label.textContent = "Reklama" + (d ? " " + clock(d - t) : "");
+        label.textContent = (counter.hidden ? "Reklama " : "") + (d ? clock(d - t) : "");
         if (s !== null && s < d) {
           skipB.hidden = false; skipB.disabled = t < s;
           skipB.textContent = t < s ? "O‘tkazib yuborish: " + Math.ceil(s - t) : "O‘tkazib yuborish";
@@ -246,7 +281,7 @@ window.TasmaRoll = function (o) {
       }
       listen("playing", function () {
         layer.classList.remove("wait"); big.hidden = true; label.hidden = false;
-        if (!shown) { shown = true; beacon(ad.imp); once("creativeView"); once("start"); if (v.muted) hit("mute"); } else hit("resume");
+        if (!shown) { shown = true; begin(); beacon(ad.imp); once("creativeView"); once("start"); if (v.muted) hit("mute"); } else hit("resume");
         if (ad.click) { link.href = macros(ad.click); link.hidden = false; }
         paint();
       });

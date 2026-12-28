@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.6.1
+
+- Film boshida reklamalar ketma-ket chiqadi: avval Yandex, keyin bir nechta VAST. Tepasida "Reklama 1/3", "2/3" deb sanab turadi
+- VAST uchun ikkita alohida son: film boshida nechta va film davomida yana necha marta
+- "Ketma-ketlikni ko'rish" tugmasi: panelda hammasini birga sinab, har birining natijasini ko'rsatadi
+- Birinchi bosishda saytdagi boshqa skript yangi oyna ochsa, boshidagi reklama yo'qolmaydi: tomoshabin qaytguncha kutadi
+
 ## 1.6.0
 
 - Havola orqali yuklash: faylni server o'zi yuklab oladi, sahifani yopsangiz ham davom etadi. Bir nechta havolani birdaniga qo'yish mumkin, seriallarga ham ishlaydi

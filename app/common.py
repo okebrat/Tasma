@@ -81,9 +81,10 @@ DEFAULTS = {
     "update_check": None,
     "copies": 1,                         # doimiy nusxa nechta node'da turadi, 0 = hammasida, -1 = faqat kesh
     "main_role": "backup",               # panel serveri: backup | stream | none
-    # Playerdagi reklama. yandex: РСЯ (Video Ads SDK), vast: istalgan tarmoqning VAST havolasi, gap: VAST reklamalari orasi, soniya
+    # Playerdagi reklama. yandex: РСЯ (Video Ads SDK), vast: istalgan tarmoqning VAST havolasi, pre: film boshida ketma-ket nechta,
+    # mid: film davomida yana necha marta, gap: ular orasi, soniya
     "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
-            "vast": {"on": False, "url": "", "count": 1}, "gap": 300},
+            "vast": {"on": False, "url": "", "pre": 1, "mid": 0}, "gap": 300},
     "password": "",
 }
 
@@ -117,6 +118,9 @@ def get_settings(con):
     for r in con.execute("SELECT key,value FROM settings"):
         if r["key"] in out:
             out[r["key"]] = json.loads(r["value"])
+    v = out["ads"]["vast"]
+    if "count" in v:                          # 1.6.0 gacha: bir videoda jami necha marta, birinchisi boshida
+        v["pre"], v["mid"] = 1, max(0, v.pop("count") - 1)
     return out
 
 

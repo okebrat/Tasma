@@ -68,19 +68,20 @@ def run(check, wait, open_site, save, mp4):
     now = lambda f: f.evaluate("() => document.querySelector('#video').currentTime")
     stopped = lambda f: f.evaluate("() => document.querySelector('#video').paused")
     rolling = lambda f: f.locator("#player.rolling").count() == 1
-    VAST = lambda name, n=1: {"on": True, "url": AD + "/" + name + "?r={random}&u=[PAGEURL]", "count": n}
+    VAST = lambda name, pre=1, mid=0: {"on": True, "url": AD + "/" + name + "?r={random}&u=[PAGEURL]", "pre": pre, "mid": mid}
     Y = {"on": True, "page": "123456", "category": "0", "pre": "1", "mid": "", "every": ""}
 
     # ---- panel qoidalari
-    check("reklama: noto‘g‘ri havola rad etildi", "https://" in (save({"vast": {"on": True, "url": "salom", "count": 1}}).get("error") or ""))
+    check("reklama: noto‘g‘ri havola rad etildi", "https://" in (save({"vast": {"on": True, "url": "salom", "pre": 1}}).get("error") or ""))
+    check("reklama: hech qayerda chiqmaydigan VAST rad etildi", "kamida bir marta" in (save({"vast": VAST("inline", 0)}).get("error") or ""))
     check("reklama: raqamsiz yoqilmaydi", "partnerId" in (save({"yandex": dict(Y, page="")}).get("error") or ""))
     check("reklama: boshqa sahifaning bloki rad etildi", "Page ID" in (save({"yandex": dict(Y, pre="R-V-999-1")}).get("error") or ""))
 
     # ---- VAST: o'ram orqali, boshida va o'rtasida
-    check("reklama: VAST saqlandi", save({"vast": VAST("wrap", 3), "yandex": dict(Y, on=False), "gap": 10}).get("ok"))
+    check("reklama: VAST saqlandi", save({"vast": VAST("wrap", 1, 2), "yandex": dict(Y, on=False), "gap": 10}).get("ok"))
     pg, fr, hits = site()
     fr.click("#big")
-    check("VAST: film oldidan chiqdi, film kutib turibdi", wait(lambda: rolling(fr) and "Reklama 0:0" in fr.inner_text("#rolltext"), 15) and stopped(fr) and now(fr) < 0.1, (fr.inner_text("#roll"), hits))
+    check("VAST: film oldidan chiqdi, film kutib turibdi", wait(lambda: rolling(fr) and "Reklama 0:0" in fr.inner_text("#rolltext"), 15) and not fr.locator("#rollcount").is_visible() and stopped(fr) and now(fr) < 0.1, (fr.inner_text("#roll"), hits))
     check("VAST: playerning o‘z tugmalari yashirin", not fr.locator("#bar").is_visible() and not fr.locator("#top").is_visible())
     check("VAST: ko‘rsatish hisoblandi", wait(lambda: count(hits, "imp") == count(hits, "wimp") == count(hits, "start") == 1, 5) and "CACHEBUSTING" not in " ".join(hits), hits)
     check("VAST: har bir serverdan faqat bir marta so‘raldi", hits.count("so‘rov/wrap") == hits.count("so‘rov/inline") == 1, hits)
@@ -138,19 +139,63 @@ def run(check, wait, open_site, save, mp4):
     check("  keyin film boshlandi", wait(lambda: not rolling(fr) and now(fr) > 0.5, 20))
     pg.context.close()
 
+    # ---- boshida ketma-ket: "Reklama 1/3", 2/3, 3/3
+    def row(fr):
+        """Film boshlanguncha hisoblagich nimalarni ko'rsatdi va film shu payt kutib turdimi."""
+        seen, still, end = [], True, time.time() + 60
+        while time.time() < end and (rolling(fr) or now(fr) < 0.3):
+            s = fr.evaluate("() => { var c = document.getElementById('rollcount'); return [c.hidden ? '' : c.textContent, document.querySelector('#video').paused, document.getElementById('player').classList.contains('rolling')]; }")
+            if s[0] and (not seen or seen[-1] != s[0]):
+                seen.append(s[0])
+            still = still and (s[1] or not s[2])
+            time.sleep(0.15)
+        return seen, still and not rolling(fr)
+    three = ["Reklama 1/3", "Reklama 2/3", "Reklama 3/3"]
+    save({"yandex": Y, "vast": VAST("inline", 2)})
+    pg, fr, hits = site(long=1200)
+    fr.click("#big")
+    wait(lambda: fr.locator("#ytest").is_visible() and fr.locator("#rollcount").is_visible(), 15)
+    over = fr.evaluate("() => ['rollslot', 'rollv'].map(function (i) { return Math.round(document.getElementById(i).getBoundingClientRect().top - document.getElementById('rollcount').getBoundingClientRect().bottom) })")
+    check("ketma-ket: hisoblagich Yandex reklamasining ustiga chiqmaydi", over == [0, 0], over)
+    got = row(fr)
+    check("ketma-ket: Yandex, VAST, VAST, keyin film", got == (three, True) and wait(lambda: count(hits, "imp") == count(hits, "complete") == 2, 5) and count(hits, "so‘rov/inline") == 2, (got, hits))
+    pg.context.close()
+    save({"vast": VAST("inline", 4)})
+    pg, fr, hits = site(long=True)
+    fr.click("#big")
+    got = row(fr)
+    check("ketma-ket: 10 daqiqagacha bo‘lgan videoda jami 2 ta", got == (["Reklama 1/2", "Reklama 2/2"], True) and count(hits, "imp") == count(hits, "so‘rov/inline") == 1, (got, hits))
+    pg.context.close()
+    save({"vast": VAST("bosh", 3)})
+    pg, fr, hits = site(long=1200)
+    fr.click("#big")
+    got = row(fr)
+    check("ketma-ket: VAST’da reklama yo‘q, bir marta so‘raldi, Yandex’dan keyin film", got[1] and got[0][-1:] == ["Reklama"] and count(hits, "so‘rov/bosh") == 1, (got, hits))
+    pg.context.close()
+    save({"yandex": dict(Y, on=False), "vast": VAST("inline", 2)})
+    pg, fr, hits = site(phone=True)
+    fr.evaluate("() => { window.__hid = true; Object.defineProperty(document, 'hidden', { get: function () { return window.__hid; } }) }")
+    fr.tap("#big")
+    time.sleep(1.5)
+    check("bosishda boshqa oyna ochilsa, reklama ham, film ham kutadi", rolling(fr) and stopped(fr) and not hits, hits)
+    fr.evaluate("() => { window.__hid = false; document.dispatchEvent(new Event('visibilitychange')) }")
+    got = row(fr)
+    check("qaytganda ikkala VAST ham chiqdi", got == (["Reklama 1/2", "Reklama 2/2"], True) and wait(lambda: count(hits, "imp") == 2, 5), (got, hits))
+    pg.context.close()
+
     # ---- haqiqiy kutubxona, Yandex'ning ochiq sinov raqami bilan: reklama kelishi shart emas, film esa albatta boshlansin
     if os.environ.get("CI"):
-        save({"yandex": dict(Y, page="291193", pre=""), "vast": dict(VAST("inline"), on=False)})
-        pg, fr, hits = site(long=True, sdk=None)
+        save({"yandex": dict(Y, page="291193", pre=""), "vast": VAST("inline")})
+        pg, fr, hits = site(long=1200, sdk=None)
         fr.click("#big")
-        steps, end = [], time.time() + 90
+        steps, end = [], time.time() + 130
         while time.time() < end and (rolling(fr) or now(fr) < 0.5):   # Yandex reklamani rus tilidagi brauzerga beradi
-            s = fr.evaluate("() => [!!(window.ya && ya.videoAd), document.getElementById('roll').className, document.getElementById('rollslot').childElementCount, Math.floor(document.getElementById('rollv').currentTime), document.querySelector('#video').paused]")
+            s = fr.evaluate("() => [!!(window.ya && ya.videoAd), document.getElementById('roll').className, document.getElementById('rollcount').hidden ? '' : document.getElementById('rollcount').textContent, document.getElementById('rollslot').childElementCount, Math.floor(document.getElementById('rollv').currentTime), document.querySelector('#video').paused]")
             if not steps or steps[-1] != s:
                 steps.append(s)
             time.sleep(0.3)
-        print("::notice title=Haqiqiy Yandex SDK::[yuklandi, holat, tugmalar, reklama soniyasi, film kutyapti]: %s" % steps)
-        check("haqiqiy Yandex SDK bilan film boshlandi", not rolling(fr) and now(fr) > 0.5, steps)
+        print("::notice title=Haqiqiy Yandex SDK::[yuklandi, holat, hisoblagich, tugmalar, reklama soniyasi, film kutyapti]: %s" % steps)
+        check("haqiqiy Yandex SDK bilan: keyin VAST, keyin film", not rolling(fr) and now(fr) > 0.5 and count(hits, "imp") == 1, steps)
         pg.context.close()
 
     # ---- telefon
@@ -200,6 +245,23 @@ def panel(check, wait, pg):
               and "reklama.test: VAST 3.0" in pg.inner_text("#rolltrail"), (pg.inner_text("#rollresult"), pg.inner_text("#rolltrail")))
         pg.click("#sheet >> text=Yopish")
         pg.wait_for_selector("#r-vast-url")
+    pg.fill("#r-vast-url", AD + "/inline")
+    pg.fill("#r-vast-pre", "2")
+    pg.fill("#r-vast-mid", "3")
+    pg.click("#roll-vast input[type=checkbox]")
+    check("panel: boshida 2 ta, davomida 3 marta saqlandi", wait(lambda: saved()["vast"] == {"on": True, "url": AD + "/inline", "pre": 2, "mid": 3}, 5), saved())
+    pg.click("text=Ketma-ketlikni ko‘rish")
+    pg.frame_locator("#sheet iframe").locator("#big").wait_for()
+    fr = next(f for f in pg.frames if "reklama=hammasi" in f.url)
+    wait(lambda: fr.evaluate("() => document.querySelector('#cover').style.backgroundImage") != "", 10)
+    fr.click("#big")
+    check("panel: ketma-ketlikda ikkalasining natijasi", wait(lambda: pg.locator("#rolltrail li.good").count() == 2, 30), pg.inner_text("#rolltrail"))
+    pg.click("#sheet >> text=Yopish")
+    pg.wait_for_selector("#r-vast-url")
+    pg.uncheck("#roll-vast input[type=checkbox]")
+    wait(lambda: "O‘chiq" in pg.inner_text("#roll-vast"), 5)
     pg.fill("#r-vast-url", "")
+    pg.fill("#r-vast-pre", "1")
+    pg.fill("#r-vast-mid", "")
     pg.click("#roll-vast >> text=Saqlash")
-    check("panel: havola tozalandi", wait(lambda: saved()["vast"] == {"on": False, "url": "", "count": 1}, 5), saved())
+    check("panel: havola tozalandi", wait(lambda: saved()["vast"] == {"on": False, "url": "", "pre": 1, "mid": 0}, 5), saved())

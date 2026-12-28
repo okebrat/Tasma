@@ -430,7 +430,7 @@ def main():
                                     **({"has_touch": True, "is_mobile": True} if phone else {}), **({"locale": "ru-RU", "timezone_id": "Europe/Moscow"} if sdk is None else {}))
             hits = ads.fake(x, spot, sdk)
             if long:                                       # Yandex 2 daqiqadan qisqa videoda so'ralmaydi
-                x.route(VIDEO + "/v/" + v["id"], lambda r: (lambda q: r.fulfill(response=q, body=re.sub(r'"duration": ?[\d.]+', '"duration": 600', q.text())))(r.fetch()))
+                x.route(VIDEO + "/v/" + v["id"], lambda r: (lambda q: r.fulfill(response=q, body=re.sub(r'"duration": ?[\d.]+', '"duration": %d' % (600 if long is True else long), q.text())))(r.fetch()))
             g = x.new_page()
             g.goto("http://film.test:9000/v.html")
             fr = wait(lambda: (g.evaluate("() => 1"), [f for f in g.frames if "/v/" in f.url])[1], 10)[0]
