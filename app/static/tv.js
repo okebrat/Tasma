@@ -11,19 +11,21 @@ window.TasmaTv = function (o) {
   var api = { air: false, on: function () { return active; } };
 
   // ---- AirPlay ------------------------------------------------------------------
-  // hls.js ijro etayotgan videoni televizor ololmaydi. Shuning uchun Safari'ga oddiy HLS manzil ham beriladi (spare),
-  // televizor ulangach esa player o'sha manzilga o'tadi va uzilguncha shunda qoladi (air)
+  // hls.js ijro etayotgan videoni televizor ololmaydi. Shuning uchun tugma bosilganda Safari'ga oddiy HLS manzil ham beriladi,
+  // televizor ulangach esa player o'sha manzilga o'tadi va uzilguncha shunda qoladi (air). Bosilmasa, hech narsa o'zgarmaydi
   var extra = null;
-  api.spare = function (src) {
-    if (!safari) return;
+  function spare() {
+    var src = o.src();
     if (extra) extra.remove();
+    extra = null;
+    if (!src) return;
     extra = document.createElement("source"); extra.type = "application/x-mpegURL"; extra.src = src;
     video.disableRemotePlayback = false; video.appendChild(extra);
-  };
+  }
   api.plain = function () { if (extra) extra.remove(); extra = null; if (safari) video.disableRemotePlayback = false; };
   if (safari) {
     btn.innerHTML = ICON.air; btn.hidden = false;
-    btn.onclick = function () { video.webkitShowPlaybackTargetPicker(); };
+    btn.onclick = function () { spare(); video.webkitShowPlaybackTargetPicker(); };
     video.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", function () {
       var now = !!video.webkitCurrentPlaybackTargetIsWireless;
       if (now === api.air) return;

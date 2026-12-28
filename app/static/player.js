@@ -30,6 +30,7 @@
   // ---- televizor (tv.js): AirPlay va Chromecast. Uzatilayotganda pastdagi tugmalar televizorni boshqaradi ----
   var lastT = 0, tv = window.TasmaTv ? TasmaTv({
     video: video, btn: $("tv"), time: function () { return video.currentTime || resumeAt; },
+    src: function () { return hls && info ? info.src : ""; },
     air: function (on) {                                    // AirPlay ulandi yoki uzildi: ijro shu joyidan davom etadi
       var play = !video.paused || wantPlay;
       resumeAt = video.currentTime || lastT || resumeAt;
@@ -44,7 +45,7 @@
     },
     fail: function (at) { $("tvbox").hidden = true; resumeAt = at; note("Televizor bu videoni ocha olmadi. Shu yerda davom ettirish mumkin."); },
     changed: function () { tvDraw(); state(); paint(); sound(); drawButtons(); }, ended: over
-  }) : { on: function () { return false; }, spare: function () {}, plain: function () {}, look: function () {} };
+  }) : { on: function () { return false; }, plain: function () {}, look: function () {} };
   function tvDraw() {
     $("tvbox").hidden = !tv.on();
     if (tv.on()) $("tvbox").textContent = "“" + tv.name() + "” " + (tv.busy() ? "ulanyapti…" : "ekranida ko‘rsatilyapti");
@@ -173,7 +174,6 @@
       hls.on(Hls.Events.LEVEL_SWITCHED, drawButtons);
       hls.on(Hls.Events.FRAG_BUFFERED, function () { refreshes = trouble = 0; });
       hls.on(Hls.Events.ERROR, onError);
-      hls.on(Hls.Events.MEDIA_ATTACHED, function () { tv.spare(src); });
       hls.loadSource(src);
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
