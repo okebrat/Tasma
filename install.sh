@@ -13,6 +13,7 @@ APP=/opt/tasma; ETC=/etc/tasma; DATA=/var/lib/tasma
 HLSJS=1.7.5; HLSJS_SHA=maQwL8IULTbCIas0qIoIBO/h9GcLRCDajipxL0932Fo=
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+step() { if [ -n "${TASMA_JOB:-}" ]; then tasma update-step "$@" || true; fi; }   # paneldagi yangilash chizig'i
 die() { trap - ERR; echo "$*" >&2; exit 1; }
 sha() { openssl dgst -sha256 -binary "$1" | base64; }
 
@@ -103,6 +104,7 @@ main() {
   fi
 
   say "1/5 Kerakli dasturlar o‘rnatilmoqda"
+  step 32 45 "Kerakli dasturlar tekshirilyapti"
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   local apt=(apt-get -y -o DPkg::Lock::Timeout=600)
   local p need=() pkgs=(nginx python3 certbot curl ca-certificates iproute2 openssl)
@@ -124,6 +126,7 @@ main() {
   [[ "$mods" == *http_secure_link_module* ]] || die "nginx’da secure_link moduli topilmadi."
 
   say "2/5 Dastur fayllari joylanmoqda"
+  step 45 58 "Yangi fayllar joylanyapti"
   local here="" tmp=""
   if [ -n "${BASH_SOURCE[0]:-}" ]; then here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); fi
   if [ -z "$here" ] || [ ! -f "$here/app/app.py" ]; then
@@ -170,6 +173,7 @@ main() {
   echo '$nrconf{override_rc}{qr(^tasma-(worker|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
 
   say "3/5 Xizmatlar yoqilmoqda"
+  step 58 80 "Tasma qayta ishga tushyapti"
   local pass=""
   if [ "$role" = main ] && { [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; }; then pass=$(tasma password | sed 's/.*: //'); fi
   systemctl daemon-reload
@@ -191,6 +195,7 @@ main() {
   fi
 
   say "5/5 Tekshirilmoqda"
+  step 80 98 "Hammasi ishlayotgani tekshirilyapti"
   local good=1 ip url
   if [ "$role" = main ]; then for _ in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done; fi
   tasma test || good=""

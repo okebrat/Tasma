@@ -215,9 +215,10 @@ get_ssl() {
 }
 
 # Panel root huquqisiz ishlaydi: domenni faylga yozadi, bu yerda u qayta tekshirilib, ulanadi
-job_status() { # job_status domain|update HOLAT QIYMAT XABAR
+job_status() { # job_status domain|update HOLAT QIYMAT XABAR [FOIZ KEYINGI_FOIZ ORQAGA]
   mkdir -p /run/tasma
-  printf '{"state":"%s","domain":"%s","message":"%s","at":%s}\n' "$2" "$3" "${4:-}" "$(date +%s)" > "/run/tasma/$1.new"
+  printf '{"state":"%s","domain":"%s","message":"%s","at":%s,"percent":%d,"until":%d,"back":%s}\n' \
+    "$2" "$3" "${4:-}" "$(date +%s)" "${5:-0}" "${6:-0}" "${7:-false}" > "/run/tasma/$1.new"
   chmod 644 "/run/tasma/$1.new"; mv "/run/tasma/$1.new" "/run/tasma/$1.json"
 }
 domain_status() { job_status domain "$@"; }
@@ -294,20 +295,26 @@ restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joy
   wait_web && /usr/local/bin/tasma test
 }
 
+# Paneldagi yangilash chizig'i. install.sh ham shu orqali xabar beradi, qo'lda yangilanganda jim turadi
+step() { [ -z "${TASMA_JOB:-}" ] || job_status update running "" "$3" "$1" "$2" "${4:-false}"; }
+
 run_update() { # run_update [PAPKA] : papka berilmasa, GitHub'dan
   local from="${1:-}" ref="${TASMA_REF:-main}" tmp=""
   exec 9>/run/lock/tasma-update.lock
   flock -n 9 || { WHY="Yangilash allaqachon ketyapti."; return 1; }
   if [ -z "$from" ]; then
+    step 3 20 "Yangi versiya yuklab olinyapti"
     tmp=$(mktemp -d); from="$tmp"
     if ! curl -fsSL --retry 3 "https://github.com/okebrat/Tasma/archive/$ref.tar.gz" | tar -xz --strip-components=1 -C "$tmp"; then
       rm -rf "$tmp"; WHY="Yangi versiyani GitHub’dan yuklab bo‘lmadi. Hech narsa o‘zgarmadi."; return 1
     fi
   fi
+  step 20 32 "Zaxira nusxa olinyapti"
   if ! make_backup; then rm -rf "$tmp"; WHY="Zaxira nusxa olinmadi (diskda joy bormi?). Hech narsa o‘zgarmadi."; return 1; fi
   if TASMA_STRICT=1 bash "$from/install.sh" </dev/null 9>&-; then rm -rf "$tmp"; return 0; fi
   rm -rf "$tmp"
   echo; echo "Yangi versiya ishlamadi, avvalgisi qaytarilmoqda: $BK"
+  step 50 98 "Yangi versiya ishlamadi, avvalgisi qaytarilyapti" true
   if restore_backup "$BK" 9>&-; then WHY="Yangi versiya tekshiruvdan o‘tmadi, avvalgisi qaytarildi. Videolar va sozlamalar joyida."
   else WHY="Yangi versiya ishlamadi, avvalgisi ham to‘liq tiklanmadi. Zaxira nusxa: $BK"; fi
   return 1
@@ -316,7 +323,8 @@ run_update() { # run_update [PAPKA] : papka berilmasa, GitHub'dan
 update_request() {
   mkdir -p /run/tasma; rm -f "$DATA/update.request"
   trap 'job_status update error "" "Yangilash uzilib qoldi. Batafsil: serverda sudo tasma logs"' EXIT
-  job_status update running ""
+  export TASMA_JOB=1
+  step 1 3 "Yangilash boshlandi"
   if run_update; then job_status update ok "$(cat "$APP/VERSION")"; else job_status update error "" "$WHY"; fi
   trap - EXIT
 }
@@ -348,6 +356,7 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   update)
     if run_update "${2:-}"; then echo "Yangilandi: $(cat "$APP/VERSION")"; else echo; echo "$WHY"; exit 1; fi ;;
   update-request) update_request ;;
+  update-step) step "${2:-0}" "${3:-0}" "${4:-}" ;;
   rollback)
     last=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort | tail -1)
     [ -n "$last" ] || { echo "Zaxira nusxa yo'q."; exit 1; }

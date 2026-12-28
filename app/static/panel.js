@@ -510,6 +510,30 @@
 
   // ---- yangilash --------------------------------------------------------------------------
   var U = null, upd = { busy: false, error: "", text: "" };
+  // Server bosqich foizini yuboradi, chiziq esa keyingi bosqichgacha sekin yurib turadi: panel qayta ishga tushayotganda ham qotmaydi
+  var prog = null;
+  function setProg(job) {
+    var from = job.percent || 1, to = job.until || from;
+    if (prog && prog.from === from && prog.back === !!job.back) return;
+    prog = { from: from, to: to, at: Date.now(), text: job.message || "Yangilanyapti", back: !!job.back, last: prog && prog.back === !!job.back ? prog.last : 0 };
+  }
+  function progNow() {
+    return prog.last = Math.max(prog.last, prog.from + (prog.to - prog.from) * (1 - Math.exp((prog.at - Date.now()) / 9000)));
+  }
+  function progBar() {
+    var p = Math.floor(progNow()), i = el("i"); i.style.width = p + "%";
+    return el("div", { id: "updbar", className: "updbar" + (prog.back ? " back" : p >= 100 ? " done" : "") },
+      el("div", {}, el("span", { role: "status" }, prog.text), el("b", {}, p + "%")),
+      el("div", { className: "track", role: "progressbar", "aria-label": "Yangilash", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": p }, i));
+  }
+  setInterval(function () {
+    var box = $("updbar"); if (!box || !prog) return;
+    var p = Math.floor(progNow());
+    box.className = "updbar" + (prog.back ? " back" : p >= 100 ? " done" : "");
+    if (box.querySelector("span").textContent !== prog.text) box.querySelector("span").textContent = prog.text;
+    box.querySelector("b").textContent = p + "%"; box.querySelector("i").style.width = p + "%";
+    box.querySelector(".track").setAttribute("aria-valuenow", p);
+  }, 250);
   function loadUpdate(fresh) { return api("GET", "/api/update" + (fresh ? "?fresh=1" : "")).then(function (d) { U = d; if (d.job.state === "running" && !upd.busy) follow(0); draw(); return d; }); }
   function updateNote() {
     return U && U.newer ? el("div", { className: "note" }, el("span", {}, "Yangi versiya bor: " + U.latest), el("a", { href: "#sozlamalar" }, "Ko‘rish")) : null;
@@ -520,8 +544,8 @@
       el("p", { className: "small mute" }, "Sizda Tasma " + U.version + (U.newer ? " o‘rnatilgan." : U.error ? "." : ", bu eng yangisi.")),
       U.newer && U.notes.length ? el("ul", { className: "notes" }, U.notes.map(function (n) { return el("li", {}, n); })) : null,
       U.newer ? el("p", { className: "small mute" }, "Videolar, seriallar, domenlar va parol joyida qoladi. Avval zaxira nusxa olinadi, yangi versiya ishlamasa, avvalgisi o‘zi qaytadi.") : null,
-      (upd.error || U.error) && el("p", { className: "err small", role: "alert" }, upd.error || U.error), upd.text && el("p", { role: "status" }, upd.text),
-      el("div", { className: "btns" }, U.newer ? btn(upd.busy ? "Yangilanyapti…" : "Yangilash", startUpdate, "main", { disabled: upd.busy })
+      (upd.error || U.error) && el("p", { className: "err small", role: "alert" }, upd.error || U.error),
+      upd.busy && prog ? [progBar(), el("p", { className: "small mute" }, "Bir-ikki daqiqa davom etadi. Ko‘rilayotgan videolar uzilmaydi.")] : el("div", { className: "btns" }, U.newer ? btn("Yangilash", startUpdate, "main")
         : btn("Yangi versiyani tekshirish", function () { loadUpdate(true).then(function (d) { if (!d.newer && !d.error) toast("Sizda eng yangi versiya"); draw(true); }).catch(function (e) { toast(e.message); }); })));
   }
   function startUpdate() {
@@ -530,13 +554,15 @@
     api("POST", "/api/update").then(function () { follow(before); }).catch(function (e) { upd.error = e.message; draw(true); });
   }
   async function follow(before) {
-    upd = { busy: true, error: "", text: "Yangilanyapti. Bir-ikki daqiqa davom etadi, sahifani yopmang." }; draw(true);
+    prog = null; setProg({ percent: 1, until: 3, message: "Yangilash boshlandi" });
+    upd = { busy: true, error: "", text: "" }; draw(true);
     var end = Date.now() + 1200000, r, d;
     while (Date.now() < end) {
-      await new Promise(function (ok) { setTimeout(ok, 3000); });
+      await new Promise(function (ok) { setTimeout(ok, 1000); });
       try { r = await fetch("/api/update", { cache: "no-store" }); if (!r.ok) continue; d = await r.json(); } catch (e) { continue; }
+      if (d.job.state === "running" && d.job.percent) setProg(d.job);
       if (d.job.state === "running" || !(d.job.at > before)) continue;
-      if (d.job.state === "ok") { upd.text = "Tayyor: Tasma " + d.version; draw(true); setTimeout(function () { location.reload(); }, 1500); return; }
+      if (d.job.state === "ok") { setProg({ percent: 100, until: 100, message: "Tayyor: Tasma " + d.version }); setTimeout(function () { location.reload(); }, 1500); return; }
       U = d; upd = { busy: false, text: "", error: d.job.message || "Yangilash tugamadi. Serverda “sudo tasma logs” sababini ko‘rsatadi." }; draw(true); return;
     }
     upd = { busy: false, text: "", error: "Yangilash juda uzoq davom etdi. Serverda “sudo tasma logs” sababini ko‘rsatadi." }; draw(true);

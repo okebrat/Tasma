@@ -318,6 +318,25 @@ def main():
         check("m3u8 ruxsatli domenga ochiq", r.status == 200 and "#EXT-X-MEDIA" in r.text() and re.search(r"/hls/", r.url) is not None, (r.status, r.url[:90]))
         c.close()
 
+        # ---- telefon: ekranga tegilsa boshqaruv chiqadi, o'rtadagi katta tugma pauza qiladi
+        m = browser.new_context(ignore_https_errors=True, viewport={"width": 390, "height": 640}, has_touch=True, is_mobile=True)
+        pg = m.new_page()
+        pg.goto("http://film.test:9000/v.html")
+        fr = wait(lambda: [f for f in pg.frames if "/v/" in f.url] or None, 10)[0]
+        stopped = lambda: fr.evaluate("() => document.querySelector('video').paused")
+        fr.tap("#big")
+        check("telefon: ijro boshlandi", wait(lambda: fr.evaluate(TIME) > 1, 30), fr.evaluate(TIME))
+        check("telefon: tugmalar o‘zi yashirindi", wait(lambda: fr.locator("#player.idle").count(), 10))
+        time.sleep(0.4)
+        fr.tap("video", position={"x": 195, "y": 280})
+        time.sleep(0.4)
+        check("telefon: o‘rtada pauza tugmasi chiqdi", not stopped() and not fr.locator("#player.idle").count() and fr.get_attribute("#big", "aria-label") == "Pauza")
+        fr.tap("#big")
+        check("telefon: pauza bo‘ldi", wait(stopped, 5) and fr.get_attribute("#big", "aria-label") == "Ko‘rish")
+        fr.tap("#big")
+        check("telefon: davom etdi", wait(lambda: not stopped(), 5))
+        m.close()
+
         # ---- serial: tomoshabin qismni o'zi tanlaydi
         pg, fr = site("http://film.test:9000/s.html")
         sub = lambda: fr.inner_text("#sub")
@@ -363,6 +382,19 @@ def main():
             check("yangi versiya ko‘rindi", wait(lambda: os.environ["UPDATE_TO"] in panel.inner_text("#version"), 20), panel.inner_text("main")[:300])
             panel.click("#version button.main")
             done = lambda: panel.evaluate("async () => { try { const r = await fetch('/api/update'); return r.ok ? r.json() : null } catch (e) { return null } }") or {}
+            seen = []
+
+            def bar():
+                try:
+                    t = panel.evaluate("() => { const b = document.getElementById('updbar'); return b ? [b.querySelector('b').innerText, b.querySelector('span').innerText] : null }")
+                except Exception:                      # sahifa yangi versiya bilan qayta ochilyapti
+                    return True
+                if t and (not seen or seen[-1] != t):
+                    seen.append(t)
+                return t and t[0] == "100%"
+            wait(bar, 240, 0.2)
+            nums = [int(t[0][:-1]) for t in seen]
+            check("yangilash chizig‘i yurib turdi", len(set(nums)) > 8 and nums == sorted(nums) and nums[-1] == 100 and len({t[1] for t in seen}) >= 5, seen)
             check("paneldan yangilandi", wait(lambda: done().get("version") == os.environ["UPDATE_TO"] and done()["job"]["state"] == "ok", 240, 3), done())
             check("yangilashdan keyin: videolar joyida, kirish saqlangan", len(panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") or []) == len(videos))
             check("yangilashdan keyin panel o‘zi yangilandi", wait(lambda: "bu eng yangisi" in panel.inner_text("body"), 20))

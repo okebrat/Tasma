@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.4.1
+
+- Yangilash paytida panelda rangli chiziq, foiz va hozirgi bosqich ko'rinib turadi
+- Telefonda video ijro paytida ekranga tegilsa, o'rtada katta pauza tugmasi chiqadi
+
 ## 1.4.0
 
 - Yuklangan video darhol asl sifatida ochiladi, navbat kutmaydi. Qolgan sifatlar tayyor bo'lgach, playerdagi tanlovga o'zi qo'shiladi

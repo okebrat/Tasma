@@ -349,6 +349,8 @@
     box.classList.toggle("paused", p);
     $("play").innerHTML = p ? ICON.play : ICON.pause;
     $("play").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
+    $("big").innerHTML = $("play").innerHTML;             // telefonda o'rtadagi katta tugma ham pauza qiladi
+    $("big").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
     wake();
   }
   function sound() {
@@ -380,7 +382,8 @@
       if (!video.paused && $("menu").hidden && $("list").hidden && !dragging) box.classList.add("idle");
     }, 3000);
   }
-  box.addEventListener("pointermove", wake);
+  // Barmoq tekkanda ham pointermove keladi: u hisobga olinsa, tugmalar chiqib shu zahoti yana yashirinib qolardi
+  box.addEventListener("pointermove", function (e) { if (e.pointerType !== "touch") wake(); });
   box.addEventListener("focusin", wake);
   video.addEventListener("click", function () {
     if (!$("menu").hidden || !$("list").hidden) { closeMenu(); $("list").hidden = true; return; }
@@ -420,6 +423,7 @@
     if (asked >= 0) first = asked;
   }
   box.classList.add("fresh");
+  box.classList.toggle("touch", touch);
   state(); sound();
   open(first, savedPos(first), false).then(paint);
 })();
