@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.13.0
+
+- Serial qismlari serialning o'z oynasida yuklanadi va faqat o'sha yerda ko'rinadi, umumiy "Videolar" ro'yxatida chiqmaydi. Yuklanish va tayyorlanish holati har bir qismning yonida
+- Video yoki qism fayli xato bo'lsa, "Faylni almashtirish" bilan to'g'risi yuklanadi: qurilmadan, havoladan yoki serverdagi papkadan. Havola, nom, rasm, statistika va serialdagi o'rni o'zgarmaydi, yangisi tayyor bo'lguncha eskisi ko'rsatiladi
+- Oldin yuklangan videoni uning o'z oynasidan ham serialga qo'shsa bo'ladi. "Yuklanganlardan tanlash"da nomi serialga mos kelganlari boshida turadi
+
 ## 1.12.1
 
 - Yangi video oynasida faqat faylning o'z sifatidan past sifatlar ko'rinadi. Asl sifati fayl yuklanayotgan paytdayoq aniqlanadi

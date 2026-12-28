@@ -691,6 +691,41 @@ def learn(con):
             return
 
 
+TAKEN = ("filename", "size", "received", "status", "progress", "eta", "error", "duration", "width", "height", "levels", "audio", "hls_size",
+         "hevc", "codec", "top", "partial", "qualities", "keep", "queued", "url", "tries", "local")
+
+
+def swap(con):
+    """Almashtirish uchun yuklangan fayl ochilgan bo'lsa, eskisining o'rnini egallaydi.
+
+    Havola, nom, rasm, hudud, statistika va serialdagi o'rni eskisiniki bo'lib qoladi. Yarmida uzilsa, keyingi safar davom etadi.
+    """
+    for new in con.execute("SELECT * FROM videos WHERE replaces<>'' AND version>0").fetchall():
+        old = con.execute("SELECT * FROM videos WHERE id=?", (new["replaces"],)).fetchone()
+        src, folder = c.source_path(new["id"]), os.path.join(c.HLS, new["id"])
+        if old:
+            target, final = c.source_path(old["id"]), os.path.join(c.HLS, old["id"])
+            if os.path.exists(src):
+                os.replace(src, target)
+            elif os.path.exists(target) and os.path.getsize(target) != new["size"]:
+                os.remove(target)
+            if os.path.exists(folder):
+                cover = os.path.join(final, "cover.jpg")
+                if os.path.exists(cover):
+                    shutil.copy2(cover, os.path.join(folder, "cover.jpg"))
+                shutil.rmtree(final, ignore_errors=True)
+                os.rename(folder, final)
+        elif os.path.exists(src):                     # eski video shu orada o'chirilgan
+            os.remove(src)
+        con.execute("BEGIN IMMEDIATE")
+        if old:
+            con.execute("UPDATE videos SET version=MAX(version,1)+1, %s WHERE id=?" % ", ".join(k + "=?" for k in TAKEN), (*[new[k] for k in TAKEN], old["id"]))
+        con.execute("DELETE FROM videos WHERE id=?", (new["id"],))
+        con.execute("COMMIT")
+        shutil.rmtree(folder, ignore_errors=True)
+        print("Fayl almashtirildi", new["replaces"], new["filename"], flush=True)
+
+
 def next_new(con):
     """Hali ochilmagan yangi video: uni asl sifatida darhol ochib ko'rish mumkin."""
     return con.execute("SELECT * FROM videos WHERE status='queued' AND version=0 AND partial=0 ORDER BY queued LIMIT 1").fetchone()
@@ -702,6 +737,7 @@ def open_new(con):
     while row:
         quick(con, row)
         row = next_new(con)
+    swap(con)
 
 
 def quick(con, row):
@@ -880,6 +916,7 @@ def main():
         con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=?", (row["id"],))
         print("Boshlandi", row["id"], row["filename"], flush=True)
         process(con, row)
+        swap(con)
         print("Tugadi", row["id"], flush=True)
 
 

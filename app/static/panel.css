@@ -77,7 +77,7 @@ main.drop{outline:3px dashed var(--video);outline-offset:-10px}
 
 .empty{padding:44px 16px;text-align:center;border:2px dashed var(--line);border-radius:8px;display:grid;gap:10px;justify-items:center}
 .empty p{max-width:44ch}
-form.inline{display:flex;gap:8px}form.inline input{flex:1;min-width:0}form.inline button{flex:none}
+.inline{display:flex;gap:8px}.inline select{flex:1;min-width:0}form.inline input{flex:1;min-width:0}form.inline button{flex:none}
 .line{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .field{display:grid;gap:6px;padding:18px 0;border-bottom:1px solid var(--line);max-width:620px}
 .block{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);max-width:620px;margin-bottom:34px}
@@ -103,6 +103,9 @@ dialog::backdrop{background:rgba(8,14,18,.55)}
 .aud .hid{grid-column:2/-1;margin-bottom:8px}
 .ep{display:grid;grid-template-columns:62px 62px minmax(0,1fr) 42px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .ep .file{grid-column:1/-1;font-size:.85rem;color:var(--mute);overflow-wrap:anywhere}
+.ep .file{display:flex;flex-direction:column;gap:5px}.ep .file .lane{margin:0}
+.ep .file .btns button{width:auto;min-height:34px;padding:0 12px;font-size:.85rem}
+main .top+p.small{margin:0 0 12px}.home{align-items:center}#vstate .swap{display:grid;gap:6px;margin-top:6px}#vstate .swap b{overflow-wrap:anywhere;font-weight:600}
 .ep.th{padding:0;border:0;font-size:.82rem;color:var(--mute)}
 .pick{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .pick span{flex:1}

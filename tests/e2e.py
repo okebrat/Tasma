@@ -179,6 +179,10 @@ def main():
         with page.expect_file_chooser() as fc:
             page.click("text=Qismlarni yuklash")
         fc.value.set_files(eps)
+        check("qismlar serialning o‘zida yuklandi", wait(lambda: page.locator("#sheet[open] .ep [aria-label=Qism]").count() == 3, 60) and page.url.endswith("#seriallar"), page.url)
+        page.click("#sheet >> text=Yopish")
+        page.click("#nav >> text=Videolar")
+        check("umumiy ro‘yxatda faqat alohida video", wait(lambda: page.locator(".rows .item").count() == 1, 10) and "3 ta" in page.inner_text("main"), page.inner_text("main")[:200])
 
         def ready():
             vs = api("GET", "/api/state")["videos"]
@@ -549,6 +553,19 @@ def main():
                 for (const u of [p.hevc.src, p.base + '/h360/index.m3u8', p.base + '/h360/init.mp4', p.base + '/h360/00001.m4s']) {
                     const r = await fetch(u); out.push(r.status + ' ' + r.headers.get('content-type') + ' ' + ((await r.arrayBuffer()).byteLength > 100)); } return out; }""", h["id"])
             check("HEVC fayllari nginx’dan to‘g‘ri beriladi", got == ["hvc1.2.4.L63.90"] + ["200 application/vnd.apple.mpegurl true"] * 2 + ["200 video/mp4 true"] * 2, got)
+            # ---- fayl almashtiriladi: tomoshabin ko'rib turibdi, havola o'sha
+            full.click("#big")
+            wait(lambda: full.evaluate(TIME) > 1, 30)
+            old = panel.evaluate("async d => (await fetch('/api/videos/fetch', {method: 'POST', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(d)})).status",
+                                 {"urls": at + "/Togri.2026.mp4", "replace": h["id"]})
+            swapped = wait(lambda: next((x for x in state() if x["id"] == h["id"] and x["filename"] == "Togri.2026.mp4" and x["status"] == "ready"), None), 120, 1) or {}
+            check("fayl almashdi, video soni va nomi o‘sha", old == 200 and swapped.get("title") == h["title"] and swapped["hevc"] is None and swapped["swap"] is None
+                  and not named("Kino.HDR.mkv"), swapped)
+            full.evaluate("() => { document.querySelector('video').currentTime = 30 }")
+            check("ko‘rib turgan odamda to‘xtab qolmadi", wait(lambda: full.evaluate(TIME) > 32, 40) and not full.locator("#note:visible").count(), full.evaluate(TIME))
+            full.goto(BASE + "/v/" + h["id"])
+            full.click("#big")
+            check("o‘sha havolada yangi fayl", wait(lambda: full.evaluate(TIME) > 1, 30) and full.get_attribute("#aud", "data-tag") == "5.1", full.get_attribute("#aud", "data-tag"))
             full.close()
             save({"hevc": False})
             for x in state():

@@ -162,7 +162,7 @@ def video_json(r, hours=6):
         d["refetch"] = r["status"] == "error" and r["queued"] is None
     d["geo"] = json.loads(r["geo"]) if r["geo"] else None
     d["choice"] = json.loads(r["qualities"]) if r["qualities"] else None
-    d["top"] = max(0, r["top"])
+    d["top"], d["version"] = max(0, r["top"]), r["version"]
     d["codec"], d["keep"], h = r["codec"], r["keep"], json.loads(r["hevc"] or "{}")
     d["hevc"] = {"error": h["error"]} if "error" in h else dict({k: h[k] for k in ("q", "range", "avg")}, size=int(h["avg"] * (r["duration"] or 0) / 8)) if h else None
     d["sizes"] = {l["q"]: int(l.get("avg", 0) * (r["duration"] or 0) / 8) for l in json.loads(r["levels"])}
@@ -174,7 +174,9 @@ def video_json(r, hours=6):
 @admin_api
 def state():
     hours = c.get_settings(g.db)["link_hours"]
-    videos = [video_json(r, hours) for r in g.db.execute("SELECT * FROM videos ORDER BY created DESC")]
+    rows = g.db.execute("SELECT * FROM videos ORDER BY created DESC").fetchall()
+    fresh = {r["replaces"]: video_json(r, hours) for r in rows if r["replaces"]}      # almashtirilayotgan fayl eskisining o'zida ko'rinadi
+    videos = [dict(video_json(r, hours), swap=fresh.get(r["id"])) for r in rows if not r["replaces"]]
     series = []
     eps = {}
     for e in g.db.execute("SELECT * FROM episodes ORDER BY season, episode"):
@@ -194,6 +196,44 @@ def state():
                    disk={"free": disk.free, "total": disk.total})
 
 
+def swap_target(d):
+    """Fayl yangi videomi yoki mavjudining o'rnigami? (eski video yoki None, xato matni)"""
+    if not d.get("replace"):
+        return None, None
+    old = video_row(str(d["replace"]))
+    return (None, "Bu fayl hali tayyorlanyapti.") if old["replaces"] else (old, None)
+
+
+def swap_begin(old, vid):
+    """Yangi fayl (vid) eskisining o'rnini egallaydi. Eski video yangisi tayyor bo'lguncha ko'rsatilaveradi (worker.swap)."""
+    for r in g.db.execute("SELECT id FROM videos WHERE replaces=? AND id<>?", (old["id"], vid)).fetchall():
+        remove_video(r["id"])
+    q, keep = old["qualities"], old["keep"]
+    if not q and old["version"] and old["partial"] != 1:          # hozirgi sifatlari yangi faylga ham kerak
+        q = json.dumps([l["q"] for l in json.loads(old["levels"])[1:]])
+    if keep < 0 and c.original(old["hevc"]):
+        keep = 1
+    g.db.execute("UPDATE videos SET replaces=?, title=?, qualities=?, keep=? WHERE id=?", (old["id"], old["title"], q, keep, vid))
+    if not old["version"] and old["status"] != "error":           # hali ochilmagan xato fayl bekorga tayyorlanmaydi
+        g.db.execute("UPDATE videos SET status='error', eta=NULL, error='Fayl almashtirilyapti.' WHERE id=?", (old["id"],))
+        if old["status"] in ("uploading", "fetching"):
+            drop_source(old["id"])
+
+
+def drop_source(vid):
+    try:
+        os.remove(c.source_path(vid))
+    except FileNotFoundError:
+        pass
+
+
+def remove_video(vid):
+    g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
+    g.db.execute("DELETE FROM stats_video WHERE vid=?", (vid,))
+    shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
+    drop_source(vid)
+
+
 @app.route("/api/videos", methods=["POST"])
 @admin_api
 def upload_start():
@@ -205,9 +245,12 @@ def upload_start():
         size = 0
     if not name or size <= 0:
         return bad("Fayl bo‘sh yoki nomi yo‘q.")
+    old, wrong = swap_target(d)
+    if wrong:
+        return bad(wrong)
     # Uzilib qolgan yuklash davom ettiriladi
-    row = g.db.execute("SELECT * FROM videos WHERE status='uploading' AND filename=? AND size=? "
-                       "ORDER BY created DESC LIMIT 1", (name, size)).fetchone()
+    row = g.db.execute("SELECT * FROM videos WHERE status='uploading' AND filename=? AND size=? AND replaces=? "
+                       "ORDER BY created DESC LIMIT 1", (name, size, old["id"] if old else "")).fetchone()
     if not row:
         free = shutil.disk_usage(c.DATA).free
         if size + c.FREE_RESERVE > free:
@@ -218,7 +261,9 @@ def upload_start():
                      (vid, c.title_from(name), name, size, time.time()))
         open(c.source_path(vid), "wb").close()
         row = video_row(vid)
-    if d.get("series_id"):
+        if old:
+            swap_begin(old, vid)
+    if d.get("series_id") and not old:
         attach(str(d["series_id"]), row["id"], name)
     return jsonify(id=row["id"], received=row["received"])
 
@@ -233,6 +278,9 @@ def upload_urls():
         return bad("Kamida bitta havola qo‘ying.")
     if len(urls) > 100:
         return bad("Bir martada ko‘pi bilan 100 ta havola qo‘shish mumkin.")
+    old, wrong = swap_target(d)
+    if wrong or old and len(urls) > 1:
+        return bad(wrong or "Bitta video o‘rniga bitta havola qo‘ying.")
     for u in urls:
         wrong = links.check(u)
         if wrong:
@@ -242,7 +290,9 @@ def upload_urls():
         vid, name = c.new_id(), links.file_name(None, u) or urlsplit(u).hostname
         g.db.execute("INSERT INTO videos(id,title,filename,status,created,url) VALUES(?,?,?,'fetching',?,?)",
                      (vid, c.title_from(name), name, now + i / 1000, u))
-        if d.get("series_id"):
+        if old:
+            swap_begin(old, vid)
+        elif d.get("series_id"):
             attach(str(d["series_id"]), vid, name)
     return jsonify(added=len(urls))
 
@@ -252,7 +302,7 @@ def upload_urls():
 def upload_chunk(vid):
     row = video_row(vid)
     if row["status"] != "uploading":
-        return jsonify(received=row["received"])
+        return jsonify(received=row["received"]) if row["received"] >= row["size"] else bad("Yuklash bekor qilindi.", 404)
     offset = request.args.get("offset", type=int)
     length = request.content_length or 0
     if offset != row["received"]:
@@ -421,14 +471,13 @@ def video_retry(vid):
 @app.route("/api/videos/<vid>", methods=["DELETE"])
 @admin_api
 def video_delete(vid):
-    video_row(vid)
-    g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
-    g.db.execute("DELETE FROM stats_video WHERE vid=?", (vid,))
-    shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
-    try:
-        os.remove(c.source_path(vid))
-    except FileNotFoundError:
-        pass
+    row = video_row(vid)
+    for r in g.db.execute("SELECT id FROM videos WHERE replaces=?", (vid,)).fetchall():
+        remove_video(r["id"])
+    if row["replaces"]:                                # almashtirish bekor qilindi: eski video o'z holicha qoladi
+        g.db.execute("UPDATE videos SET error='Fayl almashtirish bekor qilindi. To‘g‘ri faylni yuklang yoki shu faylni qayta tayyorlang.' "
+                     "WHERE id=? AND version=0 AND status='error'", (row["replaces"],))
+    remove_video(vid)
     return jsonify(ok=True)
 
 
@@ -456,6 +505,9 @@ def import_folder():
     if request.method == "GET":
         return jsonify(files=[{"name": n, "size": s} for n, s in files.items()], folder=c.IMPORT)
     d, added = body(), 0
+    old, wrong = swap_target(d)
+    if wrong or old and len(d.get("names") or []) != 1:
+        return bad(wrong or "Bitta video o‘rniga bitta fayl tanlang.")
     for name in d.get("names") or []:
         if name not in files or not files[name]:
             continue
@@ -468,7 +520,9 @@ def import_folder():
         g.db.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) "
                      "VALUES(?,?,?,?,?,'queued',?,?)",
                      (vid, c.title_from(name), name, files[name], files[name], now, now))
-        if d.get("series_id"):
+        if old:
+            swap_begin(old, vid)
+        elif d.get("series_id"):
             attach(str(d["series_id"]), vid, name)
         added += 1
     return jsonify(added=added)

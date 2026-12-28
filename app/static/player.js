@@ -234,8 +234,8 @@
     if (!d.fatal) { if (down && ++trouble >= 2) hop(false); return; }
     if (orig && d.type !== Hls.ErrorTypes.NETWORK_ERROR) { broken = true; return again(); }   // ocha olaman degan, lekin ocholmadi
     if (down && bad.length < 4) return hop(true);
-    if (d.type === Hls.ErrorTypes.NETWORK_ERROR && (code === 403 || code === 410) && refreshes < 3) {
-      refreshes++; return refresh(!video.paused);          // vaqtinchalik havola muddati tugagan
+    if (d.type === Hls.ErrorTypes.NETWORK_ERROR && (code === 403 || code === 410 || code === 404) && refreshes < 3) {
+      refreshes++; return refresh(!video.paused);          // havola muddati tugagan yoki video fayli almashtirilgan
     }
     if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaFix < 3) {
       mediaFix++; return hls.recoverMediaError();
