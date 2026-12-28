@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.7.1
+
+- "Serverlar" bo'limida har bir server, panel serverining o'zi ham, CPU va RAM holatini ko'rsatadi. 3 soniyada bir yangilanadi
+
 ## 1.7.0
 
 - Televizorga uzatish: Safari'da AirPlay, Chrome'da (kompyuter va Android) Chromecast. Televizor videoni serverdan o'zi oladi, telefon pult bo'lib qoladi: pauza, vaqt, ovoz, til, keyingi qism

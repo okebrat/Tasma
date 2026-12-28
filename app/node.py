@@ -303,7 +303,7 @@ def downloader(store, stop):
 
 
 def syncer(col, store, stop):
-    net, tx, rx = stats.Network(), None, None
+    net, load, tx, rx = stats.Network(), stats.Load(), None, None
     pending, minute, sent, refused, panels = [], int(time.time()) // 60, None, 0, None
     asked = {"update": 0, "ssl": time.time()}
     os.makedirs(c.RUN_STATS, exist_ok=True)
@@ -326,7 +326,7 @@ def syncer(col, store, stop):
         disk = shutil.disk_usage(c.DATA)
         report = store.report()
         body = {"version": c.app_version(), "domain": DOMAIN, "https": HTTPS, "live": live,
-                "disk": {"free": disk.free, "total": disk.total}, "stats": pending[:60]}
+                "disk": {"free": disk.free, "total": disk.total}, "load": load.read(), "stats": pending[:60]}
         if report != sent or int(now) % 60 < EVERY:
             body["have"] = report
         try:

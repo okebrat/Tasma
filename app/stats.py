@@ -178,6 +178,38 @@ class Network:
         return max(0, int((new[1] - old[1]) * 8 / dt)), max(0, int((new[2] - old[2]) * 8 / dt))
 
 
+class Load:
+    """Server holati: protsessor necha foiz band, xotiraning qanchasi ishlatilyapti."""
+
+    def __init__(self):
+        self.last, self.cpu = self.ticks(), None
+
+    @staticmethod
+    def ticks():
+        try:
+            with open("/proc/stat") as f:
+                v = [int(x) for x in f.readline().split()[1:9]]
+            return sum(v), v[3] + v[4]                        # jami; bo'sh turgani va diskni kutgani
+        except (OSError, IndexError, ValueError):
+            return None
+
+    def read(self):
+        new, old, out = self.ticks(), self.last, {"cores": os.cpu_count() or 1}
+        if new and old and new[0] > old[0]:
+            now = 100 * (1 - (new[1] - old[1]) / (new[0] - old[0]))
+            self.cpu = now if self.cpu is None else self.cpu * 0.6 + now * 0.4   # tebranish silliqlanadi
+            self.last = new
+        if self.cpu is not None:
+            out["cpu"] = max(0, min(100, round(self.cpu)))
+        try:
+            with open("/proc/meminfo") as f:
+                m = {k: int(v.split()[0]) * 1024 for k, v in (line.split(":", 1) for line in f)}
+            out["total"], out["ram"] = m["MemTotal"], m["MemTotal"] - m["MemAvailable"]   # kesh band hisoblanmaydi
+        except (OSError, KeyError, IndexError, ValueError):
+            pass
+        return out
+
+
 def puller(stop):
     """Panel serverida yo'q, lekin kerak bo'lgan videolarni node'lardan qaytarib oladi."""
     con = c.db()
@@ -191,7 +223,7 @@ def puller(stop):
 
 
 def writer(col, stop):
-    con, net, out, tx, rx = c.db(), Network(), None, None, None
+    con, net, load, out, tx, rx = c.db(), Network(), Load(), None, None, None
     planned = 0
     flushed = int(time.time()) // 60
     os.makedirs(c.RUN_STATS, exist_ok=True)
@@ -206,7 +238,7 @@ def writer(col, stop):
         if a is not None:                     # tebranish silliqlanadi
             tx = a if tx is None else int(tx * 0.6 + a * 0.4)
             rx = b if rx is None else int(rx * 0.6 + b * 0.4)
-        out = dict(col.live(now), tx=tx, rx=rx)
+        out = dict(col.live(now), tx=tx, rx=rx, load=load.read())
         try:
             cluster.merge(out, con.execute("SELECT * FROM nodes").fetchall(), col.series, now)
             if now - planned >= PLAN_EVERY and not last:

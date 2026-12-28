@@ -71,6 +71,10 @@ def main():
                   [x for x in r.stdout.splitlines() if "✗" in x] or r.stdout[-200:])
             check("%s: panelda “Ishlayapti”" % k, wait(lambda: "Ishlayapti" in page.inner_text("#nodestate"), 30), page.inner_text("#nodestate"))
             page.click("text=Yopish >> nth=0")
+        loads = lambda: [n["load"] or {} for n in nodes()] + [api("GET", "/api/nodes")["main"]["load"] or {}]
+        check("hamma server CPU va RAM holatini bildirdi", wait(lambda: all(0 <= x.get("cpu", -1) <= 100 and x["cores"] and 0 < x["ram"] < x["total"] for x in loads()), 30), loads())
+        page.click("#nav >> text=Serverlar")
+        check("panelda CPU va RAM ko‘rindi", wait(lambda: page.inner_text("#nodes").count("% band, ") == 3 and page.inner_text("#nodes").count("RAM") == 3, 15), page.inner_text("#nodes"))
         check("ishlatilgan buyruq ikkinchi marta o‘tmaydi", sh("n2", command, False).returncode != 0)
         check("node’da panel va ffmpeg yo‘q", sh("n1", "command -v ffmpeg gunicorn; ls /etc/systemd/system/tasma-web.service", False).stdout.strip() == "")
 

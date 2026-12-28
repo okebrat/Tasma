@@ -687,12 +687,13 @@ def nodes():
         out.append({"id": n["id"], "name": n["name"], "domain": urlsplit(n["url"]).netloc, "capacity": n["capacity"],
                     "state": n["state"], "seen": n["seen"], "online": up, "heard": n["seen"] > now - cluster.FRESH,
                     "https": bool(info.get("https")), "version": info.get("version", ""), "disk": info.get("disk") or {},
+                    "load": info.get("load") if n["seen"] > now - cluster.FRESH else None,
                     "live": live.get("nodes", {}).get(n["id"]) if up else None,
                     "ready": k.get("ready", [0])[0], "coming": k.get("wait", [0])[0] + k.get("copy", [0])[0],
                     "progress": k.get("copy", [0, 0])[1], "failed": k.get("error", [0])[0],
                     "error": k.get("error", [0, 0, None])[2], "sole": cluster.sole(g.db, n["id"])})
     here = g.db.execute("SELECT COUNT(*) n, COALESCE(SUM(local),0) l FROM videos WHERE version>0").fetchone()
-    return jsonify(nodes=out, main={"live": live.get("main"), "videos": here["l"], "all": here["n"], "role": st["main_role"],
+    return jsonify(nodes=out, main={"live": live.get("main"), "load": live.get("load"), "videos": here["l"], "all": here["n"], "role": st["main_role"],
                                     "capacity": st["channel_mbps"]}, copies=st["copies"], ready=bool(main_url()), now=now)
 
 

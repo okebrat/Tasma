@@ -610,6 +610,12 @@
     var i = el("i"); i.style.width = Math.min(100, Math.max(0, part * 100)) + "%";
     return el("span", { className: "gauge" }, el("small", { className: "mute" }, name), el("span", { className: "meter" + (part > 0.85 ? " hot" : "") }, i), el("span", {}, text));
   }
+  // Protsessor va xotira. Server javob bermayotgan yoki hali yangilanmagan bo'lsa, chiziqcha turadi
+  function loadGauges(l) {
+    l = l || {};
+    return [gauge("CPU", (l.cpu || 0) / 100, l.cpu === undefined ? "–" : l.cpu + "% band, " + l.cores + " yadro"),
+      gauge("RAM", l.total ? l.ram / l.total : 0, l.total ? size(l.ram) + " / " + size(l.total) : "–")];
+  }
   function nodeState(n) {
     if (n.state === "new") return ["wait", "Ulanishi kutilyapti"];
     if (!n.heard) return ["bad", n.seen ? "Aloqa yo‘q, " + span(N.now - n.seen) + "dan beri" : "Aloqa yo‘q"];
@@ -627,14 +633,15 @@
       var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
       return el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
         el("span", { className: "state " + st[0] }, st[1]),
-        n.state === "new" ? null : gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)),
-        n.state === "new" ? null : gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"),
+        n.state === "new" ? null : el("span", { className: "gauges" }, gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)),
+          gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"), loadGauges(n.load)),
         n.state === "new" ? null : el("span", { className: "small mute wide" }, L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" +
           (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : "")));
     }).concat(el("div", { className: "node" }, el("b", {}, "Panel serveri"),
       el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat panel va tayyorlash" : "Zaxirada"),
-      gauge("Kanal", m.capacity ? live.bps / (m.capacity * 1e6) : 0, speed(live.bps) + (m.capacity ? " / " + speed(m.capacity * 1e6) : "")),
-      gauge("Disk", 1 - d.free / d.total, size(d.free) + " bo‘sh"),
+      el("span", { className: "gauges" }, gauge("Kanal", m.capacity ? live.bps / (m.capacity * 1e6) : 0, speed(live.bps) + (m.capacity ? " / " + speed(m.capacity * 1e6) : "")),
+        gauge("Disk", 1 - d.free / d.total, size(d.free) + " bo‘sh"), loadGauges(m.load)),
+      m.load && m.load.cpu > 85 && S.videos.some(function (v) { return v.status === "processing"; }) ? el("span", { className: "small mute wide" }, "Video tayyorlanyapti, shuning uchun CPU band. Bu odatiy hol, ko‘rishga deyarli ta’sir qilmaydi.") : null,
       el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"))));
   }
   function addNode() {
@@ -683,7 +690,7 @@
     var n = byId(N.nodes, sheet.dataset.node), box = $("nodestate"); if (!n || !box) return;
     var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
     box.replaceChildren(el("p", { className: "state " + st[0] }, st[1]));
-    if (n.state !== "new") box.append(gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)), gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"),
+    if (n.state !== "new") box.append(gauge("Kanal", L.bps / (n.capacity * 1e6), speed(L.bps) + " / " + speed(n.capacity * 1e6)), gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? size(n.disk.free) + " bo‘sh" : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
       el("p", { className: "small mute" }, n.domain + ", Tasma " + (n.version || "?") + ". " + L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" + (n.coming ? ", " + n.coming + " tasi ko‘chirilyapti" : "") + "."));
     if (n.state !== "new") { var c = $("command"); if (c && n.online) c.remove(); }
   }

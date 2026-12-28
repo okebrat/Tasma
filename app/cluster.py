@@ -150,8 +150,10 @@ def ingest(con, n, body, now=None):
     live = {"viewers": int(_num(live.get("viewers"))), "bps": int(_num(live.get("bps"))),
             "tx": int(_num(live.get("tx"))), "rx": int(_num(live.get("rx"))), "videos": videos}
     disk = body.get("disk") or {}
+    load = body.get("load") if isinstance(body.get("load"), dict) else {}
     info = {"version": str(body.get("version") or "")[:20], "https": bool(body.get("https")),
             "disk": {"free": int(_num(disk.get("free"))), "total": int(_num(disk.get("total")))},
+            "load": {k: int(_num(load[k])) for k in ("cpu", "cores", "ram", "total") if k in load},
             "error": str(body.get("error") or "")[:300]}
     domain = c.clean_domain(body.get("domain"), keep_www=True) if body.get("domain") else None
     url = "https://" + domain if domain and not DEV else n["url"]
