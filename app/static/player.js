@@ -186,6 +186,9 @@
     if (hit >= 0) hls.nextLevel = hit; else picked = null;
   }
 
+  function level() { return hls && hls.levels && hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel]; }
+  function autoName() { var l = level(); return "Avto" + (!picked && l ? " (" + label(l) + ")" : ""); }   // qavsda hozirgi sifat
+
   function drawButtons() {
     var list = tracks(), on = list.filter(function (t) { return t.on; })[0];
     $("aud").hidden = list.length < 2;
@@ -194,7 +197,8 @@
     var many = hls && hls.levels && (hls.levels.length > 1 || coming && coming.levels.length > 1);
     $("qual").hidden = !many;
     if (many) {
-      var l = hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel];
+      var l = level();
+      if (menuFor === $("qual")) $("menu").firstChild.textContent = autoName();        // menyu ochiq turganda sifat almashsa
       $("qual").textContent = picked || "Avto" + (l && innerWidth > 620 ? " " + label(l) : "");
       $("qual").setAttribute("aria-label", "Sifat: " + $("qual").textContent);
     }
@@ -231,7 +235,7 @@
     }) : hls.levels.map(function (l, i) {
       return { name: label(l), h: l.bitrate, on: label(l) === picked, pick: function () { picked = label(l); mem("quality", picked); hls.nextLevel = i; } };
     }).sort(function (a, b) { return b.h - a.h; });
-    items.unshift({ name: "Avto (internetga qarab)", on: !picked, pick: function () { picked = null; mem("quality", null); if (coming) swap(null); else hls.nextLevel = -1; } });
+    items.unshift({ name: autoName(), on: !picked, pick: function () { picked = null; mem("quality", null); if (coming) swap(null); else hls.nextLevel = -1; } });
     menu(this, items);
   };
 

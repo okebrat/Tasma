@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.4.2
+
+- Sifat menyusida "Avto" yonida hozirgi sifat ko'rinadi, masalan "Avto (480p)"
+
 ## 1.4.1
 
 - Yangilash paytida panelda rangli chiziq, foiz va hozirgi bosqich ko'rinib turadi
