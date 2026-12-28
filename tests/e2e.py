@@ -407,23 +407,25 @@ def main():
 
         # ---- hudud cheklovi: haqiqiy baza yuklangan, keyin sinov tarmog'i "O'zbekiston" deb belgilanadi
         if CI:
+            ask = lambda m, u, d=None: panel.evaluate("""async ([m, u, d]) => (await fetch(u, {method: m, headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
+                body: d ? JSON.stringify(d) : undefined})).json()""", [m, u, d])
             def inside(code):
                 r = subprocess.run(["docker", "exec", "server", "bash", "-c", "set -a; . /etc/tasma/env; cd /opt/tasma && PYTHONDONTWRITEBYTECODE=1 python3 -c \"$1\"", "-", code], capture_output=True, text=True)
                 return (r.stdout + r.stderr).strip()
-            check("davlatlar bazasi o‘zi yuklandi", wait(lambda: api("GET", "/api/state")["geo"]["ready"], 150, 2))
+            check("davlatlar bazasi o‘zi yuklandi", wait(lambda: ask("GET", "/api/state")["geo"]["ready"], 150, 2))
             check("davlat to‘g‘ri aniqlanadi", inside("import geo; print(geo.country('213.230.64.1'), geo.country('8.8.8.8'), geo.country('2a02:6b8::1'))") == "UZ US RU")
             swap = inside("import geo, shutil, os; shutil.copy(geo.PATH, '/root/geo.bin'); geo.build(['2886729728,2887778303,UZ'], []); shutil.chown(geo.PATH, 'tasma', 'www-data'); print('ok')")
-            rule = lambda mode, *names: api("PATCH", "/api/settings", {"geo": {"mode": mode, "list": list(names)}})
+            rule = lambda mode, *names: ask("PATCH", "/api/settings", {"geo": {"mode": mode, "list": list(names)}})
             check("sinov bazasi qo‘yildi", swap == "ok" and rule("only", "DE").get("ok"), swap)
             pg, fr = site("http://film.test:9000/v.html")
             check("boshqa hududda player o‘rnida xabar", "hududingizda ko‘rsatilmaydi" in text(fr) and not fr.locator("#player").count(), text(fr))
             pg.context.close()
-            api("PATCH", "/api/videos/" + v["id"], {"geo": {"mode": "only", "list": ["UZ"]}})
+            ask("PATCH", "/api/videos/" + v["id"], {"geo": {"mode": "only", "list": ["UZ"]}})
             pg, fr = site("http://film.test:9000/v.html")
             fr.click("#big")
             check("videoning o‘z qoidasi ustun: ochildi va ijro etildi", wait(lambda: fr.evaluate(TIME) > 1, 30))
             pg.context.close()
-            api("PATCH", "/api/videos/" + v["id"], {"geo": None})
+            ask("PATCH", "/api/videos/" + v["id"], {"geo": None})
             rule("off")
             inside("import geo, shutil; shutil.copy('/root/geo.bin', geo.PATH); shutil.chown(geo.PATH, 'tasma', 'www-data')")
 
