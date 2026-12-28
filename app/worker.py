@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import tempfile
 import time
@@ -212,7 +213,18 @@ def can_copy(src, info, levels):
         return False
     if v["width"] % 2 or v["height"] % 2 or not any(f in info["format"] for f in GOOD_TIMES):
         return False
-    # Paketlar ro'yxati: bitreyt va kalit kadrlar oralig'i (fayl faqat o'qiladi, dekodlanmaydi)
+    found = packets(src, info)
+    if not found:
+        return False
+    info["first"], gap, rate = found
+    if gap > SEG * 2.5:
+        return False                                  # kalit kadrlar siyrak: vaqtni surish sekin bo'lardi
+    return rate < max_rate(levels[0]["q"], info["fps"]) * 1000 * 2   # juda og'ir fayl kanalni band qiladi
+
+
+def packets(src, info):
+    """(tasvir fayl boshidan qancha keyin boshlanadi, kalit kadrlar orasidagi eng katta vaqt, bitreyt). Fayl faqat o'qiladi, dekodlanmaydi."""
+    v = info["video"]
     p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", str(v["index"]), "-show_entries",
                         "packet=pts_time,size,flags", "-of", "csv=p=0", src], capture_output=True, text=True, errors="replace")
     size, keys, first, last = 0, [], None, None
@@ -222,17 +234,157 @@ def can_copy(src, info, levels):
             t = float(t)
             size += int(b)
         except ValueError:
-            return False                              # vaqti yo'q kadr bor
+            return None                               # vaqti yo'q kadr bor
         first, last = t if first is None else min(first, t), t if last is None else max(last, t)
         if "K" in flags:
             keys.append(t)
-    info["first"] = (first or 0) - info["start"]      # tasvir fayl boshidan qancha keyin boshlanadi
     if p.returncode or not keys or last - first < 1:
-        return False
+        return None
     marks = [first] + sorted(keys) + [last]
-    if max(b - a for a, b in zip(marks, marks[1:])) > SEG * 2.5:
-        return False                                  # kalit kadrlar siyrak: vaqtni surish sekin bo'lardi
-    return size * 8 / (last - first) < max_rate(levels[0]["q"], info["fps"]) * 1000 * 2   # juda og'ir fayl kanalni band qiladi
+    return first - info["start"], max(b - a for a, b in zip(marks, marks[1:])), size * 8 / (last - first)
+
+
+# ---- HEVC (H.265) faylni asl holicha uzatish -----------------------------------
+# Faqat yuklangan faylning o'zi HEVC bo'lsa. Tasvir qayta kodlanmaydi; H.264 nusxa HEVC'ni ocholmaydigan qurilmalar uchun qoladi.
+
+RANGES = {"smpte2084": "PQ", "arib-std-b67": "HLG"}    # HDR10 va HLG
+TS_DELAY = 1.4                                         # ffmpeg .ts fayllarga qo'shadigan kechikish; .m4s ham shunga tenglanadi
+
+
+def hevc_problem(src, info):
+    """Brauzerlar bu HEVC'ni shundayligicha ocha olmasa, sababi; ocha olsa, bo'sh matn."""
+    v = info["video"]
+    if v.get("pix_fmt") not in ("yuv420p", "yuv420p10le") or v.get("profile") not in ("Main", "Main 10"):
+        return "HEVC’ning bu turini (%s, %s) brauzerlar ocholmaydi." % (v.get("profile") or "noma’lum", v.get("pix_fmt") or "noma’lum")
+    if any(s.get("dv_profile") == 5 for s in v.get("side_data_list") or []):
+        return "Dolby Vision’ning 5-profili oddiy ekranda noto‘g‘ri rangda chiqadi."
+    if info["turned"] or not info["square"] or v.get("field_order", "progressive") not in ("progressive", "unknown"):
+        return "Tasvir burilgan, cho‘zilgan yoki yarim kadrli: uni o‘zgartirmasdan uzatib bo‘lmaydi."
+    if v["width"] % 2 or v["height"] % 2 or not any(f in info["format"] for f in GOOD_TIMES):
+        return "Fayl turi (%s) bunga mos kelmaydi." % info["format"]
+    found = packets(src, info)
+    if not found:
+        return "Fayldagi kadrlar vaqti yozilmagan yoki buzilgan."
+    return "Kalit kadrlar juda siyrak (%d soniyada bitta): vaqtni surib bo‘lmasdi." % found[1] if found[1] > SEG * 5 else ""
+
+
+def boxes(data, at=0, end=None):
+    """MP4 bo'laklari: (nomi, boshi, ichi boshlanadigan joy, oxiri)."""
+    end = len(data) if end is None else end
+    while at + 8 <= end:
+        size, name = struct.unpack(">I4s", data[at:at + 8])
+        body = at + 8
+        if size == 1:
+            size, body = struct.unpack(">Q", data[body:body + 8])[0], body + 8
+        size = size or end - at
+        if size < 8 or at + size > end:
+            return
+        yield name, at, body, at + size
+        at += size
+
+
+def box(data, path, at=0, end=None):
+    for name, start, body, stop in boxes(data, at, end):
+        if name == path[0]:
+            return (start, body, stop) if len(path) == 1 else box(data, path[1:], body, stop)
+    return None
+
+
+def line_up(folder):
+    """.m4s ichidagi vaqtlarni .ts fayllarnikiga tenglaydi, kodek qatorini qaytaradi.
+
+    ffmpeg boshlanish vaqtini faqat init.mp4 dagi tahrir ro'yxatiga (edts) yozadi, playerlar esa uni o'qimaydi:
+    tasvir ovozdan 2,4 soniya ajralib qolardi. Shuning uchun vaqt har bir bo'lakning o'ziga yoziladi.
+    """
+    path = os.path.join(folder, "init.mp4")
+    with open(path, "rb") as f:
+        init = bytearray(f.read())
+    _, at, _ = box(init, [b"moov", b"trak", b"mdia", b"mdhd"])
+    scale = struct.unpack(">I", init[at + (20 if init[at] else 12):][:4])[0]
+    _, at, _ = box(init, [b"moov", b"mvhd"])
+    movie = struct.unpack(">I", init[at + (20 if init[at] else 12):][:4])[0]
+    delay = media = 0
+    edits = box(init, [b"moov", b"trak", b"edts"])
+    if edits:
+        _, at, _ = box(init, [b"moov", b"trak", b"edts", b"elst"])
+        row = ">QqI" if init[at] else ">IiI"
+        for n in range(struct.unpack(">I", init[at + 4:at + 8])[0]):
+            took, start, _ = struct.unpack_from(row, init, at + 8 + n * struct.calcsize(row))
+            if start < 0:
+                delay += took
+            else:
+                media = start
+        init[edits[0] + 4:edits[0] + 8] = b"free"
+        with open(path, "wb") as f:
+            f.write(init)
+    move = round((delay / movie + TS_DELAY) * scale) - media
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".m4s"):
+            continue
+        with open(os.path.join(folder, name), "r+b") as f:
+            at = 0
+            while True:                                       # mdat o'qilmaydi: faqat sarlavhalar
+                f.seek(at)
+                head = f.read(16)
+                if len(head) < 8:
+                    break
+                size, kind = struct.unpack(">I4s", head[:8])
+                size = struct.unpack(">Q", head[8:16])[0] if size == 1 else size
+                if kind == b"sidx":                           # eski vaqtlar yozilgan, player uchun shart emas
+                    f.seek(at + 4)
+                    f.write(b"free")
+                elif kind == b"moof":
+                    f.seek(at)
+                    moof = f.read(size)
+                    _, body, _ = box(moof, [b"moof", b"traf", b"tfdt"])
+                    kind = ">Q" if moof[body] else ">I"
+                    t = struct.unpack_from(kind, moof, body + 4)[0] + move
+                    f.seek(at + body + 4)
+                    f.write(struct.pack(kind, max(0, t)))
+                if size < 8:
+                    break
+                at += size
+    k = init.find(b"hvcC") + 4
+    if k < 4:
+        raise Bad("HEVC sarlavhasi topilmadi.")
+    space, tier, prof = init[k + 1] >> 6, init[k + 1] >> 5 & 1, init[k + 1] & 31
+    compat = int("{:032b}".format(struct.unpack(">I", init[k + 2:k + 6])[0])[::-1], 2)
+    limits = bytes(init[k + 6:k + 12]).rstrip(b"\0")
+    return "hvc1.%s%d.%X.%s%d%s" % (("", "A", "B", "C")[space], prof, compat, "HL"[not tier], init[k + 12], "".join(".%X" % b for b in limits))
+
+
+def keep_hevc(src, out, info, q, on_progress=lambda p: None):
+    """Asl HEVC tasvirni qayta kodlamasdan bo'laklaydi. (bazaga yoziladigan matn, hajm) qaytaradi; bo'lmasa, matnda sababi."""
+    if info["video"].get("codec_name") != "hevc":
+        return "", 0
+    folder = os.path.join(out, "h%d" % q)
+    try:
+        problem = hevc_problem(src, info)
+        if problem:
+            raise Bad(problem)
+        os.makedirs(folder)
+        run_ffmpeg(["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "2",
+                    "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts", "-i", src,
+                    "-map", "0:%d" % info["video"]["index"], "-c:v", "copy", "-tag:v", "hvc1", "-output_ts_offset", "1",
+                    "-max_muxing_queue_size", "9999", "-map_metadata", "-1", "-map_chapters", "-1",
+                    "-f", "hls", "-hls_time", str(SEG), "-hls_playlist_type", "vod", "-hls_list_size", "0", "-hls_flags", "independent_segments",
+                    "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4",
+                    "-hls_segment_filename", os.path.join(folder, "%05d.m4s"), os.path.join(folder, "index.m3u8"),
+                    # .ts faylda boshlanish vaqti ishlatilgan yo'laklarga qarab olinadi: ovozlar ham hisobga kirsin
+                    *[x for a in info["audio"] for x in ("-map", "0:%d" % a["index"])], *(["-c", "copy", "-f", "null", "-"] if info["audio"] else [])],
+                   info["duration"], lambda p: on_progress(0))
+        codec = line_up(folder)
+        if not healthy(folder, info["duration"], 2):
+            raise Bad("Nusxa to‘liq chiqmadi: faylning bir qismi buzilgan bo‘lishi mumkin.")
+        peak, avg, _, size = measure(folder)
+    except (Bad, OSError, TypeError, struct.error) as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        print("HEVC asl holicha qo'shilmadi:", e, flush=True)
+        return json.dumps({"error": str(e) if isinstance(e, Bad) else "Faylni bo‘laklab bo‘lmadi."}, ensure_ascii=False), 0
+    print("HEVC asl holicha qo'shildi", codec, flush=True)
+    v = info["video"]
+    return json.dumps({"q": q, "w": int(v["width"]), "h": int(v["height"]), "fps": float(info["fps"]), "codec": codec,
+                       "range": RANGES.get(v.get("color_transfer"), ""), "peak": peak, "avg": avg}), size
 
 
 # ---- ffmpeg -----------------------------------------------------------------
@@ -352,14 +504,14 @@ def measure(folder):
     return int(peak), int(total * 8 / secs), secs, total
 
 
-def healthy(folder, duration):
+def healthy(folder, duration, part=5):
     """Qayta kodlanmagan natija to'liqmi va boshi hamda o'rtasi xatosiz dekodlanadimi?"""
     secs = measure(folder)[2]
     if duration and abs(secs - duration) > max(3, duration * 0.02):
         return False
     for at in (0, secs / 2):
         p = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % at, "-i", os.path.join(folder, "index.m3u8"),
-                            "-t", "5", "-f", "null", "-"], capture_output=True, text=True, errors="replace")
+                            "-t", str(part), "-f", "null", "-"], capture_output=True, text=True, errors="replace")
         if p.returncode or "error while decoding" in p.stderr or "Invalid data" in p.stderr:
             return False
     return True
@@ -476,14 +628,15 @@ def measure_audio(out, audio, old=None):
     return good, total
 
 
-def finish(out, info, levels, audio, old_audio=None):
+def finish(out, info, levels, audio, old_audio=None, hevc=("", 0)):
     """Tayyor bo'laklardan master.m3u8, rasm va fayllar ro'yxatini yasaydi."""
     secs, size = measure_levels(out, info, levels)
     audio, more = measure_audio(out, audio, old_audio)
-    c.write_master(out, levels, audio)
+    c.write_master(out, levels, audio, hevc[0])
     make_poster(os.path.join(out, "v%d" % levels[0]["q"]), secs, os.path.join(out, "poster.jpg"))
     c.write_files(out)
-    return {"levels": levels, "audio": audio, "duration": secs, "size": size + more, "w": levels[0]["w"], "h": levels[0]["h"]}
+    return {"levels": levels, "audio": audio, "duration": secs, "size": size + more + hevc[1], "w": levels[0]["w"], "h": levels[0]["h"],
+            "hevc": hevc[0], "codec": info["video"].get("codec_name") or "?"}
 
 
 def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False):
@@ -491,13 +644,14 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite
     info = analyse(src)
     levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
     fresh(out)
+    hevc = keep_hevc(src, out, info, levels[0]["q"], on_progress) if settings["hevc"] else ("", 0)
     copied = copy_top(src, out, info, levels, audio, on_progress if len(levels) == 1 else lambda p: None)
     if not copied:
         encode(src, out, info, levels, audio, settings["preset"], lite, on_progress)
     elif levels[1:]:
         encode(src, out, info, levels[1:], [], settings["preset"], lite, on_progress,
                cut_times(os.path.join(out, "v%d" % levels[0]["q"]), info["first"], info["fps"]))
-    return dict(finish(out, info, levels, audio, old_audio), copied=copied)
+    return dict(finish(out, info, levels, audio, old_audio, hevc), copied=copied)
 
 
 # ---- navbat -----------------------------------------------------------------
@@ -505,6 +659,25 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite
 def wanted(row, settings):
     """Asl sifatdan tashqari qaysilari kerak: shu videoga tanlangani, bo'lmasa umumiy sozlama."""
     return json.loads(row["qualities"]) if row["qualities"] else settings["qualities"] if settings["split"] else []
+
+
+def wants_hevc(row, settings):
+    return row["keep"] == 1 or row["keep"] < 0 and settings["hevc"]
+
+
+def learn(con):
+    """Oldingi versiyada yuklangan fayl kodeki: panel HEVC tanlovini faqat HEVC faylda ko'rsatadi. Bo'sh paytda bittadan o'qiladi."""
+    for row in con.execute("SELECT id FROM videos WHERE codec='' AND status IN ('ready','error') AND version>0").fetchall():
+        src, codec = c.source_path(row["id"]), "?"
+        if os.path.exists(src):
+            try:
+                codec = analyse(src)["video"].get("codec_name") or "?"
+            except Bad:
+                pass
+        con.execute("UPDATE videos SET codec=? WHERE id=? AND codec=''", (codec, row["id"]))
+        if codec != "?":
+            return
+
 
 def next_new(con):
     """Hali ochilmagan yangi video: uni asl sifatida darhol ochib ko'rish mumkin."""
@@ -528,6 +701,7 @@ def quick(con, row):
         settings = c.get_settings(con)
         settings["qualities"] = wanted(row, settings)
         info = analyse(src)
+        con.execute("UPDATE videos SET codec=? WHERE id=?", (info["video"].get("codec_name") or "?", vid))
         levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
         fresh(tmp)
         if not copy_top(src, tmp, info, levels, audio):
@@ -556,9 +730,9 @@ def publish(con, vid, tmp, final, r, was, more=False):
     os.rename(tmp, final)
     done = con.execute(
         "UPDATE videos SET status=?, partial=?, progress=?, eta=NULL, error=NULL, duration=?, width=?, "
-        "height=?, levels=?, audio=?, hls_size=?, version=version+1, local=1, tries=0 WHERE id=? AND status=?",
+        "height=?, levels=?, audio=?, hls_size=?, hevc=?, codec=?, version=version+1, local=1, tries=0 WHERE id=? AND status=?",
         ("queued" if more else "ready", int(more), int(not more), r["duration"], r["w"], r["h"], json.dumps(r["levels"]),
-         json.dumps(r["audio"], ensure_ascii=False), r["size"], vid, was)).rowcount
+         json.dumps(r["audio"], ensure_ascii=False), r["size"], r["hevc"], r["codec"], vid, was)).rowcount
     if not done:                                      # shu orada video o'chirilgan
         shutil.rmtree(final, ignore_errors=True)
     return bool(done)
@@ -586,22 +760,25 @@ def add_levels(con, row, src, tmp, final, settings, progress):
     ready = {l["q"] for l in have}
     todo = [l for l in plan_levels(info, settings["qualities"]) if l["q"] < top["q"] and l["q"] not in ready]
     fresh(tmp)
-    size = 0
+    size, hevc, kept = 0, row["hevc"], None
+    if settings["hevc"] and not c.original(hevc):     # asl fayl bo'lmasa, info H.264 nusxadan olingan va hech narsa qo'shilmaydi
+        hevc, size = keep_hevc(src, tmp, info, top["q"], progress)
+        kept = c.original(hevc) and "h%d" % top["q"]
     if todo:
         encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts)
-        _, size = measure_levels(tmp, info, todo)
+        size += measure_levels(tmp, info, todo)[1]
     if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
         raise Cancelled()
-    for l in todo:
-        shutil.rmtree(os.path.join(final, "v%d" % l["q"]), ignore_errors=True)
-        os.rename(os.path.join(tmp, "v%d" % l["q"]), os.path.join(final, "v%d" % l["q"]))
+    for name in ["v%d" % l["q"] for l in todo] + ([kept] if kept else []):
+        shutil.rmtree(os.path.join(final, name), ignore_errors=True)
+        os.rename(os.path.join(tmp, name), os.path.join(final, name))
     levels = sorted(have + todo, key=lambda l: -l["q"])
     c.write_files(final)
-    c.write_master(final, levels, json.loads(row["audio"]))
+    c.write_master(final, levels, json.loads(row["audio"]), hevc)
     # Node'dagi nusxalarda yangi sifat yo'q: versiya oshsa, ular qaytadan ko'chirib oladi
-    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hls_size=hls_size+?, tries=0, "
+    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hevc=?, hls_size=hls_size+?, tries=0, "
                 "version=version+(? AND EXISTS(SELECT 1 FROM copies WHERE video_id=videos.id)) WHERE id=? AND status='processing'",
-                (json.dumps(levels), size, bool(todo), vid))
+                (json.dumps(levels), hevc, size, bool(todo or kept), vid))
     return True
 
 
@@ -623,7 +800,7 @@ def process(con, row):
 
     try:
         settings = c.get_settings(con)
-        settings["qualities"] = wanted(row, settings)
+        settings["qualities"], settings["hevc"] = wanted(row, settings), wants_hevc(row, settings)
         opened = row["partial"] == 1 and row["local"] and os.path.exists(os.path.join(final, "v%d" % json.loads(row["levels"])[0]["q"], "index.m3u8"))
         if not (opened and add_levels(con, row, src, tmp, final, settings, progress)):
             if not os.path.exists(src):
@@ -684,6 +861,7 @@ def main():
         # Avval umuman ochilmaydiganlari, keyin qo'shimcha sifat kutayotganlari
         row = con.execute("SELECT * FROM videos WHERE status='queued' ORDER BY version>0, queued LIMIT 1").fetchone()
         if not row:
+            learn(con)
             time.sleep(2)
             continue
         con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=?", (row["id"],))

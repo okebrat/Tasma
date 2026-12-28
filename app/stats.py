@@ -60,7 +60,7 @@ class Collector:
                 p = self.people.get((who, vid))
                 if p:
                     p[1] = 0
-            elif (kind == "p" and name == "ping") or (kind == "x" and name.endswith(".ts")):
+            elif (kind == "p" and name == "ping") or (kind == "x" and name.endswith((".ts", ".m4s"))):
                 p = self.people.setdefault((who, vid), [now, now, False])
                 p[1] = now
                 if not p[2] and now - p[0] >= VIEW_AFTER:

@@ -115,6 +115,16 @@ class Store:
             print("O'chirildi:", v, flush=True)
 
 
+def masters(folder, src):
+    """hevc.m3u8 faqat asl HEVC nusxasi bor videoda bo'ladi."""
+    c.write_text(os.path.join(folder, "master.m3u8"), src["master"])
+    path = os.path.join(folder, "hevc.m3u8")
+    if src.get("hevc"):
+        c.write_text(path, src["hevc"])
+    elif os.path.exists(path):
+        os.remove(path)
+
+
 def fetch_one(store, vid, stop):
     try:
         src = call("/api/node/source/" + vid)
@@ -124,8 +134,8 @@ def fetch_one(store, vid, stop):
         raise
     folder, tmp = os.path.join(c.HLS, vid), os.path.join(c.HLS, vid + ".tmp")
     if store.have.get(vid, [None])[0] == src["version"]:        # ovoz nomi yoki tartibi o'zgargan yo biror sifat olib tashlangan
-        c.write_text(os.path.join(folder, "master.m3u8"), src["master"])
-        extra = [d for d in os.listdir(folder) if re.fullmatch(r"v\d+", d) and "\n" + d + "/" not in src["master"]]
+        masters(folder, src)
+        extra = [d for d in os.listdir(folder) if re.fullmatch(r"[vh]\d+", d) and "\n" + d + "/" not in src["master"] + src.get("hevc", "")]
         if extra:
             for d in extra:
                 shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
@@ -150,7 +160,7 @@ def fetch_one(store, vid, stop):
     os.makedirs(tmp, exist_ok=True)
     c.write_text(stamp, str(src["version"]))
     c.fetch_video(src["base"], tmp, src["rate"], progress, stop)
-    c.write_text(os.path.join(tmp, "master.m3u8"), src["master"])
+    masters(tmp, src)
     os.remove(stamp)
     if os.path.isdir(folder):
         os.rename(folder, folder + ".old.tmp")
@@ -236,14 +246,15 @@ class Origin:
 
             def do_GET(self):
                 m = re.fullmatch(r"/([a-z0-9]+)/(\d+)/(.+)", self.path)
-                if not m or not (m.group(3) == "master.m3u8" or c.FILE_RE.fullmatch(m.group(3))):
+                if not m or not (m.group(3) in ("master.m3u8", "hevc.m3u8") or c.FILE_RE.fullmatch(m.group(3))):
                     return self.end(404)
                 vid, ver, name = m.group(1), int(m.group(2)), m.group(3)
                 try:
-                    if name == "master.m3u8":                  # ovoz nomlari panelda o'zgarishi mumkin
+                    if name in ("master.m3u8", "hevc.m3u8"):                  # ovoz nomlari panelda o'zgarishi mumkin
                         with origin.lock:
                             origin.known.pop((vid, ver), None)
-                        return self.end(200, origin.source(vid, ver)["master"].encode(), 10)
+                        text = origin.source(vid, ver).get(name[:-5])
+                        return self.end(200, text.encode(), 10) if text else self.end(404)
                     base, conn, r = origin.open(vid, ver, name)
                 except urllib.error.HTTPError as e:
                     return self.end(404 if e.code == 404 else 502)
@@ -253,7 +264,7 @@ class Origin:
                 size = int(r.headers.get("Content-Length") or 0)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/vnd.apple.mpegurl" if name.endswith("m3u8") else
-                                 "image/jpeg" if name.endswith("jpg") else "video/mp2t")
+                                 "image/jpeg" if name.endswith("jpg") else "video/mp2t" if name.endswith("ts") else "video/mp4")
                 self.send_header("Content-Length", str(size))
                 self.send_header("X-Accel-Expires", str(30 * 86400))
                 self.end_headers()

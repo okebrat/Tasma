@@ -36,7 +36,7 @@ def loads(text, default):
 
 def rev(row):
     """Ovoz nomi yoki tartibi o'zgarsa, node faqat master.m3u8 ni yangilaydi."""
-    return digest(row["levels"] + row["audio"])[:12]
+    return digest(row["levels"] + row["audio"] + row["hevc"])[:12]
 
 
 def online(n, now=None):
@@ -195,7 +195,7 @@ def ingest(con, n, body, now=None):
         con.execute("UPDATE nodes SET seq=? WHERE id=?", (seq, n["id"]))
     con.execute("COMMIT")
     want = {r["id"]: [r["version"], rev(r)] for r in con.execute(
-        "SELECT v.id, v.version, v.levels, v.audio FROM copies k JOIN videos v ON v.id=k.video_id "
+        "SELECT v.id, v.version, v.levels, v.audio, v.hevc FROM copies k JOIN videos v ON v.id=k.video_id "
         "WHERE k.node_id=? AND v.version>0", (n["id"],))}
     return want, seq
 
@@ -207,7 +207,8 @@ def source(con, vid, node_id, main_url, settings, avoid=None):
         return None
     now = time.time()
     out = {"version": v["version"], "rev": rev(v), "size": v["hls_size"],
-           "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])), "base": None, "rate": 0, "from": None}
+           "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])),
+           "hevc": c.hevc_text(v["hevc"], json.loads(v["audio"])), "base": None, "rate": 0, "from": None}
     choices = [(n, n["url"], n["capacity"], bps_of(n, now)) for n in holders(con, vid, v["version"])
                if n["id"] != node_id and online(n, now)]
     if v["local"] and main_url:
@@ -285,7 +286,7 @@ def drop_segments(folder):
         p = os.path.join(folder, sub)
         if os.path.isdir(p):
             for name in os.listdir(p):
-                if name.endswith(".ts"):
+                if name.endswith((".ts", ".m4s")):
                     os.remove(os.path.join(p, name))
 
 
@@ -311,7 +312,7 @@ def pull(con, stop):
         return False
     folder = os.path.join(c.HLS, v["id"])
     c.fetch_video(src["base"], folder, src["rate"], stop=stop)
-    c.write_master(folder, json.loads(v["levels"]), json.loads(v["audio"]))
+    c.write_master(folder, json.loads(v["levels"]), json.loads(v["audio"]), v["hevc"])
     con.execute("UPDATE videos SET local=1 WHERE id=? AND version=?", (v["id"], v["version"]))
     print("Panel serveriga qaytarildi:", v["id"], flush=True)
     return True

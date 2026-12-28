@@ -59,6 +59,15 @@ def make(name, secs, tones, size="1920x1080"):
     return path
 
 
+def make_hevc(name, secs):
+    """HDR10 video, HEVC Main 10."""
+    path = os.path.join(WORK, name)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24000/1001:d=%d" % secs, "-f", "lavfi", "-i", "sine=440:d=%d" % secs,
+                    "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-x265-params",
+                    "log-level=error:keyint=72:open-gop=1:bframes=4:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-c:a", "aac", path], check=True)
+    return path
+
+
 FREQ = """async () => {
   const v = document.querySelector('video');
   if (!window.__an) {
@@ -469,13 +478,14 @@ def main():
                             "aevalsrc='" + "|".join("0.12*sin(2*PI*%d*t)" % f for f in six) + "':c=5.1(side):s=48000:d=40", "-map", "0:v", "-map", "1", "-c:v", "copy",
                             "-c:a", "ac3", "-b:a", "448k", "-metadata:s:a:0", "language=uzb", os.path.join(WORK, "Havola51.mp4")], check=True)
             clip, asked = open(os.path.join(WORK, "Havola51.mp4"), "rb").read(), []
+            hdr = open(make_hevc("Kino.HDR.mkv", 40), "rb").read()
 
             class Files(http.server.BaseHTTPRequestHandler):
                 log_message = lambda *a: None
 
                 def do_GET(self):
                     page_ = self.path == "/sahifa"
-                    data, rng = b"<!doctype html><p>salom</p>" if page_ else clip, self.headers.get("Range")
+                    data, rng = b"<!doctype html><p>salom</p>" if page_ else hdr if "HDR" in self.path else clip, self.headers.get("Range")
                     at = int(rng[6:-1]) if rng else 0
                     asked.append((self.path, at))
                     self.send_response(206 if at else 200)
@@ -510,6 +520,37 @@ def main():
                     return d[k] < -80 ? 0 : Math.round(k * c.sampleRate / a.fftSize); }); }""")
             check("oltita kanal ham brauzergacha alohida yetib keldi", all(near(a, b) for a, b in zip(got, six)), got)
             full.close()
+
+            # ---- HEVC fayl asl holicha ham uzatiladi. Linux'dagi Chrome uni ocholmaydi: H.264 nusxa chiqishi kerak
+            save = lambda d: panel.evaluate("async d => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(d)})).status", d)
+            save({"hevc": True})
+            panel.click("text=Havoladan")
+            panel.fill("#sheet textarea", at + "/Kino.HDR.mkv")
+            panel.click("text=Yuklab olish")
+            wait(lambda: named("Kino.HDR.mkv").get("status") == "ready", 180, 1)
+            h = named("Kino.HDR.mkv")
+            check("HEVC HDR fayl asl holicha ham tayyorlandi", (h.get("hevc") or {}).get("range") == "PQ" and h["codec"] == "hevc" and h["levels"] == [360], h)
+            check("H.264 faylga HEVC qo‘shilmadi", named("Havola.2026.mp4")["hevc"] is None and named("Havola.2026.mp4")["codec"] == "h264")
+            lie = """MediaSource.isTypeSupported = (f => t => /hvc1/.test(t) || f(t))(MediaSource.isTypeSupported.bind(MediaSource));
+                navigator.mediaCapabilities.decodingInfo = async () => ({supported: true, smooth: true, powerEfficient: true});
+                window.matchMedia = (f => q => /dynamic-range/.test(q) ? {matches: true} : f(q))(window.matchMedia.bind(window));"""
+            for title, script in (("HEVC ocholmaydigan brauzer: H.264", ""), ("ocholaman deb ocholmagan brauzer: o‘zi H.264 ga o‘tdi", lie)):
+                full, seen_ = panel.context.new_page(), []
+                full.on("request", lambda r: seen_.append(r.url.split("?")[0].split("/", 7)[-1]) if "/hls/" in r.url else None)
+                full.add_init_script(script)
+                full.goto(BASE + "/v/" + h["id"])
+                full.click("#big")
+                check(title, wait(lambda: full.evaluate(TIME) > 3, 40) and "v360/00000.ts" in seen_ and ("hevc.m3u8" in seen_) == bool(script)
+                      and not full.locator("#note:visible").count() and full.evaluate("() => document.querySelector('video').videoWidth") == 640, (seen_[:12], full.evaluate(TIME)))
+                full.close()
+            full = panel.context.new_page()
+            full.goto(BASE + "/v/" + h["id"])
+            got = full.evaluate("""async id => { const p = await (await fetch('/play/v/' + id + '/' + id + '?w=sinov&t=' + encodeURIComponent(CFG.token))).json(), out = [p.hevc.codec];
+                for (const u of [p.hevc.src, p.base + '/h360/index.m3u8', p.base + '/h360/init.mp4', p.base + '/h360/00001.m4s']) {
+                    const r = await fetch(u); out.push(r.status + ' ' + r.headers.get('content-type') + ' ' + ((await r.arrayBuffer()).byteLength > 100)); } return out; }""", h["id"])
+            check("HEVC fayllari nginx’dan to‘g‘ri beriladi", got == ["hvc1.2.4.L63.90"] + ["200 application/vnd.apple.mpegurl true"] * 2 + ["200 video/mp4 true"] * 2, got)
+            full.close()
+            save({"hevc": False})
             for x in state():
                 if x.get("host"):
                     panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + x["id"])

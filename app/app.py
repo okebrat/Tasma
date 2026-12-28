@@ -162,6 +162,8 @@ def video_json(r, hours=6):
         d["refetch"] = r["status"] == "error" and r["queued"] is None
     d["geo"] = json.loads(r["geo"]) if r["geo"] else None
     d["choice"] = json.loads(r["qualities"]) if r["qualities"] else None
+    d["codec"], d["keep"], h = r["codec"], r["keep"], json.loads(r["hevc"] or "{}")
+    d["hevc"] = {"error": h["error"]} if "error" in h else dict({k: h[k] for k in ("q", "range", "avg")}, size=int(h["avg"] * (r["duration"] or 0) / 8)) if h else None
     d["sizes"] = {l["q"]: int(l.get("avg", 0) * (r["duration"] or 0) / 8) for l in json.loads(r["levels"])}
     d["cover"], d["playable"], d["partial"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1
     return d
@@ -280,16 +282,22 @@ def quality_list(q):
     return sorted({int(x) for x in q}, reverse=True)
 
 
-def choose_levels(row, q):
-    """Shu videoga asl sifatdan tashqari qaysi sifatlar kerakligi. Yo'g'i navbatga qo'yiladi, keraksizi darhol o'chadi."""
+def choose_levels(row, q, keep=None):
+    """Shu videoga asl sifatdan tashqari qaysi sifatlar kerakligi. Yo'g'i navbatga qo'yiladi, keraksizi darhol o'chadi.
+
+    keep: HEVC fayl asl holicha ham uzatilsinmi (None – o'zgarmaydi).
+    """
     q, vid = quality_list(q), row["id"]
     if q is None:
         return "Sifatlar ro‘yxati noto‘g‘ri."
-    have = [l["q"] for l in json.loads(row["levels"])]
+    have, kept = [l["q"] for l in json.loads(row["levels"])], c.original(row["hevc"])
+    ask = bool(keep) and not kept and bool(have)
+    if ask and not os.path.exists(c.source_path(vid)):
+        return "Asl fayl o‘chirilgan. HEVC’ni asl holicha uzatish uchun videoni qaytadan yuklang."
     new = {x for x in q if x <= have[0] * 0.87} - set(have) if have else set()
     if new and not row["local"] and not os.path.exists(c.source_path(vid)):
         return "Bu video faqat node serverda, asl fayli esa o‘chirilgan. Avval “Serverlar” bo‘limida panel serveriga ham nusxa qo‘ying."
-    g.db.execute("UPDATE videos SET qualities=? WHERE id=?", (json.dumps(q), vid))
+    g.db.execute("UPDATE videos SET qualities=?, keep=? WHERE id=?", (json.dumps(q), row["keep"] if keep is None else int(bool(keep)), vid))
     # Hozir tayyorlanayotgan bo'lsa, konvertor to'xtaydi va yangi tanlov bilan qaytadan boshlaydi
     g.db.execute("UPDATE videos SET status='queued', progress=0, eta=NULL, tries=0 WHERE id=? AND status='processing'", (vid,))
     if not row["version"] or row["status"] in ("queued", "processing") and row["partial"] != 1:
@@ -297,7 +305,9 @@ def choose_levels(row, q):
     gone = [x for x in have[1:] if x not in q]
     if gone:
         c.drop_levels(g.db, vid, gone)
-    if new:
+    if keep is not None and not keep and row["hevc"]:
+        c.drop_hevc(g.db, vid)
+    if new or ask:
         g.db.execute("UPDATE videos SET status='queued', partial=1, queued=?, progress=0, eta=NULL, error=NULL, tries=0 WHERE id=?", (time.time(), vid))
     elif row["partial"] == 1:                             # qo'shimcha sifat kerak emas ekan
         g.db.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL WHERE id=?", (vid,))
@@ -320,7 +330,7 @@ def video_edit(vid):
             return bad(str(e))
         g.db.execute("UPDATE videos SET geo=? WHERE id=?", (rule, vid))
     if "qualities" in d:
-        error = choose_levels(row, d["qualities"])
+        error = choose_levels(row, d["qualities"], d.get("hevc"))
         if error:
             return bad(error)
     if "audio" in d:
@@ -347,7 +357,7 @@ def video_edit(vid):
         first = next((a for a in shown if a["default"]), shown[0] if shown else None)
         for a in new:
             a["default"] = a is first
-        c.write_master(os.path.join(c.HLS, vid), json.loads(row["levels"]), new)
+        c.write_master(os.path.join(c.HLS, vid), json.loads(row["levels"]), new, row["hevc"])
         g.db.execute("UPDATE videos SET audio=? WHERE id=?", (json.dumps(new, ensure_ascii=False), vid))
     return jsonify(video_json(video_row(vid)))
 
@@ -400,6 +410,8 @@ def video_retry(vid):
         return bad("Asl fayl o‘chirilgan. Videoni qaytadan yuklang.")
     if not row["qualities"] and row["version"] and row["partial"] != 1:      # hozirgi sifatlari saqlanib qoladi
         g.db.execute("UPDATE videos SET qualities=? WHERE id=?", (json.dumps([l["q"] for l in json.loads(row["levels"])[1:]]), vid))
+    if row["keep"] < 0 and c.original(row["hevc"]):
+        g.db.execute("UPDATE videos SET keep=1 WHERE id=?", (vid,))
     g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0, tries=0, "
                  "partial=CASE WHEN version=0 THEN 0 ELSE partial END WHERE id=?", (time.time(), vid))
     return jsonify(ok=True)
@@ -941,8 +953,9 @@ def settings_save():
         if q is None:
             return bad("Sifatlar ro‘yxati noto‘g‘ri.")
         c.set_setting(g.db, "qualities", q)
-    if "split" in d:
-        c.set_setting(g.db, "split", bool(d["split"]))
+    for k in ("split", "hevc"):
+        if k in d:
+            c.set_setting(g.db, k, bool(d[k]))
     if "preset" in d:
         if d["preset"] not in PRESETS:
             return bad("Tezlik noto‘g‘ri tanlangan.")
@@ -1132,10 +1145,13 @@ def play(kind, ident, vid):
     base = cluster.base_url(server, vid, r["version"], hours, who)
     audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"], "ch": a.get("ch", 2)}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
-    resp = jsonify(base=base, src="%s/master.m3u8?v=%d-%s" % (base, r["version"], cluster.rev(r)),
+    tail, hevc = "?v=%d-%s" % (r["version"], cluster.rev(r)), c.original(r["hevc"])
+    if hevc:                                      # player buni faqat qurilma ocha olsa tanlaydi
+        hevc["src"] = base + "/hevc.m3u8" + tail
+    resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc,
                    node=server["id"] if server else "main", more=more,
                    poster=c.poster_path(r, hours, who), audio=audio, partial=r["partial"] == 1, ttl=hours * 3600,
-                   levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps")} for l in json.loads(r["levels"])])
+                   levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -1207,7 +1223,7 @@ if os.environ.get("TASMA_DEV") == "1":
             path = os.path.join(c.HLS, vid, name)
             size = os.path.getsize(path) if os.path.exists(path) else 0
             resp = send_from_directory(os.path.join(c.HLS, vid), name, mimetype={
-                "m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t"}.get(name.rsplit(".", 1)[-1]))
+                "m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t", "m4s": "video/mp4", "mp4": "video/mp4"}.get(name.rsplit(".", 1)[-1]))
         _udp.sendto(("<190>tasma: %.3f %s %s %s %d 0.100 %d" % (time.time(), vid, who, name, size, resp.status_code)).encode(),
                     ("127.0.0.1", int(os.environ.get("TASMA_STATS_PORT", 8098))))
         resp.headers["Access-Control-Allow-Origin"] = "*"

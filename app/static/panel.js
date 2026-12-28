@@ -297,7 +297,8 @@
   function levelEditor(v) {
     var top = v.playable ? v.levels[0] : 0, can = LOWER.filter(function (q) { return !top || q <= top * 0.87; }), have = v.levels.slice(1);
     var on = (v.choice || (v.playable && !v.partial ? have : S.settings.split ? S.settings.qualities : [])).filter(function (q) { return can.indexOf(q) >= 0; });
-    var box = el("section", { id: "vlevels" });
+    var box = el("section", { id: "vlevels" }), h = v.hevc, hd = h && h.q;
+    var was = !!hd || v.keep === 1 || v.keep < 0 && S.settings.hevc && !v.playable, keep = was, hevc = v.codec === "hevc" && (v.has_source || hd);
     function names(a) { return a.slice().sort(function (x, y) { return y - x; }).map(function (q) { return q + "p"; }).join(", "); }
     function paint() {
       var gone = have.filter(function (q) { return on.indexOf(q) < 0; }), add = on.filter(function (q) { return have.indexOf(q) < 0; });
@@ -308,10 +309,16 @@
           return el("label", {}, el("input", { type: "checkbox", checked: on.indexOf(q) >= 0, on: { change: function () {
             on = on.filter(function (x) { return x !== q; }).concat(this.checked ? q : []); paint(); } } }), q + "p", have.indexOf(q) >= 0 && v.sizes[q] ? el("span", { className: "small mute" }, size(v.sizes[q])) : null);
         })) : null,
+        !hevc ? null : el("div", { id: "vhevc" },
+          el("label", { className: "check" }, el("input", { type: "checkbox", checked: keep, on: { change: function () { keep = this.checked; paint(); } } }), "HEVC (H.265) asl holicha ham uzatilsin"),
+          el("p", { className: "small mute" }, hd ? "Tayyor: " + h.q + "p" + (h.range ? " HDR" : "") + ", " + size(h.size) + ", o‘rtacha " + (h.avg / 1e6).toFixed(1) + " Mbit/s." :
+            "Yuklagan faylingiz HEVC. Tasviri qayta kodlanmaydi, HDR bo‘lsa u ham saqlanadi. Ocha oladigan qurilmalarga shu, qolganlariga H.264 nusxa ko‘rsatiladi. Diskda yana taxminan " + size(v.size) + " joy oladi."),
+          h && h.error && keep ? el("p", { className: "small" }, "Qo‘shilmadi: " + h.error + " Video H.264 nusxada ko‘rsatilyapti.") : null),
         top && (add.length || gone.length) ? el("p", { className: "small" }, (add.length ? "Tayyorlanadi: " + names(add) + ". " : "") + (gone.length ? "O‘chiriladi: " + names(gone) + "." : "")) : null,
-        can.length ? el("div", { className: "btns" }, btn("Sifatlarni saqlash", function () {
-          if (top && gone.length && !confirm(names(gone) + " o‘chirilsinmi? Keyin kerak bo‘lsa, qaytadan tayyorlash mumkin.")) return;
-          act(api("PATCH", "/api/videos/" + v.id, { qualities: on }), top && add.length ? "Navbatga qo‘yildi" : "Saqlandi").then(function () { openVideo(v.id); }).catch(quiet);
+        can.length || hevc ? el("div", { className: "btns" }, btn("Sifatlarni saqlash", function () {
+          var drop = names(gone) + (hd && !keep ? (gone.length ? " va " : "") + "asl HEVC nusxa" : "");
+          if (top && drop && !confirm(drop + " o‘chirilsinmi? " + (hd && !keep && !v.has_source ? "Asl fayl serverda yo‘q: HEVC keyin kerak bo‘lsa, videoni qaytadan yuklash kerak bo‘ladi." : "Keyin kerak bo‘lsa, qaytadan tayyorlash mumkin."))) return;
+          act(api("PATCH", "/api/videos/" + v.id, hevc && (keep !== was || v.keep >= 0) ? { qualities: on, hevc: keep } : { qualities: on }), top && (add.length || keep && !hd && hevc) ? "Navbatga qo‘yildi" : "Saqlandi").then(function () { openVideo(v.id); }).catch(quiet);
         }, "main")) : null].filter(Boolean));
     }
     paint();
@@ -924,6 +931,8 @@
           return el("label", {}, el("input", { type: "checkbox", checked: st.qualities.indexOf(q) >= 0, on: { change: function () {
             save({ qualities: st.qualities.filter(function (x) { return x !== q; }).concat(this.checked ? q : []) }); } } }), q + "p");
         }))),
+      el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-hevc", checked: st.hevc, on: { change: function () { save({ hevc: this.checked }); } } }), el("h2", {}, "HEVC (H.265) fayllarni asl holicha ham uzatish")),
+        el("p", { className: "small mute" }, "Faqat yuklagan faylingizning o‘zi HEVC bo‘lsa ishlaydi, HDR ham saqlanadi. Ocha olmaydigan qurilmalar uchun H.264 nusxa baribir tayyorlanadi, shuning uchun disk ko‘proq band bo‘ladi. Yangi videolarga ta’sir qiladi, eskisiga videoning o‘zini ochib yoqasiz.")),
       el("div", { className: "field" }, el("label", { htmlFor: "f-preset" }, el("h2", {}, "Tayyorlash tezligi")),
         select("preset", [["ultrafast", "Eng tez, sifati pastroq"], ["veryfast", "Tez (tavsiya etiladi)"], ["faster", "O‘rtacha"], ["medium", "Sekin, sifati yaxshiroq"]])),
       el("div", { className: "field" }, el("label", { htmlFor: "f-default_lang" }, el("h2", {}, "Boshida yoqiladigan ovoz")),

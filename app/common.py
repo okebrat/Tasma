@@ -72,13 +72,17 @@ COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel
            ("videos", "partial", "INTEGER NOT NULL DEFAULT 0"),  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi
            ("videos", "url", "TEXT NOT NULL DEFAULT ''"),          # havola orqali yuklangan bo'lsa, manbasi
            ("videos", "geo", "TEXT NOT NULL DEFAULT ''"),          # hudud cheklovi (JSON), bo'sh = umumiy sozlamadagidek
-           ("videos", "qualities", "TEXT NOT NULL DEFAULT ''")]    # shu video uchun tanlangan sifatlar (JSON), bo'sh = umumiy sozlamadagidek
+           ("videos", "qualities", "TEXT NOT NULL DEFAULT ''"),    # shu video uchun tanlangan sifatlar (JSON), bo'sh = umumiy sozlamadagidek
+           ("videos", "keep", "INTEGER NOT NULL DEFAULT -1"),      # HEVC fayl asl holicha ham uzatilsinmi: 1 ha, 0 yo'q, -1 = umumiy sozlamadagidek
+           ("videos", "hevc", "TEXT NOT NULL DEFAULT ''"),         # asl HEVC nusxa (JSON) yoki nega bo'lmagani ({"error"})
+           ("videos", "codec", "TEXT NOT NULL DEFAULT ''")]        # yuklangan fayl tasvirining kodeki: h264, hevc, ...
 
 DEFAULTS = {
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
     "qualities": [1080, 720, 480, 360],  # bo'linadigan bo'lsa, asl sifatdan pastdagi sifatlar
     "preset": "veryfast",
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha
+    "hevc": False,                       # HEVC (H.265) fayllar H.264 nusxadan tashqari asl holicha ham uzatilsinmi
     "link_hours": 6,
     "keep_source": True,
     "channel_mbps": 0,                   # server kanali kengligi, 0 = noma'lum
@@ -223,8 +227,25 @@ def write_text(path, text):
     os.replace(tmp, path)
 
 
-def write_master(folder, levels, audio):
+def write_master(folder, levels, audio, hevc=""):
+    """master.m3u8 hamma qurilma uchun, hevc.m3u8 esa asl HEVC'ni ocha oladiganlar uchun. hevc – bazadagi matn."""
     write_text(os.path.join(folder, "master.m3u8"), master_text(levels, audio))
+    path, text = os.path.join(folder, "hevc.m3u8"), hevc_text(hevc, audio)
+    if text:
+        write_text(path, text)
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def original(hevc):
+    """Bazadagi yozuvdan tayyor HEVC nusxa ma'lumoti; yo'q yoki bo'lmagan bo'lsa None."""
+    d = json.loads(hevc) if hevc else None
+    return d if d and "error" not in d else None
+
+
+def hevc_text(hevc, audio):
+    h = original(hevc)
+    return master_text([dict(h, dir="h%d" % h["q"])], audio) if h else ""
 
 
 def master_text(levels, audio):
@@ -248,10 +269,12 @@ def master_text(levels, audio):
                  "RESOLUTION=%dx%d" % (v["w"], v["h"]),
                  "FRAME-RATE=%.3f" % v["fps"],
                  'CODECS="%s"' % (v["codec"] + (",mp4a.40.2" if shown else ""))]
+        if v.get("range"):
+            attrs.append("VIDEO-RANGE=" + v["range"])
         if shown:
             attrs.append('AUDIO="ovoz"')
         lines.append("#EXT-X-STREAM-INF:" + ",".join(attrs))
-        lines.append("v%d/index.m3u8" % v["q"])
+        lines.append("%s/index.m3u8" % v.get("dir", "v%d" % v["q"]))
     return "\n".join(lines) + "\n"
 
 
@@ -263,7 +286,7 @@ def _q(s):
 # Har bir video papkasida files.json bor: fayl nomi -> hajmi. Boshqa server shu
 # ro'yxat bo'yicha oddiy imzolangan havolalar orqali ko'chirib oladi.
 
-FILE_RE = re.compile(r"(?:[va]\d{1,4}/(?:index\.m3u8|\d{5,6}\.ts)|poster\.jpg)")
+FILE_RE = re.compile(r"(?:[va]\d{1,4}/(?:index\.m3u8|\d{5,6}\.ts)|h\d{1,4}/(?:index\.m3u8|init\.mp4|\d{5,6}\.m4s)|poster\.jpg)")
 
 
 class Broken(Exception):
@@ -283,16 +306,31 @@ def write_files(folder):
 def drop_levels(con, vid, gone):
     """Keraksiz sifatlarni olib tashlaydi. Avval ro'yxatdan chiqadi, keyin fayllari o'chadi."""
     r = con.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
-    folder, levels, size = os.path.join(HLS, vid), [l for l in json.loads(r["levels"]) if l["q"] not in gone], 0
-    write_master(folder, levels, json.loads(r["audio"]))
+    folder, levels = os.path.join(HLS, vid), [l for l in json.loads(r["levels"]) if l["q"] not in gone]
+    write_master(folder, levels, json.loads(r["audio"]), r["hevc"])
+    con.execute("UPDATE videos SET levels=? WHERE id=?", (json.dumps(levels), vid))
+    _drop(con, r, ["v%d" % q for q in gone])
+
+
+def drop_hevc(con, vid):
+    r = con.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
+    h = original(r["hevc"])
+    write_master(os.path.join(HLS, vid), json.loads(r["levels"]), json.loads(r["audio"]))
+    con.execute("UPDATE videos SET hevc='' WHERE id=?", (vid,))
+    if h:
+        _drop(con, r, ["h%d" % h["q"]])
+
+
+def _drop(con, r, dirs):
+    folder, size = os.path.join(HLS, r["id"]), 0
     try:
         with open(os.path.join(folder, "files.json")) as f:
-            size = sum(b for n, b in json.load(f).items() if n.split("/")[0] in {"v%d" % q for q in gone} and n.endswith(".ts"))
+            size = sum(b for n, b in json.load(f).items() if n.split("/")[0] in dirs and n.endswith((".ts", ".m4s")))
     except (OSError, ValueError):
         pass
-    con.execute("UPDATE videos SET levels=?, hls_size=MAX(0, hls_size-?) WHERE id=?", (json.dumps(levels), size, vid))
-    for q in gone:
-        shutil.rmtree(os.path.join(folder, "v%d" % q), ignore_errors=True)
+    con.execute("UPDATE videos SET hls_size=MAX(0, hls_size-?) WHERE id=?", (size, r["id"]))
+    for d in dirs:
+        shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
     if r["local"]:
         write_files(folder)
 

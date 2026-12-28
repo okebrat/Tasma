@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.11.0
+
+- Yuklagan faylingizning o'zi HEVC (H.265) bo'lsa, uni qayta kodlamasdan asl holicha ham uzatish mumkin, HDR10 va HLG ham saqlanadi. Har bir videoda uning o'z oynasida yoqiladi, hamma yangi video uchun Sozlamalarda. Boshqa kodekdagi fayldan HEVC yasalmaydi
+- H.264 nusxa ham doim tayyorlanadi: player qurilma ocha olsa HEVC'ni, ocholmasa yoki internet yetmasa H.264'ni o'zi tanlaydi. Sifat menyusida "1080p HEVC" yoki "2160p HDR" ko'rinadi
+
 ## 1.10.0
 
 - 5.1 ovoz endi stereoga aylantirilmaydi, 5.1 holicha uzatiladi va playerda "5.1" belgisi bilan ko'rinadi. Avval yuklangan video uchun uni ochib, "Qayta tayyorlash"ni bosing

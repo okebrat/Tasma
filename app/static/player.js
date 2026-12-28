@@ -77,7 +77,7 @@
     if (hopping || !info) return;
     hopping = true; bad.push({ id: info.node, at: Date.now() });
     var i = cur, again = !video.paused || wantPlay;
-    fetch(address(i)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
+    fetch(address(i)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
       hopping = false; trouble = 0;
       if (cur !== i) return;
       info = d; loadedAt = Date.now(); resumeAt = video.currentTime || resumeAt;
@@ -111,7 +111,7 @@
       if (r.status === 503) throw new Error("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.");
       if (!r.ok) throw new Error("Server javob bermadi. Internetni tekshirib, qayta urining.");
       return r.json();
-    }).then(function (d) {
+    }).then(probe).then(function (d) {
       if (cur !== i) return;
       info = d; loadedAt = Date.now();
       if (box.classList.contains("cover")) $("cover").style.backgroundImage = "url('" + d.poster + "')";
@@ -133,7 +133,7 @@
     var i = cur;
     askT = setTimeout(function () {
       if (document.hidden) return ask();
-      fetch(address(i)).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      fetch(address(i)).then(function (r) { return r.ok ? r.json().then(probe) : null; }).then(function (d) {
         if (cur !== i || coming) return;
         if (!d || d.partial) return ask();
         askT = setTimeout(function () {                      // node'lardagi ro'yxat keshi 10 soniyada yangilanadi
@@ -146,11 +146,45 @@
   }
   // Almashtirishda bufer yangilanadi, shuning uchun u tomoshabin sifat tanlaganda yoki video o'zi to'xtab qolganda qilinadi
   function swap(want) {
-    var on = !video.paused, was = box.classList.contains("fresh");
-    info = coming; coming = null; loadedAt = info.at; resumeAt = video.currentTime || resumeAt;
+    info = coming; coming = null; loadedAt = info.at;
     picked = want === undefined ? mem("quality") : want;
-    start(info.src, on, !was);
+    again();
   }
+  function again() {                                         // shu joydan, boshqa manba bilan
+    var on = !video.paused || wantPlay;
+    resumeAt = video.currentTime || resumeAt;
+    start(info.src, on, !box.classList.contains("fresh"));
+  }
+
+  // ---- asl HEVC (H.265) nusxa ------------------------------------------------
+  // Qurilma ocha olsa, "Avto" shuni ko'rsatadi; ocholmasa yoki internet yetmasa, hamma joyda ochiladigan H.264 ga o'tadi.
+  // HDR faqat HDR ekranda o'zi tanlanadi: oddiy ekranda H.264 nusxaning ranglari to'g'riroq chiqadi.
+  var ORIG = "asl", orig = null, broken = false, slow = false, dry = 0, dryAll = 0;
+  function probe(d) {
+    var h = d.hevc, mse = window.Hls && Hls.isSupported(), MS = window.ManagedMediaSource || window.MediaSource || window.WebKitMediaSource;
+    if (!h) return d;
+    var type = 'video/mp4; codecs="' + h.codec + '"', caps = navigator.mediaCapabilities;
+    h.ok = mse ? !!(MS && MS.isTypeSupported(type)) : !!video.canPlayType(type);
+    if (!h.ok) return d;
+    var bright = !h.range || matchMedia("(dynamic-range: high)").matches || matchMedia("(video-dynamic-range: high)").matches;
+    h.auto = bright;
+    if (!mse || !caps || !caps.decodingInfo) return d;
+    return Promise.race([
+      caps.decodingInfo({ type: "media-source", video: { contentType: type, width: h.w, height: h.h, bitrate: h.avg, framerate: h.fps } }),
+      new Promise(function (r) { setTimeout(r, 1500); })
+    ]).then(function (r) { if (r) { h.ok = r.supported; h.auto = r.supported && r.smooth && bright; } return d; }, function () { return d; });
+  }
+  function wantOrig() {
+    var h = info && info.hevc;
+    return h && h.ok && !broken && !tv.on() && !tv.air && (picked === ORIG || !picked && h.auto && !slow) ? h : null;
+  }
+  function origName(h) { return named(h.q + "p", h.fps) + (h.range ? " HDR" : " HEVC"); }
+  setInterval(function () {                                  // "Avto"da internet HEVC'ga yetmayaptimi?
+    if (!orig || picked || video.paused || document.hidden) { dry = 0; return; }
+    if (video.readyState > 2) { dry = 0; dryAll = Math.max(0, dryAll - 0.05); return; }
+    dry++; dryAll++;
+    if ((dry >= 6 || dryAll >= 9) && info.levels.some(function (l) { return l.avg < orig.avg * 0.8; })) { slow = true; again(); }
+  }, 1000);
 
   function start(src, autoplay, load) {
     if (hls) { hls.destroy(); hls = null; }
@@ -161,6 +195,8 @@
       return drawButtons();
     }
     wantPlay = !!autoplay;
+    orig = wantOrig(); dry = dryAll = 0;
+    if (orig) src = orig.src;
     var go = function () {
       if (wantPlay) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
     };
@@ -196,6 +232,7 @@
     var code = d.response && d.response.code;
     var down = d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || code >= 500 || code === 404) && info && info.more > 0;
     if (!d.fatal) { if (down && ++trouble >= 2) hop(false); return; }
+    if (orig && d.type !== Hls.ErrorTypes.NETWORK_ERROR) { broken = true; return again(); }   // ocha olaman degan, lekin ocholmadi
     if (down && bad.length < 4) return hop(true);
     if (d.type === Hls.ErrorTypes.NETWORK_ERROR && (code === 403 || code === 410) && refreshes < 3) {
       refreshes++; return refresh(!video.paused);          // vaqtinchalik havola muddati tugagan
@@ -236,17 +273,20 @@
   // Kadr tezligi yuqori bo'lsa, u ham yoziladi: 1080p60. Tanlov esa "1080p" deb eslab qolinadi va boshqa videolarga ham mos keladi
   function named(q, fps) { return q + (fps > 31 ? Math.round(fps) : ""); }
   function shownAs(name) {
-    var l = ((coming || info || {}).levels || []).filter(function (x) { return x.q + "p" === name; })[0];
+    var d = coming || info || {}, l;
+    if (name === ORIG) return d.hevc ? origName(d.hevc) : "Avto";
+    l = (d.levels || []).filter(function (x) { return x.q + "p" === name; })[0];
     return named(name, l && l.fps);
   }
   function applyQuality() {
     var hit = -1;
+    if (orig) return;
     hls.levels.forEach(function (l, i) { if (picked && label(l) === picked) hit = i; });
     if (hit >= 0) hls.nextLevel = hit; else picked = null;
   }
 
   function level() { return hls && hls.levels && hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel]; }
-  function autoName() { var l = level(); return "Avto" + (!picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
+  function autoName() { var l = level(); if (orig && !picked) return "Avto (" + origName(orig) + ")"; return "Avto" + (!picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
 
   // Ko'p kanalli ovoz yonida "5.1" belgisi turadi
   function surround(name) { return (info && info.audio || []).some(function (a) { return a.name === name && a.ch === 6; }); }
@@ -266,7 +306,7 @@
     $("aud").disabled = list.length < 2;
     voice($("aud"), list.length < 2 ? "" : on ? on.name : "Ovoz", full);
     $("aud").setAttribute("aria-label", "Ovoz tili: " + (on ? on.name : "") + (full ? ", 5.1 ovoz" : ""));
-    var many = !tv.on() && hls && hls.levels && (hls.levels.length > 1 || coming && coming.levels.length > 1);
+    var many = !tv.on() && hls && hls.levels && choices().length > 1;
     $("qual").hidden = !many;
     if (many) {
       if (menuFor === $("qual")) mark($("menu").firstChild, autoName());               // menyu ochiq turganda sifat almashsa
@@ -301,14 +341,25 @@
     }));
   };
   $("qual").onclick = function () {
-    var items = coming ? coming.levels.map(function (l) {
-      return { name: named(l.q + "p", l.fps), h: l.q, on: l.q + "p" === picked, pick: function () { mem("quality", l.q + "p"); swap(l.q + "p"); } };
-    }) : hls.levels.map(function (l, i) {
-      return { name: shownAs(label(l)), h: l.bitrate, on: label(l) === picked, pick: function () { picked = label(l); mem("quality", picked); hls.nextLevel = i; } };
-    }).sort(function (a, b) { return b.h - a.h; });
-    items.unshift({ name: autoName(), on: !picked, pick: function () { picked = null; mem("quality", null); if (coming) swap(null); else hls.nextLevel = -1; } });
-    menu(this, items);
+    menu(this, [{ id: null, name: autoName() }].concat(choices()).map(function (x) {
+      return { name: x.name, on: x.id === (picked || null), pick: function () {
+        picked = x.id; mem("quality", picked);
+        if (coming) return swap(picked);
+        if (!!wantOrig() !== !!orig) return again();
+        if (orig) return;
+        hls.nextLevel = -1;
+        if (picked) applyQuality();
+      } };
+    }));
   };
+  // Menyudagi sifatlar, yuqorisidan boshlab: H.264 darajalari va (qurilma ocha olsa) asl HEVC
+  function choices() {
+    var d = coming || info || {}, h = d.hevc, there = !coming && !orig && hls && hls.levels.map(label);
+    var out = (d.levels || []).filter(function (l) { return !there || there.indexOf(l.q + "p") >= 0; })
+      .map(function (l) { return { id: l.q + "p", name: named(l.q + "p", l.fps), h: l.q }; });
+    if (h && h.ok && !broken) out.push({ id: ORIG, name: origName(h), h: h.q + 0.5 });
+    return out.sort(function (a, b) { return b.h - a.h; });
+  }
 
   // ---- qismlar ---------------------------------------------------------------
   var season = null;
@@ -460,6 +511,7 @@
   video.addEventListener("seeked", function () { if (!box.classList.contains("fresh")) box.classList.remove("cover"); });
   video.addEventListener("resize", drawButtons);
   video.addEventListener("error", function () {
+    if (!hls && orig && video.error && video.error.code > 2) { broken = true; return again(); }
     if (!hls && info && refreshes < 3) { refreshes++; if (info.more > 0) bad.push({ id: info.node, at: Date.now() }); refresh(true); } else if (!hls) note("Video ijro etilmadi. Qayta urinib ko‘ring.");
   });
   function over() {

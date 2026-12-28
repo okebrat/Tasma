@@ -2,7 +2,9 @@
 
     python3 tests/nodes.py https://video.tasma.test PAROL
 """
+import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -166,9 +168,31 @@ def main():
         r = fix([])
         check("olib tashlangan sifat node’dan ham o‘chdi", wait(lambda: low() == ["0", "0"] and where().get(NAMES[holder]) == "ready", 60, 2), (r, low()))
 
+        # ---- asl HEVC nusxa node'ga ham ko'chadi, nusxasi yo'q node esa uni kesh qilib beradi
+        api("PATCH", "/api/settings", {"hevc": True})
+        page.click("#nav >> text=Videolar")
+        with page.expect_file_chooser() as fc:
+            page.click("text=Video yuklash")
+        fc.value.set_files(e2e.make_hevc("Kino.HDR.mkv", 40))
+        hd = wait(lambda: next((v for v in api("GET", "/api/state")["videos"] if v["codec"] == "hevc" and v["status"] == "ready"), None), 180, 2) or {}
+        on = lambda: [k for k, d in NAMES.items() for c in api("GET", "/api/videos/%s/copies" % hd["id"])["copies"] if c["name"] == d and c["state"] == "ready"]
+        check("HEVC video tayyor va node’ga ko‘chdi", (hd.get("hevc") or {}).get("range") == "PQ" and wait(on, 90, 2), hd)
+        r = sh(on()[0], "cd /var/lib/tasma/hls/%s && ls h360/init.mp4 hevc.m3u8 && ls h360/*.m4s | wc -l" % hd["id"]).stdout.split()
+        check("node’da HEVC fayllari bor", r[:2] == ["h360/init.mp4", "hevc.m3u8"] and int(r[2]) >= 5, r)
+        tok = json.loads(re.search(r"window\.CFG=(.*?);</script>", ctx.request.get(BASE + "/v/" + hd["id"]).text()).group(1))["token"]
+        ask = lambda skip: ctx.request.get(BASE + "/play/v/%s/%s" % (hd["id"], hd["id"]), params={"w": "sinov", "t": tok, "not": skip}).json()
+        one = ask("")
+        two = ask(one["node"] + ",main")
+        files = []
+        for x in (one, two):
+            files.append([ctx.request.get(u) for u in (x["hevc"]["src"], x["base"] + "/h360/init.mp4", x["base"] + "/h360/00002.m4s")])
+        check("ikkala node ham HEVC’ni bir xil beradi", one["node"] != two["node"] and all(a.status == b.status == 200 and a.body() == b.body() for a, b in zip(*files))
+              and files[1][2].headers["content-type"] == "video/mp4", [(x["node"], [f.status for f in fs]) for x, fs in zip((one, two), files)])
+        api("PATCH", "/api/settings", {"hevc": False})
+
         # ---- panel diskini bo'shatish: nusxa faqat node'da
         api("PATCH", "/api/settings", {"main_role": "none"})
-        check("panel serveridagi nusxa o‘chdi", wait(lambda: sh("panel", "find /var/lib/tasma/hls -name '*.ts' | wc -l").stdout.strip() == "0", 60, 2))
+        check("panel serveridagi nusxa o‘chdi", wait(lambda: sh("panel", "find /var/lib/tasma/hls -name '*.ts' -o -name '*.m4s' | wc -l").stdout.strip() == "0", 60, 2))
         e, fe = viewer()
         check("video baribir ochiladi", wait(lambda: fe.evaluate(TIME) > 2, 30), hosts(e))
         e.context.close()

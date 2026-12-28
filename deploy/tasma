@@ -35,7 +35,7 @@ hls_block() { # imzolangan video bo'laklari: panel serverida ham, node'da ham bi
         if (\$tasma_file = bye) { return 204; }
         root $DATA;
         try_files /hls/\$tasma_vid/\$tasma_file $miss;
-        types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; image/jpeg jpg; }
+        types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; video/mp4 mp4 m4s; image/jpeg jpg; }
         add_header Access-Control-Allow-Origin * always;
         add_header Cache-Control \$tasma_cache always;
         access_log syslog:server=127.0.0.1:8098,nohostname,tag=tasma tasma_stat;
