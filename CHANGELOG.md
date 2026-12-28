@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.15.0
+
+- "Serverlar"da server ustiga bossangiz, undagi hamma video ko'rinadi: ko'chirilayotgani foizi bilan, navbatdagisi, xatosi, to'xtatilgani va tayyori. Shu yerda bittasini yoki hammasini to'xtatib, qayta yoqsa bo'ladi
+- Boshqa serverga ko'chirish foizi "Videolar" ro'yxatida va serial qismlari yonida ham ko'rinadi
+
 ## 1.14.1
 
 - Serial ro'yxatida, serial oynasida va qismning o'zida tayyorlanish foizi yurib turadigan chiziq bilan ko'rinadi. Tugma bosilgach holat 3 soniyada yangilanadi (oldin 10 soniyagacha kutardi)

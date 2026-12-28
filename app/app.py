@@ -176,7 +176,10 @@ def state():
     hours = c.get_settings(g.db)["link_hours"]
     rows = g.db.execute("SELECT * FROM videos ORDER BY created DESC").fetchall()
     fresh = {r["replaces"]: video_json(r, hours) for r in rows if r["replaces"]}      # almashtirilayotgan fayl eskisining o'zida ko'rinadi
-    videos = [dict(video_json(r, hours), swap=fresh.get(r["id"])) for r in rows if not r["replaces"]]
+    moving = {}                                   # boshqa serverga ko'chirilayotganlar: ro'yxatning o'zida ko'rinadi
+    for k in g.db.execute("SELECT k.video_id, k.state, k.progress, k.error, n.name FROM copies k JOIN nodes n ON n.id=k.node_id WHERE k.state<>'ready' ORDER BY n.created"):
+        moving.setdefault(k["video_id"], []).append({"name": k["name"], "state": k["state"], "progress": k["progress"], "error": k["error"]})
+    videos = [dict(video_json(r, hours), swap=fresh.get(r["id"]), moving=moving.get(r["id"], [])) for r in rows if not r["replaces"]]
     series = []
     eps = {}
     for e in g.db.execute("SELECT * FROM episodes ORDER BY season, episode"):
@@ -856,6 +859,31 @@ def node_edit(nid):
             return bad("Server hali ulanmagan.")
         g.db.execute("UPDATE nodes SET state=? WHERE id=?", (d["state"], nid))
     return jsonify(ok=True)
+
+
+@app.route("/api/nodes/<nid>/videos")
+@admin_api
+def node_videos(nid):
+    """Shu serverdagi hamma video: ko'chirilayotgani, navbatdagisi, xatosi, tayyori va ko'chirish to'xtatilganlari."""
+    node_row(nid)
+    rows = g.db.execute(
+        "SELECT v.id, v.title, v.hls_size, v.hold, k.state, k.progress, k.error, e.season, e.episode, s.title series FROM videos v "
+        "LEFT JOIN copies k ON k.video_id=v.id AND k.node_id=? LEFT JOIN episodes e ON e.video_id=v.id LEFT JOIN series s ON s.id=e.series_id "
+        "WHERE v.version>0 AND v.replaces='' AND (k.state IS NOT NULL OR v.hold=1) GROUP BY v.id ORDER BY s.title, e.season, e.episode, v.title", (nid,))
+    return jsonify(videos=[{"id": r["id"], "title": r["title"], "size": r["hls_size"], "hold": bool(r["hold"]), "state": r["state"], "progress": r["progress"] or 0,
+                            "error": r["error"], "part": "%s, %d-fasl %d-qism" % (r["series"], r["season"], r["episode"]) if r["series"] else ""} for r in rows])
+
+
+@app.route("/api/copies", methods=["POST"])
+@admin_api
+def copies_all():
+    """Hozir ko'chirilayotgan hamma videoni to'xtatadi yoki to'xtatilganlarini qayta yoqadi."""
+    if body().get("hold"):
+        n = g.db.execute("UPDATE videos SET hold=1 WHERE id IN (SELECT video_id FROM copies WHERE state<>'ready')").rowcount
+        g.db.execute("DELETE FROM copies WHERE state<>'ready' AND video_id IN (SELECT id FROM videos WHERE hold=1)")
+    else:
+        n = g.db.execute("UPDATE videos SET hold=0 WHERE hold=1").rowcount
+    return jsonify(count=n)
 
 
 @app.route("/api/nodes/<nid>/command", methods=["POST"])

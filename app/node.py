@@ -158,7 +158,7 @@ def fetch_one(store, vid, stop):
         with store.lock:
             store.jobs[vid] = (p, None)
         if vid not in store.want or store.want[vid][0] != src["version"]:
-            raise c.Broken("bekor")
+            raise c.Halted("bekor")
 
     progress(0)
     # Yarim qolgan nusxa davom ettiriladi, lekin versiyasi boshqa bo'lsa, noldan boshlanadi

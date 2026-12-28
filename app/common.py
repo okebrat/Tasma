@@ -297,6 +297,10 @@ class Broken(Exception):
     pass
 
 
+class Halted(Broken):
+    """Ko'chirish endi kerak emas (to'xtatilgan yoki versiyasi almashgan): qayta urinilmaydi."""
+
+
 def write_files(folder):
     out = {}
     for sub in sorted(os.listdir(folder)):
@@ -348,7 +352,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
         for attempt in range(5):
             if stop is not None and stop.is_set():
                 raise Broken("to'xtatildi")
-            conn = getattr(local, "conn", None)
+            conn, got = getattr(local, "conn", None), 0
             try:
                 if conn is None:
                     conn = local.conn = (http.client.HTTPSConnection(host.netloc, timeout=30, context=ssl.create_default_context())
@@ -366,18 +370,32 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
                         if not part:
                             break
                         f.write(part)
+                        got += len(part)
+                        count(len(part))
                         pace(len(part))
                 if os.path.getsize(target + ".part") != want:
                     raise Broken("%s: hajmi mos emas" % path)
                 os.replace(target + ".part", target)
                 return None
+            except Halted:
+                conn.close()                                  # javob oxirigacha o'qilmagan
+                local.conn = None
+                raise
             except (OSError, http.client.HTTPException, Broken) as e:
+                with lock:
+                    state["done"] -= got                      # qaytadan olinadi
                 if conn is not None:
                     conn.close()
                 local.conn = None
                 if attempt == 4 or (stop is not None and stop.is_set()):
                     raise e if isinstance(e, Broken) else Broken("%s: %s" % (path, e))
                 time.sleep(1 + attempt * 2)
+
+    def count(n):                                  # foiz yuklangan hajm bo'yicha yuradi
+        with lock:
+            state["done"] += n
+            p = state["done"] / total
+        progress(min(0.999, p))
 
     def pace(n):                                   # kanalni to'ldirib qo'ymaslik uchun tezlik cheklanadi
         if not rate:
@@ -398,12 +416,10 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
     def one(item):
         name, size = item
         target = os.path.join(folder, name)
-        if not (os.path.exists(target) and os.path.getsize(target) == size):
+        if os.path.exists(target) and os.path.getsize(target) == size:
+            count(size)
+        else:
             get(name, target, size)
-        with lock:
-            state["done"] += size
-            p = state["done"] / total
-        progress(min(0.999, p))
 
     pool = ThreadPoolExecutor(workers)
     try:
