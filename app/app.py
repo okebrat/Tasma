@@ -161,6 +161,8 @@ def video_json(r, hours=6):
         d["host"] = urlsplit(r["url"]).hostname
         d["refetch"] = r["status"] == "error" and r["queued"] is None
     d["geo"] = json.loads(r["geo"]) if r["geo"] else None
+    d["choice"] = json.loads(r["qualities"]) if r["qualities"] else None
+    d["sizes"] = {l["q"]: int(l.get("avg", 0) * (r["duration"] or 0) / 8) for l in json.loads(r["levels"])}
     d["cover"], d["playable"], d["partial"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1
     return d
 
@@ -272,6 +274,36 @@ def upload_chunk(vid):
     return jsonify(received=done)
 
 
+def quality_list(q):
+    if not isinstance(q, list) or not set(map(str, q)) <= set(map(str, QUALITIES)):
+        return None
+    return sorted({int(x) for x in q}, reverse=True)
+
+
+def choose_levels(row, q):
+    """Shu videoga asl sifatdan tashqari qaysi sifatlar kerakligi. Yo'g'i navbatga qo'yiladi, keraksizi darhol o'chadi."""
+    q, vid = quality_list(q), row["id"]
+    if q is None:
+        return "Sifatlar ro‘yxati noto‘g‘ri."
+    have = [l["q"] for l in json.loads(row["levels"])]
+    new = {x for x in q if x <= have[0] * 0.87} - set(have) if have else set()
+    if new and not row["local"] and not os.path.exists(c.source_path(vid)):
+        return "Bu video faqat node serverda, asl fayli esa o‘chirilgan. Avval “Serverlar” bo‘limida panel serveriga ham nusxa qo‘ying."
+    g.db.execute("UPDATE videos SET qualities=? WHERE id=?", (json.dumps(q), vid))
+    # Hozir tayyorlanayotgan bo'lsa, konvertor to'xtaydi va yangi tanlov bilan qaytadan boshlaydi
+    g.db.execute("UPDATE videos SET status='queued', progress=0, eta=NULL, tries=0 WHERE id=? AND status='processing'", (vid,))
+    if not row["version"] or row["status"] in ("queued", "processing") and row["partial"] != 1:
+        return None
+    gone = [x for x in have[1:] if x not in q]
+    if gone:
+        c.drop_levels(g.db, vid, gone)
+    if new:
+        g.db.execute("UPDATE videos SET status='queued', partial=1, queued=?, progress=0, eta=NULL, error=NULL, tries=0 WHERE id=?", (time.time(), vid))
+    elif row["partial"] == 1:                             # qo'shimcha sifat kerak emas ekan
+        g.db.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL WHERE id=?", (vid,))
+    return None
+
+
 @app.route("/api/videos/<vid>", methods=["PATCH"])
 @admin_api
 def video_edit(vid):
@@ -287,6 +319,10 @@ def video_edit(vid):
         except ValueError as e:
             return bad(str(e))
         g.db.execute("UPDATE videos SET geo=? WHERE id=?", (rule, vid))
+    if "qualities" in d:
+        error = choose_levels(row, d["qualities"])
+        if error:
+            return bad(error)
     if "audio" in d:
         if row["status"] != "ready":
             return bad("Ovozlarni video tayyor bo‘lgandan keyin o‘zgartirish mumkin.")
@@ -362,6 +398,8 @@ def video_retry(vid):
         return jsonify(ok=True)
     if not os.path.exists(c.source_path(vid)):
         return bad("Asl fayl o‘chirilgan. Videoni qaytadan yuklang.")
+    if not row["qualities"] and row["version"] and row["partial"] != 1:      # hozirgi sifatlari saqlanib qoladi
+        g.db.execute("UPDATE videos SET qualities=? WHERE id=?", (json.dumps([l["q"] for l in json.loads(row["levels"])[1:]]), vid))
     g.db.execute("UPDATE videos SET status='queued', queued=?, error=NULL, progress=0, tries=0, "
                  "partial=CASE WHEN version=0 THEN 0 ELSE partial END WHERE id=?", (time.time(), vid))
     return jsonify(ok=True)
@@ -899,10 +937,12 @@ def player_ads():
 def settings_save():
     d = body()
     if "qualities" in d:
-        q = d["qualities"]
-        if not isinstance(q, list) or not set(map(str, q)) <= set(map(str, QUALITIES)):
+        q = quality_list(d["qualities"])
+        if q is None:
             return bad("Sifatlar ro‘yxati noto‘g‘ri.")
-        c.set_setting(g.db, "qualities", sorted({int(x) for x in q}, reverse=True))
+        c.set_setting(g.db, "qualities", q)
+    if "split" in d:
+        c.set_setting(g.db, "split", bool(d["split"]))
     if "preset" in d:
         if d["preset"] not in PRESETS:
             return bad("Tezlik noto‘g‘ri tanlangan.")

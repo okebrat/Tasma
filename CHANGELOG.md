@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.9.0
+
+- Sifatlarga bo'lish endi majburiy emas: yangi video faqat asl sifatida tayyor bo'ladi. Pastroq sifatlar har bir videoning o'z oynasida tanlanadi, istalgan paytda qo'shiladi yoki o'chiriladi
+- Hamma yangi video avvalgidek o'zi bo'linishi uchun Sozlamalarda "Yangi videolar o'zi sifatlarga bo'linsin" belgisi bor
+- Tayyorlash ketayotganda tanlov o'zgarsa, ish to'xtab, yangi tanlov bilan davom etadi
+- Asl fayl o'chirilgan bo'lsa ham sifat qo'shsa bo'ladi
+
 ## 1.8.0
 
 - Hudud bo'yicha cheklash: videolar faqat tanlangan davlatlarda ochiladi yoki tanlangan davlatlarda yopiladi. Hamma video uchun "Sozlamalar"da, bitta video uchun uning o'z oynasida

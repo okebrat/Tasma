@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import ssl
 import threading
@@ -70,10 +71,12 @@ COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel
            ("videos", "cover", "INTEGER NOT NULL DEFAULT 0"),  # qo'lda yuklangan rasm vaqti, 0 = videodan olingan kadr
            ("videos", "partial", "INTEGER NOT NULL DEFAULT 0"),  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi
            ("videos", "url", "TEXT NOT NULL DEFAULT ''"),          # havola orqali yuklangan bo'lsa, manbasi
-           ("videos", "geo", "TEXT NOT NULL DEFAULT ''")]          # hudud cheklovi (JSON), bo'sh = umumiy sozlamadagidek
+           ("videos", "geo", "TEXT NOT NULL DEFAULT ''"),          # hudud cheklovi (JSON), bo'sh = umumiy sozlamadagidek
+           ("videos", "qualities", "TEXT NOT NULL DEFAULT ''")]    # shu video uchun tanlangan sifatlar (JSON), bo'sh = umumiy sozlamadagidek
 
 DEFAULTS = {
-    "qualities": [1080, 720, 480, 360],  # asl sifatdan pastdagi sifatlar
+    "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
+    "qualities": [1080, 720, 480, 360],  # bo'linadigan bo'lsa, asl sifatdan pastdagi sifatlar
     "preset": "veryfast",
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha
     "link_hours": 6,
@@ -275,6 +278,23 @@ def write_files(folder):
             if FILE_RE.fullmatch(name):
                 out[name] = os.path.getsize(os.path.join(folder, name))
     write_text(os.path.join(folder, "files.json"), json.dumps(out))
+
+
+def drop_levels(con, vid, gone):
+    """Keraksiz sifatlarni olib tashlaydi. Avval ro'yxatdan chiqadi, keyin fayllari o'chadi."""
+    r = con.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
+    folder, levels, size = os.path.join(HLS, vid), [l for l in json.loads(r["levels"]) if l["q"] not in gone], 0
+    write_master(folder, levels, json.loads(r["audio"]))
+    try:
+        with open(os.path.join(folder, "files.json")) as f:
+            size = sum(b for n, b in json.load(f).items() if n.split("/")[0] in {"v%d" % q for q in gone} and n.endswith(".ts"))
+    except (OSError, ValueError):
+        pass
+    con.execute("UPDATE videos SET levels=?, hls_size=MAX(0, hls_size-?) WHERE id=?", (json.dumps(levels), size, vid))
+    for q in gone:
+        shutil.rmtree(os.path.join(folder, "v%d" % q), ignore_errors=True)
+    if r["local"]:
+        write_files(folder)
 
 
 def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, workers=6):

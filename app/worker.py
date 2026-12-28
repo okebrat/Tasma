@@ -246,6 +246,15 @@ def cut_times(folder, first, fps):
     return out[:-1] or ["0"]
 
 
+def grid(folder, first, fps):
+    """Ochiq turgan sifatning bo'lak chegaralari: cut_times ro'yxati, bir tekis bo'lsa None, bilib bo'lmasa False."""
+    if first is not None:
+        return cut_times(folder, first, fps)
+    with open(os.path.join(folder, "index.m3u8")) as f:
+        secs = [float(x[8:].split(",")[0]) for x in f if x.startswith("#EXTINF:")]
+    return None if all(abs(s - SEG) < 0.15 for s in secs[:-1]) else False
+
+
 def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None):
     v, fps = info["video"], info["fps"]
     chain = []
@@ -268,7 +277,8 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
            "-progress", "pipe:1", "-stats_period", "2",
            "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts"] + (["-threads", "2"] if lite else []) + [
-           "-i", src] + ([] if copy or not levels else ["-filter_complex", ";".join(graph)])
+           # tayyor sifatning o'zidan olinganda uning vaqti asl fayldagidek suriladi
+           *(["-itsoffset", "%.6f" % info["shift"]] if info.get("shift") else []), "-i", src] + ([] if copy or not levels else ["-filter_complex", ";".join(graph)])
 
     def hls(folder, seg=SEG):
         os.makedirs(os.path.join(out, folder), exist_ok=True)
@@ -490,6 +500,10 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite
 
 # ---- navbat -----------------------------------------------------------------
 
+def wanted(row, settings):
+    """Asl sifatdan tashqari qaysilari kerak: shu videoga tanlangani, bo'lmasa umumiy sozlama."""
+    return json.loads(row["qualities"]) if row["qualities"] else settings["qualities"] if settings["split"] else []
+
 def next_new(con):
     """Hali ochilmagan yangi video: uni asl sifatida darhol ochib ko'rish mumkin."""
     return con.execute("SELECT * FROM videos WHERE status='queued' AND version=0 AND partial=0 ORDER BY queued LIMIT 1").fetchone()
@@ -510,6 +524,7 @@ def quick(con, row):
     con.execute("UPDATE videos SET partial=-1 WHERE id=?", (vid,))
     try:
         settings = c.get_settings(con)
+        settings["qualities"] = wanted(row, settings)
         info = analyse(src)
         levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
         fresh(tmp)
@@ -517,7 +532,7 @@ def quick(con, row):
             return
         r = finish(tmp, info, levels[:1], audio, json.loads(row["audio"]))
         if publish(con, vid, tmp, final, r, "queued", more=len(levels) > 1):
-            print("Asl sifatda ochildi" if levels[1:] else "Tayyor", vid, "%dp" % levels[0]["q"], flush=True)
+            print("Asl sifatda ochildi, qolganlari navbatda" if levels[1:] else "Asl sifatda tayyor", vid, "%dp" % levels[0]["q"], flush=True)
             if not levels[1:] and not settings["keep_source"]:
                 os.remove(src)
     except Stopping:
@@ -548,25 +563,44 @@ def publish(con, vid, tmp, final, r, was, more=False):
 
 
 def add_levels(con, row, src, tmp, final, settings, progress):
-    """Asl sifatda ochilgan videoga qolgan sifatlarni qo'shadi. Ko'rayotganlarga xalaqit bermaydi: eski fayllar joyida qoladi."""
-    vid, have = row["id"], json.loads(row["levels"])[:1]
-    info = analyse(src)
-    todo = [l for l in plan_levels(info, settings["qualities"]) if l["q"] < have[0]["q"]]
+    """Ochiq turgan videoga tanlangan sifatlarni qo'shadi. Ko'rayotganlarga xalaqit bermaydi: eski fayllar joyida qoladi.
+
+    Bo'lak chegaralarini bilib bo'lmasa, False: video boshidan tayyorlanadi.
+    """
+    vid, have = row["id"], json.loads(row["levels"])
+    top = have[0]
+    folder = os.path.join(final, "v%d" % top["q"])
+    if os.path.exists(src):
+        info = analyse(src)
+    else:                                             # asl fayl o'chirilgan: tayyor asl sifatning o'zidan olinadi
+        src = os.path.join(folder, "index.m3u8")
+        info = analyse(src)
+        info["shift"], info["duration"] = top.get("first") or 0, row["duration"]
+        if top.get("fps"):
+            info["fps"] = Fraction(top["fps"]).limit_denominator(1001)
+    cuts = grid(folder, top.get("first"), info["fps"])
+    if cuts is False:
+        return False
+    ready = {l["q"] for l in have}
+    todo = [l for l in plan_levels(info, settings["qualities"]) if l["q"] < top["q"] and l["q"] not in ready]
     fresh(tmp)
     size = 0
     if todo:
-        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress,
-               cut_times(os.path.join(final, "v%d" % have[0]["q"]), have[0]["first"], info["fps"]))
+        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts)
         _, size = measure_levels(tmp, info, todo)
     if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
         raise Cancelled()
     for l in todo:
         shutil.rmtree(os.path.join(final, "v%d" % l["q"]), ignore_errors=True)
         os.rename(os.path.join(tmp, "v%d" % l["q"]), os.path.join(final, "v%d" % l["q"]))
+    levels = sorted(have + todo, key=lambda l: -l["q"])
     c.write_files(final)
-    c.write_master(final, have + todo, json.loads(row["audio"]))
-    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hls_size=hls_size+?, tries=0 "
-                "WHERE id=? AND status='processing'", (json.dumps(have + todo), size, vid))
+    c.write_master(final, levels, json.loads(row["audio"]))
+    # Node'dagi nusxalarda yangi sifat yo'q: versiya oshsa, ular qaytadan ko'chirib oladi
+    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hls_size=hls_size+?, tries=0, "
+                "version=version+(? AND EXISTS(SELECT 1 FROM copies WHERE video_id=videos.id)) WHERE id=? AND status='processing'",
+                (json.dumps(levels), size, bool(todo), vid))
+    return True
 
 
 def process(con, row):
@@ -586,19 +620,19 @@ def process(con, row):
         last[0] = time.time()
 
     try:
-        if not os.path.exists(src):
-            raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
         settings = c.get_settings(con)
-        if row["partial"] == 1 and os.path.exists(os.path.join(final, "v%d" % json.loads(row["levels"])[0]["q"], "index.m3u8")):
-            add_levels(con, row, src, tmp, final, settings, progress)
-        else:
+        settings["qualities"] = wanted(row, settings)
+        opened = row["partial"] == 1 and row["local"] and os.path.exists(os.path.join(final, "v%d" % json.loads(row["levels"])[0]["q"], "index.m3u8"))
+        if not (opened and add_levels(con, row, src, tmp, final, settings, progress)):
+            if not os.path.exists(src):
+                raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
             # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
             r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0)
             if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
                 raise Cancelled()
             publish(con, vid, tmp, final, r, "processing")
         shutil.rmtree(tmp, ignore_errors=True)
-        if not settings["keep_source"]:
+        if not settings["keep_source"] and os.path.exists(src):
             os.remove(src)
     except Cancelled:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -123,8 +123,13 @@ def fetch_one(store, vid, stop):
             return
         raise
     folder, tmp = os.path.join(c.HLS, vid), os.path.join(c.HLS, vid + ".tmp")
-    if store.have.get(vid, [None])[0] == src["version"]:        # faqat ovoz nomi yoki tartibi o'zgargan
+    if store.have.get(vid, [None])[0] == src["version"]:        # ovoz nomi yoki tartibi o'zgargan yo biror sifat olib tashlangan
         c.write_text(os.path.join(folder, "master.m3u8"), src["master"])
+        extra = [d for d in os.listdir(folder) if re.fullmatch(r"v\d+", d) and "\n" + d + "/" not in src["master"]]
+        if extra:
+            for d in extra:
+                shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
+            c.write_files(folder)
         return store.mark(vid, src["version"], src["rev"])
     if not src["base"]:
         return

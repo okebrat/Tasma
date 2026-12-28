@@ -136,11 +136,11 @@
   function status(v) {
     if (v.status === "ready") return el("span", { className: "small mute" }, span(v.duration) + ", " + size(v.hls_size + (v.has_source ? v.size : 0)));
     if (v.status === "error") return el("span", { className: "small err" }, v.error);
-    if (v.status === "queued") return el("span", { className: "small mute" }, v.partial ? "Asl sifatda ochildi, qolgan sifatlar navbatda" : "Tayyorlash navbatida");
+    if (v.status === "queued") return el("span", { className: "small mute" }, v.partial ? "Ochiq, qo‘shimcha sifatlar navbatda" : "Tayyorlash navbatida");
     if (v.status === "fetching") return el("span", { className: "small " + (v.error ? "err" : "mute") }, v.error || (!v.received ? "Havoladan yuklash navbatida: " + v.host
       : "Serverga yuklanyapti: " + (v.size ? Math.floor(v.received / v.size * 100) + "%, " + size(v.received) + " / " + size(v.size) : size(v.received)) + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : "")));
     if (v.status === "uploading") return el("span", { className: "small err" }, "Yuklash " + Math.floor(v.received / v.size * 100) + "% da to‘xtagan. Shu faylni yana tanlang, qolgan joyidan davom etadi.");
-    return el("span", { className: "small mute" }, (v.partial ? "Asl sifatda ochildi, qolganlari tayyorlanyapti" : "Tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
+    return el("span", { className: "small mute" }, (v.partial ? "Ochiq, qo‘shimcha sifatlar tayyorlanyapti" : "Tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
   }
   function row(v) {
     var pic = el("div", { className: "pic" });
@@ -195,6 +195,7 @@
       up ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), (play ? "" : "Kodni hozirdan qo‘yishingiz mumkin: video tayyor bo‘lgach, o‘zi ochiladi. ") + (embedHint() || "")),
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       v.poster ? coverEditor(v) : null,
+      levelEditor(v),
       ready && v.audio.length ? audioEditor(v) : null,
       up ? null : el("section", { id: "vgeo" }, el("h2", {}, "Qaysi davlatlarda ko‘rsatiladi"), geoEditor(v.geo, S.settings.geo, function (r) {
         act(api("PATCH", "/api/videos/" + id, { geo: r }), "Saqlandi").catch(quiet);
@@ -286,6 +287,32 @@
         me && shut ? el("p", { className: "small err" }, "Diqqat: siz hozir turgan davlat (" + land(me) + ") ham yopiladi. Panelda siz videoni ko‘raverasiz.") : null,
         !S.geo.ready && now.mode && now.mode !== "off" ? el("p", { className: "small mute" }, "Davlatlar bazasi yuklanyapti, bir-ikki daqiqadan keyin saqlash mumkin.") : null,
         el("div", { className: "btns" }, btn("Saqlash", function () { save(now.mode ? now : null); }, "main"))].filter(Boolean));
+    }
+    paint();
+    return box;
+  }
+
+  // ---- sifatlar: asl sifat doim bor, qolganlari har bir videoga tanlanadi ----------------------
+  var LOWER = [1440, 1080, 720, 480, 360, 240];
+  function levelEditor(v) {
+    var top = v.playable ? v.levels[0] : 0, can = LOWER.filter(function (q) { return !top || q <= top * 0.87; }), have = v.levels.slice(1);
+    var on = (v.choice || (v.playable && !v.partial ? have : S.settings.split ? S.settings.qualities : [])).filter(function (q) { return can.indexOf(q) >= 0; });
+    var box = el("section", { id: "vlevels" });
+    function names(a) { return a.slice().sort(function (x, y) { return y - x; }).map(function (q) { return q + "p"; }).join(", "); }
+    function paint() {
+      var gone = have.filter(function (q) { return on.indexOf(q) < 0; }), add = on.filter(function (q) { return have.indexOf(q) < 0; });
+      box.replaceChildren.apply(box, [el("h2", {}, "Sifatlar"),
+        el("p", { className: "small mute" }, (top ? "Video asl sifatida ochiladi: " + top + "p" + (v.sizes[top] ? " (" + size(v.sizes[top]) + ")" : "") + ". " : "Video asl sifatida ochiladi. ") +
+          (can.length ? "Interneti sekin tomoshabinlar uchun pastroq sifat ham kerak bo‘lsa, belgilang. Tayyorlash vaqt oladi va diskda joy egallaydi." : "Undan pastroq sifat kerak emas.")),
+        can.length ? el("div", { className: "checks" }, can.map(function (q) {
+          return el("label", {}, el("input", { type: "checkbox", checked: on.indexOf(q) >= 0, on: { change: function () {
+            on = on.filter(function (x) { return x !== q; }).concat(this.checked ? q : []); paint(); } } }), q + "p", have.indexOf(q) >= 0 && v.sizes[q] ? el("span", { className: "small mute" }, size(v.sizes[q])) : null);
+        })) : null,
+        top && (add.length || gone.length) ? el("p", { className: "small" }, (add.length ? "Tayyorlanadi: " + names(add) + ". " : "") + (gone.length ? "O‘chiriladi: " + names(gone) + "." : "")) : null,
+        can.length ? el("div", { className: "btns" }, btn("Sifatlarni saqlash", function () {
+          if (top && gone.length && !confirm(names(gone) + " o‘chirilsinmi? Keyin kerak bo‘lsa, qaytadan tayyorlash mumkin.")) return;
+          act(api("PATCH", "/api/videos/" + v.id, { qualities: on }), top && add.length ? "Navbatga qo‘yildi" : "Saqlandi").then(function () { openVideo(v.id); }).catch(quiet);
+        }, "main")) : null].filter(Boolean));
     }
     paint();
     return box;
@@ -890,8 +917,10 @@
         el("p", { className: "small mute" }, "Hamma videoga ta’sir qiladi. Alohida video uchun boshqacha qilish kerak bo‘lsa, videoning o‘zini ochib belgilang. Davlat IP manzil bo‘yicha aniqlanadi: VPN ishlatgan tomoshabin cheklovni aylanib o‘tishi mumkin."),
         geoEditor(st.geo, null, function (r) { act(api("PATCH", "/api/settings", { geo: r }), "Saqlandi").then(function () { geoEdit = null; draw(true); }).catch(quiet); })),
       el("div", { className: "field" }, el("h2", {}, "Tayyorlanadigan sifatlar"),
-        el("p", { className: "small mute" }, "Videoning o‘z sifati doim qoladi. Undan pastdagilardan qaysilari kerakligini belgilang. Yangi yuklangan videolarga ta’sir qiladi."),
-        el("div", { className: "checks" }, [1440, 1080, 720, 480, 360, 240].map(function (q) {
+        el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-split", checked: st.split, on: { change: function () { save({ split: this.checked }); } } }), "Yangi videolar o‘zi sifatlarga bo‘linsin"),
+        el("p", { className: "small mute" }, st.split ? "Video asl sifatida darhol ochiladi, belgilangan pastroq sifatlar keyin o‘zi qo‘shiladi. Eski videolarga ta’sir qilmaydi."
+          : "O‘chiq: yangi videolar faqat asl sifatida tayyor bo‘ladi. Boshqa sifat kerak bo‘lsa, videoning o‘zini ochib tanlaysiz."),
+        !st.split ? null : el("div", { className: "checks" }, LOWER.map(function (q) {
           return el("label", {}, el("input", { type: "checkbox", checked: st.qualities.indexOf(q) >= 0, on: { change: function () {
             save({ qualities: st.qualities.filter(function (x) { return x !== q; }).concat(this.checked ? q : []) }); } } }), q + "p");
         }))),
@@ -903,7 +932,7 @@
         el("p", { className: "small mute" }, "Nusxalab olingan m3u8 manzil shu vaqtdan keyin o‘chadi. Tomoshabinga sezilmaydi: player o‘zi yangilaydi."),
         select("link_hours", [[2, "2 soat"], [6, "6 soat"], [12, "12 soat"], [24, "24 soat"]])),
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", checked: st.keep_source, on: { change: function () { save({ keep_source: this.checked }); } } }), el("h2", {}, "Asl faylni saqlab qolish")),
-        el("p", { className: "small mute" }, "O‘chirib qo‘ysangiz, video tayyor bo‘lgach yuklangan fayl o‘chadi va diskda joy tejaladi, lekin uni qayta tayyorlab bo‘lmaydi.")),
+        el("p", { className: "small mute" }, "O‘chirib qo‘ysangiz, video tayyor bo‘lgach yuklangan fayl o‘chadi va diskda joy tejaladi, lekin uni qayta tayyorlab bo‘lmaydi. Pastroq sifatlarni keyin ham qo‘shsa bo‘ladi.")),
       el("div", { className: "field" }, el("label", { htmlFor: "f-channel" }, el("h2", {}, "Server kanali kengligi, Mbit/s")),
         el("p", { className: "small mute" }, "Statistikada kanalning necha foizi band ekanini ko‘rsatish uchun. Hosting tarifida yozilgan bo‘ladi: 1 Gbit/s = 1000. Bilmasangiz, bo‘sh qoldiring."),
         el("input", { id: "f-channel", type: "number", min: 0, inputMode: "numeric", value: st.channel_mbps || "", placeholder: "1000", on: { change: function () { save({ channel_mbps: this.value || 0 }); } } })),

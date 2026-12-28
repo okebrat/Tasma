@@ -1,12 +1,12 @@
 # Tasma
 
-O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni bir nechta sifatga ajratib, m3u8 (HLS) formatda uzatadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
+O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni m3u8 (HLS) formatda uzatadi, istasangiz bir nechta sifatga ham ajratadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
 
 ## Imkoniyatlar
 
 - **Har qanday format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM va ffmpeg taniydigan boshqa formatlar.
-- **Bir nechta sifat:** videoning o'z sifati va undan pastdagilari (1080p, 720p, 480p, 360p) avtomatik tayyorlanadi.
-- **Darhol ochiladi:** H.264 (avc1) video yuklangach, shu zahoti asl sifatida ko'riladi. Qolgan sifatlar tayyor bo'lgach, playerga o'zi qo'shiladi.
+- **Bir nechta sifat:** videoning o'z sifati doim bor. Undan pastdagilarini (720p, 480p, 360p…) har bir videoga o'zingiz tanlaysiz yoki hammasiga avtomatik qilib qo'yasiz.
+- **Darhol ochiladi:** H.264 (avc1) video yuklangach, shu zahoti asl sifatida ko'riladi. Qo'shimcha sifatlar tayyor bo'lgach, playerga o'zi qo'shiladi.
 - **Havola orqali yuklash:** faylga, Yandex Disk, Google Drive yoki Dropbox'ga havola qo'yasiz, server uni o'zi yuklab oladi.
 - **Rasm:** player ishga tushguncha videodan olingan kadr yoki siz yuklagan rasm ko'rinib turadi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.

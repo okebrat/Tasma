@@ -134,6 +134,11 @@ def main():
         page.fill("#sites input", "https://film.test/")
         page.click("#sites button.main")
         check("domen qo‘shildi", wait(lambda: "film.test" in page.inner_text("#sites"), 10))
+        page.evaluate("() => { location.hash = '#sozlamalar' }")
+        page.wait_for_selector("#f-split")
+        check("sifatlarga bo‘lish boshida o‘chiq", not page.is_checked("#f-split"))
+        page.check("#f-split")
+        check("bo‘lish yoqildi, sifatlar ro‘yxati chiqdi", wait(lambda: "1440p" in page.inner_text("main"), 10))
         page.click("#nav >> text=Videolar")
         with page.expect_file_chooser() as fc:
             page.click("text=Video yuklash")
@@ -428,6 +433,25 @@ def main():
             ask("PATCH", "/api/videos/" + v["id"], {"geo": None})
             rule("off")
             inside("import geo, shutil; shutil.copy('/root/geo.bin', geo.PATH); shutil.chown(geo.PATH, 'tasma', 'www-data')")
+
+        # ---- sifatlar har bir videoga tanlanadi: olib tashlash va qo'shish, tomoshabin ko'rib turganda
+        change = lambda q: panel.evaluate("""async ([id, q]) => (await fetch('/api/videos/' + id, {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
+            body: JSON.stringify({qualities: q})})).json()""", [v["id"], q])
+        mine = lambda: next(x for x in panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") if x["id"] == v["id"])
+        pg, fr = site("http://film.test:9000/v.html")
+        fr.click("#big")
+        wait(lambda: fr.evaluate(TIME) > 1, 30)
+        r = change([720, 480])
+        check("360p olib tashlandi", r.get("levels") == [1080, 720, 480] and r.get("status") == "ready", r)
+        fr.hover("video")
+        fr.click("#qual")
+        fr.click("#menu button:text-is('360p')")
+        at = fr.evaluate(TIME)
+        check("olib tashlangan sifatni tanlagan tomoshabinda film to‘xtab qolmadi", wait(lambda: fr.evaluate(TIME) > at + 4 and not fr.locator("#note:visible").count(), 40), (at, fr.evaluate(TIME), fr.inner_text("#note")))
+        pg.context.close()
+        r = change([720, 480, 240])
+        check("240p qo‘shilyapti, video ochiq", r.get("playable") and r.get("status") in ("queued", "processing"), r)
+        check("240p tayyor, qolganlari joyida", wait(lambda: mine()["status"] == "ready", 200, 1) and mine()["levels"] == [1080, 720, 480, 240], mine()["levels"])
 
         # ---- tarix va ko'rishlar soni bazaga yoziladi (daqiqada bir marta)
         stats = lambda: panel.evaluate("async () => (await fetch('/api/stats')).json()")

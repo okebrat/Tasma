@@ -151,6 +151,21 @@ def main():
         subprocess.run(["docker", "exec", home, "true"])
         check("server qaytdi", wait(lambda: node(home)["online"], 90, 2), node(home)["online"])
 
+        # ---- node'da nusxasi bor videoga sifat qo'shiladi va olib tashlanadi
+        def fix(q):
+            return page.evaluate("""async ([id, q]) => (await fetch('/api/videos/' + id, {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
+                body: JSON.stringify({qualities: q})})).json()""", [vid, q])
+        holder = home if where().get(NAMES[home]) == "ready" else away
+        low = lambda: sh(holder, "cat /var/lib/tasma/hls/%s/v240/index.m3u8 2>/dev/null | grep -c ENDLIST; grep -c v240 /var/lib/tasma/hls/%s/master.m3u8" % (vid, vid)).stdout.split()
+        r = fix([240])
+        check("sifat qo‘shilyapti", r.get("status") in ("queued", "processing", "ready"), r)
+        check("node’dagi nusxaga yangi sifat ham ko‘chdi", wait(lambda: low() == ["1", "1"] and where().get(NAMES[holder]) == "ready", 150, 2), (low(), where()))
+        f, ff = viewer()
+        check("yangi nusxadan ochildi", wait(lambda: ff.evaluate(TIME) > 2, 40), hosts(f))
+        f.context.close()
+        r = fix([])
+        check("olib tashlangan sifat node’dan ham o‘chdi", wait(lambda: low() == ["0", "0"] and where().get(NAMES[holder]) == "ready", 60, 2), (r, low()))
+
         # ---- panel diskini bo'shatish: nusxa faqat node'da
         api("PATCH", "/api/settings", {"main_role": "none"})
         check("panel serveridagi nusxa o‘chdi", wait(lambda: sh("panel", "find /var/lib/tasma/hls -name '*.ts' | wc -l").stdout.strip() == "0", 60, 2))
