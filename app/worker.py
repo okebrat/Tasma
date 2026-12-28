@@ -170,17 +170,63 @@ def max_rate(q, fps):
 DENSER = {"hevc": 1.6, "av1": 1.8, "vp9": 1.4}        # bir xil sifat uchun H.264 shuncha marta ko'p bitreyt oladi
 
 
-def level_rate(info, l):
-    """Sifatning eng yuqori bitreyti (kbit/s): jadvaldan, lekin asl fayldagidan kelib chiqib.
+def fair_rate(info, l):
+    """Asl fayl sifatini shu o'lchamda saqlashga yetadigan o'rtacha bitreyt (kbit/s), 0 – asl bitreyt noma'lum.
 
-    Asl fayl past bitreytli bo'lsa, undan kattaroq nusxa faqat joy va kanalni band qiladi: tasvir asldan yaxshilanmaydi.
+    Kadr kichraygani sari har bir nuqtaga ko'proq bit kerak bo'ladi, shuning uchun daraja 1 emas, 0,75.
     """
-    top, rate = max_rate(l["q"], info["fps"]), info.get("rate") or 0
-    if not rate:
-        return top
     part = min(1.0, l["w"] * l["h"] / float(info["w"] * info["h"]))
-    k = 1.5 if part > 0.95 else min(0.9, 1.6 * part ** 0.75)
-    return max(120, min(top, int(rate * DENSER.get(info["video"].get("codec_name"), 1) * k / 1000)))
+    return (info.get("rate") or 0) * DENSER.get(info["video"].get("codec_name"), 1) * part ** 0.75 * 1.15 / 1000
+
+
+CRF = 22
+
+
+def tune(src, out, info, levels, preset, lite=False, on_progress=lambda p: None):
+    """Har bir sifatning siqish darajasi va eng yuqori bitreyti: {sifat: (crf, kbit/s)}.
+
+    Asl fayl past bitreytli bo'lsa, odatdagi daraja undan ham og'ir nusxa beradi, tasviri esa yaxshilanmaydi. Shuning uchun
+    filmning besh joyidan qisqa namuna kodlanadi va daraja o'rtacha bitreyt fair_rate atrofida chiqadigan qilib tanlanadi.
+    """
+    plan, low = {l["q"]: (CRF, max_rate(l["q"], info["fps"])) for l in levels}, []
+    for l in levels:
+        fair, top = fair_rate(info, l), max_rate(l["q"], info["fps"])
+        if fair and fair < top:
+            plan[l["q"]] = (CRF, int(max(150, min(top, fair * 2.5))))
+            low.append(l)
+    if not low:
+        return plan
+    size, secs, long = dict.fromkeys([l["q"] for l in low], 0), 0.0, info["duration"] > 60
+    folder = os.path.join(out, "namuna")
+    try:
+        for part in (0.08, 0.27, 0.46, 0.65, 0.84) if long else (0,):
+            for group in [[l] for l in low] if lite else [low]:
+                shutil.rmtree(folder, ignore_errors=True)
+                os.makedirs(folder)
+                cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "2",
+                       *(["-threads", "2"] if lite else []), "-ss", "%.2f" % (part * info["duration"]), "-t", "4" if long else "12", "-i", src,
+                       "-filter_complex", graph(info, group)]
+                for l in group:
+                    cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", str(CRF), "-profile:v", "high",
+                            *(["-threads", "2", "-rc-lookahead", "8", "-x264-params", "sliced-threads=1:sync-lookahead=0"] if lite else []),
+                            "-g", str(int(info["fps"] * SEG)), "-f", "h264", os.path.join(folder, "%d.264" % l["q"])]
+                run_ffmpeg(cmd, 0, lambda p: on_progress(0))
+                for l in group:
+                    size[l["q"]] += os.path.getsize(os.path.join(folder, "%d.264" % l["q"]))
+            secs += 4 if long else min(12, info["duration"] or 12)
+    except Killed:
+        raise
+    except (Bad, OSError) as e:                       # namuna olinmasa, chegaraning o'zi qoladi
+        print("Namuna olinmadi:", e, flush=True)
+        return {l["q"]: (CRF, int(max(150, min(plan[l["q"]][1], fair_rate(info, l) * 1.3))) if l in low else plan[l["q"]][1]) for l in levels}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    for l in low:
+        over = size[l["q"]] * 8 / 1000 / secs / fair_rate(info, l)
+        if over > 1:                                  # daraja shuncha oshsa, bitreyt taxminan ikki barobar kamayadi
+            plan[l["q"]] = (round(min(CRF + 12, CRF + 5.5 * math.log2(over)), 1), plan[l["q"]][1])
+    print("Asl bitreyt %d kbit/s, siqish: %s" % (info["rate"] / 1000, ", ".join("%dp %s" % (l["q"], plan[l["q"]][0]) for l in levels)), flush=True)
+    return plan
 
 
 def source_rate(src, info):
@@ -440,7 +486,8 @@ def grid(folder, first, fps):
     return None if all(abs(s - SEG) < 0.15 for s in secs[:-1]) else False
 
 
-def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None):
+def graph(info, levels):
+    """Asl tasvirdan hamma sifatga: qatorlarni yig'ish, kadr tezligi, HDR, o'lcham."""
     v, fps = info["video"], info["fps"]
     chain = []
     if v.get("field_order") in ("tt", "bb", "tb", "bt"):
@@ -454,16 +501,20 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
     elif v.get("color_space", "unknown") in ("unknown", "reserved") and nominal(info["w"], info["h"]) >= 720:
         chain.append("setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709")
     chain.append("split=%d%s" % (len(levels), "".join("[s%d]" % l["q"] for l in levels)))
-    graph = ["[0:%d]%s" % (v["index"], ",".join(chain))]
+    out = ["[0:%d]%s" % (v["index"], ",".join(chain))]
     for l in levels:
-        graph.append("[s%d]scale=%d:%d:flags=bicubic,setsar=1,format=yuv420p[v%d]"
+        out.append("[s%d]scale=%d:%d:flags=bicubic,setsar=1,format=yuv420p[v%d]"
                      % (l["q"], l["w"], l["h"], l["q"]))
+    return ";".join(out)
 
+
+def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None):
+    v, fps = info["video"], info["fps"]
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
            "-progress", "pipe:1", "-stats_period", "2",
            "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts"] + (["-threads", "2"] if lite else []) + [
            # tayyor sifatning o'zidan olinganda uning vaqti asl fayldagidek suriladi
-           *(["-itsoffset", "%.6f" % info["shift"]] if info.get("shift") else []), "-i", src] + ([] if copy or not levels else ["-filter_complex", ";".join(graph)])
+           *(["-itsoffset", "%.6f" % info["shift"]] if info.get("shift") else []), "-i", src] + ([] if copy or not levels else ["-filter_complex", graph(info, levels)])
 
     def hls(folder, seg=SEG):
         os.makedirs(os.path.join(out, folder), exist_ok=True)
@@ -477,8 +528,8 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
     if copy and levels:
         cmd += ["-map", "0:%d" % v["index"], "-c:v", "copy"] + hls("v%d" % levels[0]["q"])
     for l in [] if copy else levels:
-        rate = level_rate(info, l)
-        cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", "22",
+        crf, rate = (info.get("plan") or {}).get(l["q"]) or (CRF, max_rate(l["q"], fps))
+        cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
                 "-maxrate", "%dk" % rate, "-bufsize", "%dk" % (rate * 2), "-profile:v", "high",
                 # cuts berilsa, kalit kadr faqat o'sha joylarda bo'ladi va har biridan yangi bo'lak boshlanadi
                 "-g", str(int(fps * (64 if cuts else SEG * 2))), *(["-keyint_min", str(int(fps * 32))] if cuts else []),
@@ -613,6 +664,8 @@ def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda
             cost = [l["w"] * l["h"] + info["w"] * info["h"] * 0.25 for l in levels]
             steps = [([l], [], 0.96 * x / sum(cost)) for l, x in zip(levels, cost)] + ([([], audio, 0.04)] if audio else [])
         done = 0.0
+        if levels and not info.get("plan"):
+            info["plan"] = tune(src, out, info, levels, preset, lite, on_progress)
         for ls, au, share in steps:
             run_ffmpeg(build_cmd(src, out, info, ls, au, preset, lite=lite, cuts=cuts), info["duration"],
                        lambda p, base=done, part=share: on_progress(min(0.99, base + part * p)))

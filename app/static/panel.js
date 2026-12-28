@@ -157,6 +157,9 @@
         }, "danger"))));
     return out;
   }
+  // Asl fayli serverda bo'lsa, qayta tayyorlash mumkin; tayyor bo'lguncha eski nusxa ko'rsatilaveradi
+  function canRedo(v) { return v.has_source && !v.refetch && (v.status === "ready" || v.status === "error") && !swapping(v); }
+  function redo(v) { return api("POST", "/api/videos/" + v.id + "/retry"); }
   function replaceSheet(v) {
     show("Faylni almashtirish", [el("section", {},
       el("p", {}, "“" + v.title + "” o‘rniga to‘g‘ri faylni tanlang."),
@@ -230,6 +233,7 @@
     var v = byId(S.videos, id);
     if (!v) return;
     var ready = v.status === "ready", play = v.playable, up = v.status === "uploading", home = seriesOf(id), add = el("select", { "aria-label": "Serial" }, S.series.map(function (s) { return el("option", { value: s.id }, s.title); }));
+    function back() { home ? openSeries(home.id) : sheet.close(); }
     var ep = home && home.episodes.filter(function (e) { return e.video_id === id; })[0], bits = stateBits(v);
     show(v.title, [
       play && el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: v.title }),
@@ -252,15 +256,15 @@
       el("section", {}, el("h2", {}, "Fayl"),
         el("p", { className: "small mute" }, v.filename + (play ? ". Tayyor video " + size(v.hls_size) + (v.has_source ? ", asl fayl " + size(v.size) : ", asl fayl o‘chirilgan") : v.size ? ", " + size(v.size) : ""), v.host && ". Manba: " + v.host),
         el("div", { className: "btns" }, swapping(v) ? null : btn("Faylni almashtirish", function () { replaceSheet(v); }),
-          v.refetch && btn("Qayta yuklash", function () { act(api("POST", "/api/videos/" + id + "/retry"), "Yuklash davom etadi").then(function () { sheet.close(); }).catch(quiet); }, "main"),
-          v.has_source && !v.refetch && (ready || v.status === "error") && btn("Qayta tayyorlash", function () { act(api("POST", "/api/videos/" + id + "/retry"), "Navbatga qo‘yildi").then(function () { sheet.close(); }).catch(quiet); }),
+          v.refetch && btn("Qayta yuklash", function () { act(redo(v), "Yuklash davom etadi").then(back).catch(quiet); }, "main"),
+          canRedo(v) && btn("Qayta tayyorlash", function () { act(redo(v), "Navbatga qo‘yildi").then(back).catch(quiet); }),
           v.has_source && ready && btn("Asl faylni o‘chirish", function () {
             if (confirm("Asl fayl o‘chirilsinmi? Video ishlayveradi, lekin uni boshqa sifatlarda qayta tayyorlab bo‘lmaydi."))
               act(api("DELETE", "/api/videos/" + id + "/source"), "Asl fayl o‘chirildi").then(function () { openVideo(id); }).catch(quiet);
           }, "danger"),
           btn("Videoni o‘chirish", function () {
             if (confirm("“" + v.title + "” butunlay o‘chirilsinmi? Uni qaytarib bo‘lmaydi."))
-              { dropUps(id); act(api("DELETE", "/api/videos/" + id), "Video o‘chirildi").then(function () { home ? openSeries(home.id) : sheet.close(); }).catch(quiet); }
+              { dropUps(id); act(api("DELETE", "/api/videos/" + id), "Video o‘chirildi").then(back).catch(quiet); }
           }, "danger")))
     ]);
     sheet.dataset.video = id; sheet.dataset.seen = [v.status, v.playable, v.version].join("|"); sheet.dataset.own = ownKey(v);
@@ -455,6 +459,16 @@
       empty = el("p", { className: "mute" }, "Hali qism yo‘q. Fayllarni birdaniga tanlash mumkin: qism raqami fayl nomidan olinadi."),
       head = el("div", { className: "ep th" }, el("span", {}, "Fasl"), el("span", {}, "Qism"), el("span", {}, "Nomi (ixtiyoriy)")),
       save = el("div", { className: "btns" }, btn("Qismlarni saqlash", function () { store("Qismlar saqlandi").then(function () { openSeries(id); }).catch(quiet); }, "main"));
+    // Hammasini birdaniga: asl fayli yo'q yoki hozir band qismlar o'tkazib yuboriladi
+    var all = el("div", { className: "btns" }, btn("Hamma qismni qayta tayyorlash", async function () {
+      var vs = list.map(function (e) { return byId(S.videos, e.video_id); }).filter(Boolean), can = vs.filter(canRedo), rest = vs.length - can.length;
+      if (!confirm(can.length + " ta qism navbatga qo‘yiladi. Tayyor bo‘lguncha eski nusxalari ko‘rsatiladi." + (rest ? " Qolgan " + rest + " tasi o‘tkazib yuboriladi: asl fayli serverda yo‘q yoki hozir band." : ""))) return;
+      this.disabled = true;
+      var n = 0, wrong = "";
+      for (var i = 0; i < can.length; i++) try { await redo(can[i]); n++; } catch (e) { wrong = e.message; }
+      this.disabled = false;
+      toast(n + " ta qism navbatga qo‘yildi" + (wrong ? ". " + wrong : "")); load().catch(quiet);
+    }));
     function store(done) { return act(api("PATCH", "/api/series/" + id, { episodes: list.map(function (e) { return { video_id: e.video_id, season: e.season, episode: e.episode, title: e.title }; }) }), done); }
     function num(e, key, lab) { return el("input", { type: "number", min: 0, value: e[key], inputMode: "numeric", "aria-label": lab, on: { input: function () { e[key] = this.value; dirty = true; } } }); }
     // Saqlanmagan raqam va nomlar boshqa oynaga o'tganda yo'qolmasin
@@ -467,12 +481,14 @@
       e.paint = function () {
         var v = byId(S.videos, e.video_id), u = v && upOf(v.id), x = v && v.swap || v;
         if (!v) return;
-        var key = JSON.stringify([v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, Math.floor(x.progress * 100), v.version, u && [u.state, u.wait, u.error, u.replace]]);
+        var key = JSON.stringify([v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, Math.floor(x.progress * 100), v.version, v.has_source, v.refetch, u && [u.state, u.wait, u.error, u.replace]]);
         if (key === last) return;
         last = key;
         info.replaceChildren.apply(info, [el("span", { className: "name" }, v.filename)].concat(
           swapping(v) ? [el("span", { className: "name" }, "Yangi fayl: " + (u ? u.file.name : v.swap.filename))].concat(u ? upBits(u) : status(v.swap)) : u ? upBits(u) : [status(v), v.status === "ready" ? liveLine(v.id) : null],
-          el("div", { className: "btns" }, btn("Ochish", leave(function () { openVideo(v.id); })), swapping(v) ? null : btn("Faylni almashtirish", leave(function () { replaceSheet(v); })))).filter(Boolean));
+          el("div", { className: "btns" }, btn("Ochish", leave(function () { openVideo(v.id); })), swapping(v) ? null : btn("Faylni almashtirish", leave(function () { replaceSheet(v); })),
+            canRedo(v) ? btn("Qayta tayyorlash", function () { act(redo(v), "Navbatga qo‘yildi").catch(quiet); }) : null,
+            v.refetch ? btn("Qayta yuklash", function () { act(redo(v), "Yuklash davom etadi").catch(quiet); }) : null)).filter(Boolean));
       };
       return e;
     }
@@ -496,6 +512,7 @@
       var wait = ups.filter(function (u) { return u.series === id && !(u.id && known[u.id]); }), key = JSON.stringify(wait.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; }));
       if (queue.dataset.key !== key) { queue.dataset.key = key; queue.replaceChildren.apply(queue, wait.map(function (u) { return el("div", { className: "ep" }, el("div", { className: "file" }, el("span", { className: "name" }, u.file.name), upBits(u))); })); }
       empty.hidden = list.length || wait.length; head.hidden = !list.length; save.hidden = !list.length && !dirty;
+      all.hidden = list.filter(function (e) { var v = byId(S.videos, e.video_id); return v && canRedo(v); }).length < 2;
       paintLive();
     }
     show(s.title, [
@@ -503,7 +520,7 @@
       el("section", {}, el("h2", {}, "Qismlar"),
         el("div", { className: "btns" }, btn("Qismlarni yuklash", function () { choose(id); }, "main"),
           btn("Yuklanganlardan tanlash", leave(function () { pickVideos(id); })), btn("Serverdan", leave(function () { importSheet(id); })), btn("Havoladan", leave(function () { linkSheet(id); }))),
-        empty, head, wrap, queue, save),
+        empty, head, wrap, queue, save, all),
       had ? el("section", {}, el("h2", {}, "Statistika"), figures("s:" + id), charts("s:" + id)) : null,
       s.episodes.some(function (e) { return (byId(S.videos, e.video_id) || {}).playable; }) ? el("section", {}, el("h2", {}, "Ko‘rib chiqish"), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, "Nomi"), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),

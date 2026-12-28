@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.13.2
+
+- "Qayta tayyorlash" serial oynasida har bir qismning yonida turadi, "Hamma qismni qayta tayyorlash" esa hammasini birdaniga navbatga qo'yadi. Tayyor bo'lguncha eski nusxalar ko'rsatiladi
+- Past bitreytli filmda pastki sifatlar bir-biridan aniq farq qiladi: har biri asl bitreytning o'z o'lchamiga mos ulushini oladi. Masalan, asli 1,4 Mbit/s bo'lsa, 720p taxminan 0,8, 480p esa 0,4 Mbit/s
+
 ## 1.13.1
 
 - Pastroq sifatlar bitreyti asl fayl bitreytidan kelib chiqib cheklanadi: past bitreytli filmning 720p nusxasi asl 1080p'dan og'ir bo'lib qolmaydi. Disk va kanal tejaladi
