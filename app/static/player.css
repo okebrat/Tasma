@@ -22,7 +22,12 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 #top b{font-weight:600}#sub{color:#d5dde3;font-size:.92em}
 #bar{position:absolute;inset:auto 0 0;padding:44px 12px max(8px,env(safe-area-inset-bottom));
   background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .2s}
-.fresh #bar{display:none}
+.fresh #bar,.fresh #tv{display:none}
+/* Televizorga uzatish: tugma tepada o'ngda, uzatilayotganda film o'rnida qurilma nomi */
+#tv{position:absolute;top:6px;right:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;transition:opacity .2s}
+#tv.on{color:var(--accent)}.idle #tv{opacity:0;pointer-events:none}
+@media(hover:hover){#tv:hover{background:rgba(255,255,255,.16)}}
+#tvbox{position:absolute;inset:0;background:#0e151b;color:#d5dde3;text-align:center;padding:44px 60px 0;font-size:14px;pointer-events:none}
 .idle #top,.idle #bar{opacity:0;pointer-events:none}
 .row{display:flex;align-items:center;gap:2px}
 .row>button{min-width:40px;height:40px;display:grid;place-items:center;border-radius:6px}
@@ -67,7 +72,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #spin{position:absolute;inset:0;margin:auto;width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;animation:r .9s linear infinite;pointer-events:none}
 @keyframes r{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#spin{animation-duration:3s}#top,#bar{transition:none}}
-#note{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
+#note{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
 #note p{margin:0;max-width:34ch}
 #note button,#nextbig{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
 #nextbig{position:absolute;right:16px;bottom:96px}
@@ -119,6 +124,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #rollsound{top:12px;min-width:44px;min-height:44px;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:8px}#rollsound[hidden]{display:none}
 #rollplay{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:rgba(10,16,20,.72);display:grid;place-items:center}
 #rollplay svg{width:34px;height:34px}
-.rolling #bar,.rolling #top,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}
+.rolling #bar,.rolling #top,.rolling #tv,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}
 /* Juda past oynada o'rtadagi tugmalar vaqt chizig'ini to'smasin */
 @media(max-height:200px){#player.touch:not(.fresh) #big,#player.touch:not(.fresh) #spin,.jump{bottom:30px}.jump{width:44px;height:44px}}
