@@ -34,4 +34,6 @@ JS = r"""(function () {
 
 
 def fake(ctx):
+    # Sinov sayti HTTP'da, Chrome esa bu imkoniyatni faqat HTTPS saytda ochadi
+    ctx.add_init_script("window.PresentationRequest = window.PresentationRequest || function () {};")
     ctx.route("https://www.gstatic.com/**", lambda r: r.fulfill(content_type="application/javascript", body=JS))
