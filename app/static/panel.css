@@ -190,3 +190,4 @@ body.stale{padding-top:var(--linkh)}.stale .find,.stale #sheetbody .bar{top:var(
 .spare{display:grid;gap:8px;margin:0 0 14px}
 .subt{grid-template-columns:auto minmax(0,1fr) auto}.subt .hid{margin:0;grid-column:2}.subt .shift{grid-column:2;display:flex;align-items:center;gap:8px}.subt .shift input{width:72px;min-height:36px;padding:4px 8px}.subt button.danger{width:auto;padding:0 12px;grid-row:1;grid-column:3}.subt+.subt{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .span2{display:flex;gap:12px;margin:10px 0}.span2 label{display:grid;gap:4px}.span2 input{width:110px}
+.measure{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}.measure .link{padding:6px 0;min-height:32px;flex:none}

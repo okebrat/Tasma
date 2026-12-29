@@ -93,6 +93,14 @@ def main():
         home = next(k for k, d in NAMES.items() if d in where())
         away = "n2" if home == "n1" else "n1"
 
+        # ---- serverlar bir-birini o'lchaydi: node'ni panel serveri, panel serverini node (haqiqiy havola, nginx va SSL orqali)
+        for k in (ids[home], "main"):
+            r = api("POST", "/api/nodes/%s/measure" % k, {})
+            check("o‘lchash buyurildi: " + (home if k != "main" else k), r.get("ok"), r)
+        speeds = lambda: (lambda d: {**{n["domain"]: n["measured"] for n in d["nodes"]}, "main": d["main"]["measured"]})(api("GET", "/api/nodes"))
+        check("haqiqiy tezlik o‘lchandi", wait(lambda: speeds()[NAMES[home]] > 100e6 and speeds()["main"] > 100e6, 90, 2), speeds())
+        print("  o‘lchangan:", {k: "%d Mbit/s" % (v / 1e6) for k, v in speeds().items()}, flush=True)
+
         # ---- tomoshabinlar
         with open(os.path.join(WORK, "v.html"), "w") as f:
             f.write('<!doctype html><body style="margin:0"><iframe src="%s/v/%s" allow="autoplay" style="width:100%%;height:560px;border:0"></iframe>' % ("https://" + VIDEO, vid))
@@ -169,7 +177,7 @@ def main():
 
         def calm():                                            # oldingi sinovning o'lchovlari keyingisiga aralashmasin
             narrow(0)
-            sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.commit()" """)
+            sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.execute('delete from checks'); c.commit()" """)
             sh(home, "systemctl stop tasma-node; rm -f /var/lib/tasma/limit.json; systemctl start tasma-node")
             wait(lambda: node(home)["online"] and not node(home)["strain"] and not node(home)["limit"], 40)
         calm()
@@ -180,6 +188,12 @@ def main():
             ['waiting', 'emptied', 'pause'].forEach(e => v.addEventListener(e, () => __gap.push([e, +v.currentTime.toFixed(1)])));
             setInterval(() => { const b = v.buffered; if (b.length) __min = Math.min(__min, b.end(b.length - 1) - v.currentTime) }, 250) }""")
         avg = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"][0]["avg"]
+        # Bitta tomoshabinning interneti yomon: shikoyat tekshiriladi, tez chiqadi, server esa aybdor qilinmaydi
+        r = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "mobil", "t": tok, "slow": ids[home]})
+        seen = lambda: "%s, doubt" % ids[home] in sh("panel", "journalctl -u tasma-stats -o cat --no-pager | tail -40").stdout
+        check("asossiz shikoyat tekshirildi, server aybsiz", r.status == 204 and wait(seen, 30, 1) and not node(home)["strain"], (r.status, node(home)))
+        check("tomoshabinlar o‘sha serverda qoldi", ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov2", "t": tok}).json()["node"] == ids[home])
+        sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.execute('delete from checks'); c.commit()" """)
         narrow(avg * 0.5)
         t0, at, t_ = time.time(), fq.evaluate(TIME), fq.evaluate("() => performance.now()")
         # Player ichidagi so'rovlar: [siqilgandan keyingi soniya, server, fayl, holat]
@@ -195,7 +209,7 @@ def main():
         check("film bir lahza ham to‘xtamadi (eng kam zaxira %.0f s)" % low_, not gap and low_ > 2 and went > time.time() - t0 - 2, (gap, low_, went, time.time() - t0))
         moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 1]
         check("keyingi bo‘laklar faqat yangi serverdan", len(moved) > 2 and {x[2] for x in moved} == {away}, moved)
-        check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 15), node(home))
+        check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 30), node(home))
         n_, fn = viewer()
         check("yangi tomoshabin darhol boshqa serverga", wait(lambda: fn.evaluate(TIME) > 2, 30) and hosts(n_) == {NAMES[away]}, hosts(n_))
         check("player xatosiz", not q.errs and not n_.errs, q.errs + n_.errs)

@@ -16,6 +16,7 @@ import time
 import cluster
 import common as c
 import geo
+import probe
 
 PORT = 8098
 WINDOW = 20       # kanal tezligi shuncha soniya bo'yicha o'rtachalanadi
@@ -25,30 +26,28 @@ FORGET = 3 * 3600
 PLAN_EVERY = float(os.environ.get("TASMA_PLAN", 10))
 
 
-class Limit:
-    """Serverning haqiqiy chegarasi: sotuvchi va'dasi yoki panelga yozilgan raqam emas, o'lchov.
+class Doubt:
+    """Gumon: server tomoshabinlarga yetishtira olmayotgandirmi?
 
-    Har bir bo'lak tomoshabinga qanday tezlikda ketgani ma'lum. Bitta-ikkitasida sekinlashsa, gap ularning internetida.
-    Ko'pchiligida birdan sekinlashsa, server yetishtira olmayapti: shu paytda chiqayotgan jami tezlik uning real chegarasi.
-    Chegara abadiy emas: bir muddatdan keyin asta ko'tariladi, server yana qiynalsa, qaytadan o'lchanadi va uzoqroq turadi.
+    Har bir bo'lak tomoshabinga qanday tezlikda ketgani ma'lum. Ko'pchiligida birdan sekinlashsa, sabab serverda bo'lishi mumkin.
+    Lekin bu isbot emas: kechqurun mobil internet ham ko'pchilikda birga sekinlashadi. Shuning uchun bu yerda hukm chiqarilmaydi,
+    boshqa server tekshirib ko'radi (probe.py), xulosasini cluster.seen beradi.
     """
     SPAN = 12            # tomoshabinning tezligi shuncha soniyadagi bo'laklari bo'yicha
     SMALL = 150_000      # bundan kichik bo'lak tezlikni ko'rsatmaydi (bayt)
     ENOUGH = 12e6        # tomoshabinga shuncha bit/s kelayotgan bo'lsa, sekinlashsa ham yetadi
-    HOLD, HOLD_MAX = 900, 6 * 3600
+    TOP = 16e6           # bundan tezi farq qilmaydi. Kichik bo'lak tarmoq buferiga bir zumda sig'ib, soxta katta tezlik ko'rsatardi
 
-    def __init__(self, saved=None):
+    def __init__(self, proved=0):
         self.lock = threading.Lock()
-        self.parts, self.best = {}, {}       # tomoshabin -> oxirgi bo'laklari; -> [eng yaxshi tezligi, vaqti]
-        self.usual, self.strain, self.mark, self.calm = 0, False, None, None
-        saved = saved or {}
-        self.value, self.until, self.hits, self.hit = saved.get("limit") or None, saved.get("until") or 0, saved.get("hits") or 0, 0
-        self.proved, self.at, self.first, self.steady = saved.get("proved") or 0, None, None, collections.deque(maxlen=15)
+        self.parts, self.best = {}, {}       # tomoshabin -> oxirgi bo'laklari; -> [eng yaxshi tezligi, vaqti, birinchi vaqti]
+        self.usual, self.on, self.mark, self.calm = 0, False, None, None
+        self.proved, self.at, self.first, self.steady = proved, None, None, collections.deque(maxlen=15)
 
     def feed(self, who, size, took, at):
         if size >= self.SMALL:
             with self.lock:
-                self.parts.setdefault(who, collections.deque(maxlen=60)).append((at, size * 8, max(took, 0.02)))
+                self.parts.setdefault(who, collections.deque(maxlen=60)).append((at, size * 8, max(took, size * 8 / self.TOP)))
 
     def speeds(self, now):
         with self.lock:
@@ -67,39 +66,24 @@ class Limit:
         """bps: serverdan shu paytda chiqayotgan jami tezlik."""
         dt, self.at, self.first = max(0, now - (self.at or now)), now, self.first or now
         fast = self.speeds(now)
-        # Oldindan ko'rayotganlarning o'z odatdagi tezligi ma'lum, hukm shularga qarab chiqadi. Ular kam bo'lsa,
+        # Oldindan ko'rayotganlarning o'z odatdagi tezligi ma'lum, xulosa shularga qarab chiqadi. Ular kam bo'lsa,
         # yangi kelganlar ham qo'shilib, server uchun odatdagi tezlik bilan solishtiriladi
         old = [w for w in fast if w in self.best and now - self.best[w][2] > 60]
         judge = old if len(old) >= 4 else list(fast)
         usual = {w: self.best[w][0] if w in old else max(self.usual, self.best.get(w, (0,))[0]) for w in judge}
         slow, n = sum(1 for w in judge if fast[w] < self.ENOUGH and fast[w] < usual[w] * 0.5), len(judge)
         if n >= 4 and slow >= n * (0.75 if n < 10 else 0.5):
-            self.calm = None
-            self.mark = self.mark or now
-            if not self.strain and now - self.mark >= 3:       # bir lahzalik sakrash emas
-                self.strain, self.peak = True, 0
-                self.hits = self.hits + 1 if now - self.hit < 86400 else 1
-                self.hit = now
+            self.calm, self.mark = None, self.mark or now
+            self.on = self.on or now - self.mark >= 3          # bir lahzalik sakrash emas
         else:
             self.mark = None
-            if self.strain and slow <= n * 0.25:
-                self.calm = self.calm or now
-                if now - self.calm >= 20:
-                    self.strain, self.until = False, now + min(self.HOLD_MAX, self.HOLD * 2 ** (self.hits - 1))
-            else:
-                self.calm = None
-        if self.strain:
-            if not self.calm:                                  # yengillashgach, tezlik chegaradan emas, tomoshabinlar soniga bog'liq
-                self.peak = max(self.peak * 0.995, bps)
-            self.value = self.peak or bps
-        else:
-            self.steady.append(bps)                            # bir lahzalik sakrash emas, yarim daqiqa ushlab turilgani
-            self.proved = max(self.proved * 0.5 ** (dt / 86400), min(self.steady) if now - self.first > 30 else 0)
-            if self.value and min(self.steady) > self.value:
-                self.value = min(self.steady)
-            if self.value and now > self.until + self.HOLD:
-                self.value = None
-        if not self.strain and not self.mark:
+            self.calm = (self.calm or now) if self.on and slow <= n * 0.25 else None
+            if self.calm and now - self.calm >= 20:
+                self.on = False
+        # Server amalda uzatib ko'rsatgan tezlik: bir lahzalik sakrash emas, yarim daqiqa ushlab turilgani
+        self.steady.append(bps)
+        self.proved = max(self.proved * 0.5 ** (dt / 86400), min(self.steady) if now - self.first > 30 else 0)
+        if not self.on and not self.mark:
             for w, v in fast.items():
                 b = self.best.get(w, (0, now, now))
                 self.best[w] = (max(v, b[0] * 0.5 ** ((now - b[1]) / 1800)), now, b[2])
@@ -109,14 +93,8 @@ class Limit:
         for w in [w for w, b in self.best.items() if b[1] < now - 3600]:
             del self.best[w]
 
-    def report(self, now):
-        v = self.value
-        if v and not self.strain and now > self.until:         # asta ko'tariladi
-            v *= 1 + 3 * (now - self.until) / self.HOLD
-        return {"limit": int(v or 0), "strain": self.strain, "proved": int(self.proved)}
-
-    def state(self):
-        return {"limit": self.value, "until": self.until, "hits": self.hits, "proved": self.proved}
+    def report(self):
+        return {"strain": self.on, "proved": int(self.proved)}
 
 
 def out_speed(live, tx):
@@ -126,7 +104,7 @@ def out_speed(live, tx):
 
 class Collector:
     def __init__(self):
-        self.limit = Limit(saved_limit())
+        self.doubt = Doubt(saved_proved())
         self.lock = threading.Lock()
         self.seconds = {}      # soniya -> {video: bayt}
         self.people = {}       # (tomoshabin, video) -> [birinchi, oxirgi, sanaldimi]
@@ -141,7 +119,7 @@ class Collector:
             at, size, took = float(at), int(size), float(took)
         except ValueError:
             return
-        if status not in ("200", "204", "206", "304"):
+        if status not in ("200", "204", "206", "304") or who == "nsinov":      # probe.WHO: serverlarning o'zaro o'lchovi
             return
         now = now or time.time()
         kind = who[:1]                      # p: o'z playerimiz, x: boshqa player, 0: panel
@@ -159,7 +137,7 @@ class Collector:
                     sec = self.seconds.setdefault(int(at) - i, {})
                     sec[vid] = sec.get(vid, 0) + size / n
                 if kind == "p" and name.endswith((".ts", ".m4s")):
-                    self.limit.feed(who, size, took, at)
+                    self.doubt.feed(who, size, took, at)
             if name == "bye":
                 p = self.people.get((who, vid))
                 if p:
@@ -225,21 +203,21 @@ class Collector:
 LIMIT_FILE = os.path.join(c.DATA, "limit.json")
 
 
-def saved_limit():
-    """Xizmat qayta ishga tushsa (masalan, yangilanishda), o'lchangan chegara yo'qolmaydi."""
+def saved_proved():
+    """Xizmat qayta ishga tushsa (masalan, yangilanishda), server amalda uzatib ko'rsatgan tezlik unutilmaydi."""
     try:
         with open(LIMIT_FILE) as f:
             d = json.load(f)
-        return d if isinstance(d, dict) and d.get("at", 0) > time.time() - 86400 else None
-    except (OSError, ValueError):
-        return None
+        return max(0, float(d["proved"])) if d["at"] > time.time() - 86400 else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
 
 
-def save_limit(limit, now):
+def save_proved(doubt, now):
     try:
-        c.write_text(LIMIT_FILE, json.dumps(dict(limit.state(), at=now)))
+        c.write_text(LIMIT_FILE, json.dumps({"proved": int(doubt.proved), "at": now}))
     except OSError as e:
-        print("Kanal chegarasi saqlanmadi:", e, flush=True)
+        print("Server tezligi saqlanmadi:", e, flush=True)
 
 
 def read_series(con):
@@ -364,8 +342,8 @@ def writer(col, stop):
             tx = a if tx is None else int(tx * 0.6 + a * 0.4)
             rx = b if rx is None else int(rx * 0.6 + b * 0.4)
         out = dict(col.live(now), tx=tx, rx=rx, load=load.read())
-        col.limit.tick(now, out_speed(out, a))
-        out.update(col.limit.report(now))
+        col.doubt.tick(now, out_speed(out, a))
+        out.update(col.doubt.report())
         try:
             cluster.merge(out, con.execute("SELECT * FROM nodes").fetchall(), col.series, now)
             if now - planned >= PLAN_EVERY and not last:
@@ -380,7 +358,7 @@ def writer(col, stop):
         os.replace(path + ".new", path)
         if last or int(now) // 60 != flushed:
             minute, hour = col.take(now)
-            save_limit(col.limit, now)
+            save_proved(col.doubt, now)
             stamp = now if last else flushed * 60
             flushed = int(now) // 60
             try:
@@ -417,6 +395,7 @@ def main():
     t = threading.Thread(target=writer, args=(col, stop))
     t.start()
     threading.Thread(target=puller, args=(stop,), daemon=True).start()
+    threading.Thread(target=probe.watcher, args=(stop,), daemon=True).start()
     threading.Thread(target=geo.updater, args=(stop,), daemon=True).start()
     listen(col, stop, t)
 

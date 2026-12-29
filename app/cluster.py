@@ -21,6 +21,9 @@ FRESH = 20           # shuncha soniya jim turgan server ishlamayapti deb olinadi
 LOST = 900           # shundan keyin undagi nusxalar boshqa serverga qayta ko'chiriladi
 SPILL = 0.6          # nusxa turgan serverlar kanali shundan oshsa, kesh node'lar ham ulanadi
 SLOW = 60            # tomoshabin "bu server sekin" degandan keyin shuncha soniya hisobga olinadi
+CROWD = 300          # yo'l yomonligini bilish uchun shikoyatlar shuncha soniyada sanaladi
+STALE = 180          # tekshiruv xulosasi shundan eski bo'lsa, unga ishonilmaydi
+CHECKS = (1, 19, 6)  # shu versiyadan boshlab node panel serverini tekshira oladi
 SETTLE = 20          # yangi yuborilgan tomoshabin trafigi o'lchovda to'liq ko'ringuncha
 WORKERS = 2          # panel dasturi nechta jarayonda ishlaydi (tasma-web.service)
 DEV = os.environ.get("TASMA_DEV") == "1"
@@ -52,12 +55,12 @@ def busy(live):
 
 
 def capacity(mbps, live):
-    """Serverning kanali (bit/s). Panelga yozilgan raqam faqat boshlang'ich taxmin: o'lchangani (stats.Limit) undan ustun.
+    """Serverning kanali (bit/s). Panelga yozilgan raqam sotuvchining va'dasi: boshqa server o'lchagani (probe.py) undan ustun.
 
-    Server yozilganidan ko'p bera olgani ko'rilgan bo'lsa, taxmin ko'tariladi (ko'pi bilan ikki barobar).
+    O'lchovdan yoki yozilganidan ko'p bera olgani ko'rilgan bo'lsa, taxmin ko'tariladi (yozilganining ko'pi bilan ikki barobari).
     """
-    said = (mbps or 1000) * 1e6
-    said = min(max(said, (live.get("proved") or 0) / 0.85), said * 2)
+    said, got = (mbps or 1000) * 1e6, live.get("measured") or 0
+    said = min(max(min(said, got) if got and mbps else got or said, (live.get("proved") or 0) / 0.85), said * 2 if mbps else max(said * 2, got))
     limit = live.get("limit") or 0
     return max(1e6, limit if limit and live.get("strain") else min(limit, said) if limit else said)
 
@@ -69,6 +72,47 @@ def main_live():
         return d if d["at"] > time.time() - 15 else None
     except (OSError, ValueError, KeyError):
         return None
+
+
+# ---- server haqiqatan yetishtira olmayaptimi -------------------------------------
+
+def marks(con):
+    """probe.py xulosalari: {server: {bad, limit, v, ...}}"""
+    return {r[0]: loads(r[1], {}) for r in con.execute("SELECT node, data FROM checks")}
+
+
+def can_check(n):
+    return c.version_key(loads(n["info"], {}).get("version")) >= CHECKS
+
+
+def seen(sid, live, marks, now, alone=False):
+    """Jonli ko'rsatkichlar tekshiruv xulosasi bilan. Serverning o'z gumoni va shikoyatlar hukm emas: ular tekshiruvga sabab, xolos.
+
+    alone – tekshiradigan boshqa server yo'q: isbotlab bo'lmaydigan narsa aytilmaydi.
+    """
+    m, out = marks.get(sid) or {}, dict(live or {})
+    if alone:
+        return dict(out, strain=False, limit=0)
+    out["strain"] = bool(m.get("bad")) and now - m.get("at", 0) < STALE
+    out["limit"] = m.get("limit") or 0 if out["strain"] or now < m.get("until", 0) else 0
+    out["measured"] = m.get("v") or 0
+    if now < m.get("quiet", 0):                                # hozirgina o'lchandi: o'lchovning o'zi yuklama emas
+        for k in ("tx", "bps"):
+            out[k] = min(out.get(k) or 0, m.get("tx", 0) * 1.1 + 1e6)
+    return out
+
+
+def picture(con, now, nodes=None):
+    """seen(sid, live) funksiyasi: xulosalar bazadan bir marta o'qiladi."""
+    nodes = con.execute("SELECT * FROM nodes WHERE state!='new'").fetchall() if nodes is None else nodes
+    found, alone = marks(con), not any(can_check(n) for n in nodes if online(n, now))
+    return lambda sid, live: seen(sid, live, found, now, alone and sid == "main")
+
+
+def far(sid, live, slow):
+    """Serverning o'zi joyida, lekin yo'l yomon: tomoshabinlarning katta qismi boshqa serverdan ancha tez olyapti."""
+    k = slow.get(sid, 0)
+    return k if k >= max(3, 0.3 * (live.get("viewers", 0) + k)) else 0
 
 
 # ---- tomoshabinni serverga yo'naltirish ----------------------------------------
@@ -87,9 +131,9 @@ def coming(sid, now):
     return WORKERS * sum(r * (1 - (now - t) / SETTLE) for t, r in fresh)
 
 
-def complaints(con, now):
+def complaints(con, now, span=SLOW):
     """Tomoshabinlar solishtirib ko'rib, sekin deb topgan serverlar: {server: nechta tomoshabin}."""
-    return dict(con.execute("SELECT node, COUNT(*) FROM slow WHERE at>? GROUP BY node", (now - SLOW,)).fetchall())
+    return dict(con.execute("SELECT node, COUNT(*) FROM slow WHERE at>? GROUP BY node", (now - span,)).fetchall())
 
 
 def known(con, node):
@@ -108,10 +152,13 @@ def doubted(sid, slow):
 
 
 def load_of(sid, mbps, live, slow, now):
-    """(bo'sh joy bit/s, bandlik 0..1). Qiynalayotgan server to'lgan hisoblanadi, raqamlari joyida bo'lsa ham."""
+    """(bo'sh joy bit/s, bandlik 0..1). Qiynalayotgan server to'lgan hisoblanadi, raqamlari joyida bo'lsa ham.
+
+    live – seen() dan o'tgan ko'rsatkichlar, slow – CROWD soniyadagi shikoyatlar.
+    """
     cap = capacity(mbps, live)
     room, used = _room(cap, busy(live) + coming(sid, now))
-    if live.get("strain") or slow.get(sid, 0) >= max(1, live.get("viewers", 0) * 0.1):
+    if live.get("strain") or far(sid, live, slow):
         return cap * 0.02, max(used, 1.0)
     return room, used
 
@@ -129,14 +176,14 @@ def pick(con, video, settings, avoid=()):
     bir xil, shuning uchun uning tomoshabinlari bir xil node'larga tushadi va kesh yaxshi ishlaydi.
     """
     now = time.time()
-    live, slow = main_live() or {}, complaints(con, now)
-    mine = load_of("main", settings["channel_mbps"], live.get("main") or live, slow, now)
+    live, slow, nodes = main_live() or {}, complaints(con, now, CROWD), con.execute("SELECT * FROM nodes WHERE state!='new'").fetchall()
+    see = picture(con, now, nodes)
+    mine = load_of("main", settings["channel_mbps"], see("main", live.get("main") or live), slow, now)
     own = {n["id"] for n in holders(con, video["id"], video["version"]) if online(n, now)}
     me = ("main", None, mine) if video["local"] else None
     if not own and not me:
         return "none", 0                                  # nusxasi bor birorta server ishlamayapti
-    ups = [(n["id"], n, load_of(n["id"], n["capacity"], loads(n["live"], {}), slow, now)) for n in con.execute("SELECT * FROM nodes WHERE state!='new'")
-           if online(n, now)]
+    ups = [(n["id"], n, load_of(n["id"], n["capacity"], see(n["id"], loads(n["live"], {})), slow, now)) for n in nodes if online(n, now)]
     first = [x for x in ups if x[1]["state"] == "active" and x[0] in own]
     if me and settings["main_role"] == "stream":
         first.append(me)
@@ -194,22 +241,22 @@ def auth(con, header):
     return n if n and n["key_hash"] and secrets.compare_digest(n["key_hash"], digest(key)) else None
 
 
-def _num(x, top=1e15):
+def number(x, top=1e15):
     return max(0, min(top, x)) if isinstance(x, (int, float)) and x == x else 0
 
 
 def ingest(con, n, body, now=None):
     now = now or time.time()
     live = body.get("live") if isinstance(body.get("live"), dict) else {}
-    videos = {str(k)[:40]: [int(_num(v[0])), int(_num(v[1]))] for k, v in list((live.get("videos") or {}).items())[:5000]}
-    live = {"viewers": int(_num(live.get("viewers"))), "bps": int(_num(live.get("bps"))),
-            "tx": int(_num(live.get("tx"))), "rx": int(_num(live.get("rx"))), "videos": videos,
-            "limit": int(_num(live.get("limit"))), "strain": live.get("strain") is True, "proved": int(_num(live.get("proved")))}
+    videos = {str(k)[:40]: [int(number(v[0])), int(number(v[1]))] for k, v in list((live.get("videos") or {}).items())[:5000]}
+    live = {"viewers": int(number(live.get("viewers"))), "bps": int(number(live.get("bps"))),
+            "tx": int(number(live.get("tx"))), "rx": int(number(live.get("rx"))), "videos": videos,
+            "strain": live.get("strain") is True, "proved": int(number(live.get("proved")))}
     disk = body.get("disk") or {}
     load = body.get("load") if isinstance(body.get("load"), dict) else {}
     info = {"version": str(body.get("version") or "")[:20], "https": bool(body.get("https")),
-            "disk": {"free": int(_num(disk.get("free"))), "total": int(_num(disk.get("total")))},
-            "load": {k: int(_num(load[k])) for k in ("cpu", "cores", "ram", "total") if k in load},
+            "disk": {"free": int(number(disk.get("free"))), "total": int(number(disk.get("total")))},
+            "load": {k: int(number(load[k])) for k in ("cpu", "cores", "ram", "total") if k in load},
             "error": str(body.get("error") or "")[:300]}
     domain = c.clean_domain(body.get("domain"), keep_www=True) if body.get("domain") else None
     url = "https://" + domain if domain and not DEV else n["url"]
@@ -223,7 +270,7 @@ def ingest(con, n, body, now=None):
             h = body["have"].get(vid)
             version, progress, error = (h + [0, 0, None])[:3] if isinstance(h, list) else (0, 0, None)
             state = "ready" if version == r["want"] else "error" if error else "copy" if progress else "wait"
-            new = (state, int(_num(version)), float(_num(progress, 1)), str(error)[:300] if error else None)
+            new = (state, int(number(version)), float(number(progress, 1)), str(error)[:300] if error else None)
             if new != (r["state"], r["version"], r["progress"], r["error"]):
                 con.execute("UPDATE copies SET state=?, version=?, progress=?, error=?, changed=? WHERE video_id=? AND node_id=?",
                             (*new, now, vid, n["id"]))
@@ -233,20 +280,20 @@ def ingest(con, n, body, now=None):
         series.setdefault(r[1], []).append("s:" + r[0])
     known = {r[0] for r in con.execute("SELECT id FROM videos")}
     for m in body.get("stats") or []:
-        s, t = int(_num(m.get("seq"))), int(_num(m.get("t")))
+        s, t = int(number(m.get("seq"))), int(number(m.get("t")))
         if s <= n["seq"] or not now - 7 * 86400 < t < now + 300:
             seq = max(seq, s)
             continue
         seq = max(seq, s)
         con.execute("INSERT INTO stats_total(t,bytes,viewers) VALUES(?,?,0) ON CONFLICT(t) DO UPDATE SET bytes=bytes+excluded.bytes",
-                    (t // 60 * 60, int(_num(m.get("bytes")))))
+                    (t // 60 * 60, int(number(m.get("bytes")))))
         for vid, v in (m.get("videos") or {}).items():
             if vid not in known:
                 continue
             for key in (vid, *series.get(vid, ())):
                 con.execute("INSERT INTO stats_video(vid,t,bytes,viewers,views) VALUES(?,?,?,0,?) ON CONFLICT(vid,t) DO UPDATE SET "
                             "bytes=bytes+excluded.bytes, views=views+excluded.views",
-                            (key, t // 3600 * 3600, int(_num(v[0])), int(_num(v[1]))))
+                            (key, t // 3600 * 3600, int(number(v[0])), int(number(v[1]))))
     if seq != n["seq"]:
         con.execute("UPDATE nodes SET seq=? WHERE id=?", (seq, n["id"]))
     con.execute("COMMIT")
@@ -265,12 +312,12 @@ def source(con, vid, node_id, main_url, settings, avoid=None):
     out = {"version": v["version"], "rev": rev(v), "size": v["hls_size"],
            "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])),
            "hevc": c.hevc_text(v["hevc"], json.loads(v["audio"])), "base": None, "rate": 0, "from": None}
-    slow = complaints(con, now)
-    choices = [(n, n["url"], load_of(n["id"], n["capacity"], loads(n["live"], {}), slow, now)[0], not doubted(n["id"], slow)) for n in holders(con, vid, v["version"])
+    slow, lately, see = complaints(con, now, CROWD), complaints(con, now), picture(con, now)
+    choices = [(n, n["url"], load_of(n["id"], n["capacity"], see(n["id"], loads(n["live"], {})), slow, now)[0], not doubted(n["id"], lately)) for n in holders(con, vid, v["version"])
                if n["id"] != node_id and online(n, now)]
     if v["local"] and main_url:
         live = main_live() or {}
-        choices.append((None, main_url, load_of("main", settings["channel_mbps"], live.get("main") or live, slow, now)[0], not doubted("main", slow)))
+        choices.append((None, main_url, load_of("main", settings["channel_mbps"], see("main", live.get("main") or live), slow, now)[0], not doubted("main", lately)))
     avoid = set((avoid or "").split(","))
     choices = [x for x in choices if (x[0]["id"] if x[0] else "main") not in avoid] or choices
     if choices:
@@ -386,13 +433,13 @@ def sole(con, node_id):
 
 def merge(base, nodes, series, now=None):
     """Panel serveri va node'larning jonli ko'rsatkichlarini qo'shadi."""
-    base["main"] = {k: base.get(k) for k in ("viewers", "bps", "tx", "rx", "limit", "strain", "proved")}
+    base["main"] = {k: base.get(k) for k in ("viewers", "bps", "tx", "rx", "strain", "proved")}
     base["nodes"] = {}
     for n in nodes:
         if not online(n, now):
             continue
         d = loads(n["live"], {})
-        base["nodes"][n["id"]] = {k: d.get(k, 0) for k in ("viewers", "bps", "tx", "rx", "limit", "strain", "proved")}
+        base["nodes"][n["id"]] = {k: d.get(k, 0) for k in ("viewers", "bps", "tx", "rx", "strain", "proved")}
         base["viewers"] += d.get("viewers", 0)
         base["bps"] += d.get("bps", 0)
         for vid, (w, b) in d.get("videos", {}).items():

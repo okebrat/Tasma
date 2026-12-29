@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.19.6
+
+- "Server yetishtira olmayapti" degan yolg'on ogohlantirishlar tuzatildi. Ilgari bitta tomoshabinning shikoyati yoki kechqurun mobil internetning ko'pchilikda birga sekinlashishi yetarli edi. Endi bu faqat gumon: boshqa server shu serverdan bir-ikki soniya fayl olib ko'radi va faqat haqiqatan sekin chiqsa, ogohlantirish chiqadi. Gumon asossiz chiqsa, tekshiruvlar siyraklashadi
+- Kanal shkalasida sotuvchi va'da qilgan raqam emas, o'lchangan tezlik turadi. Serverlar bir-birini haftada bir marta, bo'sh paytida o'lchaydi, panelda "Qayta o'lchash" tugmasi ham bor
+- Serverning o'zi joyida bo'lib, tomoshabinlarning katta qismiga yo'l yomon bo'lsa, bu alohida aytiladi
+
 ## 1.19.5
 
 - Rasmli subtitrlar (Blu-ray PGS va DVD VobSub) ham playerda chiqadi, tanlash va o'chirish matnlilari bilan bir xil. Asl fayli shu sababli saqlanib turgan videolardan ham o'zi olinadi, shundan keyin asl faylni bemalol o'chirsa bo'ladi

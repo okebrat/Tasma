@@ -171,7 +171,7 @@
         var now = mine === null ? v[1] : Math.min(v[1], (speedNow() || { v: v[1] }).v);
         if (v[0] < now * 1.5 || v[0] < 3e5) return later(true);
         bad.push({ id: old.node, at: Date.now() });
-        fetch(address(i) + "&slow=" + old.node, { keepalive: true }).catch(function () {});      // yangi tomoshabinlar u yerga yuborilmasin
+        if (v[0] > now * 2) fetch(address(i) + "&slow=" + old.node, { keepalive: true }).catch(function () {});   // panel tekshirib ko'rsin. Kichik farq mobil internetda o'zi ham bo'lib turadi
         later(false);
         if (alike(d)) {
           move(d, !!cargo);

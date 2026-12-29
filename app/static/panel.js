@@ -1384,7 +1384,7 @@
     }
     setTimeout(loadNodes, 0);
     return [el("div", { className: "top" }, el("h1", {}, "Serverlar"), el("div", {}, btn("Server qo‘shish", addNode, "main"))),
-      el("p", { className: "small mute", style: "max-width:62ch;margin-bottom:16px" }, "Tomoshabin avval video turgan serverga boradi. Uning kanali 60% dan oshsa yoki amalda yetishmay qolsa, boshqa serverlar ham ulanadi: ular ko‘rilayotgan bo‘laklarni keshlab uzatadi, to‘liq nusxa kerak emas. Kanalning haqiqiy tezligini server o‘zi o‘lchaydi. Server o‘chsa yoki sekinlashsa, player qotmasdan boshqasiga o‘tadi."),
+      el("p", { className: "small mute", style: "max-width:62ch;margin-bottom:16px" }, "Tomoshabin avval video turgan serverga boradi. Uning kanali 60% dan oshsa yoki amalda yetishmay qolsa, boshqa serverlar ham ulanadi: ular ko‘rilayotgan bo‘laklarni keshlab uzatadi, to‘liq nusxa kerak emas. Haqiqiy tezlikni serverlar bir-biridan ikki soniya fayl olib o‘lchaydi: haftada bir marta va biror server sekinlashgandek ko‘ringanda. Server o‘chsa yoki sekinlashsa, player qotmasdan boshqasiga o‘tadi."),
       el("div", { id: "nodes", className: "rows" }),
       el("div", { className: "field" }, el("h2", {}, "Videoning doimiy nusxasi"),
         pick("copies", [[1, "1 ta serverda, qolganlari kesh"], [2, "2 ta serverda, qolganlari kesh"], [3, "3 ta serverda, qolganlari kesh"], [0, "Hamma serverda"], [-1, "Faqat panel serverida, hamma serverlar kesh"]], "Nusxalar soni"),
@@ -1408,14 +1408,26 @@
     return [gauge("CPU", (l.cpu || 0) / 100, l.cpu === undefined ? "–" : l.cpu + "% band, " + l.cores + " yadro"),
       gauge("RAM", l.total ? l.ram / l.total : 0, l.total ? size(l.ram) + " / " + size(l.total) : "–")];
   }
-  // Kanal: yozilgan raqam taxmin, server o'zi o'lchagan chegara undan ustun. L – jonli ko'rsatkich, x – server yozuvi
+  // Kanal: yozilgan raqam sotuvchining va'dasi, boshqa server o'lchagani undan ustun. L – jonli ko'rsatkich, x – server yozuvi
   function channel(L, x) {
     var cap = x.real || 0, used = Math.max(L.bps, L.tx || 0);
-    return gauge("Kanal", cap ? used / cap : 0, speed(used) + (x.capacity || x.limit ? " / " + speed(cap) : ""));
+    return gauge("Kanal", cap ? used / cap : 0, speed(used) + (x.capacity || x.limit || x.measured ? " / " + speed(cap) : ""));
   }
   function limitNote(x, more) {
-    if (x.strain) return el("span", { className: "small err wide" }, "Server hozir yetishtira olmayapti" + (x.limit ? ": amalda " + speed(x.limit) + " beryapti" : "") + ". " + (more ? "Yangi tomoshabinlar boshqa serverlarga yuborilyapti." : "Yana bitta server ulasangiz, tomoshabinlar bo‘linadi."));
-    return x.limit && x.limit < x.capacity * 1e6 * 0.95 ? el("span", { className: "small mute wide" }, "O‘lchangan chegarasi " + speed(x.limit) + ", yozilgani " + speed(x.capacity * 1e6) + ". Tomoshabinlar o‘lchanganiga qarab taqsimlanadi.") : null;
+    var said = x.capacity * 1e6;
+    if (x.strain) return el("span", { className: "small err wide" }, "Server hozir yetishtira olmayapti: boshqa server undan fayl olib ko‘rdi, " + speed(x.speed) + " chiqdi. " + (more ? "Yangi tomoshabinlar boshqa serverlarga yuborilyapti." : "Yana bitta server ulasangiz, tomoshabinlar bo‘linadi."));
+    if (x.far) return el("span", { className: "small mute wide" }, "Serverning o‘zi joyida, lekin oxirgi 5 daqiqada " + x.far + " ta tomoshabinga undan sekin yetib bordi. Yangilari boshqa serverlarga yuborilyapti.");
+    if (x.limit && x.limit < said * 0.95) return el("span", { className: "small mute wide" }, "Yaqinda sekinlashgan edi, hozir joyida. Ehtiyot uchun bir muddat " + speed(x.limit) + " gacha yuklanadi.");
+    return x.measured && x.capacity && x.measured < said * 0.85 ? el("span", { className: "small mute wide" }, "O‘lchangan tezligi " + speed(x.measured) + ", yozilgani " + speed(said) + ". Tomoshabinlar o‘lchanganiga qarab taqsimlanadi.") : null;
+  }
+  // Tezlikni hozir o'lchash: boshqa server undan ikki soniya fayl oladi
+  function measureLine(x, id, who) {
+    return el("div", { className: "measure" }, el("span", { className: "small mute" }, x.checking ? "O‘lchanyapti, 10–40 soniya oladi…" : x.missed ? "Oxirgi o‘lchash chiqmadi: server javob bermadi yoki band edi." :
+      x.measured ? who + " undan " + speed(x.measured) + " tezlikda fayl oldi, " + (N.now - x.measured_at < 90 ? "hozirgina." : (N.now - x.measured_at > 172800 ? Math.floor((N.now - x.measured_at) / 86400) + " kun" : span(N.now - x.measured_at)) + " oldin.") : "Haqiqiy tezligi hali o‘lchanmagan."),
+      el("button", { type: "button", className: "link small", disabled: !!x.checking, on: { click: function (e) {
+        e.stopPropagation(); this.disabled = true;
+        act(api("POST", "/api/nodes/" + id + "/measure"), "O‘lchash boshlandi").then(loadNodes, loadNodes);
+      } } }, x.measured || x.missed ? "Qayta o‘lchash" : "Tezligini o‘lchash"));
   }
   function nodeState(n) {
     if (n.state === "new") return ["wait", "Ulanishi kutilyapti"];
@@ -1443,6 +1455,7 @@
       el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat panel va tayyorlash" : "Zaxirada"),
       el("span", { className: "gauges" }, channel(live, m),
         gauge("Disk", 1 - d.free / d.total, diskText(d)), loadGauges(m.load)), limitNote(m, N.nodes.some(function (n) { return n.online && n.state === "active"; })),
+      m.alone || m.role === "none" ? null : measureLine(m, "main", "Boshqa server"),
       m.load && m.load.cpu > 85 && S.videos.some(function (v) { return v.status === "processing"; }) ? el("span", { className: "small mute wide" }, "Video tayyorlanyapti, shuning uchun CPU band. Bu odatiy hol, ko‘rishga deyarli ta’sir qilmaydi.") : null,
       el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"))));
   }
@@ -1523,7 +1536,7 @@
     var n = byId(N.nodes, sheet.dataset.node), box = $("nodestate"); if (!n || !box) return;
     var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
     box.replaceChildren(el("p", { className: "state " + st[0] }, st[1]));
-    if (n.state !== "new") box.append(channel(L, n), limitNote(n, true) || "", gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
+    if (n.state !== "new") box.append(channel(L, n), (n.strain || n.far || n.limit) && limitNote(n, true) || "", n.online ? measureLine(n, n.id, "Panel serveri") : "", gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
       el("p", { className: "small mute" }, n.domain + ", Tasma " + (n.version || "?") + ". " + L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" + (n.coming ? ", " + n.coming + " tasi ko‘chirilyapti" : "") + "."));
     if (n.state !== "new") { var c = $("command"); if (c && n.online) c.remove(); nodeVideos(n.id); }
   }

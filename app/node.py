@@ -21,6 +21,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 import common as c
+import probe
 import stats
 
 PANEL = os.environ.get("TASMA_PANEL", "").rstrip("/")
@@ -344,25 +345,48 @@ def downloader(store, stop):
             stop.wait(3)
 
 
+class Check:
+    """Panel buyurgan tekshiruv: panel serveridan bo'laklar olib ko'riladi, natija keyingi muloqotda ketadi."""
+
+    def __init__(self):
+        self.last, self.result = None, None
+
+    def start(self, job):
+        if self.last != job["id"]:
+            self.last = job["id"]
+            threading.Thread(target=self.run, args=(job,), daemon=True).start()
+
+    def run(self, job):
+        v = None
+        try:
+            v = probe.measure(job["base"], job["enough"])
+        except (OSError, ValueError, KeyError, http.client.HTTPException, c.Broken) as e:
+            print("Panel serverining tezligi o'lchanmadi:", e, flush=True)
+        self.result = {"id": job["id"], "v": v}
+
+
 def syncer(col, store, stop):
+    check = Check()
     net, load, tx, rx = stats.Network(), stats.Load(), None, None
     pending, minute, sent, refused, panels = [], int(time.time()) // 60, None, 0, None
     asked = {"update": 0, "ssl": time.time()}
     os.makedirs(c.RUN_STATS, exist_ok=True)
     while True:
-        last = stop.wait(EVERY)
+        until, last = time.time() + EVERY, False
+        while not last and not check.result and time.time() < until:      # tekshiruv natijasi kutib o'tirmaydi
+            last = stop.wait(min(0.5, max(0.01, until - time.time())))
         now = time.time()
         a, b = net.speed()
         if a is not None:
             tx, rx = a, b
         live = dict(col.live(now), tx=tx or 0, rx=rx or 0)
-        col.limit.tick(now, stats.out_speed(live, tx))
-        live.update(col.limit.report(now))
+        col.doubt.tick(now, stats.out_speed(live, tx))
+        live.update(col.doubt.report())
         c.write_text(os.path.join(c.RUN_STATS, "live.json"), json.dumps(live))
         os.chmod(os.path.join(c.RUN_STATS, "live.json"), 0o644)
         if last or int(now) // 60 != minute:
             m, hour = col.take(now)
-            stats.save_limit(col.limit, now)
+            stats.save_proved(col.doubt, now)
             if m["bytes"] or hour:
                 pending.append({"seq": int(now * 1000), "t": now if last else minute * 60, "bytes": m["bytes"],
                                 "videos": {v: [h[0], h[2]] for v, h in hour.items() if h[0] or h[2]}})
@@ -372,6 +396,8 @@ def syncer(col, store, stop):
         report = store.report()
         body = {"version": c.app_version(), "domain": DOMAIN, "https": HTTPS, "live": live,
                 "disk": {"free": disk.free, "total": disk.total}, "load": load.read(), "stats": pending[:60]}
+        if check.result:
+            body["probed"], check.result = check.result, None
         if report != sent or int(now) % 60 < EVERY:
             body["have"] = report
         try:
@@ -382,6 +408,8 @@ def syncer(col, store, stop):
             if isinstance(r.get("want"), dict):
                 store.set_want({v: list(w) for v, w in r["want"].items()})
             refused = 0
+            if isinstance(r.get("probe"), dict):
+                check.start(r["probe"])
             if r.get("panels") and r["panels"] != panels:
                 panels = r["panels"]
                 c.write_text(PANELS, json.dumps(panels))
