@@ -186,7 +186,7 @@ def state():
         eps.setdefault(e["series_id"], []).append(
             {k: e[k] for k in ("video_id", "season", "episode", "title")})
     for s in g.db.execute("SELECT * FROM series ORDER BY created DESC"):
-        series.append({"id": s["id"], "title": s["title"], "episodes": eps.get(s["id"], [])})
+        series.append({"id": s["id"], "title": s["title"], "created": s["created"], "episodes": eps.get(s["id"], [])})
     domains = [r["domain"] for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")]
     st = c.get_settings(g.db)
     st.pop("password")

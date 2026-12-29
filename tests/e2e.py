@@ -183,6 +183,17 @@ def main():
         page.click("#sheet >> text=Yopish")
         page.click("#nav >> text=Videolar")
         check("umumiy ro‘yxatda faqat alohida video", wait(lambda: "bo‘limida turadi: 3 ta" in page.inner_text("main") and page.locator(".rows .item").count() == 1, 15), page.inner_text("main")[:200])
+        other = api("POST", "/api/series", {"title": "Бўри"})["id"]
+        page.reload()
+        page.click("#nav >> text=Seriallar")
+        page.fill("#find", "bo'ri")
+        got = [page.eval_on_selector_all("#found .item > b", "x => x.map(b => b.innerText)")]
+        page.fill("#find", "sinov 2-qism")
+        got += [page.eval_on_selector_all("#found .item > b", "x => x.map(b => b.innerText)"), page.eval_on_selector_all(".hits .link", "x => x.length")]
+        check("qidiruv: kirill va lotin bir xil, qism ham topiladi", got == [["Бўри"], ["Sinov seriali"], 1], got)
+        api("DELETE", "/api/series/" + other)
+        page.reload()
+        page.click("#nav >> text=Videolar")
 
         def ready():
             vs = api("GET", "/api/state")["videos"]

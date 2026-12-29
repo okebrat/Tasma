@@ -1,5 +1,15 @@
 # O'zgarishlar
 
+## 1.16.0
+
+- "Videolar" va "Seriallar"da qidiruv: nomi va fayl nomi bo'yicha. Kirill va lotin, "o‘" va "o", katta-kichik harf farq qilmaydi, so'zlar tartibi ham
+- Seriallarda qismning o'zi ham topiladi: "bo'ri 5", "2-fasl 3-qism", "s01e05". Natijadagi qism bosilsa, oynasi darhol ochiladi
+- Saralash: yangilari, nomi, ko'p ko'rilgani, hajmi. Tanlov brauzerda eslab qolinadi
+- "Jarayonda" va "Xato" tugmalari: faqat tayyorlanayotgan yoki to'xtab qolganlarini ko'rsatadi
+- Uzun ro'yxat 40 tadan ochiladi, mingta videoda ham panel sekinlashmaydi
+- Qismi ko'p serial ichida ham qidiruv va fasl tugmalari bor. Qismni ochib qaytganda ro'yxat turgan joyida qoladi
+- "Yuklanganlardan tanlash" va "Serverdan" oynalarida qidiruv va "Hammasini belgilash"; statistika va node oynasidagi ro'yxatlarda ham qidiruv
+
 ## 1.15.2
 
 - Fayl almashtirilayotganda yuklash foizi, tezligi va chizig'i "Videolar" ro'yxatining o'zida ko'rinadi. Seriallar ro'yxatida ham qaysi qism yuklanayotgani foizi bilan yoziladi
