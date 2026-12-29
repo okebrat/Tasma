@@ -90,7 +90,7 @@ Y "tasma move" | tee /tmp/m5; grep -q "hali $OLD ga qarab turibdi" /tmp/m5 && ok
 
 # DNS o'zgardi, eski server o'chdi
 names="$PANEL $VIDEO video.tasma.test"
-for b in yangi n2; do docker exec "$b" bash -c "echo '$NEW $names' >> /etc/hosts"; done
+for b in yangi n1 n2; do docker exec "$b" bash -c "echo '$NEW $names' >> /etc/hosts"; done
 Y "tasma move" | grep -q "Hammasi shu serverda" && ok "DNS o'zgarganini ko'rdi" || no "DNS o'zgargani ko'rinmadi"
 Y "tasma move clean"; P "grep -c tasma-move ~/.ssh/authorized_keys || true" | grep -q '^0' && ok "vaqtinchalik kalit olib tashlandi" || no "kalit qoldi"
 docker stop -t 5 panel >/dev/null; sleep 15
