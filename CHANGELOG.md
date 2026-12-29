@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.21.0
+
+- Player: qismlar ro'yxatida har bir qismning rasmi va nomi, "Keyingi qism" kartasida keyingisining rasmi va nomi chiqadi
+- Yarmida qolgan film yoki qismda "Davom etish 16:12" va "Boshidan" tugmalari
+- Film nomi yirikroq, fasl va qism uning ostida. Uzun nomlar hamma ko'rinishda "…" bilan qisqaradi va tasvirni to'smaydi
+
 ## 1.20.0
 
 - Playerning ko'rinishini tanlash (Sozlamalar): Asosiy, Lenta, Tepada tanlov, Yon oyna, Sokin. Faol rang, tugmalar, yozuv, fon, uning zichligi va burchaklar o'zgartiriladi, hammasi saqlashdan oldin jonli namunada ko'rinadi. Saytdagi kodlar o'zgarmaydi, yangilagandan keyin ko'rinish avvalgidek qoladi

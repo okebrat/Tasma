@@ -241,7 +241,9 @@
     var it = CFG.items[i];
     if (CFG.demo) return sample0(it);
     $("title").textContent = CFG.title;
-    $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
+    $("sub").textContent = $("sub").title = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
+    $("resume").hidden = !(at > 60 && box.classList.contains("fresh"));      // film oldin yarmida qolgan
+    $("goon").textContent = "Davom etish " + clock(at);
     $("nextbig").hidden = $("leap").hidden = true; leapt = "";
     if (i !== shown) { text.set(null); before = at || 0; }
     drawEps();
@@ -280,8 +282,8 @@
     var name = function (n, on) { return { name: n, lang: "", on: on, id: n }; };
     info = { levels: [{ q: 1080 }, { q: 720 }, { q: 480 }], audio: [], subs: [], more: 0 };
     demo = demo || [name("O‘zbekcha", true), name("Ruscha", false)];
-    $("title").textContent = CFG.title; $("sub").textContent = CFG.series ? epName(it) : "";
-    resumeAt = it.duration * 0.36; drawEps(); drawList(); drawButtons(); paint();
+    $("title").textContent = CFG.title; $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
+    resumeAt = it.duration * 0.36; $("resume").hidden = !box.classList.contains("fresh"); $("goon").textContent = "Davom etish " + clock(resumeAt); drawEps(); drawList(); drawButtons(); paint();
     return Promise.resolve();
   }
   var demo = null;
@@ -589,14 +591,19 @@
     $("items").textContent = "";
     CFG.items.forEach(function (x, i) {
       if (x.season !== season) return;
-      var li = document.createElement("li"), b = document.createElement("button"),
-          n = document.createElement("span"), t = document.createElement("small");
-      b.type = "button"; n.textContent = x.episode + "-qism" + (x.title ? ". " + x.title : ""); t.textContent = clock(x.duration);
-      b.setAttribute("aria-current", String(i === cur));
-      b.appendChild(n); b.appendChild(t);
-      b.onclick = function () { $("list").hidden = true; jump(i); };
-      li.appendChild(b); $("items").appendChild(li);
+      var li = document.createElement("li"); li.appendChild(row(x, i)); $("items").appendChild(li);
     });
+  }
+  function row(x, i) {                                       // ro'yxatdagi bitta qism: rasmi, raqami, nomi va davomiyligi
+    var b = make("button", "", "", function () { $("list").hidden = true; jump(i); }), n = make("span", x.episode + "-qism");
+    if (x.poster) { b.appendChild(picture(x)); }
+    if (x.title) { n.appendChild(make("em", x.title)); b.title = x.title; }
+    b.setAttribute("aria-current", String(i === cur));
+    b.appendChild(n); b.appendChild(make("small", clock(x.duration)));
+    return b;
+  }
+  function picture(x) {                                      // havola eskirgan yoki rasm yo'q bo'lsa, joyi bo'sh qolmaydi
+    var m = document.createElement("img"); m.loading = "lazy"; m.alt = ""; m.onerror = function () { m.remove(); }; m.src = x.poster; return m;
   }
   function make(tag, text, cls, click) {
     var b = document.createElement(tag); b.textContent = text; if (cls) b.className = cls;
@@ -612,9 +619,10 @@
       var li = document.createElement("li"), open_ = s === season, b = make("button", s + "-fasl", "fold", function () { season = open_ ? -1 : s; drawList(); });
       b.setAttribute("aria-expanded", String(open_)); li.appendChild(b);
       if (open_) {
-        var grid = document.createElement("div"); grid.className = "tiles";
+        var named = CFG.items.some(function (x) { return x.season === s && x.title; }), grid = document.createElement("div"); grid.className = named ? "" : "tiles";      // nomi bor qismlar raqam emas, qator bo'ladi
         CFG.items.forEach(function (x, i) {
           if (x.season !== s) return;
+          if (named) return grid.appendChild(row(x, i));
           var t = make("button", x.episode, "", function () { $("list").hidden = true; jump(i); });
           t.title = epName(x) + (x.title ? " – " + x.title : ""); t.setAttribute("aria-label", t.title); t.setAttribute("aria-current", String(i === cur)); grid.appendChild(t);
         });
@@ -638,7 +646,7 @@
       CFG.items.forEach(function (x, i) {
         if (x.season !== lane) return;
         var b = make("button", x.episode + "-qism", "", function () { jump(i); }); b.title = x.title || "";
-        b.appendChild(make("small", clock(x.duration))); b.setAttribute("aria-current", String(i === cur)); s.appendChild(b);
+        b.appendChild(make("small", x.title || clock(x.duration))); b.setAttribute("aria-current", String(i === cur)); s.appendChild(b);
       });
     }
     on = s.querySelector("[aria-current=true]");
@@ -678,6 +686,11 @@
       b.hidden = $("eps").hidden; b.disabled = !it; b.title = it ? epName(it) : "";
     });
     lane = null; drawStrip(); drawPicks();
+    var nx = CFG.items[cur + 1], im = $("nextbig").querySelector("img");
+    if (nx && CFG.series) {
+      im.hidden = !nx.poster; im.loading = "lazy"; im.onerror = function () { im.hidden = true; }; if (nx.poster) im.src = nx.poster;
+      $("nextbig").querySelector("small").textContent = (nx.season === CFG.items[cur].season ? nx.episode + "-qism" : epName(nx)) + (nx.title ? " – " + nx.title : "");
+    }
   }
   box.classList.toggle("series", !$("eps").hidden);
 
@@ -735,7 +748,8 @@
       if (p && p.then) p.then(function () { return screen.orientation && screen.orientation.lock && video.videoWidth > video.videoHeight && screen.orientation.lock("landscape"); }).catch(function () {});
     } else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone
   }
-  $("play").onclick = $("big").onclick = toggle;
+  $("play").onclick = $("big").onclick = $("goon").onclick = toggle;
+  $("anew").onclick = function () { resumeAt = lastT = 0.01; mem("pos:" + CFG.items[cur].id, 0); if (video.currentTime) video.currentTime = 0; $("resume").hidden = true; paint(); toggle(); };
   $("back").onclick = $("cback").onclick = function () { skip(-10); };
   $("fwd").onclick = $("cfwd").onclick = function () { skip(10); };
   $("mute").onclick = mute;

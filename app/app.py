@@ -12,7 +12,7 @@ import subprocess
 import time
 import urllib.request
 from functools import wraps
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from flask import (Flask, abort, g, jsonify, make_response, redirect,
                    render_template, request, send_file, send_from_directory, session)
@@ -1450,7 +1450,12 @@ def look_demo(kind):
     """Paneldagi namuna: haqiqiy playerning o'zi, faqat videosiz."""
     if not is_admin() or kind not in ("serial", "film"):
         abort(404)
-    items = [{"id": "namuna%d%d" % (s, e), "season": s, "episode": e, "title": "", "duration": 2520 + 60 * e} for s in (1, 2, 3) for e in range(1, 9)]
+    names = {2: "Yo‘l boshi", 3: "Tog‘ ortidagi qishloqda o‘tgan uzun qish va kutilmagan mehmonlar haqida", 5: "Qaytish"}      # uzun nom ham sig'ishi ko'rinib tursin
+    scene = lambda e: "data:image/svg+xml," + quote(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><path fill='hsl(%d 45%% 62%%)' d='M0 0h16v9H0z'/><circle cx='%d' cy='3' r='1.2' fill='#ffd9a0'/>"
+        "<path fill='#2f5361' d='M0 5l16 3v1H0z'/><path fill='#1d3340' d='M16 4L0 8v1h16z'/></svg>" % (e * 40, 3 + e))
+    items = [{"id": "namuna%d%d" % (s, e), "season": s, "episode": e, "title": names.get(e, "") if s == 2 else "", "duration": 2520 + 60 * e,
+              "poster": scene(e)} for s in (1, 2, 3) for e in range(1, 9)]
     cfg = {"title": "Serial nomi", "series": "namuna", "items": items, "start": {"season": 2, "episode": 3}} if kind == "serial" else \
         {"title": "Film nomi", "items": [{"id": "namuna", "title": "", "duration": 6480}]}
     return viewer_page("player.html", title="Namuna", cfg=dict(cfg, token="", demo=True, look=c.get_settings(g.db)["look"]))
@@ -1637,12 +1642,13 @@ def watch_series(sid):
     s = g.db.execute("SELECT * FROM series WHERE id=?", (sid,)).fetchone()
     if not s:
         return viewer_page("message.html", 404, title="Serial topilmadi", text="U o‘chirilgan bo‘lishi mumkin.")
-    rows = g.db.execute("SELECT e.*, v.duration, v.geo FROM episodes e JOIN videos v ON v.id=e.video_id "
+    rows = g.db.execute("SELECT e.*, v.id, v.version, v.cover, v.duration, v.geo FROM episodes e JOIN videos v ON v.id=e.video_id "
                         "WHERE e.series_id=? AND v.version>0 ORDER BY e.season, e.episode", (sid,)).fetchall()
     if rows and all(away(e) for e in rows):       # bir qismi yopiq bo'lsa, player o'sha qismda aytadi
         return not_here()
+    hours = c.get_settings(g.db)["link_hours"]
     items = [{"id": e["video_id"], "season": e["season"], "episode": e["episode"], "title": e["title"],
-              "duration": e["duration"]} for e in rows]
+              "duration": e["duration"], "poster": c.poster_path(e, hours)} for e in rows]
     if not items:
         return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=s["title"], cfg={
