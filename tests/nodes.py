@@ -157,6 +157,90 @@ def main():
         subprocess.run(["docker", "exec", home, "true"])
         check("server qaytdi", wait(lambda: node(home)["online"], 90, 2), node(home)["online"])
 
+        # ---- kanal panelda 1 Gbit/s deb yozilgan, amalda esa ancha tor: tomoshabin qotmaydi, yangilari boshqa serverga ketadi
+        pid = subprocess.run(["docker", "inspect", "-f", "{{.State.Pid}}", home], capture_output=True, text=True).stdout.strip()
+
+        def narrow(bps):
+            tc = ["sudo", "nsenter", "-t", pid, "-n", "tc", "qdisc"]
+            subprocess.run(tc + ["del", "dev", "eth0", "root"], capture_output=True)
+            if bps:
+                r = subprocess.run(tc + ["add", "dev", "eth0", "root", "tbf", "rate", "%dbit" % bps, "burst", "64kb", "latency", "300ms"], capture_output=True, text=True)
+                check("sinov: %s kanali %.1f Mbit/s ga siqildi" % (home, bps / 1e6), r.returncode == 0, r.stderr)
+
+        def calm():                                            # oldingi sinovning o'lchovlari keyingisiga aralashmasin
+            narrow(0)
+            sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.commit()" """)
+            sh(home, "systemctl stop tasma-node; rm -f /var/lib/tasma/limit.json; systemctl start tasma-node")
+            wait(lambda: node(home)["online"] and not node(home)["strain"] and not node(home)["limit"], 40)
+        calm()
+        q, fq = viewer()
+        check("siqilishdan oldin: nusxasi bor serverdan", wait(lambda: fq.evaluate(TIME) > 4, 40) and hosts(q) == {NAMES[home]}, hosts(q))
+        tok = fq.evaluate("() => CFG.token")
+        fq.evaluate("""() => { const v = document.querySelector('video'); window.__gap = []; window.__min = 99;
+            ['waiting', 'emptied', 'pause'].forEach(e => v.addEventListener(e, () => __gap.push([e, +v.currentTime.toFixed(1)])));
+            setInterval(() => { const b = v.buffered; if (b.length) __min = Math.min(__min, b.end(b.length - 1) - v.currentTime) }, 250) }""")
+        avg = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"][0]["avg"]
+        narrow(avg * 0.5)
+        t0, at = time.time(), fq.evaluate(TIME)
+        left = wait(lambda: NAMES[away] in hosts(q), 60)
+        took = time.time() - t0
+        time.sleep(20)
+        gap, low_, went = fq.evaluate("() => __gap"), fq.evaluate("() => __min"), fq.evaluate(TIME) - at
+        check("sekinlashgan serverdan %d soniyada boshqasiga o‘tdi" % took, left, hosts(q))
+        check("film bir lahza ham to‘xtamadi (eng kam zaxira %.0f s)" % low_, not gap and low_ > 2 and went > time.time() - t0 - 2, (gap, low_, went, time.time() - t0))
+        tail = [u.split("/")[2] for u in q.seg]
+        check("keyingi bo‘laklar faqat yangi serverdan", set(tail[tail.index(NAMES[away]):]) == {NAMES[away]} if left else False, tail)
+        check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 15), node(home))
+        n_, fn = viewer()
+        check("yangi tomoshabin darhol boshqa serverga", wait(lambda: fn.evaluate(TIME) > 2, 30) and hosts(n_) == {NAMES[away]}, hosts(n_))
+        check("player xatosiz", not q.errs and not n_.errs, q.errs + n_.errs)
+        q.context.close()
+        n_.context.close()
+
+        # Endi haqiqiy chegarani o'lchash: sakkiz tomoshabin, hech biri shikoyat qilmaydi, server buni o'zi sezishi kerak
+        calm()
+        import ssl
+        import urllib.request
+        tls, run, sizes = ssl._create_unverified_context(), [True], []
+
+        def fetch(u):
+            with urllib.request.urlopen(u, timeout=60, context=tls) as r:
+                return r.read()
+
+        def bot(i):
+            d = json.loads(fetch("https://%s/play/v/%s/%s?w=bot%d&t=%s&not=%s,main" % (VIDEO, vid, vid, i, urllib.request.quote(tok), ids[away])))
+            k = i * 3
+            while run[0]:
+                t = time.time()
+                try:
+                    sizes.append(len(fetch("%s/v720/%05d.ts" % (d["base"], k % 48))))
+                except OSError:
+                    pass
+                k += 1
+                time.sleep(max(0.05, 3 - (time.time() - t)))
+        crowd = [threading.Thread(target=bot, args=(i,), daemon=True) for i in range(8)]
+        [t.start() for t in crowd]
+        time.sleep(80)
+        n = node(home)
+        check("server yetishtirayotganda jim turadi", not n["strain"] and not n["limit"] and n["live"]["viewers"] >= 0 and len(sizes) > 100, (n["strain"], n["limit"], len(sizes)))
+        need = sum(sizes[-50:]) / len(sizes[-50:]) * 8 * 8 / 3         # sakkiz kishiga kerak bo'lgan jami tezlik
+        narrow(need * 0.5)
+        t0 = time.time()
+        found = wait(lambda: node(home)["strain"], 60)
+        check("server o‘z chegarasini %d soniyada sezdi" % (time.time() - t0), found, node(home))
+        time.sleep(12)
+        n = node(home)
+        check("o‘lchangan chegara haqiqiysiga yaqin", 0.65 < n["limit"] / (need * 0.5) < 1.35 and n["real"] == n["limit"] and n["capacity"] == 1000, (n["limit"], need * 0.5))
+        got = {json.loads(fetch("https://%s/play/v/%s/%s?w=yangi%d&t=%s" % (VIDEO, vid, vid, i, urllib.request.quote(tok))))["node"] for i in range(12)}
+        check("12 ta yangi tomoshabindan hech biri unga yuborilmadi", got == {ids[away]}, got)
+        page.click("#nav >> text=Serverlar")
+        check("panelda ham ko‘rinadi", wait(lambda: "yetishtira olmayapti" in page.inner_text("#nodes"), 15), page.inner_text("#nodes"))
+        run[0] = False
+        narrow(0)
+        [t.join(70) for t in crowd]
+        check("yuklama ketgach holat tiklandi, chegara esa eslab qolindi", wait(lambda: not node(home)["strain"], 90) and node(home)["limit"] > 0, node(home))
+        calm()
+
         # ---- node'da nusxasi bor videoga sifat qo'shiladi va olib tashlanadi
         def fix(q):
             return page.evaluate("""async ([id, q]) => (await fetch('/api/videos/' + id, {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},

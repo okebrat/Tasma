@@ -67,11 +67,13 @@
 
   // ---- server ishlamay qolsa, boshqasiga o'tish -------------------------------
   var bad = [], trouble = 0, hopping = false;
-  function address(i) {
-    var it = CFG.items[i];
+  function address(i, more) {                                // more: shu serverdan boshqasi kerak
+    var it = CFG.items[i], ids;
     bad = bad.filter(function (b) { return Date.now() - b.at < 120000; });
+    ids = bad.map(function (b) { return b.id; });
+    if (more && ids.indexOf(more) < 0) ids.push(more);
     return "/play/" + (CFG.series ? "s/" + CFG.series : "v/" + it.id) + "/" + it.id + "?w=" + who +
-      (bad.length ? "&not=" + bad.map(function (b) { return b.id; }).join(",") : "") + "&t=" + encodeURIComponent(CFG.token);
+      (ids.length ? "&not=" + ids.join(",") : "") + "&t=" + encodeURIComponent(CFG.token);
   }
   function hop(fatal) {
     if (hopping || !info) return;
@@ -80,6 +82,7 @@
     fetch(address(i)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
       hopping = false; trouble = 0;
       if (cur !== i) return;
+      if (alike(d)) return move(d, true);
       info = d; loadedAt = Date.now(); resumeAt = video.currentTime || resumeAt;
       start(d.src, again);
     }).catch(function () {                                   // o'z interneti uzilgan bo'lishi mumkin: bufer tugaguncha kutiladi
@@ -87,6 +90,102 @@
       if (fatal) note("Internet uzildi. Ulanishni tekshirib, qayta urining.");
     });
   }
+
+  // ---- server yetishtirolmasa, qotmasdan boshqasiga o'tish ----------------------
+  // Hamma serverda bo'laklar bir xil. Shuning uchun ijro va bufer tegilmay qoladi, faqat keyingi bo'laklar boshqa serverdan olinadi.
+  var bases = [], here = "";
+  function abs(u) { return new URL(u, location.href).href; }
+  function there(u) {
+    for (var k = 0; k < bases.length; k++) if (bases[k] !== here && u.indexOf(bases[k] + "/") === 0) return here + u.slice(bases[k].length);
+    return u;
+  }
+  function Detour(cfg) {                                     // hls.js yuklovchisi, manzili hozirgi serverga burilgan
+    var one = new Hls.DefaultConfig.loader(cfg), load = one.load;
+    one.load = function (ctx, a, b) { ctx.url = there(ctx.url); return load.call(one, ctx, a, b); };
+    return one;
+  }
+  function settle(d) { here = abs(d.base); if (bases.indexOf(here) < 0) bases.push(here); }
+  function alike(d) { var v = function (x) { return x.base.split("/").slice(-2)[0]; }; return hls && !tv.on() && hls.levels && hls.levels.length && v(d) === v(info); }
+  function move(d, drop) {
+    info = d; loadedAt = Date.now(); settle(d);
+    if (orig) orig = d.hevc || orig;
+    pace = []; cargo = null;
+    if (drop) { hls.stopLoad(); hls.startLoad(); }           // yarmida turgan sekin so'rov tashlanadi, bufer qoladi
+  }
+
+  // Bo'laklar tezligi o'lchab boriladi. Tanlangan sifatga yetmay qolsa, boshqa server sinab ko'riladi: u ancha tez bo'lsagina o'tiladi.
+  // U ham shunday sekin bo'lsa, gap tomoshabinning internetida: server emas, sifat moslashadi.
+  var pace = [], cargo = null, prior = null, tryAt = 0, gap = 0, trying = false, stuck = 0;
+  function clocked(ms, bytes) { return bytes * 8000 / Math.max(ms, 1); }
+  function speedNow() {
+    var v = pace.length ? pace.length / pace.reduce(function (a, b) { return a + 1 / b; }, 0) : 0, s = cargo && cargo.stats, ms = s && s.loading && s.loading.start ? performance.now() - s.loading.start : 0;
+    if (ms > 2500 && !(s.loading.end > 0)) { var now = clocked(ms, s.loaded || 0); v = v ? Math.min(v, now) : now; }
+    else if (!v) return null;
+    return { v: v, ms: ms };
+  }
+  function ahead() {
+    var b = video.buffered, t = video.currentTime;
+    for (var k = 0; k < b.length; k++) if (b.start(k) <= t + 0.5 && b.end(k) > t) return b.end(k) - t;
+    return 0;
+  }
+  function needed() {                                        // ko'rsatilishi kerak bo'lgan sifatning bitreyti
+    if (orig) return orig.avg;
+    var L = hls.levels, l = L[hls.autoLevelEnabled ? hls.maxAutoLevel : hls.loadLevel] || L[L.length - 1];
+    return l ? l.averageBitrate || l.bitrate : 0;
+  }
+  function sample(base, ms) {                                // shu serverdan keyingi bo'lakni olib ko'radi: { v: bit/s }
+    var part = "v" + info.levels[0].q + "/" + ("0000" + Math.floor(video.currentTime / 6)).slice(-5) + ".ts", f = cargo || prior, list, n;
+    if (hls && f && f.url) {
+      list = (hls.levels[f.level] || {}).details; list = list ? list.fragments : [];
+      n = cargo ? f : list.filter(function (x) { return x.sn === f.sn + 1; })[0] || f;
+      for (var k = 0; k < bases.length; k++) if (n.url.indexOf(bases[k] + "/") === 0) part = n.url.slice(bases[k].length + 1);
+    }
+    var stop = window.AbortController ? new AbortController() : null, t0 = performance.now(), got = 0;
+    var done = function () { clearTimeout(timer); return clocked(performance.now() - t0, got); };
+    var timer = setTimeout(function () { if (stop) stop.abort(); }, ms);
+    return fetch(abs(base) + "/" + part, stop ? { signal: stop.signal } : {}).then(function (r) {
+      if (!r.ok) throw r;
+      if (!r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { got = b.byteLength; return done(); });
+      var rd = r.body.getReader();
+      return (function more() { return rd.read().then(function (x) { if (x.done) return done(); got += x.value.length; return more(); }); })();
+    }).catch(function (e) { if (got) return done(); throw e; });
+  }
+  function seekFaster(mine) {
+    var i = cur, old = info;
+    trying = true; tryAt = Date.now();
+    fetch(address(i, old.node)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
+      if (d.node === old.node) throw d;
+      return Promise.all([sample(d.base, 6000), mine === null ? sample(old.base, 6000).catch(function () { return 0; }) : mine]).then(function (v) {
+        trying = false;
+        if (cur !== i || info !== old) return;
+        var now = mine === null ? v[1] : Math.min(v[1], (speedNow() || { v: v[1] }).v);
+        if (v[0] < now * 1.5 || v[0] < 3e5) return later(true);
+        bad.push({ id: old.node, at: Date.now() });
+        fetch(address(i) + "&slow=" + old.node, { keepalive: true }).catch(function () {});      // yangi tomoshabinlar u yerga yuborilmasin
+        later(false);
+        if (alike(d)) {
+          move(d, !!cargo);
+          try { hls.bandwidthEstimate = v[0]; } catch (e) {}
+        } else { info = d; loadedAt = Date.now(); resumeAt = video.currentTime || resumeAt; start(d.src, !video.paused || wantPlay); }
+      });
+    }).catch(function () { trying = false; later(true); });
+  }
+  function later(same) { gap = same ? Math.min(300, gap ? gap * 2 : 40) : 30; tryAt = Date.now(); }
+  setInterval(function () {
+    if (!info || !(info.more > 0) || trying || hopping || tv.on() || video.paused && !wantPlay || document.hidden) return;
+    var wait = tryAt + gap * 1000 - Date.now(), s, left;
+    if (!hls) {                                              // eski iPhone'ning o'z playeri: tezligi bilinmaydi, qotib qolsa solishtiriladi
+      stuck = video.readyState < 3 ? stuck + 1 : 0;
+      if (stuck >= 4 && wait <= 0) { stuck = 0; seekFaster(null); }
+      return;
+    }
+    s = speedNow(); left = ahead();
+    if (!s || !hls.levels || !hls.levels.length || s.v >= needed() * 1.3 || pace.length < 2 && s.ms < 4000) { stuck = 0; return; }
+    stuck++;
+    // Zaxira ko'p bo'lsa, hamma tomoshabin bir soniyada ko'chib, ikkinchi serverni ham to'ldirib qo'ymasin
+    if (wait > 0 && !(left < 8 && wait < gap * 500) || left > 15 && stuck < 2 + Math.floor(Math.random() * 6)) return;
+    stuck = 0; seekFaster(s.v);
+  }, 1000);
 
   // ---- manbani yuklash -------------------------------------------------------
   function open(i, at, autoplay) {
@@ -196,6 +295,7 @@
     }
     wantPlay = !!autoplay;
     orig = wantOrig(); dry = dryAll = 0;
+    bases = []; settle(info); pace = []; cargo = prior = null;
     if (orig) src = orig.src;
     var go = function () {
       if (wantPlay) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
@@ -205,12 +305,19 @@
       started = !!(autoplay || load);
       var retry = { default: { maxTimeToFirstByteMs: 8000, maxLoadTimeMs: 60000,
         timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 } } };
-      hls = new Hls({ fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
+      hls = new Hls({ loader: Detour, fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
       hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); go(); });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { applyAudio(); drawButtons(); });
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, drawButtons);
       hls.on(Hls.Events.LEVEL_SWITCHED, drawButtons);
       hls.on(Hls.Events.FRAG_BUFFERED, function () { refreshes = trouble = 0; });
+      hls.on(Hls.Events.FRAG_LOADING, function (_, x) { if (x.frag.type === "main" && x.frag.sn !== "initSegment") cargo = x.frag; });
+      hls.on(Hls.Events.FRAG_LOADED, function (_, x) {
+        var f = x.frag, s = f.stats;
+        if (f.type !== "main" || f.sn === "initSegment") return;
+        cargo = null; prior = f;
+        if (s && s.total > 60000 && s.loading.end > s.loading.start) { pace.push(clocked(s.loading.end - s.loading.start, s.total)); pace = pace.slice(-3); }
+      });
       hls.on(Hls.Events.ERROR, onError);
       hls.loadSource(src);
       hls.attachMedia(video);

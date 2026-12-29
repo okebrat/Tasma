@@ -1,5 +1,13 @@
 # O'zgarishlar
 
+## 1.18.0
+
+- Tomoshabinlar serverlarga panelda yozilgan raqam bo'yicha emas, serverning haqiqiy tezligi bo'yicha taqsimlanadi. Alohida test o'tkazilmaydi: tomoshabinlarga ketayotgan bo'laklarning tezligi ko'pchilikda birdan pasaysa, shu payt chiqayotgan jami tezlik serverning real chegarasi deb olinadi va yangi tomoshabinlar darhol boshqa serverga yuboriladi. Bir muddatdan keyin chegara o'zi qayta tekshiriladi
+- Ko'rayotgan tomoshabin ham qotib qolmaydi: bo'laklar sekin kela boshlasa, player boshqa serverdan keyingi bo'lakni olib solishtiradi va u ancha tez bo'lsa, filmni to'xtatmasdan o'shanga o'tadi. Tomoshabinning o'z interneti sekin bo'lsa, server almashmaydi, sifat moslashadi
+- Server o'chib qolganda ham player filmni qayta ochmaydi, yuklangan qismi saqlanadi
+- Ko'p odam birdan kirsa, hammasi bitta serverga tushib qolmaydi
+- "Serverlar" bo'limida o'lchangan chegara va server yetishtirolmayotgani ko'rinadi
+
 ## 1.17.3
 
 - Serialga umumiy rasm yuklash: playerda serialning hamma qismida shu ko'rinadi. Alohida rasm yuklangan qismda o'ziniki qoladi, umumiy rasm yuklanmasa, har bir qismning o'z rasmi chiqaveradi

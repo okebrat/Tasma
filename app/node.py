@@ -339,10 +339,13 @@ def syncer(col, store, stop):
         if a is not None:
             tx, rx = a, b
         live = dict(col.live(now), tx=tx or 0, rx=rx or 0)
+        col.limit.tick(now, stats.out_speed(live, tx))
+        live.update(col.limit.report(now))
         c.write_text(os.path.join(c.RUN_STATS, "live.json"), json.dumps(live))
         os.chmod(os.path.join(c.RUN_STATS, "live.json"), 0o644)
         if last or int(now) // 60 != minute:
             m, hour = col.take(now)
+            stats.save_limit(col.limit, now)
             if m["bytes"] or hour:
                 pending.append({"seq": int(now * 1000), "t": now if last else minute * 60, "bytes": m["bytes"],
                                 "videos": {v: [h[0], h[2]] for v, h in hour.items() if h[0] or h[2]}})

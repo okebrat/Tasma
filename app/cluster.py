@@ -20,6 +20,9 @@ import common as c
 FRESH = 20           # shuncha soniya jim turgan server ishlamayapti deb olinadi
 LOST = 900           # shundan keyin undagi nusxalar boshqa serverga qayta ko'chiriladi
 SPILL = 0.6          # nusxa turgan serverlar kanali shundan oshsa, kesh node'lar ham ulanadi
+SLOW = 60            # tomoshabin "bu server sekin" degandan keyin shuncha soniya hisobga olinadi
+SETTLE = 20          # yangi yuborilgan tomoshabin trafigi o'lchovda to'liq ko'ringuncha
+WORKERS = 2          # panel dasturi nechta jarayonda ishlaydi (tasma-web.service)
 DEV = os.environ.get("TASMA_DEV") == "1"
 
 
@@ -43,8 +46,20 @@ def online(n, now=None):
     return n["seen"] > (now or time.time()) - FRESH and (DEV or bool(loads(n["info"], {}).get("https")))
 
 
-def bps_of(n, now=None):
-    return loads(n["live"], {}).get("bps", 0) if online(n, now) else 0
+def busy(live):
+    """Serverdan chiqayotgan jami tezlik: tomoshabinlar, nusxalash va serverdagi boshqa ishlar."""
+    return live.get("bps", 0) if DEV else max(live.get("bps", 0), live.get("tx") or 0)
+
+
+def capacity(mbps, live):
+    """Serverning kanali (bit/s). Panelga yozilgan raqam faqat boshlang'ich taxmin: o'lchangani (stats.Limit) undan ustun.
+
+    Server yozilganidan ko'p bera olgani ko'rilgan bo'lsa, taxmin ko'tariladi (ko'pi bilan ikki barobar).
+    """
+    said = (mbps or 1000) * 1e6
+    said = min(max(said, (live.get("proved") or 0) / 0.85), said * 2)
+    limit = live.get("limit") or 0
+    return max(1e6, limit if limit and live.get("strain") else min(limit, said) if limit else said)
 
 
 def main_live():
@@ -58,9 +73,42 @@ def main_live():
 
 # ---- tomoshabinni serverga yo'naltirish ----------------------------------------
 
-def _room(capacity, bps):
-    cap = (capacity or 1000) * 1e6
+def _room(cap, bps):
     return max(cap * 0.95 - bps, cap * 0.02), bps / cap
+
+
+given = {}           # server -> [(vaqt, bit/s)]: hozirgina yuborilgan, lekin o'lchovda hali ko'rinmagan tomoshabinlar
+
+
+def coming(sid, now):
+    """Bir daqiqada yuz kishi kirsa, hammasi eski o'lchov bo'yicha bitta serverga tushib qolmasin."""
+    fresh = [x for x in given.get(sid, ()) if x[0] > now - SETTLE]
+    given[sid] = fresh[-5000:]
+    return WORKERS * sum(r * (1 - (now - t) / SETTLE) for t, r in fresh)
+
+
+def complaints(con, now):
+    """Tomoshabinlar solishtirib ko'rib, sekin deb topgan serverlar: {server: nechta tomoshabin}."""
+    return dict(con.execute("SELECT node, COUNT(*) FROM slow WHERE at>? GROUP BY node", (now - SLOW,)).fetchall())
+
+
+def known(con, node):
+    return node == "main" or bool(con.execute("SELECT 1 FROM nodes WHERE id=?", (node,)).fetchone())
+
+
+def complain(con, node, who, now=None):
+    now = now or time.time()
+    con.execute("INSERT INTO slow(node,who,at) VALUES(?,?,?) ON CONFLICT(node,who) DO UPDATE SET at=excluded.at", (node, who, now))
+    con.execute("DELETE FROM slow WHERE at<?", (now - 3600,))
+
+
+def load_of(sid, mbps, live, slow, now):
+    """(bo'sh joy bit/s, bandlik 0..1). Qiynalayotgan server to'lgan hisoblanadi, raqamlari joyida bo'lsa ham."""
+    cap = capacity(mbps, live)
+    room, used = _room(cap, busy(live) + coming(sid, now))
+    if live.get("strain") or slow.get(sid, 0) >= max(1, live.get("viewers", 0) * 0.1):
+        return cap * 0.02, max(used, 1.0)
+    return room, used
 
 
 def holders(con, vid, version):
@@ -76,13 +124,13 @@ def pick(con, video, settings, avoid=()):
     bir xil, shuning uchun uning tomoshabinlari bir xil node'larga tushadi va kesh yaxshi ishlaydi.
     """
     now = time.time()
-    live = main_live() or {}
-    mine = _room(settings["channel_mbps"], (live.get("main") or live).get("bps", 0))
+    live, slow = main_live() or {}, complaints(con, now)
+    mine = load_of("main", settings["channel_mbps"], live.get("main") or live, slow, now)
     own = {n["id"] for n in holders(con, video["id"], video["version"]) if online(n, now)}
     me = ("main", None, mine) if video["local"] else None
     if not own and not me:
         return "none", 0                                  # nusxasi bor birorta server ishlamayapti
-    ups = [(n["id"], n, _room(n["capacity"], bps_of(n, now))) for n in con.execute("SELECT * FROM nodes WHERE state!='new'")
+    ups = [(n["id"], n, load_of(n["id"], n["capacity"], loads(n["live"], {}), slow, now)) for n in con.execute("SELECT * FROM nodes WHERE state!='new'")
            if online(n, now)]
     first = [x for x in ups if x[1]["state"] == "active" and x[0] in own]
     if me and settings["main_role"] == "stream":
@@ -101,7 +149,9 @@ def pick(con, video, settings, avoid=()):
     if me and me not in pool and "main" not in avoid and (not pool or all(x[2][1] > 0.9 for x in pool)):
         pool.append(me)                                   # zaxira: boshqalar ishlamasa yoki to'lib qolsa
     pool = pool or [x for x in weak if x[0] not in avoid] or every
+    pool = [x for x in pool if x[2][1] < 1] or pool           # to'lganiga faqat hammasi to'lgan bo'lsa
     chosen = random.choices(pool, weights=[x[2][0] for x in pool])[0]
+    given.setdefault(chosen[0], []).append((now, min(5e6, max([l.get("avg") or 0 for l in loads(video["levels"], [])] or [0]) or 3e6)))
     return chosen[1], len(every) - 1
 
 
@@ -148,7 +198,8 @@ def ingest(con, n, body, now=None):
     live = body.get("live") if isinstance(body.get("live"), dict) else {}
     videos = {str(k)[:40]: [int(_num(v[0])), int(_num(v[1]))] for k, v in list((live.get("videos") or {}).items())[:5000]}
     live = {"viewers": int(_num(live.get("viewers"))), "bps": int(_num(live.get("bps"))),
-            "tx": int(_num(live.get("tx"))), "rx": int(_num(live.get("rx"))), "videos": videos}
+            "tx": int(_num(live.get("tx"))), "rx": int(_num(live.get("rx"))), "videos": videos,
+            "limit": int(_num(live.get("limit"))), "strain": live.get("strain") is True, "proved": int(_num(live.get("proved")))}
     disk = body.get("disk") or {}
     load = body.get("load") if isinstance(body.get("load"), dict) else {}
     info = {"version": str(body.get("version") or "")[:20], "https": bool(body.get("https")),
@@ -209,19 +260,20 @@ def source(con, vid, node_id, main_url, settings, avoid=None):
     out = {"version": v["version"], "rev": rev(v), "size": v["hls_size"],
            "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])),
            "hevc": c.hevc_text(v["hevc"], json.loads(v["audio"])), "base": None, "rate": 0, "from": None}
-    choices = [(n, n["url"], n["capacity"], bps_of(n, now)) for n in holders(con, vid, v["version"])
+    slow = complaints(con, now)
+    choices = [(n, n["url"], load_of(n["id"], n["capacity"], loads(n["live"], {}), slow, now)[0]) for n in holders(con, vid, v["version"])
                if n["id"] != node_id and online(n, now)]
     if v["local"] and main_url:
         live = main_live() or {}
-        choices.append((None, main_url, settings["channel_mbps"], (live.get("main") or live).get("bps", 0)))
+        choices.append((None, main_url, load_of("main", settings["channel_mbps"], live.get("main") or live, slow, now)[0]))
     choices = [x for x in choices if (x[0]["id"] if x[0] else "main") != avoid] or choices
     if choices:
-        n, url, cap, bps = max(choices, key=lambda x: _room(x[2], x[3])[0])
+        n, url, room = max(choices, key=lambda x: x[2])
         secret = n["link_secret"] if n else None
         out["base"] = url + c.hls_base(vid, v["version"], 6, "n" + (node_id or "main")[:10], secret)
         out["from"] = n["id"] if n else "main"
         # Ko'chirish bo'sh kanalning yarmidan ko'pini olmaydi: tomoshabinlarga xalaqit bermasin
-        out["rate"] = int(max(_room(cap, bps)[0] * 0.5, 20e6) / 8)
+        out["rate"] = int(max(room * 0.5, 20e6) / 8)
     return out
 
 
@@ -328,13 +380,13 @@ def sole(con, node_id):
 
 def merge(base, nodes, series, now=None):
     """Panel serveri va node'larning jonli ko'rsatkichlarini qo'shadi."""
-    base["main"] = {"viewers": base["viewers"], "bps": base["bps"], "tx": base.get("tx"), "rx": base.get("rx")}
+    base["main"] = {k: base.get(k) for k in ("viewers", "bps", "tx", "rx", "limit", "strain", "proved")}
     base["nodes"] = {}
     for n in nodes:
         if not online(n, now):
             continue
         d = loads(n["live"], {})
-        base["nodes"][n["id"]] = {k: d.get(k, 0) for k in ("viewers", "bps", "tx", "rx")}
+        base["nodes"][n["id"]] = {k: d.get(k, 0) for k in ("viewers", "bps", "tx", "rx", "limit", "strain", "proved")}
         base["viewers"] += d.get("viewers", 0)
         base["bps"] += d.get("bps", 0)
         for vid, (w, b) in d.get("videos", {}).items():
