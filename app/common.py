@@ -19,6 +19,7 @@ DATA = os.environ.get("TASMA_DATA", "/var/lib/tasma")
 UPLOADS = os.path.join(DATA, "uploads")
 HLS = os.path.join(DATA, "hls")
 IMPORT = os.path.join(DATA, "import")
+META = os.path.join(DATA, "meta")                                  # subtitrlar va intro topish uchun ovoz izlari: <video>/...
 DB_PATH = os.path.join(DATA, "tasma.db")
 RUN = os.environ.get("TASMA_RUN", "/run/tasma")                    # root yozadi: domen va yangilash holati
 RUN_STATS = os.environ.get("TASMA_RUN_STATS", "/run/tasma-stats")  # statistika xizmati yozadi
@@ -81,6 +82,12 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("videos", "top", "INTEGER NOT NULL DEFAULT 0"),        # uning o'z sifati (1080, 720, ...): 0 hali noma'lum, -1 aniqlab bo'lmadi
            ("videos", "replaces", "TEXT NOT NULL DEFAULT ''"),     # shu videoning yangi fayli: tayyor bo'lgach, uning o'rnini egallaydi
            ("series", "cover", "INTEGER NOT NULL DEFAULT 0"),      # serialning umumiy rasmi yuklangan vaqt, 0 = yo'q
+           ("videos", "looked", "INTEGER NOT NULL DEFAULT 0"),     # asl fayldan subtitr va bo'limlar olinganmi: 1 ha, -1 o'xshamadi
+           ("videos", "subs", "TEXT NOT NULL DEFAULT '[]'"),       # subtitrlar ro'yxati (JSON), matni META papkasida
+           ("videos", "chapters", "TEXT NOT NULL DEFAULT '[]'"),   # fayldagi bo'limlar: [[boshi, oxiri, nomi], ...]
+           ("videos", "skips", "TEXT NOT NULL DEFAULT '{}'"),      # {"intro": {"a","b","by"}, "outro": {...}}; by: auto | file | hand | none
+           ("videos", "frame", "TEXT NOT NULL DEFAULT ''"),        # fayldagi qora hoshiyasiz tasvir: [x, y, eni, bo'yi] ulushlarda, [] = hoshiya yo'q
+           ("videos", "whole", "INTEGER NOT NULL DEFAULT 0"),      # 1 = hoshiya kesilmasin, kadr butun ko'rsatilsin
            ("videos", "hold", "INTEGER NOT NULL DEFAULT 0")]       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
 
 DEFAULTS = {
@@ -93,6 +100,7 @@ DEFAULTS = {
     "keep_source": False,                # tayyor bo'lgach yuklangan fayl diskda ikkinchi nusxa bo'lib turmaydi
     "channel_mbps": 0,                   # server kanali kengligi, 0 = noma'lum
     "update_check": None,
+    "intro_again": 0,                    # panelda "yana o'zi topsin" bosilgan payt
     "copies": 1,                         # doimiy nusxa nechta node'da turadi, 0 = hammasida, -1 = faqat kesh
     "main_role": "backup",               # panel serveri: backup | stream | none
     # Playerdagi reklama. yandex: РСЯ (Video Ads SDK), vast: istalgan tarmoqning VAST havolasi, pre: film boshida ketma-ket nechta,
@@ -114,7 +122,7 @@ def db():
 
 
 def init():
-    for d in (UPLOADS, HLS, IMPORT):
+    for d in (UPLOADS, HLS, IMPORT, META):
         os.makedirs(d, exist_ok=True)
     con = db()
     con.execute("PRAGMA journal_mode=WAL")
@@ -149,6 +157,10 @@ def set_setting(con, key, value):
 def new_id():
     abc = "abcdefghjkmnpqrstuvwxyz23456789"
     return "".join(secrets.choice(abc) for _ in range(10))
+
+
+def meta_path(vid, name=""):
+    return os.path.join(META, vid, name) if name else os.path.join(META, vid)
 
 
 def source_path(vid):
@@ -247,6 +259,21 @@ def write_master(folder, levels, audio, hevc=""):
         write_text(path, text)
     elif os.path.exists(path):
         os.remove(path)
+
+
+def join_subs(found, old):
+    """Fayldan olingan subtitrlar va qo'lda yuklanganlari. Paneldagi nom, ko'rinish va yoqilish saqlanadi."""
+    was = {(s["n"], s.get("was")): s for s in old if not s.get("own")}
+    out = [dict(s, **{k: v for k, v in was.get((s["n"], s.get("was")), {}).items() if k in ("name", "hidden", "default")}) for s in found]
+    return out + [s for s in old if s.get("own")]
+
+
+def losses(r):
+    """Asl faylda bor, tayyor nusxada yo'q narsalar. Bo'sh bo'lsa, asl fayl bemalol o'chirilaveradi."""
+    out = sorted({s["pic"] for s in json.loads(r["subs"]) if s.get("pic")})
+    if r["codec"] == "hevc" and not original(r["hevc"]) and r["keep"] != 0:
+        out.append("hevc")
+    return out
 
 
 def original(hevc):

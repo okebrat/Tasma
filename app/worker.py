@@ -1,4 +1,5 @@
 """Konvertor: navbatdagi videolarni HLS (m3u8) ga tayyorlaydi."""
+import array
 import json
 import math
 import os
@@ -11,8 +12,13 @@ import tempfile
 import time
 from fractions import Fraction
 
+import cluster
 import common as c
+import edges
 import fetch
+import intro
+import subs
+from langs import CODE, NAMES
 
 SEG = 6  # bo'lak uzunligi, soniya
 
@@ -20,33 +26,6 @@ SEG = 6  # bo'lak uzunligi, soniya
 RATES = [(2160, 16000), (1440, 9000), (1080, 5000), (720, 2800),
          (576, 1900), (480, 1400), (360, 800), (240, 400), (144, 250)]
 STANDARD = [4320, 2160, 1440, 1080, 720, 576, 480, 360, 240, 144]
-
-# ISO 639-2 / 639-1 -> (qisqa kod, menyudagi nom)
-LANGS = {
-    "uz": ("uzb",), "ru": ("rus",), "en": ("eng",), "tr": ("tur",), "kk": ("kaz",),
-    "ky": ("kir",), "tg": ("tgk",), "tk": ("tuk",), "kaa": (), "az": ("aze",),
-    "ko": ("kor",), "ja": ("jpn",), "zh": ("chi", "zho"), "hi": ("hin",),
-    "ar": ("ara",), "fa": ("per", "fas"), "de": ("ger", "deu"), "fr": ("fre", "fra"),
-    "es": ("spa",), "it": ("ita",), "pt": ("por",), "uk": ("ukr",), "pl": ("pol",),
-    "be": ("bel",), "ka": ("geo", "kat"), "hy": ("arm", "hye"), "he": ("heb",),
-    "ur": ("urd",), "ta": ("tam",), "te": ("tel",), "th": ("tha",), "vi": ("vie",),
-    "id": ("ind",), "cs": ("cze", "ces"), "sv": ("swe",), "nl": ("dut", "nld"),
-    "tt": ("tat",), "ps": ("pus",),
-}
-NAMES = {
-    "uz": "O‘zbekcha", "ru": "Русский", "en": "English", "tr": "Türkçe", "kk": "Қазақша",
-    "ky": "Кыргызча", "tg": "Тоҷикӣ", "tk": "Türkmençe", "kaa": "Qaraqalpaqsha",
-    "az": "Azərbaycanca", "ko": "한국어", "ja": "日本語", "zh": "中文", "hi": "हिन्दी",
-    "ar": "العربية", "fa": "فارسی", "de": "Deutsch", "fr": "Français", "es": "Español",
-    "it": "Italiano", "pt": "Português", "uk": "Українська", "pl": "Polski",
-    "be": "Беларуская", "ka": "ქართული", "hy": "Հայերեն", "he": "עברית", "ur": "اردو",
-    "ta": "தமிழ்", "te": "తెలుగు", "th": "ไทย", "vi": "Tiếng Việt", "id": "Indonesia",
-    "cs": "Čeština", "sv": "Svenska", "nl": "Nederlands", "tt": "Татарча", "ps": "پښتو",
-}
-CODE = {k: k for k in LANGS}
-for _short, _longs in LANGS.items():
-    for _l in _longs:
-        CODE[_l] = _short
 
 
 class Bad(Exception):
@@ -243,6 +222,10 @@ def source_rate(src, info):
     return int(max(total * 0.5, total - sound))
 
 
+WIDER = 900                                          # 7.1 nusxaning papkasi: a900, a901, ...
+WIDE = "aresample=async=1:first_pts=0,aformat=channel_layouts=7.1"
+
+
 def plan_audio(streams, default_lang):
     out, used = [], set()
     for n, st in enumerate(streams):
@@ -260,7 +243,7 @@ def plan_audio(streams, default_lang):
         used.add(name)
         # 5.1 ovoz 5.1 holicha qoladi: stereo qurilma uni ijro paytida o'zi qo'shib oladi
         ch = 6 if int(st["channels"]) >= 5 else 2
-        out.append({"n": n, "index": st["index"], "lang": lang, "name": name, "default": False, "ch": ch,
+        out.append({"n": n, "index": st["index"], "lang": lang, "name": name, "default": False, "ch": ch, "wide": int(st["channels"]) >= 8,
                     "copy": st.get("codec_name") == "aac" and st.get("profile") == "LC" and str(st.get("sample_rate")) in ("44100", "48000")
                     and (int(st["channels"]) <= 2 or st.get("channel_layout") == "5.1"),
                     "flag": bool((st.get("disposition") or {}).get("default"))})
@@ -549,6 +532,8 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
     for a in audio:
         cmd += ["-map", "0:%d" % a["index"]] + (["-c:a", "copy"] if copy and levels and a["copy"] else [
             "-c:a", "aac", "-b:a", "384k" if a["ch"] == 6 else "160k", "-ac", str(a["ch"]), "-ar", "48000", "-af", "aresample=async=1:first_pts=0"]) + hls("a%d" % a["n"])
+        if a["wide"]:                                     # 7.1 alohida papkada: player uni faqat 8 kanalli qurilmada so'raydi
+            cmd += ["-map", "0:%d" % a["index"], "-c:a", "aac", "-b:a", "512k", "-ar", "48000", "-af", WIDE] + hls("a%d" % (WIDER + a["n"]))
     return cmd
 
 
@@ -616,13 +601,14 @@ def video_codec(folder):
     return "avc1.%s%02X" % (prof, int(st.get("level") or 40))
 
 
-def make_poster(folder, secs, target):
+def make_poster(folder, secs, target, box=None):
     """Videoning besh joyidan kadr olinadi va eng tiniq, tafsiloti ko'pi qoladi: qorong'i yoki bir xil rangli kadr chiqmasin."""
     best, tmp = 0, target + ".new.jpg"
+    cut = "crop=iw*%s:ih*%s:iw*%s:ih*%s," % (box[2], box[3], box[0], box[1]) if box else ""
     for part in (0.06, 0.15, 0.28, 0.42, 0.6):
         subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "%.2f" % (secs * part),
                         "-i", os.path.join(folder, "index.m3u8"), "-frames:v", "1",
-                        "-vf", "scale='min(1280,iw)':-2,thumbnail=24", "-q:v", "4", tmp])
+                        "-vf", cut + "scale='min(1280,iw)':-2,thumbnail=24", "-q:v", "4", tmp])
         size = os.path.getsize(tmp) if os.path.exists(tmp) else 0     # bir xil sifatda tafsilot ko'p bo'lsa, fayl katta chiqadi
         if size > best:
             best = size
@@ -672,7 +658,7 @@ def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda
     info["rate"] = info.get("rate") or source_rate(src, info)
 
     def run(lite):
-        for name in ["v%d" % l["q"] for l in levels] + ["a%d" % a["n"] for a in audio]:
+        for name in ["v%d" % l["q"] for l in levels] + ["a%d" % a["n"] for a in audio] + ["a%d" % (WIDER + a["n"]) for a in audio if a["wide"]]:
             shutil.rmtree(os.path.join(out, name), ignore_errors=True)
         steps = [(levels, audio, 1.0)]
         if lite:                                      # tejamli: sifatlar bittadan tayyorlanadi, sekinroq, lekin xotira kam ketadi
@@ -718,6 +704,12 @@ def measure_audio(out, audio, old=None):
             continue  # bo'sh yo'lak
         a.pop("index")
         a.pop("copy")
+        if a.pop("wide"):
+            try:
+                a["wide"] = WIDER + a["n"]
+                size += measure(os.path.join(out, "a%d" % a["wide"]))[3]
+            except (OSError, Bad):
+                a.pop("wide")
         total += size
         good.append(a)
     if good and not any(a["default"] for a in good):
@@ -725,8 +717,33 @@ def measure_audio(out, audio, old=None):
     # Qayta tayyorlashda paneldagi nomlar va tartib saqlanadi
     if old and sorted(a["n"] for a in old) == sorted(a["n"] for a in good):
         now = {a["n"]: a for a in good}
-        good = [dict(o, peak=now[o["n"]]["peak"], avg=now[o["n"]]["avg"], ch=now[o["n"]]["ch"]) for o in old]
+        good = [dict({k: v for k, v in o.items() if k != "wide"}, **{k: now[o["n"]][k] for k in ("peak", "avg", "ch", "wide") if k in now[o["n"]]}) for o in old]
     return good, total
+
+
+def black_edges(folder, levels):
+    """Fayldagi qora hoshiya. Pastroq sifatdan qaraladi: tezroq ochiladi, hoshiyasi esa bir xil."""
+    l = next((x for x in sorted(levels, key=lambda x: x["q"]) if x["q"] >= 360), levels[0])
+    v = os.path.join(folder, "v%d" % l["q"])
+    try:
+        return edges.find([os.path.join(v, x) for x in sorted(os.listdir(v)) if x.endswith(".ts")])
+    except (OSError, subprocess.SubprocessError) as e:
+        print("Hoshiya tekshirilmadi", folder, repr(e), flush=True)
+
+
+def reframe(con):
+    """Oldingi versiyada tayyorlangan videolar ham tekshiriladi. Hoshiyasi bo'lsa, afishasi ham usiz qayta olinadi. Har safar bittasi."""
+    row = con.execute("SELECT * FROM videos WHERE frame='' AND version>0 AND local=1 AND status IN ('ready','queued') AND replaces='' LIMIT 1").fetchone()
+    if not row:
+        return False
+    folder, levels = os.path.join(c.HLS, row["id"]), json.loads(row["levels"])
+    box = black_edges(folder, levels)
+    if box:
+        make_poster(os.path.join(folder, "v%d" % levels[0]["q"]), row["duration"] or 0, os.path.join(folder, "poster.jpg"), box)
+        c.write_files(folder)
+        print("Qora hoshiya topildi", row["id"], box, flush=True)
+    con.execute("UPDATE videos SET frame=? WHERE id=? AND version=?", (json.dumps(box or []), row["id"], row["version"]))
+    return True
 
 
 def finish(out, info, levels, audio, old_audio=None, hevc=("", 0)):
@@ -734,10 +751,11 @@ def finish(out, info, levels, audio, old_audio=None, hevc=("", 0)):
     secs, size = measure_levels(out, info, levels)
     audio, more = measure_audio(out, audio, old_audio)
     c.write_master(out, levels, audio, hevc[0])
-    make_poster(os.path.join(out, "v%d" % levels[0]["q"]), secs, os.path.join(out, "poster.jpg"))
+    box = black_edges(out, levels)
+    make_poster(os.path.join(out, "v%d" % levels[0]["q"]), secs, os.path.join(out, "poster.jpg"), box)
     c.write_files(out)
     return {"levels": levels, "audio": audio, "duration": secs, "size": size + more + hevc[1], "w": levels[0]["w"], "h": levels[0]["h"],
-            "hevc": hevc[0], "codec": info["video"].get("codec_name") or "?"}
+            "frame": json.dumps(box or []), "hevc": hevc[0], "codec": info["video"].get("codec_name") or "?"}
 
 
 def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False, on_why=lambda text: None):
@@ -794,7 +812,7 @@ def learn(con):
 
 
 TAKEN = ("filename", "size", "received", "status", "progress", "eta", "error", "duration", "width", "height", "levels", "audio", "hls_size",
-         "hevc", "codec", "top", "partial", "qualities", "keep", "queued", "url", "tries", "local")
+         "hevc", "codec", "top", "partial", "qualities", "keep", "queued", "url", "tries", "local", "looked", "chapters", "frame")
 
 
 def swap(con):
@@ -817,15 +835,136 @@ def swap(con):
                     shutil.copy2(cover, os.path.join(folder, "cover.jpg"))
                 shutil.rmtree(final, ignore_errors=True)
                 os.rename(folder, final)
+            os.makedirs(c.meta_path(old["id"]), exist_ok=True)
+            for name in os.listdir(c.meta_path(new["id"])) if os.path.isdir(c.meta_path(new["id"])) else []:
+                os.replace(c.meta_path(new["id"], name), c.meta_path(old["id"], name))
+            for kind in intro.WHERE:                          # yangi faylning ovoz izi boshidan olinadi
+                drop(c.meta_path(old["id"], kind))
         elif os.path.exists(src):                     # eski video shu orada o'chirilgan
             os.remove(src)
         con.execute("BEGIN IMMEDIATE")
         if old:
-            con.execute("UPDATE videos SET version=MAX(version,1)+1, %s WHERE id=?" % ", ".join(k + "=?" for k in TAKEN), (*[new[k] for k in TAKEN], old["id"]))
+            now = con.execute("SELECT subs, skips FROM videos WHERE id=?", (old["id"],)).fetchone() or old
+            texts = c.join_subs([s for s in json.loads(new["subs"]) if not s.get("own")], json.loads(now["subs"]))
+            skips = json.loads(new["skips"])
+            skips.update({k: s for k, s in json.loads(now["skips"]).items() if s["by"] in ("hand", "none")})
+            con.execute("UPDATE videos SET version=MAX(version,1)+1, subs=?, skips=?, %s WHERE id=?" % ", ".join(k + "=?" for k in TAKEN),
+                        (json.dumps(texts, ensure_ascii=False), json.dumps(skips), *[new[k] for k in TAKEN], old["id"]))
         con.execute("DELETE FROM videos WHERE id=?", (new["id"],))
         con.execute("COMMIT")
+        if old:
+            keep = {"%d.vtt" % s["n"] for s in texts} | set(intro.WHERE)
+            for name in set(os.listdir(c.meta_path(old["id"]))) - keep:
+                drop(c.meta_path(old["id"], name))
         shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(c.meta_path(new["id"]), ignore_errors=True)
         print("Fayl almashtirildi", new["replaces"], new["filename"], flush=True)
+
+
+def drop(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def sound_of(con, row):
+    """Ovoz izi qayerdan olinadi: shu yerdagi tayyor nusxa, u bo'lmasa node'dagisi."""
+    n = min((a["n"] for a in json.loads(row["audio"])), default=None)
+    if n is None:
+        return None
+    path = os.path.join(c.HLS, row["id"], "a%d" % n, "index.m3u8")
+    if os.path.exists(path):
+        return path
+    node = cluster.holders(con, row["id"], row["version"])
+    return node[0]["url"] + c.hls_base(row["id"], row["version"], 2, "0", node[0]["link_secret"]) + "/a%d/index.m3u8" % n if node else None
+
+
+done, deaf = {}, {}
+
+
+def intros(con):
+    """Fasllardagi intro va titrlarni topadi. Har chaqirilganda bitta qismning ovozi olinadi yoki bitta fasl solishtiriladi."""
+    seasons, again = {}, c.get_settings(con)["intro_again"]
+    if again != done.setdefault("again", again):
+        done.clear()
+        done["again"] = again
+    for r in con.execute("SELECT e.series_id, e.season, v.id, v.version, v.duration, v.audio, v.skips FROM episodes e JOIN videos v ON v.id=e.video_id "
+                         "WHERE v.version>0 AND v.duration>120 ORDER BY e.series_id, e.season, e.episode"):
+        seasons.setdefault((r["series_id"], r["season"]), []).append(r)
+    for key, eps in seasons.items():
+        for kind in intro.WHERE:
+            sign = [(e["id"], e["version"]) for e in eps]
+            if len(eps) < 2 or done.get(key + (kind,)) == sign:
+                continue
+            prints = []
+            for e in eps:
+                path = c.meta_path(e["id"], kind)
+                if not os.path.exists(path) and deaf.get(path, 0) > time.time() - 3600:
+                    prints.append(array.array("I"))
+                    continue
+                if not os.path.exists(path):
+                    src, got = sound_of(con, e), b""
+                    if src:
+                        try:
+                            got = intro.listen(src, *intro.reach(kind, e["duration"])).tobytes()
+                        except (OSError, subprocess.SubprocessError) as x:
+                            print("Ovoz izi olinmadi", e["id"], repr(x), flush=True)
+                    if not got:                               # masalan node hozir ishlamayapti: keyinroq yana urinib ko'riladi
+                        deaf[path] = time.time()
+                        return True
+                    os.makedirs(c.meta_path(e["id"]), exist_ok=True)
+                    with open(path + ".new", "wb") as f:
+                        f.write(got)
+                    os.replace(path + ".new", path)
+                    return True
+                with open(path, "rb") as f:
+                    prints.append(array.array("I", f.read()))
+            hits = 0
+            for e, hit in zip(eps, intro.season(prints)):
+                hits += save_skip(con, e["id"], kind, hit and [x + intro.reach(kind, e["duration"])[0] for x in hit], e["duration"])
+            done[key + (kind,)] = sign
+            print("Intro" if kind == "intro" else "Titrlar", "topildi: %d/%d qism" % (hits, len(eps)), *key, flush=True)
+            return True
+    return False
+
+
+def save_skip(con, vid, kind, hit, duration):
+    """Topilgan joyni yozadi. Panelda qo'lda qo'yilgan yoki faylning o'zida ko'rsatilganiga tegmaydi."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        row = con.execute("SELECT skips FROM videos WHERE id=?", (vid,)).fetchone()
+        skips = json.loads(row["skips"]) if row else {}
+        if row and skips.get(kind, {}).get("by") in (None, "auto"):
+            if hit:
+                skips[kind] = {"a": round(hit[0], 1), "b": round(min(hit[1], duration), 1), "by": "auto"}
+            else:
+                skips.pop(kind, None)
+            con.execute("UPDATE videos SET skips=? WHERE id=?", (json.dumps(skips), vid))
+        return bool(skips.get(kind, {}).get("b"))
+    finally:
+        con.execute("COMMIT")
+
+
+tired = {}
+
+
+def aside(con):
+    """Asosiy ish orasidagi mayda ishlar, har safar bittasi. Ulardagi xato soatlab ketayotgan tayyorlashni to'xtatib qo'ymasin."""
+    for job in (catch_up, reframe, intros):
+        if tired.get(job, 0) > time.time():
+            continue
+        try:
+            if job(con):
+                return True
+        except Stopping:
+            raise
+        except Exception as e:
+            print("Qo'shimcha ish bajarilmadi", job.__name__, repr(e), flush=True)
+            tired[job] = time.time() + 600
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+    return False
 
 
 def next_new(con):
@@ -861,6 +1000,7 @@ def quick(con, row):
         r = finish(tmp, info, levels[:1], audio, json.loads(row["audio"]))
         if publish(con, vid, tmp, final, r, "queued", more=len(levels) > 1):
             print("Asl sifatda ochildi, qolganlari navbatda" if levels[1:] else "Asl sifatda tayyor", vid, "%dp" % levels[0]["q"], flush=True)
+            look(con, vid, src)
             tidy(con, vid, src, settings)
     except Stopping:
         con.execute("UPDATE videos SET partial=0 WHERE id=? AND partial=-1", (vid,))
@@ -903,9 +1043,9 @@ def publish(con, vid, tmp, final, r, was, more=False):
 def put(con, vid, r, more):
     con.execute(
         "UPDATE videos SET status=?, partial=?, progress=?, eta=NULL, error=NULL, duration=?, width=?, "
-        "height=?, levels=?, audio=?, hls_size=?, hevc=?, codec=?, version=version+1, local=1, tries=0 WHERE id=?",
+        "height=?, levels=?, audio=?, hls_size=?, hevc=?, codec=?, frame=?, version=version+1, local=1, tries=0 WHERE id=?",
         ("queued" if more else "ready", int(more), int(not more), r["duration"], r["w"], r["h"], json.dumps(r["levels"]),
-         json.dumps(r["audio"], ensure_ascii=False), r["size"], r["hevc"], r["codec"], vid))
+         json.dumps(r["audio"], ensure_ascii=False), r["size"], r["hevc"], r["codec"], r["frame"], vid))
 
 
 def add_levels(con, row, src, tmp, final, settings, progress, again=False):
@@ -976,13 +1116,124 @@ def merge_levels(con, row, tmp, final, have, todo, kept, hevc, size, again=False
                 (json.dumps(levels), hevc, size, again, bool(todo or kept), vid))
 
 
+TEXTS = ("subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text")
+PICTURES = {"hdmv_pgs_subtitle": "PGS", "dvd_subtitle": "VobSub", "dvb_subtitle": "DVB", "xsub": "XSUB"}
+
+
+def plan_subs(streams):
+    """Fayldagi subtitrlar. pic bo'lsa, u rasmlardan iborat: matnga aylanmaydi, playerda chiqmaydi."""
+    out, used = [], set()
+    for st in streams:
+        kind = st.get("codec_name")
+        if st.get("codec_type") != "subtitle" or kind not in TEXTS and kind not in PICTURES:
+            continue
+        tags = {k.lower(): v for k, v in (st.get("tags") or {}).items()}
+        raw = re.split(r"[-_]", (tags.get("language") or "").strip().lower())[0]
+        lang = CODE.get(raw, "" if raw in ("", "und", "unk", "mul", "zxx", "mis") else raw)
+        title, name = (tags.get("title") or "").strip()[:60], NAMES.get(lang, lang.upper())
+        if title and name and title.lower() != name.lower():
+            name = "%s (%s)" % (name, title)
+        elif name and (st.get("disposition") or {}).get("forced"):
+            name += " (faqat yozuvlar)"
+        name = name or title or "%d-subtitr" % (len(out) + 1)
+        base, k = name, 2
+        while name in used:
+            name, k = "%s %d" % (base, k), k + 1
+        used.add(name)
+        out.append({"n": len(out), "index": st["index"], "lang": lang, "name": name, "was": name, "ass": kind in ("ass", "ssa"), "pic": PICTURES.get(kind, "")})
+    return out[:60]
+
+
+def pull_subs(src, folder, found):
+    """Matnli subtitrlarni bitta o'qishda ajratadi; biri buzuq bo'lsa, qolganlari alohida-alohida olinadi."""
+    def run(group):
+        cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", src]
+        for s in group:
+            cmd += ["-map", "0:%d" % s["index"]] + (["-c:s", "copy", "-f", "ass"] if s["ass"] else ["-c:s", "webvtt", "-f", "webvtt"]) + [os.path.join(folder, "%d.raw" % s["n"])]
+        run_ffmpeg(cmd, 0, lambda p: None)
+    try:
+        run(found)
+    except Bad:
+        for s in found if len(found) > 1 else []:
+            try:
+                run([s])
+            except Bad as e:
+                print("Subtitr olinmadi", src, s["name"], e, flush=True)
+
+
+def look(con, vid, src):
+    """Asl fayldan tayyor nusxaga o'tmaydigan narsalar olinadi: matnli subtitrlar va bo'limlar. Shundan keyingina u o'chirilishi mumkin."""
+    row = con.execute("SELECT looked, skips, duration FROM videos WHERE id=?", (vid,)).fetchone()
+    if not row or row["looked"] or not os.path.exists(src):
+        return
+    folder, tmp, got, parts, looked = c.meta_path(vid), c.meta_path(vid) + ".tmp", [], [], 1
+    try:
+        data = ffprobe(src, "-show_chapters")
+        for x in data.get("chapters") or []:
+            title = str({k.lower(): v for k, v in (x.get("tags") or {}).items()}.get("title") or "").strip()[:80]
+            parts.append([round(float(x["start_time"]), 2), round(float(x["end_time"]), 2), title])
+        found = plan_subs(data["streams"])
+        fresh(tmp)
+        os.makedirs(folder, exist_ok=True)
+        texts = [s for s in found if not s["pic"]]
+        if texts:
+            pull_subs(src, tmp, texts)
+        for s in found:
+            s.pop("index")
+            s.pop("ass")
+            if not s["pic"]:
+                s.pop("pic")
+                try:
+                    with open(os.path.join(tmp, "%d.raw" % s["n"]), "rb") as f:
+                        cues = subs.parse(subs.decode(f.read()))
+                except FileNotFoundError:
+                    cues = []
+                if not cues:
+                    continue
+                c.write_text(c.meta_path(vid, "%d.vtt" % s["n"]), subs.dump(cues))
+                s["v"] = int(time.time())
+            got.append(s)
+    except (Bad, OSError, ValueError, KeyError) as e:
+        print("Subtitr va bo'limlar olinmadi", vid, repr(e), flush=True)
+        looked = -1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    skips = json.loads(row["skips"])
+    for kind, (a, b) in intro.from_chapters(parts, row["duration"] or 0).items():
+        if skips.get(kind, {}).get("by") != "hand":
+            skips[kind] = {"a": a, "b": b, "by": "file"}
+    con.execute("BEGIN IMMEDIATE")                        # panelda shu orada .srt yuklangan bo'lishi mumkin
+    now = con.execute("SELECT subs FROM videos WHERE id=?", (vid,)).fetchone()
+    if now:
+        con.execute("UPDATE videos SET looked=?, subs=?, chapters=?, skips=? WHERE id=?",
+                    (looked, json.dumps(c.join_subs(got, json.loads(now["subs"])), ensure_ascii=False), json.dumps(parts[:400], ensure_ascii=False), json.dumps(skips), vid))
+    con.execute("COMMIT")
+    if not now:
+        shutil.rmtree(folder, ignore_errors=True)
+    elif got:
+        print("Subtitr topildi", vid, ", ".join(s["name"] + (" (rasmli)" if s.get("pic") else "") for s in got), flush=True)
+
+
+def catch_up(con):
+    """Oldingi versiyada tayyorlangan videolar: asl fayli turgan bo'lsa, u ham ko'rib chiqiladi. Har safar bittasi."""
+    for row in con.execute("SELECT id FROM videos WHERE looked=0 AND version>0 AND replaces=''").fetchall():
+        if os.path.exists(c.source_path(row["id"])):
+            look(con, row["id"], c.source_path(row["id"]))
+            return True
+        con.execute("UPDATE videos SET looked=1 WHERE id=? AND looked=0", (row["id"],))
+
+
 def tidy(con, vid, src, settings):
-    """Tayyor bo'lgan videoning asl faylini o'chiradi. Shu lahzada qayta tayyorlash bosilgan bo'lsa, tegmaydi."""
+    """Tayyor bo'lgan videoning asl faylini o'chiradi, lekin faqat undagi hamma narsa olingan bo'lsa (common.losses).
+
+    Shu lahzada qayta tayyorlash bosilgan bo'lsa ham tegmaydi.
+    """
     if settings["keep_source"] or not os.path.exists(src):
         return
     con.execute("BEGIN IMMEDIATE")
     try:
-        if con.execute("SELECT 1 FROM videos WHERE id=? AND status='ready'", (vid,)).fetchone():
+        row = con.execute("SELECT * FROM videos WHERE id=? AND status='ready' AND looked=1", (vid,)).fetchone()
+        if row and not c.losses(row):
             os.remove(src)
     finally:
         con.execute("COMMIT")
@@ -1003,6 +1254,7 @@ def process(con, row):
             raise Cancelled()
         open_new(con)
         learn(con)
+        aside(con)
         last[0] = time.time()
 
     try:
@@ -1023,6 +1275,7 @@ def process(con, row):
             if not publish(con, vid, tmp, final, r, "processing"):
                 raise Cancelled()
         shutil.rmtree(tmp, ignore_errors=True)
+        look(con, vid, src)
         tidy(con, vid, src, settings)
     except Cancelled:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1065,6 +1318,9 @@ def main():
             os.rename(os.path.join(c.HLS, name), os.path.join(c.HLS, name[:-8]))
         elif name.endswith(".tmp"):
             shutil.rmtree(os.path.join(c.HLS, name), ignore_errors=True)
+    for name in os.listdir(c.META):
+        if name.endswith(".tmp"):
+            shutil.rmtree(c.meta_path(name), ignore_errors=True)
     while True:
         # Tasma yangilangan bo'lsa, ish orasida chiqadi va systemd yangi versiyani ishga tushiradi
         now = os.stat(here) if os.path.exists(here) else None
@@ -1076,7 +1332,8 @@ def main():
         row = con.execute("SELECT * FROM videos WHERE status='queued' ORDER BY version>0, queued LIMIT 1").fetchone()
         learn(con)
         if not row:
-            time.sleep(2)
+            if not aside(con):
+                time.sleep(2)
             continue
         if not con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=? AND status='queued'",
                            (row["id"],)).rowcount:

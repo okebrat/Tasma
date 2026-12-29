@@ -9,7 +9,8 @@
   <div id="cover"></div>
   <div id="tvbox" role="status" hidden></div>
 {% if cfg.mark %}  <div id="mark" aria-hidden="true">{{ cfg.mark }}</div>
-{% endif %}  <div id="spin" hidden></div>
+{% endif %}  <div id="subs"></div>
+  <div id="spin" hidden></div>
   <button id="big" type="button" aria-label="Ko‘rish"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
   <button id="cback" class="jump" type="button" aria-label="10 soniya orqaga"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
   <button id="cfwd" class="jump" type="button" aria-label="10 soniya oldinga"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
@@ -20,6 +21,7 @@
   <button id="tv" type="button" aria-label="Televizorda ko‘rish" title="Televizorda ko‘rish" hidden></button>
   <button id="epsbig" type="button" hidden aria-haspopup="true"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg>Qismlar</button>
   <button id="nextbig" type="button" hidden>Keyingi qism</button>
+  <div id="leap" hidden><button id="leapgo" type="button">Introni o‘tkazish</button><span hidden></span><button id="leapset" type="button" hidden></button></div>
   <div id="bar">
     <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Vaqt">
     <div class="row">
@@ -34,6 +36,7 @@
       <span class="gap"></span>
       <button id="eps" type="button" class="txt" hidden aria-haspopup="true" aria-label="Qismlar"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>Qismlar</span></button>
       <button id="aud" type="button" class="txt" hidden aria-haspopup="true"></button>
+      <button id="cc" type="button" hidden aria-haspopup="true" aria-label="Subtitr" title="Subtitr (C)"><svg viewBox="0 0 24 24"><path class="l" d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path class="l" d="M6.5 11.5h4M13.5 11.5h4M6.5 15h7M16.5 15h1"/></svg></button>
       <button id="qual" type="button" class="txt" hidden aria-haspopup="true"></button>
       <button id="full" type="button" aria-label="To‘liq ekran"><svg viewBox="0 0 24 24"><path class="l" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
@@ -48,5 +51,6 @@
 <script src="{{ asset('hls.min.js') }}"></script>
 {% if cfg.roll %}<script src="{{ asset('roll.js') }}"></script>
 {% endif %}<script src="{{ asset('tv.js') }}"></script>
+<script src="{{ asset('text.js') }}"></script>
 <script src="{{ asset('player.js') }}"></script>
 </body></html>

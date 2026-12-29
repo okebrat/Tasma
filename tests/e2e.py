@@ -68,6 +68,19 @@ def make_hevc(name, secs):
     return path
 
 
+def make_rich(name):
+    """Subtitri, bo'limlari va o'ziga yozilgan qora hoshiyasi bor fayl."""
+    path, srt, meta = (os.path.join(WORK, x) for x in (name, "gap.srt", "qism.txt"))
+    with open(srt, "w", encoding="utf-8") as f:
+        f.write("".join("%d\n00:00:%02d,000 --> 00:00:%02d,800\n<i>Gap</i> %d\n\n" % (i + 1, i * 2, i * 2 + 1, i) for i in range(28)))
+    with open(meta, "w", encoding="utf-8") as f:
+        f.write(";FFMETADATA1\n" + "".join("[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=%d\ntitle=%s\n" % x for x in ((0, 8, "Boshi"), (8, 24, "Opening"), (24, 60, "Film"))))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=60", "-f", "lavfi", "-i", "sine=440:d=60", "-i", srt, "-i", meta,
+                    "-map", "0", "-map", "1", "-map", "2", "-map_metadata", "3", "-map_chapters", "3", "-vf", "drawbox=0:0:iw:72:black:fill,drawbox=0:ih-72:iw:72:black:fill",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-c:s", "srt", "-metadata:s:s:0", "language=uzb", path], check=True)
+    return path
+
+
 FREQ = """async () => {
   const v = document.querySelector('video');
   if (!window.__an) {
@@ -594,6 +607,34 @@ def main():
                 if x.get("host"):
                     panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + x["id"])
             files.shutdown()
+
+        # ---- subtitr, intro, qora hoshiya, asl faylning o'zi o'chishi
+        panel.goto(BASE + "/#videolar")
+        with panel.expect_file_chooser() as fc:
+            panel.click("text=Video yuklash")
+        fc.value.set_files(make_rich("Boy.Film.mkv"))
+        rich = lambda: next((x for x in panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") if x["filename"] == "Boy.Film.mkv"), {})
+        r = wait(lambda: rich().get("status") == "ready" and rich().get("looked") and rich(), 180, 1) or rich()
+        check("fayldan subtitr va intro olindi", [x["name"] for x in r.get("subs", [])] == ["O‘zbekcha"] and r["skips"].get("intro") == {"a": 8, "b": 24, "by": "file"}, (r.get("subs"), r.get("skips")))
+        check("qora hoshiya topildi", r.get("frame") and abs(r["frame"][1] - 0.1) < 0.006, r.get("frame"))
+        check("asl fayl o‘zi o‘chdi", wait(lambda: not rich()["has_source"], 20), (r.get("lost"), r.get("looked")))
+        full = admin.new_page()
+        full.set_viewport_size({"width": 880, "height": 440})
+        full.on("pageerror", lambda e: perrs.append(str(e)))
+        full.goto(BASE + "/v/" + r["id"])
+        full.click("#big")
+        wait(lambda: full.evaluate(TIME) > 1, 30)
+        full.click("#cc")
+        full.click("#menu >> text=O‘zbekcha")
+        check("subtitr ekranda", wait(lambda: "Gap" in full.inner_text("#subs"), 10) and full.locator("#subs i").count() == 1, full.inner_text("#subs"))
+        check("tasvir hoshiyasiz, oynani to‘ldirdi", "scale(1.1" in full.eval_on_selector("video", "e => e.style.transform"), full.eval_on_selector("video", "e => e.style.transform"))
+        check("intro tugmasi chiqdi", wait(lambda: full.is_visible("#leapgo"), 15), full.evaluate(TIME))
+        full.click("#leapgo")
+        check("intro o‘tkazildi", wait(lambda: 23 < full.evaluate(TIME) < 30, 10), full.evaluate(TIME))
+        full.keyboard.press("c")
+        check("subtitr o‘chirildi", wait(lambda: full.inner_text("#subs").strip() == "", 5), full.inner_text("#subs"))
+        full.close()
+        panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + r["id"])
 
         # ---- burchakdagi yozuv: player ochilgan saytning nomi
         mark_ = lambda on, text="": panel.evaluate("async m => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({mark: m})})).status", {"on": on, "text": text})

@@ -366,7 +366,7 @@
   function tracks(v) {
     return el("div", { className: "tracks" },
       el("div", { className: "v" }, v.levels.map(function (q) { return el("i", {}, q + "p" + (v.fps >= 59 ? Math.round(v.fps) : "")); })),
-      v.audio.length ? el("div", { className: "a" }, v.audio.filter(function (a) { return !a.hidden; }).map(function (a) { return el("i", {}, a.name + (a.ch === 6 ? " 5.1" : "")); })) : null);
+      v.audio.length ? el("div", { className: "a" }, v.audio.filter(function (a) { return !a.hidden; }).map(function (a) { return el("i", {}, a.name + (a.wide ? " 7.1" : a.ch === 6 ? " 5.1" : "")); })) : null);
   }
   function status(v) {
     if (v.status === "ready") return el("span", { className: "small mute" }, span(v.duration) + ", " + size(v.hls_size + (v.has_source ? v.size : 0)));
@@ -538,14 +538,18 @@
   }
 
   // Tayyor videolarning diskda qolgan asl fayllari
-  function spare() { return S.videos.filter(function (v) { return v.has_source && v.status === "ready" && !v.partial && !v.swap; }); }
+  function spare() { return S.videos.filter(function (v) { return v.has_source && v.status === "ready" && !v.partial && !v.swap && v.looked && !v.lost.length; }); }
+  // Asl faylda bor, tayyor nusxaga o'tmagan narsalar
+  function lost(v) {
+    var pics = v.lost.filter(function (x) { return x !== "hevc"; });
+    return (pics.length ? ["rasmli subtitr (" + pics.join(", ") + ")"] : []).concat(v.lost.indexOf("hevc") >= 0 ? ["H.265 asl tasvir"] : []);
+  }
   function spareNote(always) {
     var list = spare(), sum = list.reduce(function (a, v) { return a + v.size; }, 0);
     if (!list.length || !always && (S.settings.keep_source || sum < 1073741824)) return null;
     return el("div", { className: "spare" }, el("p", { className: "small mute" }, list.length + " ta tayyor videoning asl fayli diskda turibdi: " + size(sum) + "."),
       el("div", { className: "btns" }, btn("Asl fayllarni tozalash", function () {
-        var hd = list.filter(function (v) { return v.codec === "hevc" && !v.hevc; }).length;
-        if (!confirm(list.length + " ta asl fayl o‘chirilsinmi? " + size(sum) + " joy bo‘shaydi. Videolar ishlayveradi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Boshidan qayta tayyorlash uchun esa faylni qaytadan yuklash kerak bo‘ladi." + (hd ? " " + hd + " tasi H.265 formatida: ularni keyin asl holicha uzatib bo‘lmaydi." : ""))) return;
+        if (!confirm(list.length + " ta asl fayl o‘chirilsinmi? " + size(sum) + " joy bo‘shaydi. Videolar ishlayveradi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Boshidan qayta tayyorlash uchun esa faylni qaytadan yuklash kerak bo‘ladi.")) return;
         act(api("POST", "/api/sources/clean")).then(function (d) { toast(size(d.freed) + " joy bo‘shadi"); draw(true); }).catch(quiet);
       })));
   }
@@ -607,8 +611,11 @@
       home || !S.series.length ? null : el("section", {}, el("h2", {}, "Serialga qo‘shish"), el("div", { className: "inline" }, add, btn("Qo‘shish", function () {
         act(api("POST", "/api/series/" + add.value + "/add", { videos: [id] }), "Serialga qo‘shildi").then(function () { openSeries(add.value); }).catch(quiet); }))),
       v.poster ? coverEditor(v) : null,
+      play ? frameEditor(v) : null,
       levelEditor(v.swap || v),
       ready && v.audio.length ? audioEditor(v) : null,
+      play ? subsEditor(v) : null,
+      play ? introEditor(v, home) : null,
       up ? null : el("section", { id: "vgeo" }, el("h2", {}, "Qaysi davlatlarda ko‘rsatiladi"), geoEditor(v.geo, S.settings.geo, function (r) {
         act(api("PATCH", "/api/videos/" + id, { geo: r }), "Saqlandi").catch(quiet);
       })),
@@ -617,9 +624,11 @@
       play ? codeBox("Rasm havolasi", publicUrl("/v/" + id + ".jpg"), "Rasmni saytingizda yoki o‘z playeringizda ko‘rsatish uchun. Almashtirsangiz ham havola o‘zgarmaydi.") : null,
       el("section", {}, el("h2", {}, "Fayl"),
         el("p", { className: "small mute" }, v.filename + (play ? ". Tayyor video " + size(v.hls_size) + (v.has_source ? ", asl fayl " + size(v.size) : ", asl fayl o‘chirilgan") : v.size ? ", " + size(v.size) : ""), v.host && ". Manba: " + v.host),
+        !ready || !v.has_source || S.settings.keep_source ? null : v.lost.length ? el("p", { className: "small" }, "Asl fayl o‘zi o‘chmaydi: unda tayyor nusxaga o‘tmagan narsa bor – " + lost(v).join(" va ") + "." + (v.lost.indexOf("hevc") >= 0 ? " “Sifatlar” bo‘limida H.265’ni asl holicha uzatishni yoqsangiz, u ham saqlanadi." : "") + " Kerak bo‘lmasa, o‘zingiz o‘chiring.")
+          : v.looked < 0 ? el("p", { className: "small" }, "Fayl ichini tekshirib bo‘lmadi, shuning uchun asl fayl o‘zi o‘chirilmadi.") : null,
         el("div", { className: "btns", id: "vfile" }, fileBtns(v)))
     ]);
-    sheet.dataset.video = id; sheet.dataset.seen = [v.status, v.playable, v.version].join("|"); sheet.dataset.own = ownKey(v); sheet.dataset.acts = actsKey(v);
+    sheet.dataset.extra = extraKey(v); sheet.dataset.video = id; sheet.dataset.seen = [v.status, v.playable, v.version].join("|"); sheet.dataset.own = ownKey(v); sheet.dataset.acts = actsKey(v);
   }
   function actsKey(v) { return [!!swapping(v), v.refetch, canRedo(v), v.has_source, v.status].join("|"); }
   // Fayl almashtirilayotganda eskisiga tegishli tugmalar turmaydi: yangisi bilan ishlash yuqoridagi blokda
@@ -630,13 +639,20 @@
           !x && v.refetch && btn("Qayta yuklash", function () { act(redo(v), "Yuklash davom etadi").then(back).catch(quiet); }, "main"),
           canRedo(v) && btn("Qayta tayyorlash", function () { act(redo(v), v.has_source ? "Navbatga qo‘yildi" : "Pastroq sifatlar yangidan tayyorlanadi").then(back).catch(quiet); }),
           !x && v.has_source && v.status === "ready" && btn("Asl faylni o‘chirish", function () {
-            if (confirm("Asl fayl o‘chirilsinmi? " + size(v.size) + " joy bo‘shaydi. Video ishlayveradi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi: ular tayyor nusxadan olinadi." + (v.codec === "hevc" && !v.hevc ? " Fayl H.265 formatida: uni keyin asl holicha uzatmoqchi bo‘lsangiz, qaytadan yuklash kerak bo‘ladi." : "")))
+            if (confirm("Asl fayl o‘chirilsinmi? " + size(v.size) + " joy bo‘shaydi. Video ishlayveradi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi: ular tayyor nusxadan olinadi." + (v.lost.length ? " Diqqat: " + lost(v).join(" va ") + " faqat shu faylda bor, u bilan birga yo‘qoladi." : "")))
               act(api("DELETE", "/api/videos/" + id + "/source"), "Asl fayl o‘chirildi").then(function () { openVideo(id); }).catch(quiet);
           }, "danger"),
           btn("Videoni o‘chirish", function () {
             if (confirm("“" + v.title + "” butunlay o‘chirilsinmi? Uni qaytarib bo‘lmaydi."))
               { dropUps(id); act(api("DELETE", "/api/videos/" + id), "Video o‘chirildi").then(back).catch(quiet); }
           }, "danger")].filter(Boolean);
+  }
+  // Subtitr va intro topilganda oyna qayta ochilmasdan yangilanadi, lekin tomoshabin emas, siz to'ldirayotgan maydonga tegilmaydi
+  function extraKey(v) { return JSON.stringify([v.subs, v.skips, v.looked]); }
+  function freshExtra(v, a) {
+    if (sheet.dataset.extra === extraKey(v) || !$("vsubs") || !$("vintro") || a && ($("vsubs").contains(a) || $("vintro").contains(a))) return;
+    sheet.dataset.extra = extraKey(v);
+    $("vsubs").replaceWith(subsEditor(v)); $("vintro").replaceWith(introEditor(v, seriesOf(v.id)));
   }
   function ownKey(v) { var x = v.swap || v; return x.id + x.top + x.codec; }
   sheet.addEventListener("close", function () { delete sheet.dataset.video; });
@@ -649,6 +665,7 @@
     if ($("vstate")) { $("vstate").replaceChildren.apply($("vstate"), bits); $("vstate").hidden = !bits.length; }
     if (sheet.dataset.acts !== actsKey(v)) { sheet.dataset.acts = actsKey(v); $("vfile").replaceChildren.apply($("vfile"), fileBtns(v)); }
     if (sheet.dataset.own !== ownKey(v) && (v.swap || !v.playable)) { sheet.dataset.own = ownKey(v); $("vlevels").replaceWith(levelEditor(v.swap || v)); }
+    freshExtra(v, a);
     if (sheet.dataset.seen === [v.status, v.playable, v.version].join("|")) return;
     var typing = a && sheet.contains(a) && (/INPUT|TEXTAREA/.test(a.tagName) || a.tagName === "IFRAME" && !other);
     if (typing || (v.playable && was[1] === "true" && !other && v.status !== "ready")) return;
@@ -759,7 +776,7 @@
           el("input", { value: a.name, maxLength: 80, "aria-label": i + 1 + "-ovoz nomi", on: { input: function () { a.name = this.value; } } }),
           btn("↑", function () { move(i, -1); }, "", { disabled: !i, "aria-label": "Yuqoriga" }),
           btn("↓", function () { move(i, 1); }, "", { disabled: i === list.length - 1, "aria-label": "Pastga" }),
-          el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !a.hidden, on: { change: function () { a.hidden = !this.checked; } } }), "Playerda ko‘rinsin"), a.ch === 6 ? el("span", { className: "small mute" }, "5.1") : null);
+          el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !a.hidden, on: { change: function () { a.hidden = !this.checked; } } }), "Playerda ko‘rinsin"), a.ch === 6 ? el("span", { className: "small mute" }, a.wide ? "7.1" : "5.1") : null);
       }));
     }
     paint();
@@ -768,6 +785,85 @@
       el("div", { className: "btns" }, btn("Ovozlarni saqlash", function () {
         act(api("PATCH", "/api/videos/" + v.id, { audio: list }), "Ovozlar saqlandi").then(function () { openVideo(v.id); }).catch(quiet);
       }, "main")));
+  }
+
+  // .srt fayllarni tanlash va yuborish. url: videoniki yoki serialniki (u holda qismi fayl nomidan bilinadi)
+  function subsPicker(url, after) {
+    return el("input", { type: "file", multiple: true, accept: ".srt,.ass,.ssa,.vtt,text/plain", hidden: true, on: { change: async function () {
+      var files = Array.from(this.files), done = [], wrong = [];
+      this.value = "";
+      for (var i = 0; i < files.length; i++) try {
+        done.push((await api("POST", url + "?name=" + encodeURIComponent(files[i].name), new Blob([files[i]], { type: "application/octet-stream" }))).added);
+      } catch (e) { wrong.push(files[i].name + ": " + e.message); }
+      if (!files.length) return;
+      toast((done.length ? "Qo‘shildi: " + (done.length > 4 ? done.length + " ta subtitr" : done.join(", ")) + ". " : "") + (wrong.length ? wrong[0] + (wrong.length > 1 ? " Yana " + (wrong.length - 1) + " tasi qo‘shilmadi." : "") : ""));
+      load().then(function () { after(done.length); }).catch(quiet);
+    } } });
+  }
+  function subsEditor(v) {
+    var list = v.subs.map(function (s) { return Object.assign({}, s); }), text = list.filter(function (s) { return !s.pic; }), pics = list.filter(function (s) { return s.pic; });
+    var file = subsPicker("/api/videos/" + v.id + "/subs", function () { openVideo(v.id); });
+    var wrap = el("div", {}, text.map(function (s) {
+      return el("div", { className: "aud subt" },
+        el("input", { type: "checkbox", checked: s.default, title: "Boshida yoqilgan bo‘lsin", "aria-label": s.name + " boshida yoqilgan bo‘lsin", on: { change: function () {
+          var me = this; wrap.querySelectorAll(".subt>input[type=checkbox]").forEach(function (x) { if (x !== me) x.checked = false; });
+          text.forEach(function (x) { x.default = x === s && me.checked; });
+        } } }),
+        el("input", { value: s.name, maxLength: 80, "aria-label": "Subtitr nomi", on: { input: function () { s.name = this.value; } } }),
+        el("label", { className: "small shift" }, "Surish, soniya", el("input", { value: s.shift || 0, inputMode: "text", autocomplete: "off", "aria-label": s.name + ": necha soniya kech chiqsin", on: { input: function () { s.shift = this.value.replace(",", ".").trim() || 0; } } })),
+        el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !s.hidden, on: { change: function () { s.hidden = !this.checked; } } }), "Playerda ko‘rinsin"),
+        btn("O‘chirish", function () {
+          if (confirm("“" + s.name + "” o‘chirilsinmi?" + (s.own ? "" : " U faylning ichidan olingan, qaytarish uchun uni .srt qilib yuklash kerak bo‘ladi.")))
+            act(api("DELETE", "/api/videos/" + v.id + "/subs/" + s.n), "Subtitr o‘chirildi").then(function () { openVideo(v.id); }).catch(quiet);
+        }, "danger", { "aria-label": s.name + " subtitrini o‘chirish" }));
+    }));
+    return el("section", { id: "vsubs" }, el("h2", {}, "Subtitrlar"),
+      el("p", { className: "small mute" }, text.length ? "Tomoshabin playerdan tanlaydi yoki o‘chiradi. Chapdagi belgi qo‘yilgani boshidan yoqilgan bo‘ladi. Gapdan oldin yoki keyin chiqsa, suring: 1.5 kechroq, -1.5 ertaroq."
+        : !v.looked && v.has_source ? "Fayl ichidagi subtitrlar tekshirilyapti." : "Fayl ichida matnli subtitr yo‘q. SRT, ASS yoki WebVTT faylni o‘zingiz qo‘shishingiz mumkin."),
+      pics.length ? el("p", { className: "small" }, "Faylda rasmli subtitr bor: " + pics.map(function (s) { return s.name + " (" + s.pic + ")"; }).join(", ") + ". U matnga aylanmaydi va playerda chiqmaydi. O‘rniga .srt fayl yuklang.") : null,
+      wrap, file,
+      el("div", { className: "btns" }, text.length ? btn("Subtitrlarni saqlash", function () {
+        act(api("PATCH", "/api/videos/" + v.id, { subs: text }), "Subtitrlar saqlandi").then(function () { openVideo(v.id); }).catch(quiet);
+      }, "main") : null, btn("Subtitr yuklash", function () { file.click(); })));
+  }
+
+  // ---- intro ------------------------------------------------------------------
+  function toClock(t) { t = Math.round(t); var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s < 10 ? "0" : "") + s; }
+  function toSecs(x) {                                        // 1:25, 85 yoki 1:02:03
+    var p = String(x).trim().split(":");
+    if (!p[0] || p.length > 3 || p.some(function (y) { return !/^\d+([.,]\d+)?$/.test(y); })) return null;
+    return p.reduce(function (a, y) { return a * 60 + parseFloat(y.replace(",", ".")); }, 0);
+  }
+  var BY = { auto: "Ovozdan o‘zi topilgan.", file: "Faylning o‘zida belgilangan.", hand: "Siz belgilagansiz." };
+  function introEditor(v, home) {
+    var s = v.skips.intro || {}, mates = home ? home.episodes.filter(function (e) { return e.season === home.episodes.filter(function (x) { return x.video_id === v.id; })[0].season; }).length : 0;
+    var a = el("input", { id: "in-a", value: s.b ? toClock(s.a) : "", placeholder: "0:45", autocomplete: "off" }), b = el("input", { id: "in-b", value: s.b ? toClock(s.b) : "", placeholder: "2:15", autocomplete: "off" });
+    function send(value, season, done) { act(api("PATCH", "/api/videos/" + v.id, { intro: value, season: season }), done).then(function () { openVideo(v.id); }).catch(quiet); }
+    function save(season) {
+      var x = toSecs(a.value), y = toSecs(b.value);
+      if (x === null || y === null) return toast("Vaqtni 1:25 ko‘rinishida yozing.");
+      send([x, y], season, season ? "Faslning hamma qismiga qo‘yildi" : "Saqlandi");
+    }
+    return el("section", { id: "vintro" }, el("h2", {}, "Introni o‘tkazish"),
+      el("p", { className: "small mute" }, s.b ? BY[s.by] + " Shu vaqtda playerda “Introni o‘tkazish” tugmasi chiqadi." : s.by === "none" ? "Bu qismda intro yo‘q deb belgilangan."
+        : mates > 1 ? "Hozircha topilmagan. Tasma bir fasl qismlarining ovozini solishtirib, takrorlanadigan joyini o‘zi topadi. Topolmasa, vaqtini yozing."
+        : home ? "Faslda yana bir qism bo‘lsa, intro o‘zi topiladi. Hozir vaqtini qo‘lda yozish mumkin." : "Vaqtini yozsangiz, playerda “Introni o‘tkazish” tugmasi chiqadi."),
+      el("div", { className: "span2" }, el("label", { className: "small" }, "Boshi", a), el("label", { className: "small" }, "Oxiri", b)),
+      el("div", { className: "btns" }, btn("Saqlash", function () { save(false); }, "main"), mates > 1 ? btn("Faslning hamma qismiga", function () { save(true); }) : null,
+        s.b ? btn("Intro yo‘q", function () { send(null, false, "Tugma endi chiqmaydi"); }) : null,
+        mates > 1 && (s.by === "hand" || s.by === "none") ? btn("Yana o‘zi topsin", function () { send("auto", false, "Tasma qaytadan solishtiradi"); }) : null));
+  }
+
+  function frameEditor(v) {
+    var f = v.frame, high = f.length ? Math.round((1 - f[3]) * 100) : 0, side = f.length ? Math.round((1 - f[2]) * 100) : 0;
+    if (!f.length) return null;
+    return el("section", { id: "vframe" }, el("h2", {}, "Qora hoshiya"),
+      el("p", { className: "small mute" }, "Faylning o‘ziga qora chiziq yozilgan: " + [high ? "tepa va pastda jami " + high + "%" : "", side ? "yonlarda jami " + side + "%" : ""].filter(Boolean).join(", ") + ". Player ularni oynadan chiqarib, tasvirni kattaroq ko‘rsatadi. Video qayta kodlanmaydi."),
+      el("label", { className: "check" }, el("input", { type: "checkbox", checked: !v.whole, on: { change: function () { act(api("PATCH", "/api/videos/" + v.id, { whole: !this.checked }), "Saqlandi").then(function () { openVideo(v.id); }).catch(quiet); } } }), "Hoshiyasiz ko‘rsatilsin"));
+  }
+  function introNote(s) {
+    var vs = s.episodes.map(function (e) { return byId(S.videos, e.video_id); }).filter(function (v) { return v && v.playable; }), n = vs.filter(function (v) { return v.skips.intro && v.skips.intro.b; }).length;
+    return vs.length < 2 ? null : el("p", { className: "small mute" }, n ? "Introsi topilgan qismlar: " + vs.length + " tadan " + n + " tasi. Vaqtini qismning oynasida ko‘rasiz va tuzatasiz." : "Intro hozircha topilmagan. Vaqtini qismning oynasida qo‘lda yozib, butun faslga qo‘yish mumkin.");
   }
 
   function linkSheet(series, replace) {
@@ -912,6 +1008,7 @@
       this.disabled = false;
       toast(n + " ta qismda to‘xtatildi"); load().catch(quiet);
     }, "danger"));
+    var srt = subsPicker("/api/series/" + id + "/subs", function (n) { if (n && !dirty) openSeries(id); });
     var all = el("div", { className: "btns" }, btn("Hamma qismni qayta tayyorlash", async function () {
       var vs = mine(), can = vs.filter(canRedo), rest = vs.length - can.length;
       if (!confirm(can.length + " ta qism navbatga qo‘yiladi. Tayyor bo‘lguncha eski nusxalari ko‘rsatiladi." + (rest ? " Qolgan " + rest + " tasi o‘tkazib yuboriladi: hozir band yoki qayta tayyorlanadigan sifati yo‘q." : ""))) return;
@@ -975,7 +1072,8 @@
       el("section", {}, el("h2", {}, "Qismlar"),
         el("div", { className: "btns" }, btn("Qismlarni yuklash", function () { choose(id); }, "main"),
           btn("Yuklanganlardan tanlash", leave(function () { pickVideos(id); })), btn("Serverdan", leave(function () { importSheet(id); })), btn("Havoladan", leave(function () { linkSheet(id); }))),
-        empty, tools, head, wrap, nothing, queue, save, all, none),
+        introNote(s), srt,
+        empty, tools, head, wrap, nothing, queue, save, all, had ? el("div", { className: "btns" }, btn("Subtitr fayllarini yuklash", function () { srt.click(); })) : null, none),
       had ? el("section", {}, el("h2", {}, "Statistika"), figures("s:" + id), charts("s:" + id)) : null,
       s.episodes.some(function (e) { return (byId(S.videos, e.video_id) || {}).playable; }) ? el("section", {}, el("h2", {}, "Ko‘rib chiqish"), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, "Nomi"), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),
@@ -1588,7 +1686,7 @@
         el("p", { className: "small mute" }, "Nusxalab olingan m3u8 manzil shu vaqtdan keyin o‘chadi. Tomoshabinga sezilmaydi: player o‘zi yangilaydi."),
         select("link_hours", [[2, "2 soat"], [6, "6 soat"], [12, "12 soat"], [24, "24 soat"]])),
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", checked: st.keep_source, on: { change: function () { save({ keep_source: this.checked }); } } }), el("h2", {}, "Asl faylni saqlab qolish")),
-        el("p", { className: "small mute" }, "Odatda video tayyor bo‘lgach, yuklangan fayl o‘zi o‘chadi: tayyor nusxaning o‘zi yetadi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Saqlansa, har bir video diskda ikki barobar joy oladi, lekin uni boshidan qayta tayyorlash mumkin bo‘ladi. Asl fayl o‘chgan bo‘lsa, “Qayta tayyorlash” faqat pastroq sifatlarni yangilaydi."),
+        el("p", { className: "small mute" }, "Odatda video tayyor bo‘lgach, yuklangan fayl o‘zi o‘chadi: tayyor nusxaning o‘zi yetadi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Faqat nimadir yo‘qoladigan bo‘lsa (rasmli subtitr, H.265 asl tasvir), fayl qoladi va videoning oynasida sababi yoziladi. Saqlansa, har bir video diskda ikki barobar joy oladi, lekin uni boshidan qayta tayyorlash mumkin bo‘ladi. Asl fayl o‘chgan bo‘lsa, “Qayta tayyorlash” faqat pastroq sifatlarni yangilaydi."),
         spareNote(true)),
       el("div", { className: "field" }, el("label", { htmlFor: "f-channel" }, el("h2", {}, "Server kanali kengligi, Mbit/s")),
         el("p", { className: "small mute" }, "Taxminiy raqam, hosting tarifida yozilgan bo‘ladi: 1 Gbit/s = 1000. Server amalda bundan kam bersa, buni o‘zi o‘lchab, tomoshabinlarni shunga qarab taqsimlaydi. Bilmasangiz, bo‘sh qoldiring."),

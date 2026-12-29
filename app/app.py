@@ -21,6 +21,8 @@ import cluster
 import common as c
 import fetch as links
 import geo
+import subs
+from langs import NAMES
 
 app = Flask(__name__)
 app.secret_key = c.SECRET_KEY
@@ -153,8 +155,12 @@ def video_json(r, hours=6):
                            "error", "duration", "width", "height", "hls_size", "created", "tries")}
     d["levels"] = [l["q"] for l in json.loads(r["levels"])]
     d["fps"] = max([l.get("fps") or 0 for l in json.loads(r["levels"])], default=0)
-    d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden", "ch")} for a in json.loads(r["audio"])]
+    d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden", "ch", "wide")} for a in json.loads(r["audio"])]
+    d["subs"] = [{k: s.get(k) for k in ("n", "name", "lang", "default", "hidden", "own", "pic", "shift")} for s in json.loads(r["subs"])]
+    d["frame"], d["whole"] = json.loads(r["frame"] or "[]"), bool(r["whole"])
+    d["skips"], d["chapters"], d["looked"] = json.loads(r["skips"]), len(json.loads(r["chapters"])), r["looked"]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
+    d["lost"] = c.losses(r) if d["has_source"] else []          # asl fayl o'chsa, nimalar yo'qoladi
     d["redo"] = d["has_source"] or r["version"] > 0 and bool(r["local"]) and len(d["levels"]) > 1      # qayta tayyorlashga nimadir bormi
     if r["status"] == "ready" or r["version"]:
         d["poster"] = c.poster_path(r, hours)
@@ -236,6 +242,7 @@ def remove_video(vid):
     g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
     g.db.execute("DELETE FROM stats_video WHERE vid=?", (vid,))
     shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
+    shutil.rmtree(c.meta_path(vid), ignore_errors=True)
     drop_source(vid)
 
 
@@ -395,6 +402,17 @@ def video_edit(vid):
         error = choose_levels(row, d["qualities"], d.get("hevc"))
         if error:
             return bad(error)
+    if "whole" in d:
+        g.db.execute("UPDATE videos SET whole=? WHERE id=?", (int(bool(d["whole"])), vid))
+    if "subs" in d:
+        error = edit_subs(row, d["subs"])
+        if error:
+            return bad(error)
+    for kind in ("intro", "outro"):
+        if kind in d:
+            error = edit_skip(row, kind, d[kind], bool(d.get("season")))
+            if error:
+                return bad(error)
     if "audio" in d:
         if row["status"] != "ready":
             return bad("Ovozlarni video tayyor bo‘lgandan keyin o‘zgartirish mumkin.")
@@ -422,6 +440,154 @@ def video_edit(vid):
         c.write_master(os.path.join(c.HLS, vid), json.loads(row["levels"]), new, row["hevc"])
         g.db.execute("UPDATE videos SET audio=? WHERE id=?", (json.dumps(new, ensure_ascii=False), vid))
     return jsonify(video_json(video_row(vid)))
+
+
+def moment(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return round(x, 2) if -36000 < x < 360000 else None                # nan ham o'tmaydi
+
+
+def edit_subs(row, new):
+    g.db.execute("BEGIN IMMEDIATE")                         # konvertor shu lahzada fayldan topganini yozayotgan bo'lishi mumkin
+    try:
+        return change_subs(video_row(row["id"]), new)
+    finally:
+        g.db.execute("COMMIT")
+
+
+def change_subs(row, new):
+    """Nomi, tartibi, ko'rinishi, boshidan yoqilishi va vaqt siljishi."""
+    old, names, out = {s["n"]: s for s in json.loads(row["subs"])}, set(), []
+    for s in new if isinstance(new, list) else []:
+        if not isinstance(s, dict) or s.get("n") not in old:
+            return "Subtitr topilmadi. Sahifani yangilang."
+        item, shift = dict(old.pop(s["n"])), moment(s.get("shift") or 0)
+        if not item.get("pic"):
+            item["name"] = str(s.get("name") or "").strip()[:80]
+            if not item["name"] or item["name"] in names:
+                return "Har bir subtitrning nomi bo‘lsin va nomlar takrorlanmasin."
+            if shift is None or abs(shift) > 3600:
+                return "Surish vaqti soniyada yoziladi, masalan 1.5 yoki -2."
+            names.add(item["name"])
+            item["hidden"], item["default"], item["shift"] = bool(s.get("hidden")), bool(s.get("default")) and not s.get("hidden"), shift
+        out.append(item)
+    if [s for s in old.values() if not s.get("pic")]:
+        return "Ro‘yxat to‘liq emas. Sahifani yangilab, qayta urining."
+    first = next((s for s in out if s.get("default")), None)
+    for s in out:
+        s["default"] = s is first
+    g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(out + list(old.values()), ensure_ascii=False), row["id"]))
+
+
+def edit_skip(row, kind, new, season):
+    """new: [boshi, oxiri], None – bu qismda yo'q, "auto" – yana o'zi topsin. season: faslning hamma qismiga."""
+    if new in (None, "auto"):
+        value = None if new == "auto" else {"by": "none"}
+    else:
+        a, b = (moment(x) for x in new) if isinstance(new, list) and len(new) == 2 else (None, None)
+        if a is None or b is None or not 0 <= a < b or b - a < 3 or row["duration"] and a > row["duration"]:
+            return "Vaqt noto‘g‘ri: oxiri boshidan kamida 3 soniya keyin bo‘lsin."
+        value = {"a": a, "b": b, "by": "hand"}
+    ids = [row["id"]]
+    if season:
+        ids += [r[0] for r in g.db.execute("SELECT o.video_id FROM episodes e JOIN episodes o ON o.series_id=e.series_id AND o.season=e.season WHERE e.video_id=?", (row["id"],))]
+    g.db.execute("BEGIN IMMEDIATE")                         # konvertor ham shu yerga yozadi
+    for vid in dict.fromkeys(ids):
+        skips = json.loads(g.db.execute("SELECT skips FROM videos WHERE id=?", (vid,)).fetchone()[0])
+        skips.pop(kind, None)
+        if value:
+            skips[kind] = value
+        g.db.execute("UPDATE videos SET skips=?, version=version WHERE id=?", (json.dumps(skips), vid))
+    if new == "auto":                                       # konvertor shu faslni qaytadan solishtiradi
+        c.set_setting(g.db, "intro_again", time.time())
+    g.db.execute("COMMIT")
+
+
+@app.route("/api/videos/<vid>/subs", methods=["POST"])
+@admin_api
+def subs_add(vid):
+    """Kompyuterdagi .srt, .ass yoki .vtt fayl. Tili fayl nomidan yoki matnidan bilinadi."""
+    row = video_row(vid)
+    if not row["version"]:
+        return bad("Subtitrni video tayyor bo‘lgandan keyin yuklash mumkin.")
+    return add_subs(row, str(request.args.get("name") or "")[:200])
+
+
+@app.route("/api/series/<sid>/subs", methods=["POST"])
+@admin_api
+def series_subs(sid):
+    """Bir necha qismning subtitrlari birdaniga tanlanganda: qaysi qismniki ekani fayl nomidan bilinadi."""
+    series_row(sid)
+    name = str(request.args.get("name") or "")[:200]
+    season, ep = c.guess_episode(name)
+    rows = g.db.execute("SELECT v.*, e.season season, e.episode episode FROM episodes e JOIN videos v ON v.id=e.video_id WHERE e.series_id=? AND v.version>0", (sid,)).fetchall()
+    fit = [r for r in rows if r["episode"] == ep and (season is None or r["season"] == season)]
+    if ep is None or len(fit) != 1:
+        return bad("Qaysi qismniki ekani fayl nomidan bilinmadi. Nomida S01E05 kabi yozuv bo‘lsin yoki uni qismning o‘ziga yuklang.")
+    return add_subs(fit[0], name, "%d-fasl %d-qism: " % (fit[0]["season"], fit[0]["episode"]))
+
+
+def add_subs(row, name, part=""):
+    vid = row["id"]
+    if not 0 < (request.content_length or 0) <= subs.LIMIT:
+        return bad("Subtitr fayli bo‘sh yoki juda katta.")
+    cues = subs.parse(subs.decode(request.get_data()))
+    if not cues:
+        return bad("Bu faylda subtitr topilmadi. SRT, ASS yoki WebVTT fayl kerak.")
+    lang = subs.guess(name, cues)
+    g.db.execute("BEGIN IMMEDIATE")
+    try:
+        old = json.loads(video_row(vid)["subs"])
+        n = max([99] + [s["n"] for s in old]) + 1
+        base = title = NAMES.get(lang) or name.rsplit(".", 1)[0][:60] or "Subtitr"
+        k = 2
+        while title in {s["name"] for s in old}:
+            title, k = "%s %d" % (base, k), k + 1
+        os.makedirs(c.meta_path(vid), exist_ok=True)
+        c.write_text(c.meta_path(vid, "%d.vtt" % n), subs.dump(cues))
+        old.append({"n": n, "lang": lang, "name": title, "own": True, "v": int(time.time()), "hidden": False, "default": False, "shift": 0})
+        g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(old, ensure_ascii=False), vid))
+    finally:
+        g.db.execute("COMMIT")
+    return jsonify(dict(video_json(video_row(vid)), added=part + title, count=len(cues)))
+
+
+@app.route("/api/videos/<vid>/subs/<int:n>", methods=["DELETE"])
+@admin_api
+def subs_delete(vid, n):
+    video_row(vid)
+    g.db.execute("BEGIN IMMEDIATE")
+    try:
+        left = [s for s in json.loads(video_row(vid)["subs"]) if s["n"] != n]
+        g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(left, ensure_ascii=False), vid))
+    finally:
+        g.db.execute("COMMIT")
+    try:
+        os.remove(c.meta_path(vid, "%d.vtt" % n))
+    except FileNotFoundError:
+        pass
+    return jsonify(video_json(video_row(vid)))
+
+
+@app.route("/play/subs/<vid>/<int:n>.vtt")
+def subs_text(vid, n):
+    """Subtitr matni. Kichik fayl, shuning uchun node'larga ko'chirilmaydi: player uni panel serveridan oladi."""
+    if not c.check_page_token("t", "%s/%d" % (vid, n), request.args.get("t")):
+        return bad("Sahifani yangilang.", 403)
+    item = next((s for s in json.loads(video_row(vid)["subs"]) if s["n"] == n), None)
+    try:
+        with open(c.meta_path(vid, "%d.vtt" % n), encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        abort(404)
+    if item and item.get("shift"):
+        text = subs.dump(subs.parse(text), item["shift"])
+    resp = make_response(text)
+    resp.headers.update({"Content-Type": "text/vtt; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "private, max-age=86400"})
+    return resp
 
 
 @app.route("/api/videos/<vid>/cover", methods=["PUT", "DELETE"])
@@ -546,8 +712,11 @@ def video_delete(vid):
 @app.route("/api/videos/<vid>/source", methods=["DELETE"])
 @admin_api
 def source_delete(vid):
-    if video_row(vid)["status"] != "ready":
+    row = video_row(vid)
+    if row["status"] != "ready":
         return bad("Asl faylni faqat video tayyor bo‘lgandan keyin o‘chirish mumkin.")
+    if not row["looked"]:
+        return bad("Fayldagi subtitrlar hali olinmadi. Bir daqiqadan keyin qayta bosing.", 409)
     try:
         os.remove(c.source_path(vid))
     except FileNotFoundError:
@@ -558,9 +727,14 @@ def source_delete(vid):
 @app.route("/api/sources/clean", methods=["POST"])
 @admin_api
 def sources_clean():
-    """Tayyor videolarning asl fayllarini birdaniga o'chiradi. Ishlanayotgan, xato va almashtirilayotganlarga tegilmaydi."""
+    """Tayyor videolarning asl fayllarini birdaniga o'chiradi. Ishlanayotgan, xato va almashtirilayotganlarga tegilmaydi.
+
+    Tayyor nusxaga o'tmagan narsasi borlariga ham tegilmaydi: ular videoning o'zidan bittalab o'chiriladi.
+    """
     n = freed = 0
-    for r in g.db.execute("SELECT id FROM videos WHERE status='ready' AND version>0 AND partial=0 AND replaces=''").fetchall():
+    for r in g.db.execute("SELECT * FROM videos WHERE status='ready' AND version>0 AND partial=0 AND replaces='' AND looked<>0").fetchall():
+        if c.losses(r):
+            continue
         src = c.source_path(r["id"])
         if not os.path.isfile(src) or not os.path.isfile(os.path.join(c.HLS, r["id"], "master.m3u8")):
             continue
@@ -1312,6 +1486,12 @@ def watch_series(sid):
         "start": {"season": request.args.get("s", type=int), "episode": request.args.get("e", type=int)}, **player_extra()})
 
 
+def play_subs(r):
+    return [{"name": s["name"], "lang": s["lang"], "default": bool(s.get("default")),
+             "url": "/play/subs/%s/%d.vtt?v=%d%s&t=%s" % (r["id"], s["n"], s.get("v", 0), "s%d" % round(s["shift"] * 100) if s.get("shift") else "", c.page_token("t", "%s/%d" % (r["id"], s["n"])))}
+            for s in json.loads(r["subs"]) if not s.get("pic") and not s.get("hidden")]
+
+
 @app.route("/play/<kind>/<ident>/<vid>")
 def play(kind, ident, vid):
     """Player har bir qism uchun yangi vaqtinchalik m3u8 havola oladi."""
@@ -1340,7 +1520,7 @@ def play(kind, ident, vid):
     if server == "none":
         return bad("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.", 503)
     base = cluster.base_url(server, vid, r["version"], hours, who)
-    audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"], "ch": a.get("ch", 2)}
+    audio = [{"name": a["name"], "lang": a["lang"], "default": a["default"], "ch": a.get("ch", 2), "dir": "a%d" % a["n"], "wide": a.get("wide") and "a%d" % a["wide"]}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
     tail, hevc = "?v=%d-%s" % (r["version"], cluster.rev(r)), c.original(r["hevc"])
     if hevc:                                      # player buni faqat qurilma ocha olsa tanlaydi
@@ -1350,7 +1530,7 @@ def play(kind, ident, vid):
         poster = c.series_poster(g.db.execute("SELECT * FROM series WHERE id=?", (ident,)).fetchone(), hours, who) or poster
     resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc,
                    node=server["id"] if server else "main", more=more,
-                   poster=poster, audio=audio, partial=r["partial"] == 1, ttl=hours * 3600,
+                   poster=poster, audio=audio, subs=play_subs(r), frame=None if r["whole"] else json.loads(r["frame"] or "[]") or None, skips={k: [s["a"], s["b"]] for k, s in json.loads(r["skips"]).items() if s.get("b")}, partial=r["partial"] == 1, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp

@@ -1,8 +1,12 @@
 # O'zgarishlar
 
-## 1.18.1
+## 1.19.0
 
-- Video to'liq tayyor bo'lgach, yuklangan asl fayl o'zi o'chadi: tayyor nusxaning o'zi yetadi, disk ikki barobar band bo'lmaydi. Pastroq sifatlarni keyin ham qo'shsa bo'ladi. Asl faylni saqlab qolish uchun "Sozlamalar"da belgi qo'yiladi
+- Introni o'tkazish: bir fasldagi qismlarning ovozi solishtiriladi, hammasida takrorlanadigan joy intro bo'ladi. O'sha payt playerda "Introni o'tkazish" tugmasi chiqadi, tomoshabin xohlasa, keyingi qismlarda o'zi o'tkazib yuboradi. Oldin yuklangan seriallarda ham ishlaydi, asl fayl kerak emas. Vaqtini panelda tuzatish, butun faslga qo'yish yoki o'chirish mumkin. Oxirgi titrlar ham topiladi: "Keyingi qism" tugmasi titrlar boshlanganda chiqadi
+- Subtitrlar: MKV va MP4 ichidagi matnli subtitrlar (SRT, ASS, MP4 subtitri) tili bilan o'zi olinadi. Playerda tanlash va o'chirish mumkin, tanlov eslab qolinadi (kompyuterda C tugmasi). Panelda .srt, .ass, .vtt yuklash, nomini o'zgartirish, vaqtini surish, boshidan yoqib qo'yish bor. Serialga bir necha qismning subtitrini birdaniga yuklasa bo'ladi
+- Qora hoshiya: faylning o'ziga yozib yuborilgan qora chiziqlar o'zi aniqlanadi va oynadan chiqariladi, tasvir kattaroq ko'rinadi, afisha ham usiz bo'ladi. Video qayta kodlanmaydi, har bir videoda o'chirib qo'yish mumkin
+- 7.1 ovoz: fayldagi 7.1 yo'lak 5.1 bilan birga tayyorlanadi va 8 kanalli tizim ulangan qurilmaga beriladi
+- Video to'liq tayyor bo'lgach, yuklangan asl fayl o'zi o'chadi: disk ikki barobar band bo'lmaydi. Undan oldin subtitrlar va bo'limlar olinadi. Tayyor nusxaga o'tmagan narsa bo'lsa (rasmli subtitr, H.265 asl tasvir), fayl qoladi va panel sababini yozadi. Doim saqlab qolish uchun "Sozlamalar"da belgi qo'yiladi
 - Asl fayli o'chgan videoda ham "Qayta tayyorlash" ishlaydi: eng yuqori sifatga tegilmaydi, pastroq sifatlar tayyor nusxadan yangilanadi. Bitguncha eskilari ko'rsatiladi
 - Oldin yuklangan videolarning asl fayllari o'zidan o'chmaydi, ularni "Asl fayllarni tozalash" tugmasi bir martada o'chiradi va qancha joy bo'shashini aytadi
 

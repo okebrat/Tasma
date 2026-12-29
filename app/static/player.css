@@ -40,7 +40,7 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 .row>button:disabled,.jump:disabled{opacity:.35;cursor:default}
 /* Sifat belgisi: HD, FHD, 2K, 4K */
 [data-tag]::after{content:attr(data-tag);display:inline-block;margin-left:6px;padding:0 4px;border-radius:3px;font-size:10.5px;line-height:15px;font-weight:700;color:#0b1318;background:#58c4ff;vertical-align:1px}
-[data-tag=FHD]::after{background:#4fdc8c}[data-tag="2K"]::after{background:#d0a2ff}[data-tag="4K"]::after{background:#ffc83d}[data-tag="5.1"]::after{background:#ff9f7d}
+[data-tag=FHD]::after{background:#4fdc8c}[data-tag="2K"]::after{background:#d0a2ff}[data-tag="4K"]::after{background:#ffc83d}[data-tag="5.1"]::after,[data-tag="7.1"]::after{background:#ff9f7d}
 .row>#aud:disabled{opacity:1}
 /* Til nomi uzun bo'lsa qisqaradi, 5.1 belgisi esa ko'rinib turadi */
 .row>#aud[data-tag]{position:relative;padding-right:33px;max-width:132px}#aud[data-tag]::after{position:absolute;right:6px;top:50%;margin:0;transform:translateY(-50%)}
@@ -81,8 +81,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(prefers-reduced-motion:reduce){#spin{animation-duration:3s}#top,#bar{transition:none}}
 #note{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
 #note p{margin:0;max-width:34ch}#note div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#note #other{background:rgba(255,255,255,.16);color:#fff}
-#note button,#nextbig{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
-#nextbig{position:absolute;right:16px;bottom:96px}
+#note button,#nextbig,#leapgo{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
+#nextbig,#leap{position:absolute;right:16px;bottom:96px}
+/* Introni o'tkazish: 8 soniyadan keyin boshqaruv tugmalari bilan birga yashirinadi va ular bilan qaytadi */
+#leap{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;transition:opacity .2s;max-width:calc(100% - 32px)}.idle #leap.old{opacity:0;pointer-events:none}
+#leap span{padding:9px 12px;border-radius:6px;background:var(--sheet)}#leapset{padding:9px 14px;border-radius:6px;background:var(--sheet);border:1px solid rgba(255,255,255,.45);font-weight:600}
+/* Subtitr: boshqaruv tugmalari chiqqanda ularning ustiga ko'tariladi */
+#subs{position:absolute;inset:0;pointer-events:none;text-align:center;font-weight:500;line-height:1.32}
+#subs div{position:absolute;left:5%;right:5%;bottom:4.5%;transition:transform .2s}#subs .up{bottom:auto;top:4.5%}
+#subs p{margin:.15em 0 0;white-space:pre-line}
+#subs p>span{padding:.06em .4em .1em;border-radius:.18em;background:rgba(0,0,0,.58);-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:0 1px 2px rgba(0,0,0,.9)}
+#player:not(.idle) #subs .low{transform:translateY(-68px)}#player:not(.idle) #subs .up{transform:translateY(34px)}
+.fresh #subs,#tvbox:not([hidden])~#subs{display:none}
+.row>#cc{opacity:.75}.row>#cc.on{opacity:1;color:var(--accent)}
 
 /* Boshlashdan oldin ham qism tanlash mumkin */
 #epsbig{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px 0 10px;border-radius:6px;background:var(--sheet);border:1px solid var(--line);font-weight:600}
@@ -114,7 +125,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-width:340px){#time{display:none}}
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
-  #big{width:60px;height:60px}#nextbig{bottom:72px}#top{padding:8px 12px 20px}}
+  #big{width:60px;height:60px}#nextbig,#leap{bottom:72px}#leap{right:10px}#top{padding:8px 12px 20px}}
+/* Kichik oynada boshqaruv tugmalari chiqqan 3 soniyada subtitrga joy yo'q; intro tugmasi esa ular bilan ustma-ust tushmasin */
+@media(max-height:300px){#player:not(.idle) #subs .low{opacity:0}#subs div{transition:opacity .15s}
+  #leap{bottom:62px;gap:6px}#leapgo,#leapset,#leap span{padding:5px 12px;font-size:13px}.leaping.touch:not(.idle):not(.fresh) #big,.leaping.touch .jump{bottom:28px}}
 /* Reklama oynasi hamma narsaning ustida turadi, playerning o'z tugmalari shu payt yashirin. SDK tugmalarini #rollslot ichida chizadi */
 #roll{position:absolute;inset:0;background:#000;z-index:5}
 #roll.wait{background:rgba(0,0,0,.35)}
@@ -131,6 +145,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #rollsound{top:12px;min-width:44px;min-height:44px;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:8px}#rollsound[hidden]{display:none}
 #rollplay{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:rgba(10,16,20,.72);display:grid;place-items:center}
 #rollplay svg{width:34px;height:34px}
-.rolling #bar,.rolling #top,.rolling #tv,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}
+.rolling #bar,.rolling #top,.rolling #tv,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #leap,.rolling #subs,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}
 /* Juda past oynada o'rtadagi tugmalar vaqt chizig'ini to'smasin */
 @media(max-height:200px){#player.touch:not(.fresh) #big,#player.touch:not(.fresh) #spin,.jump{bottom:30px}.jump{width:44px;height:44px}}

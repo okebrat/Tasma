@@ -8,7 +8,7 @@ window.TasmaTv = function (o) {
     air: '<svg viewBox="0 0 24 24"><path class="l" d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1"/><path d="M12 14.5l5.5 6.5h-11z"/></svg>',
     cast: '<svg viewBox="0 0 24 24"><path class="l" d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4"/><circle cx="3.5" cy="19.5" r="1.5"/></svg>'
   };
-  var api = { air: false, on: function () { return active; } };
+  var TEXT = 9000, api = { air: false, on: function () { return active; } };
 
   // ---- AirPlay ------------------------------------------------------------------
   // hls.js ijro etayotgan videoni televizor ololmaydi. Tugma bosilganda player oddiy HLS manzilga o'tadi (air) va televizor
@@ -79,7 +79,7 @@ window.TasmaTv = function (o) {
     o.stop(last);
   }
 
-  // d: { id, url, at, title, sub, poster, audio }
+  // d: { id, url, at, title, sub, poster, audio, subs }
   api.load = function (d) {
     var s = ctx.getCurrentSession(), M = chrome.cast.media, i, g, q;
     if (!s) return leave();
@@ -91,6 +91,15 @@ window.TasmaTv = function (o) {
     g = i.metadata = new M.GenericMediaMetadata();
     g.title = d.title; g.subtitle = d.sub || ""; g.images = [new chrome.cast.Image(d.poster)];
     q = new M.LoadRequest(i); q.currentTime = last; q.autoplay = true;
+    if (d.subs && d.subs.length) {
+      i.tracks = d.subs.map(function (s, n) {
+        var t = new M.Track(TEXT + n, M.TrackType.TEXT);
+        t.trackContentId = s.url; t.trackContentType = "text/vtt"; t.subtype = M.TextTrackType.SUBTITLES; t.name = s.name; t.language = s.lang || "und";
+        if (s.on) q.activeTrackIds = [TEXT + n];
+        return t;
+      });
+      i.textTrackStyle = new M.TextTrackStyle();
+    }
     s.loadMedia(q).then(function () {
       if (!active || id !== d.id) return;
       busy = false; watch(s.getMediaSession()); o.changed();
@@ -128,6 +137,12 @@ window.TasmaTv = function (o) {
   api.track = function (n) {
     var sound = api.tracks().map(function (t) { return t.id; }), rest = (media.activeTrackIds || []).filter(function (x) { return sound.indexOf(x) < 0; });
     media.editTracksInfo(new chrome.cast.media.EditTracksInfoRequest(rest.concat(n)), function () { o.changed(); }, function () {});
+  };
+
+  api.text = function (n) {                                    // televizordagi subtitr: ro'yxatdagi o'rni, -1 – o'chirilgan
+    if (!media) return;
+    var rest = (media.activeTrackIds || []).filter(function (x) { return x < TEXT; });
+    media.editTracksInfo(new chrome.cast.media.EditTracksInfoRequest(n < 0 ? rest : rest.concat(TEXT + n)), function () {}, function () {});
   };
 
   // ---- pult ---------------------------------------------------------------------
