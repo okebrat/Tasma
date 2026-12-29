@@ -284,9 +284,9 @@ def look(con, stop, now=None):
     base = cluster.main_live() or {}
     mine, my_cpu = base.get("main") or base, (base.get("load") or {}).get("cpu", 0)
     peers = [n for n in nodes if cluster.can_check(n)]
-    todo = [(n["id"], n["capacity"], cluster.loads(n["live"], {}), cluster.loads(n["info"], {}).get("load", {}).get("cpu", 0)) for n in nodes]
+    todo = [(n["id"], n["cap"], cluster.loads(n["live"], {}), cluster.loads(n["info"], {}).get("load", {}).get("cpu", 0)) for n in nodes]
     if peers and settings["main_role"] != "none":
-        todo.append(("main", settings["channel_mbps"], mine, my_cpu))
+        todo.append(("main", 0, mine, my_cpu))
     jobs = []
     for sid, mbps, live, cpu in todo:
         m = marks.get(sid) or {}

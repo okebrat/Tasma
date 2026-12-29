@@ -205,7 +205,7 @@ def state():
     return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
-                   disk={"free": disk.free, "total": disk.total})
+                   disk={"free": disk.free, "total": disk.total}, measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
 
 
 def swap_target(d):
@@ -1068,11 +1068,8 @@ def nodes():
         url = "https://" + domain
         if domain in (server_info()["domain"], server_info()["video"]) or g.db.execute("SELECT 1 FROM nodes WHERE url=?", (url,)).fetchone():
             return bad("Bu domen band. Har bir serverning o‘z domeni bo‘lsin.")
-        cap = str(d.get("capacity") or "1000")
-        if not re.fullmatch(r"\d{1,7}", cap) or not int(cap):
-            return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
-        nid = c.new_id()
-        g.db.execute("INSERT INTO nodes(id,name,url,capacity,created) VALUES(?,?,?,?,?)", (nid, domain, url, int(cap), now))
+        nid = c.new_id()                                      # tezligi so'ralmaydi: ulangach, boshqa server o'lchaydi
+        g.db.execute("INSERT INTO nodes(id,name,url,created) VALUES(?,?,?,?)", (nid, domain, url, now))
         return jsonify(id=nid, command=node_command(node_row(nid)))
     st, live = c.get_settings(g.db), live_stats() or {}
     counts = {}
@@ -1081,15 +1078,15 @@ def nodes():
     unhappy, found, see = cluster.complaints(g.db, now, cluster.CROWD), cluster.marks(g.db), cluster.picture(g.db, now)
     out, mine = [], see("main", live.get("main") or {})
 
-    def speeds(sid, mbps, own):                                # server tezligi haqida panelda ko'rinadigan hamma narsa
+    def speeds(sid, cap, own):                                # server tezligi haqida panelda ko'rinadigan hamma narsa
         m = found.get(sid) or {}
-        return {"real": cluster.capacity(mbps, own), "limit": own.get("limit") or 0, "strain": bool(own.get("strain")), "far": cluster.far(sid, own, unhappy),
+        return {"real": cap, "limit": own.get("limit") or 0, "strain": bool(own.get("strain")), "far": cluster.far(sid, own, unhappy),
                 "measured": own.get("measured") or 0, "measured_at": m.get("v_at", 0), "speed": m.get("speed", 0), "missed": bool(m.get("missed")), "checking": "want:" + sid in found}
     for n in g.db.execute("SELECT * FROM nodes ORDER BY created"):
         info, k = cluster.loads(n["info"], {}), counts.get(n["id"], {})
         up = cluster.online(n, now)
         own = see(n["id"], cluster.loads(n["live"], {})) if up else {}
-        out.append({"id": n["id"], **speeds(n["id"], n["capacity"], own), "name": n["name"], "domain": urlsplit(n["url"]).netloc, "capacity": n["capacity"],
+        out.append({"id": n["id"], **speeds(n["id"], cluster.capacity(n["cap"], own), own), "name": n["name"], "domain": urlsplit(n["url"]).netloc, "capacity": n["cap"],
                     "state": n["state"], "seen": n["seen"], "online": up, "heard": n["seen"] > now - cluster.FRESH,
                     "https": bool(info.get("https")), "version": info.get("version", ""), "disk": info.get("disk") or {},
                     "load": info.get("load") if n["seen"] > now - cluster.FRESH else None,
@@ -1102,8 +1099,8 @@ def nodes():
     pull = live.get("pull") or {}
     row = pull and g.db.execute("SELECT v.title, s.title series, e.season, e.episode FROM videos v LEFT JOIN episodes e ON e.video_id=v.id LEFT JOIN series s ON s.id=e.series_id WHERE v.id=?", (pull["id"],)).fetchone()
     pull = {"title": "%s, %d-fasl %d-qism" % (row["series"], row["season"], row["episode"]) if row["series"] else row["title"], "part": pull["part"]} if row else None
-    return jsonify(nodes=out, main={"live": mine if live.get("main") else None, **speeds("main", st["channel_mbps"], mine), "load": live.get("load"), "videos": here["l"], "all": here["n"], "role": st["main_role"],
-                                    "capacity": st["channel_mbps"], "alone": not any(n["online"] and c.version_key(n["version"]) >= cluster.CHECKS for n in out)}, copies=st["copies"], ready=bool(main_url()), now=now,
+    return jsonify(nodes=out, main={"live": mine if live.get("main") else None, **speeds("main", cluster.main_capacity(st, mine), mine), "load": live.get("load"), "videos": here["l"], "all": here["n"], "role": st["main_role"],
+                                    "capacity": 0 if mine.get("measured") else st["channel_mbps"], "alone": not any(n["online"] and c.version_key(n["version"]) >= cluster.CHECKS for n in out)}, copies=st["copies"], ready=bool(main_url()), now=now,
                    store={"here": here["size"], "back": back, "away": here["n"] - here["l"], "room": max(0, room), "pull": pull})
 
 
@@ -1122,9 +1119,9 @@ def node_edit(nid):
     if "name" in d:
         g.db.execute("UPDATE nodes SET name=? WHERE id=?", (str(d["name"]).strip()[:60] or urlsplit(n["url"]).netloc, nid))
     if "capacity" in d:
-        if not re.fullmatch(r"\d{1,7}", str(d["capacity"])) or not int(d["capacity"]):
-            return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
-        g.db.execute("UPDATE nodes SET capacity=? WHERE id=?", (int(d["capacity"]), nid))
+        if not re.fullmatch(r"\d{0,7}", str(d["capacity"] or "")):
+            return bad("Cheklovni Mbit/s da yozing, masalan 500. Kerak bo‘lmasa, bo‘sh qoldiring.")
+        g.db.execute("UPDATE nodes SET cap=? WHERE id=?", (int(d["capacity"] or 0), nid))
     if "state" in d:
         if d["state"] not in ("active", "paused", "drain") or n["state"] == "new":
             return bad("Server hali ulanmagan.")
@@ -1269,10 +1266,12 @@ def stats():
     st, ns = c.get_settings(g.db), g.db.execute("SELECT * FROM nodes WHERE state='active'").fetchall()
     live = live_stats()
     see = cluster.picture(g.db, time.time(), ns)
-    cap = sum(cluster.capacity(n["capacity"], see(n["id"], cluster.loads(n["live"], {}))) for n in ns if cluster.online(n))
+    parts = [(cluster.capacity(n["cap"], x), n["cap"] or x.get("measured")) for n in ns if cluster.online(n) for x in [see(n["id"], cluster.loads(n["live"], {}))]]
     mine = see("main", (live or {}).get("main") or {})
-    if (st["channel_mbps"] or mine.get("limit") or mine.get("measured")) and (not ns or st["main_role"] == "stream"):
-        cap += cluster.capacity(st["channel_mbps"], mine)
+    if not parts or st["main_role"] == "stream":
+        parts.append((cluster.main_capacity(st, mine), st["channel_mbps"] or mine.get("measured")))
+    # Birortasining tezligi hali noma'lum bo'lsa, foiz ko'rsatilmaydi: taxminiy raqam chalg'itardi
+    cap = sum(p[0] for p in parts) if all(p[1] for p in parts) else 0
     return jsonify(live=live, day=day, views=views, capacity=round(cap / 1e6), nodes=len(ns))
 
 

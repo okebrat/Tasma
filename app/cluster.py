@@ -54,15 +54,20 @@ def busy(live):
     return live.get("bps", 0) if DEV else max(live.get("bps", 0), live.get("tx") or 0)
 
 
-def capacity(mbps, live):
-    """Serverning kanali (bit/s). Panelga yozilgan raqam sotuvchining va'dasi: boshqa server o'lchagani (probe.py) undan ustun.
+def capacity(mbps, live, guess=0):
+    """Serverning kanali (bit/s): boshqa server o'lchagani (probe.py) yoki undan ko'p uzata olgani ko'rilgan bo'lsa, o'sha.
 
-    O'lchovdan yoki yozilganidan ko'p bera olgani ko'rilgan bo'lsa, taxmin ko'tariladi (yozilganining ko'pi bilan ikki barobari).
+    mbps – admin qo'ygan cheklov, 0 bo'lsa yo'q. guess – hali o'lchanmagan bo'lsa, taxmin; u ham yo'q bo'lsa, 1 Gbit/s.
     """
-    said, got = (mbps or 1000) * 1e6, live.get("measured") or 0
-    said = min(max(min(said, got) if got and mbps else got or said, (live.get("proved") or 0) / 0.85), said * 2 if mbps else max(said * 2, got))
+    can = max(live.get("measured") or (guess or 1000) * 1e6, (live.get("proved") or 0) / 0.85)
+    can = min(can, mbps * 1e6) if mbps else can
     limit = live.get("limit") or 0
-    return max(1e6, limit if limit and live.get("strain") else min(limit, said) if limit else said)
+    return max(1e6, limit if limit and live.get("strain") else min(limit, can) if limit else can)
+
+
+def main_capacity(settings, live):
+    """Panel serveriga sozlamada yozilgan raqam taxmin, cheklov emas: boshqa server o'lchagach, kerak bo'lmaydi."""
+    return capacity(0, live, settings["channel_mbps"])
 
 
 def main_live():
@@ -151,12 +156,11 @@ def doubted(sid, slow):
     return sid + "?" in slow or sid in slow
 
 
-def load_of(sid, mbps, live, slow, now):
+def load_of(sid, cap, live, slow, now):
     """(bo'sh joy bit/s, bandlik 0..1). Qiynalayotgan server to'lgan hisoblanadi, raqamlari joyida bo'lsa ham.
 
-    live – seen() dan o'tgan ko'rsatkichlar, slow – CROWD soniyadagi shikoyatlar.
+    cap – kanali (bit/s), live – seen() dan o'tgan ko'rsatkichlar, slow – CROWD soniyadagi shikoyatlar.
     """
-    cap = capacity(mbps, live)
     room, used = _room(cap, busy(live) + coming(sid, now))
     if live.get("strain") or far(sid, live, slow):
         return cap * 0.02, max(used, 1.0)
@@ -178,12 +182,13 @@ def pick(con, video, settings, avoid=()):
     now = time.time()
     live, slow, nodes = main_live() or {}, complaints(con, now, CROWD), con.execute("SELECT * FROM nodes WHERE state!='new'").fetchall()
     see = picture(con, now, nodes)
-    mine = load_of("main", settings["channel_mbps"], see("main", live.get("main") or live), slow, now)
+    mine = see("main", live.get("main") or live)
+    mine = load_of("main", main_capacity(settings, mine), mine, slow, now)
     own = {n["id"] for n in holders(con, video["id"], video["version"]) if online(n, now)}
     me = ("main", None, mine) if video["local"] else None
     if not own and not me:
         return "none", 0                                  # nusxasi bor birorta server ishlamayapti
-    ups = [(n["id"], n, load_of(n["id"], n["capacity"], see(n["id"], loads(n["live"], {})), slow, now)) for n in nodes if online(n, now)]
+    ups = [(n["id"], n, load_of(n["id"], capacity(n["cap"], x), x, slow, now)) for n in nodes if online(n, now) for x in [see(n["id"], loads(n["live"], {}))]]
     first = [x for x in ups if x[1]["state"] == "active" and x[0] in own]
     if me and settings["main_role"] == "stream":
         first.append(me)
@@ -313,11 +318,12 @@ def source(con, vid, node_id, main_url, settings, avoid=None):
            "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])),
            "hevc": c.hevc_text(v["hevc"], json.loads(v["audio"])), "base": None, "rate": 0, "from": None}
     slow, lately, see = complaints(con, now, CROWD), complaints(con, now), picture(con, now)
-    choices = [(n, n["url"], load_of(n["id"], n["capacity"], see(n["id"], loads(n["live"], {})), slow, now)[0], not doubted(n["id"], lately)) for n in holders(con, vid, v["version"])
-               if n["id"] != node_id and online(n, now)]
+    choices = [(n, n["url"], load_of(n["id"], capacity(n["cap"], x), x, slow, now)[0], not doubted(n["id"], lately)) for n in holders(con, vid, v["version"])
+               if n["id"] != node_id and online(n, now) for x in [see(n["id"], loads(n["live"], {}))]]
     if v["local"] and main_url:
         live = main_live() or {}
-        choices.append((None, main_url, load_of("main", settings["channel_mbps"], see("main", live.get("main") or live), slow, now)[0], not doubted("main", lately)))
+        mine = see("main", live.get("main") or live)
+        choices.append((None, main_url, load_of("main", main_capacity(settings, mine), mine, slow, now)[0], not doubted("main", lately)))
     avoid = set((avoid or "").split(","))
     choices = [x for x in choices if (x[0]["id"] if x[0] else "main") not in avoid] or choices
     if choices:
@@ -340,6 +346,8 @@ def plan(con, now=None):
     want = settings["copies"]
     target = 0 if want < 0 else min(want or 10 ** 6, len(alive))
     free = {i: loads(n["info"], {}).get("disk", {}).get("free", 0) for i, n in alive.items()}
+    see = picture(con, now, list(alive.values()))
+    wide = {i: capacity(n["cap"], see(i, loads(n["live"], {}))) for i, n in alive.items()}
     copies = {}
     for k in con.execute("SELECT * FROM copies"):
         copies.setdefault(k["video_id"], {})[k["node_id"]] = k
@@ -363,7 +371,7 @@ def plan(con, now=None):
             if not fit:
                 break
             # Tomoshabin avval nusxa turgan serverga boradi: videolar kanal kengligiga qarab bo'linadi
-            i = min(fit, key=lambda x: ((count[x] + 1) / alive[x]["capacity"], -free[x]))
+            i = min(fit, key=lambda x: ((count[x] + 1) / wide[x], -free[x]))
             count[i] += 1
             con.execute("INSERT OR IGNORE INTO copies(video_id,node_id,state,changed) VALUES(?,?,'wait',?)", (v["id"], i, now))
             free[i] -= v["hls_size"]

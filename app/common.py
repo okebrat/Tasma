@@ -89,7 +89,8 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("videos", "skips", "TEXT NOT NULL DEFAULT '{}'"),      # {"intro": {"a","b","by"}, "outro": {...}}; by: auto | file | hand | none
            ("videos", "frame", "TEXT NOT NULL DEFAULT ''"),        # fayldagi qora hoshiyasiz tasvir: [x, y, eni, bo'yi] ulushlarda, [] = hoshiya yo'q
            ("videos", "whole", "INTEGER NOT NULL DEFAULT 0"),      # 1 = hoshiya kesilmasin, kadr butun ko'rsatilsin
-           ("videos", "hold", "INTEGER NOT NULL DEFAULT 0")]       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
+           ("videos", "hold", "INTEGER NOT NULL DEFAULT 0"),       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
+           ("nodes", "cap", "INTEGER NOT NULL DEFAULT 0")]         # admin qo'ygan cheklov (Mbit/s), 0 = o'lchangan tezlikkacha. capacity: 1.19.7 gacha qo'lda yozilgan taxmin
 
 DEFAULTS = {
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
@@ -99,7 +100,7 @@ DEFAULTS = {
     "hevc": False,                       # HEVC (H.265) fayllar H.264 nusxadan tashqari asl holicha ham uzatilsinmi
     "link_hours": 6,
     "keep_source": False,                # tayyor bo'lgach yuklangan fayl diskda ikkinchi nusxa bo'lib turmaydi
-    "channel_mbps": 0,                   # server kanali kengligi, 0 = noma'lum
+    "channel_mbps": 0,                   # panel serveri kanalining kengligi, taxmin: boshqa server o'lchaguncha kerak bo'ladi, 0 = noma'lum
     "update_check": None,
     "intro_again": 0,                    # panelda "yana o'zi topsin" bosilgan payt
     "copies": 1,                         # doimiy nusxa nechta node'da turadi, 0 = hammasida, -1 = faqat kesh

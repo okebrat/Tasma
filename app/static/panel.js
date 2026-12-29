@@ -1286,7 +1286,7 @@
 
   function pageStats() {
     return [el("div", { className: "top" }, el("h1", {}, "Statistika")), figures(null), el("p", { id: "net", className: "small mute" }),
-      S.settings.channel_mbps ? null : el("p", { className: "small mute" }, "Kanalning necha foizi bandligini ko‘rish uchun ", el("a", { href: "#sozlamalar" }, "kanal kengligini kiriting"), "."),
+      S.settings.channel_mbps || S.measured || N && N.nodes.length ? null : el("p", { className: "small mute" }, "Kanalning necha foizi bandligini ko‘rish uchun ", el("a", { href: "#sozlamalar" }, "kanal kengligini kiriting"), "."),
       charts(null), el("h2", { style: "margin:30px 0 8px" }, "Kontent bo‘yicha"),
       el("div", { id: "seekcontent", hidden: true }, seekBox("Kontent qidirish", conQ, function (q) { conQ = q; conN = STEP; paintContent($("content")); })), el("div", { id: "content", className: "rows" })];
   }
@@ -1450,11 +1450,10 @@
     return gauge("Kanal", cap ? used / cap : 0, speed(used) + (x.capacity || x.limit || x.measured ? " / " + speed(cap) : ""));
   }
   function limitNote(x, more) {
-    var said = x.capacity * 1e6;
     if (x.strain) return el("span", { className: "small err wide" }, "Server hozir yetishtira olmayapti: boshqa server undan fayl olib ko‘rdi, " + speed(x.speed) + " chiqdi. " + (more ? "Yangi tomoshabinlar boshqa serverlarga yuborilyapti." : "Yana bitta server ulasangiz, tomoshabinlar bo‘linadi."));
     if (x.far) return el("span", { className: "small mute wide" }, "Serverning o‘zi joyida, lekin oxirgi 5 daqiqada " + x.far + " ta tomoshabinga undan sekin yetib bordi. Yangilari boshqa serverlarga yuborilyapti.");
-    if (x.limit && x.limit < said * 0.95) return el("span", { className: "small mute wide" }, "Yaqinda sekinlashgan edi, hozir joyida. Ehtiyot uchun bir muddat " + speed(x.limit) + " gacha yuklanadi.");
-    return x.measured && x.capacity && x.measured < said * 0.85 ? el("span", { className: "small mute wide" }, "O‘lchangan tezligi " + speed(x.measured) + ", yozilgani " + speed(said) + ". Tomoshabinlar o‘lchanganiga qarab taqsimlanadi.") : null;
+    if (x.limit && x.limit < (x.measured || 1e12) * 0.95) return el("span", { className: "small mute wide" }, "Yaqinda sekinlashgan edi, hozir joyida. Ehtiyot uchun bir muddat " + speed(x.limit) + " gacha yuklanadi.");
+    return x.capacity && x.measured ? el("span", { className: "small mute wide" }, "Siz qo‘ygan cheklov: " + speed(x.capacity * 1e6) + ".") : null;
   }
   // Tezlikni hozir o'lchash: boshqa server undan ikki soniya fayl oladi
   function measureLine(x, id, who) {
@@ -1498,18 +1497,17 @@
   }
   function addNode() {
     if (!N || !N.ready) return N ? toast("Avval “Domenlar” bo‘limida panel domenini ulang.") : loadNodes().then(addNode);
-    var d = el("input", { placeholder: "n1.sayt.uz", inputMode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: false, name: "domain" }),
-      m = el("input", { type: "number", min: 1, inputMode: "numeric", value: 1000, name: "capacity" });
+    var d = el("input", { placeholder: "n1.sayt.uz", inputMode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: false, name: "domain" });
     show("Server qo‘shish", [el("form", { id: "addnode", className: "stack", on: { submit: function (e) {
       e.preventDefault();
-      act(api("POST", "/api/nodes", { domain: d.value, capacity: m.value })).then(function (r) { return loadNodes().then(function () { openNode(r.id, r.command); }); }).catch(quiet);
+      act(api("POST", "/api/nodes", { domain: d.value })).then(function (r) { return loadNodes().then(function () { openNode(r.id, r.command); }); }).catch(quiet);
     } } },
       el("p", {}, "Toza Ubuntu 22.04, 24.04 yoki 26.04 server oling va unga alohida domen yo‘naltiring: DNS’da A yozuvi, qiymati yangi serverning IP manzili."),
-      el("label", {}, "Serverning domeni", d), el("label", {}, "Kanal kengligi, Mbit/s (1 Gbit/s = 1000)", m), el("div", {}, el("button", { className: "main" }, "Davom etish")))]);
+      el("label", {}, "Serverning domeni", d), el("div", {}, el("button", { className: "main" }, "Davom etish")))]);
   }
   function openNode(id, command) {
     var n = byId(N.nodes, id); if (!n) return;
-    var name = el("input", { value: n.name, maxLength: 60 }), cap = el("input", { type: "number", min: 1, value: n.capacity });
+    var name = el("input", { value: n.name, maxLength: 60 }), cap = el("input", { type: "number", min: 1, inputMode: "numeric", value: n.capacity || "", placeholder: "cheklovsiz" });
     function patch(d, done) { return act(api("PATCH", "/api/nodes/" + id, d), done).then(loadNodes).catch(quiet); }
     function drop(force) {
       api("DELETE", "/api/nodes/" + id + (force ? "?force=1" : "")).then(function () { toast("Server olib tashlandi"); sheet.close(); loadNodes(); }).catch(function (e) { toast(e.message); });
@@ -1524,7 +1522,7 @@
           api("POST", "/api/nodes/" + id + "/command").then(function (r) { openNode(id, r.command); }).catch(function (e) { toast(e.message); });
         })),
       n.state === "new" ? null : el("form", { className: "stack", on: { submit: function (e) { e.preventDefault(); patch({ name: name.value, capacity: cap.value }, "Saqlandi"); } } },
-        el("label", {}, "Nomi", name), el("label", {}, "Kanal kengligi, Mbit/s", cap), el("div", {}, el("button", {}, "Saqlash"))),
+        el("label", {}, "Nomi", name), el("label", {}, "Cheklov, Mbit/s (ixtiyoriy)", cap), el("p", { className: "small mute" }, "Bo‘sh tursa, server o‘lchangan tezligigacha ishlatiladi. Tarifda trafik cheklangan bo‘lsa yoki kanalning bir qismi boshqa ishga kerak bo‘lsa, yozing: 1 Gbit/s = 1000."), el("div", {}, el("button", {}, "Saqlash"))),
       n.state === "new" ? el("div", {}, btn("Bekor qilish", function () { drop(true); }, "danger")) : el("section", {}, el("h2", {}, "Serverni to‘xtatish"),
         el("p", { className: "small mute" }, "Ta’mirlash uchun vaqtincha to‘xtating. Butunlay voz kechish uchun avval bo‘shating: faqat shu yerdagi videolar boshqa serverga ko‘chadi, keyin olib tashlaysiz."),
         el("div", { className: "btns" },
@@ -1777,8 +1775,8 @@
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", checked: st.keep_source, on: { change: function () { save({ keep_source: this.checked }); } } }), el("h2", {}, "Asl faylni saqlab qolish")),
         el("p", { className: "small mute" }, "Odatda video tayyor bo‘lgach, yuklangan fayl o‘zi o‘chadi: tayyor nusxaning o‘zi yetadi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Faqat nimadir yo‘qoladigan bo‘lsa (rasmli subtitr, H.265 asl tasvir), fayl qoladi va videoning oynasida sababi yoziladi. Saqlansa, har bir video diskda ikki barobar joy oladi, lekin uni boshidan qayta tayyorlash mumkin bo‘ladi. Asl fayl o‘chgan bo‘lsa, “Qayta tayyorlash” faqat pastroq sifatlarni yangilaydi."),
         spareNote(true)),
-      el("div", { className: "field" }, el("label", { htmlFor: "f-channel" }, el("h2", {}, "Server kanali kengligi, Mbit/s")),
-        el("p", { className: "small mute" }, "Taxminiy raqam, hosting tarifida yozilgan bo‘ladi: 1 Gbit/s = 1000. Server amalda bundan kam bersa, buni o‘zi o‘lchab, tomoshabinlarni shunga qarab taqsimlaydi. Bilmasangiz, bo‘sh qoldiring."),
+      S.measured ? null : el("div", { className: "field" }, el("label", { htmlFor: "f-channel" }, el("h2", {}, "Server kanali kengligi, Mbit/s")),
+        el("p", { className: "small mute" }, "Taxminiy raqam, hosting tarifida yozilgan bo‘ladi: 1 Gbit/s = 1000. Statistikada foizni ko‘rsatish uchun kerak. Boshqa server ulasangiz, haqiqiy tezlikni u o‘lchaydi va bu maydon kerak bo‘lmay qoladi. Bilmasangiz, bo‘sh qoldiring."),
         el("input", { id: "f-channel", type: "number", min: 0, inputMode: "numeric", value: st.channel_mbps || "", placeholder: "1000", on: { change: function () { save({ channel_mbps: this.value || 0 }); } } })),
       el("form", { className: "field", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/password", { old: o1.value, new: o2.value }), "Parol almashtirildi").then(function () { o1.value = o2.value = ""; }).catch(quiet); } } },
         el("h2", {}, "Parolni almashtirish"), el("label", {}, "Hozirgi parol", o1), el("label", {}, "Yangi parol, kamida 10 belgi", o2), el("div", {}, el("button", {}, "Parolni almashtirish"))),
@@ -1796,7 +1794,7 @@
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, S.measured > 0, U && U.newer] : page === "serverlar" ? [U && U.newer] : page === "sozlamalar" ? [S.settings, S.measured > 0, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     // Qidiruvga yozilayotganda maydonga tegilmaydi, faqat ro'yxat yangilanadi

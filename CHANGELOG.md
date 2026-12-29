@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.19.8
+
+- Server qo'shishda kanal kengligi so'ralmaydi: server ulangach, tezligini boshqa server o'zi o'lchaydi. Eskidan yozilgan raqamlar hisobga olinmaydi. Kerak bo'lsa, server oynasida cheklov qo'ysa bo'ladi
+
 ## 1.19.7
 
 - "Serverlar" bo'limida videolar qayerda turishi bitta savol bilan tanlanadi: panel serverida, panelda ham boshqa serverlarda ham, yoki faqat boshqa serverlarda. Bir-biriga zid tanlov qilib bo'lmaydi. Tanlashdan oldin necha GB ko'chishi yoki bo'shashi aytiladi, diskda joy yetmasa, sababi yoziladi
