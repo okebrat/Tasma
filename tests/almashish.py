@@ -83,6 +83,17 @@ class Whole(Base):
         worker.swap(self.db)
         self.assertEqual(self.look(old)[1], b"newvideo")
 
+    def test_spare_flag(self):
+        """Panel zaxira bo'lsa, player buni node'lar o'chiq paytda ham bilishi kerak: aks holda tomoshabin qaytmaydi."""
+        v = self.ready()
+        self.db.execute("UPDATE videos SET version=1 WHERE id=?", (v,))
+        play = lambda: self.client.get(f"/play/v/{v}/{v}", query_string={"t": c.page_token("v", v), "w": "a"}).json
+        self.assertEqual((play()["node"], play()["spare"]), ("main", False))
+        self.db.execute("INSERT INTO nodes(id,name,url,capacity,created,state) VALUES('nodebir1','n','https://n.test',0,1,'active')")
+        self.assertEqual((play()["node"], play()["more"], play()["spare"]), ("main", 0, True))
+        c.set_setting(self.db, "main_role", "stream")
+        self.assertFalse(play()["spare"])
+
     def test_edit_all_or_nothing(self):
         v = self.ready()
         (Path(c.HLS) / v).mkdir(exist_ok=True)

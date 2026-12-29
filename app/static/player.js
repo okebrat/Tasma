@@ -217,8 +217,8 @@
     if (Date.now() - nudged > 6000) { alive = Date.now(); resumeAt = video.currentTime; again(); }
   }
   setInterval(function () {
-    if (!info || !(info.more > 0) || trying || hopping || tv.on() || video.paused && !wantPlay || document.hidden) return;
-    if (goHome()) return;
+    if (!info || !(info.more > 0 || info.spare) || trying || hopping || tv.on() || video.paused && !wantPlay || document.hidden) return;
+    if (goHome() || !(info.more > 0)) return;
     var wait = tryAt + gap * 1000 - Date.now(), s, left;
     if (!hls) {                                              // eski iPhone'ning o'z playeri: tezligi bilinmaydi, qotib qolsa solishtiriladi
       stuck = video.readyState < 3 ? stuck + 1 : 0;
