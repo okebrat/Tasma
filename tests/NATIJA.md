@@ -1,3 +1,91 @@
+# Tasma 1.19.10 — 54 ta regressiya sinovi
+
+2026-12-30 · `codex/tests` · [Test commiti b23e280](https://github.com/okebrat/Tasma/commit/b23e28051380e2935f40506a82d57a8ab1aa21b8) · [Asos bb9737a](https://github.com/okebrat/Tasma/commit/bb9737aaf5375df658557690c3ead7af9c58b669)
+
+**Avvalgi 21 ta sinov o‘tdi. 33 ta yangi sinovdan 28 tasi o‘tdi, 5 tasi o‘tmadi.** Avvalgi olti topilma 1.19.10 da qayta kuzatilmadi. Quyidagi natijalar bir xil testlarning turli muhitlardagi takroridir.
+
+| Muhit | O‘tdi | O‘tmadi | O‘tkazib yuborildi |
+|---|---:|---:|---:|
+| Lokal, Python 3.12, Flask 3.1.3, FFmpeg | 49 | 5 | 0 |
+| [GitHub Actions — Tez sinovlar](https://github.com/okebrat/Tasma/actions/runs/52596075046/job/162749621340) | 49 | 5 | 0 |
+| [GitHub Actions — regressions](https://github.com/okebrat/Tasma/actions/runs/52596075044/job/162749621552) | 48 | 5 | 1 |
+
+Ikkinchi Actions muhitida ffmpeg yoki ffprobe topilmadi, shu sababli test_media_pipeline o‘tkazib yuborildi. [Ubuntu, Chrome va ikki node bilan alohida sinovlar](https://github.com/okebrat/Tasma/actions/runs/52596075046) bu jadvalga kirmaydi.
+
+## Takrorlash
+
+Repo ildizida Python 3, Flask, ffmpeg va ffprobe bilan bajaring. Har bir test vaqtinchalik fayllar va SQLite bazasidan foydalanadi.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask==3.1.3
+.venv/bin/python tests/regressions.py
+.venv/bin/python tests/regressions.py RegressionTests.test_swap_publish_failure
+```
+
+Oxirgi buyruqda istalgan test nomini ko‘rsatish mumkin. [Test fayli](https://github.com/okebrat/Tasma/blob/b23e28051380e2935f40506a82d57a8ab1aa21b8/tests/regressions.py)
+
+## Yangi xatolar
+
+### 1. Almashtirish uzilganda eski pleylist yo‘qoladi
+
+`test_swap_publish_failure` · [worker.swap](https://github.com/okebrat/Tasma/blob/bb9737a/app/worker.py#L902)
+
+- **Takrorlash.** Tayyor video va uning o‘rniga yangi versiya yarating. Ikkalasiga alohida master.m3u8 yozing. worker.swap ichida katalog nomini almashtiruvchi os.rename chaqirig‘ida sun’iy OSError hosil qiling.
+- **Kutilgani.** Yangisi to‘liq joylashtirilguncha eski versiya, manba va pleylist birga saqlanadi.
+- **Chiqqani.** Bazada eski version=1 qoldi, lekin eski master.m3u8 topilmadi va manba oldvideo o‘rniga newvideo bo‘ldi. Sinov uzilishdan darhol keyingi holatni o‘lchaydi. Qayta ishga tushgandan keyingi tiklanish bu testga kirmaydi.
+
+### 2. Noto‘g‘ri HTTP oralig‘idan buzilgan fayl yig‘iladi
+
+`test_url_wrong_range` · [fetch.attempt](https://github.com/okebrat/Tasma/blob/bb9737a/app/fetch.py#L183)
+
+- **Takrorlash.** 8 baytdan 4 tasi (abcd) yuklangan. Davom ettirishda 4–7 o‘rniga HTTP 206, Content-Range: bytes 0-3/8 va abcd qaytaring.
+- **Kutilgani.** Noto‘g‘ri bo‘lak qo‘shilmasin. Qayta urinish yoki boshidan yuklash mumkin.
+- **Chiqqani.** abcdabcd yozildi va status queued bo‘ldi. Umumiy hajm to‘g‘ri bo‘lgani bilan boshlang‘ich pozitsiya mos kelmaydi.
+
+### 3. Rad etilgan tahrir subtitr nomini o‘zgartiradi
+
+`test_sub_rejected_combined_edit` · [video_edit](https://github.com/okebrat/Tasma/blob/bb9737a/app/app.py#L421)
+
+- **Takrorlash.** SRT yuklang. Bitta PATCH so‘rovida subtitr nomini Changed ga, intro oralig‘ini [10, 9] ga o‘zgartiring.
+- **Kutilgani.** HTTP 400 qaytganda subtitr avvalgi holatida qoladi.
+- **Chiqqani.** HTTP 400 qaytdi, ammo bazada subtitr nomi Changed bo‘lib qoldi. Oldingi video sarlavhasi testi hanuz o‘tadi.
+
+### 4. Import ro‘yxatida bir nom ikki marta kelsa natija chalkash
+
+`test_bulk_import_duplicate` · [import_folder](https://github.com/okebrat/Tasma/blob/bb9737a/app/app.py#L808)
+
+- **Takrorlash.** Import katalogiga one.mp4 yozing. /api/import ga names ro‘yxatida one.mp4 ni ikki marta yuboring.
+- **Kutilgani.** Takrorni tashlab bittasini muvaffaqiyatli qo‘shish yoki hech narsa ko‘chirmay ro‘yxatni rad etish.
+- **Chiqqani.** Bitta yozuv yaratildi, ammo so‘rov xato bilan tugadi. Birinchi ko‘chirishdan so‘ng ikkinchi urinish faylni topmaydi va o‘qish ruxsati haqida chalg‘ituvchi xabar qaytaradi.
+
+### 5. Avtomatik raqam qo‘lda tahrirlash chegarasidan oshadi
+
+`test_episode_upper_boundary` · [common.place](https://github.com/okebrat/Tasma/blob/bb9737a/app/common.py#L219)
+
+- **Takrorlash.** Bir serialga S01E9999.mp4 va so‘ng raqamsiz next.mp4 qo‘shing.
+- **Kutilgani.** Avtomatik raqam ham qo‘lda tahrir qilinadigan 0–9999 oralig‘ida qoladi yoki foydalanuvchi ogohlantiriladi.
+- **Chiqqani.** 1-faslga 9999 va 10000 raqamlari yozildi. Shu ro‘yxatni 10000 bilan qo‘lda saqlash qoidaga sig‘maydi.
+
+## Yangi testlar qamrovi
+
+| Yo‘nalish | O‘tdi / jami | Tekshirilgan holatlar |
+|---|---:|---|
+| Subtitr | 6/7 | SRT, ASS, VTT, yuklash, ijro va vaqt siljishi, yashirish, tartib, nom, o‘chirish, faslni ajratish, hajm va rad etilgan tahrir |
+| Ommaviy qo‘shish | 5/6 | 25 video ikki serialga, takrorlar, aralash fasllar, 20 faylli import, bekor qilingan tahrir, 100 va 101 havola |
+| Havola orqali yuklash | 7/8 | Uzilish, 206, to‘liq 200 javobi, hajm almashishi, 503 dan tiklanish, HTML va m3u8, Drive va Dropbox manzilini tayyorlash, 4000 belgidan uzun URL |
+| Almashtirish | 3/4 | Konvertatsiya xatosi, qayta urinish, 404, ikkita havolani rad etish, katalogni ko‘chirish xatosi |
+| Chegaraviy qiymatlar | 2/3 | Uzun Unicode nomlar, bo‘sh va yaroqsiz qiymatlar, fasl/qism chegaralari |
+| Kirish va parol | 5/5 | Kirish va chiqish, noto‘g‘ri parol, yangi parolning eng kam uzunligi, noto‘g‘ri joriy parol, almashtirishda ikkinchi sessiyaning bekor bo‘lishi |
+
+HTTP javoblari mahalliy model bilan berildi. Haqiqiy bulut hisoblari ishlatilmadi. Kirish sinovlari vaqtinchalik hisobdagi funksional tekshiruvlardir. Almashtirishdagi nosozliklar ataylab hosil qilindi.
+
+---
+
+## Arxiv — 1.19.8 dagi natijalar
+
+Quyidagi eski olti xato yuqoridagi yangi beshta holatga qo‘shilmaydi.
+
 # Tasma — kengaytirilgan sinov natijalari
 
 **2026-12-29 · `codex/tests` · [`dbe4b49138d8d50b1e4393a1092eeb02eac7053c`](https://github.com/okebrat/Tasma/commit/dbe4b49138d8d50b1e4393a1092eeb02eac7053c)**
