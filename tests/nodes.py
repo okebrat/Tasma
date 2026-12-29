@@ -208,7 +208,7 @@ def main():
         gap, low_, went = fq.evaluate("() => __gap"), fq.evaluate("() => __min"), fq.evaluate(TIME) - at
         check("sekinlashgan serverdan %d soniyada boshqasiga o‘tdi" % took, left, hosts(q))
         check("film bir lahza ham to‘xtamadi (eng kam zaxira %.0f s)" % low_, not gap and low_ > 2 and went > time.time() - t0 - 2, (gap, low_, went, time.time() - t0))
-        moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 1]
+        moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 5]          # o'tishdan oldin ikkala server 4 soniyagacha birga o'lchanadi
         check("keyingi bo‘laklar faqat yangi serverdan", len(moved) > 2 and {x[2] for x in moved} == {away}, moved)
         check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 30), node(home))
         n_, fn = viewer()
