@@ -1,12 +1,15 @@
 # O'zgarishlar
 
-## 1.19.11
+## 1.19.12
 
 - Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi. Eski faylning yarim qolgan ishi diskda qolib ketmaydi
 - Havoladan yuklashda sayt so'ralgan joydan boshqa bo'lakni bersa, u qo'shilmaydi, fayl boshidan olinadi
 - Video oynasida bir nechta narsa birga saqlanganda bittasi noto'g'ri bo'lsa, hech biri o'zgarmaydi (subtitr, intro, ovoz, sifatlar)
 - Import ro'yxatida takror kelgan fayl bir marta olinadi. Qism raqami avtomatik qo'yilganda 9999 dan oshmaydi
 - Zaxiradagi panel serveriga keraksiz tomoshabin yig'ilib qolmaydi: interneti bir zum sustlashgan tomoshabin boshqa serverga ketmaydi (ikkala server bir vaqtda solishtiriladi), zaxiraga faqat farq juda katta bo'lsa o'tiladi, asosiy server tiklangach player o'zi qaytadi
+
+## 1.19.11
+
 - Bazaning kunlik zaxirasi node'larda saqlanadi: nomlar, seriallar, subtitrlar, rasmlar, sozlamalar, statistika. Videolarning o'zi kirmaydi. Har serverda bitta nusxa turadi: yangisi to'liq kelib tekshirilgach, eskisini almashtiradi. Holati va "Hozir olish" tugmasi Sozlamalarda
 - Panel serveri butunlay yo'qolsa: yangi serverda `tasma restore NODE_IP`. Fayli yo'qolgan video qayta yuklansa, saytdagi havolasi o'zgarmaydi
 
