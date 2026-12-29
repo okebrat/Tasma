@@ -194,7 +194,9 @@ def attempt(con, row):
             raise OSError("fayl o'zgargan")
         if r.status not in (200, 206):
             raise Refused({401: "Bu havola parol so‘rayapti.", 403: "Sayt faylni bermadi (403): havola eskirgan yoki yopiq bo‘lishi mumkin.",
-                           404: "Havola bo‘yicha fayl topilmadi (404)."}.get(r.status, "Sayt faylni bermadi: HTTP %d." % r.status))
+                           404: "Havola bo‘yicha fayl topilmadi (404).",
+                           400: "Sayt bu havolani qabul qilmadi (400): u vaqtinchalik yoki faqat olingan qurilmada ishlaydigan bo‘lishi mumkin.",
+                           410: "Havola muddati tugagan yoki fayl saytdan o‘chirilgan (410)."}.get(r.status, "Sayt faylni bermadi: HTTP %d." % r.status))
         if r.status == 200:
             have = 0
         length = int(r.headers.get("Content-Length") or 0)

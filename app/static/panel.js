@@ -218,9 +218,11 @@
     var live = ups.map(function (u) { return u.id; }), own = ups.filter(function (u) { return !u.series && !u.replace; });
     var parts = S.videos.filter(function (v) { return seriesOf(v.id); }).length;
     var list = S.videos.filter(function (v) { return !seriesOf(v.id) && !(v.status === "uploading" && live.indexOf(v.id) >= 0); });
+    var stuck = list.filter(isStuck);
     return [el("div", { className: "top" }, el("h1", {}, "Videolar"),
         el("div", {}, btn("Serverdan", openImport), btn("Havoladan", function () { linkSheet(null); }), btn("Video yuklash", function () { choose(); }, "main"))),
       parts ? el("p", { className: "small mute" }, "Serial qismlari ", el("a", { href: "#seriallar" }, "Seriallar"), " bo‘limida turadi: " + parts + " ta.") : null,
+      stuck.length ? el("div", { className: "btns stuck" }, btn("Xato bilan to‘xtaganlarni o‘chirish (" + stuck.length + ")", function () { cleanSheet(stuck); }, "danger")) : null,
       !list.length && !own.length
         ? el("div", { className: "empty" }, el("h2", {}, parts ? "Alohida video yo‘q" : "Birinchi videoni yuklang"),
             el("p", { className: "mute" }, "MP4, MKV, AVI, MOV, TS va boshqa formatlar bo‘ladi. Sifatlar va ovoz tillari o‘zi ajratiladi."))
@@ -569,6 +571,24 @@
       }, "danger"))
     ]);
     sheetSync = sync; sync();
+  }
+  // Hech qachon ochilmagan va xato bilan to'xtagan yozuvlar. Ishlayotgan yoki ochiq videolar bu yerga tushmaydi
+  function isStuck(v) { return v.status === "error" && !v.playable && !swapping(v); }
+  function cleanSheet(list) {
+    var picked = {};
+    list.forEach(function (v) { picked[v.id] = v.refetch && !/to‘xtatildi/.test(v.error || ""); });       // havolasi ishlamaganlari oldindan belgilanadi
+    show("Xato bilan to‘xtaganlar", [el("section", {}, el("p", { className: "small mute" }, "Belgilanganlari ro‘yxatdan butunlay o‘chadi, serverdagi chala fayli ham. Ochiq videolarga tegilmaydi."),
+      list.map(function (v) {
+        return el("label", { className: "pick" }, el("input", { type: "checkbox", checked: picked[v.id], on: { change: function () { picked[v.id] = this.checked; } } }),
+          el("span", {}, v.title, el("small", { className: "err why" }, v.error || "")));
+      }), el("div", { className: "btns" }, btn("Tanlanganlarni o‘chirish", async function () {
+        var go = list.filter(function (v) { var x = byId(S.videos, v.id); return picked[v.id] && x && isStuck(x); }), n = 0, wrong = "";
+        if (!go.length) return toast("Hech narsa belgilanmagan.");
+        if (!confirm(go.length + " ta yozuv o‘chirilsinmi? Buni qaytarib bo‘lmaydi.")) return;
+        this.disabled = true;
+        for (var i = 0; i < go.length; i++) try { await api("DELETE", "/api/videos/" + go[i].id); n++; } catch (e) { wrong = e.message; }
+        toast(n + " ta yozuv o‘chirildi" + (wrong ? ". " + wrong : "")); sheet.close(); load().catch(quiet);
+      }, "danger"), btn("Bekor qilish", function () { sheet.close(); })))]);
   }
   function pickVideos(sid) {
     var picked = {}, bare = function (t) { return t.toLowerCase().replace(/[^a-z0-9а-яёўқғҳ]+/g, ""); }, name = bare(byId(S.series, sid).title);

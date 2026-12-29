@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.15.1
+
+- "Videolar"da xato bilan to'xtagan yozuvlarni birdaniga o'chirish tugmasi: ro'yxatdan keraklisini belgilaysiz, ochiq videolarga tegilmaydi
+- Havoladan yuklashda 400 va 410 xatolari tushunarli yoziladi
+
 ## 1.15.0
 
 - "Serverlar"da server ustiga bossangiz, undagi hamma video ko'rinadi: ko'chirilayotgani foizi bilan, navbatdagisi, xatosi, to'xtatilgani va tayyori. Shu yerda bittasini yoki hammasini to'xtatib, qayta yoqsa bo'ladi
