@@ -816,9 +816,34 @@
       el("div", { id: "found", "data-page": "seriallar", style: S.series.length > 1 ? "" : "margin-top:18px" }, S.series.length ? foundSeries() : null),
       !S.series.length && el("p", { className: "mute", style: "padding:14px 0" }, "Serial yarating va qismlarini yuklang. Hammasi bitta havolada, bitta playerda ochiladi.")];
   }
+  function seriesPic(s) {                                     // umumiy rasmi, bo'lmasa birinchi qismniki
+    var first = s.poster ? null : s.episodes.map(function (e) { return byId(S.videos, e.video_id); }).filter(function (v) { return v && v.poster; })[0];
+    return s.poster || (first ? first.poster : "");
+  }
+  function seriesCover(id) {                                  // faqat shu bo'lim yangilanadi: oynadagi saqlanmagan o'zgarishlar yo'qolmaydi
+    var box = el("section", { id: "cover" }), input = el("input", { type: "file", accept: "image/*", hidden: true });
+    function save(p, text) { act(p, text).then(paint).catch(quiet); }
+    input.addEventListener("change", function () {
+      var f = input.files[0];
+      if (f) save(shrink(f).then(function (b) { return api("PUT", "/api/series/" + id + "/cover", b); }), "Rasm saqlandi");
+      input.value = "";
+    });
+    function paint() {
+      var s = byId(S.series, id), src = s && s.poster, pic = el("div", { className: "cover" });
+      if (!s) return;
+      if (src) pic.style.backgroundImage = "url('" + src + "')";
+      box.replaceChildren(el("h2", {}, "Serial rasmi"), el("div", { className: "sidepic" }, src ? pic : null, el("div", {},
+        el("p", { className: "small mute" }, s.poster ? "Playerda serialning hamma qismida shu rasm ko‘rinadi. Alohida rasm yuklangan qismda o‘ziniki qoladi."
+          : "Umumiy rasm yuklasangiz, playerda serialning hamma qismida o‘sha ko‘rinadi. Hozir har bir qismning o‘z rasmi chiqadi."),
+        input, el("div", { className: "btns" }, btn(s.poster ? "Boshqa rasm yuklash" : "Rasm yuklash", function () { input.click(); }),
+          s.poster && btn("Rasmni olib tashlash", function () { save(api("DELETE", "/api/series/" + id + "/cover"), "Rasm olib tashlandi"); })))));
+    }
+    paint();
+    return box;
+  }
   function seriesRow(s, hits, q) {
-    var first = s.episodes.map(function (e) { return byId(S.videos, e.video_id); }).filter(function (v) { return v && v.poster; })[0], pic = el("div", { className: "pic" });
-    if (first) pic.style.backgroundImage = "url('" + first.poster + "')";
+    var src = seriesPic(s), pic = el("div", { className: "pic" });
+    if (src) pic.style.backgroundImage = "url('" + src + "')";
     var seasons = {}; s.episodes.forEach(function (e) { seasons[e.season] = 1; });
     var item = el("button", { type: "button", className: "item", on: { click: function () { openSeries(s.id, ""); } } }, pic, el("b", {}, s.title),
       el("span", { className: "small mute" }, s.episodes.length ? Object.keys(seasons).length + " fasl, " + s.episodes.length + " qism" : "Hali qism yo‘q"),
@@ -932,6 +957,7 @@
     }
     show(s.title, [
       s.episodes.length ? codeBox("Saytga qo‘yish kodi", frame("/s/" + id), embedHint("Barcha qismlar shu bitta havolada. Tayyor bo‘lgan qismlar o‘zi qo‘shiladi.")) : null,
+      seriesCover(id),
       el("section", {}, el("h2", {}, "Qismlar"),
         el("div", { className: "btns" }, btn("Qismlarni yuklash", function () { choose(id); }, "main"),
           btn("Yuklanganlardan tanlash", leave(function () { pickVideos(id); })), btn("Serverdan", leave(function () { importSheet(id); })), btn("Havoladan", leave(function () { linkSheet(id); }))),
@@ -939,6 +965,7 @@
       had ? el("section", {}, el("h2", {}, "Statistika"), figures("s:" + id), charts("s:" + id)) : null,
       s.episodes.some(function (e) { return (byId(S.videos, e.video_id) || {}).playable; }) ? el("section", {}, el("h2", {}, "Ko‘rib chiqish"), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, "Nomi"), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),
+      s.poster ? codeBox("Rasm havolasi", publicUrl("/s/" + id + ".jpg"), "Rasmni saytingizda ko‘rsatish uchun. Almashtirsangiz ham havola o‘zgarmaydi.") : null,
       el("div", { className: "btns" }, btn("Serialni o‘chirish", function () {
         if (confirm("“" + s.title + "” seriali o‘chirilsinmi? Videolarning o‘zi “Videolar” bo‘limida qoladi."))
           act(api("DELETE", "/api/series/" + id), "Serial o‘chirildi").then(function () { sheet.close(); }).catch(quiet);
@@ -1573,7 +1600,10 @@
     return api("GET", "/api/state", undefined, 15000).then(function (d) {
       if (!d.videos) throw new Error("Javob to‘liq kelmadi.");   // aloqa javob o'rtasida uzilgan
       d.disk.free = Math.round(d.disk.free / 1e8) * 1e8;       // mayda o'zgarishda qayta chizilmasin
-      if (S) d.videos.forEach(function (v) { var o = byId(S.videos, v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
+      // Rasm manzilidagi muddat har safar yangilanadi. Rasmning o'zi almashmagan bo'lsa, eski manzil qoladi: qayta yuklanmaydi va miltillamaydi
+      if (S) [[S.videos, d.videos], [S.series, d.series]].forEach(function (p) {
+        p[1].forEach(function (v) { var o = byId(p[0], v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
+      });
       delete d.live;                                          // jonli raqamlar /api/stats dan olinadi
       S = d; vids = {}; homes = {};
       S.videos.forEach(function (v) { vids[v.id] = v; });

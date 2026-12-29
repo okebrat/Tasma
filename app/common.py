@@ -79,6 +79,7 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("videos", "codec", "TEXT NOT NULL DEFAULT ''"),        # yuklangan fayl tasvirining kodeki: h264, hevc, ...
            ("videos", "top", "INTEGER NOT NULL DEFAULT 0"),        # uning o'z sifati (1080, 720, ...): 0 hali noma'lum, -1 aniqlab bo'lmadi
            ("videos", "replaces", "TEXT NOT NULL DEFAULT ''"),     # shu videoning yangi fayli: tayyor bo'lgach, uning o'rnini egallaydi
+           ("series", "cover", "INTEGER NOT NULL DEFAULT 0"),      # serialning umumiy rasmi yuklangan vaqt, 0 = yo'q
            ("videos", "hold", "INTEGER NOT NULL DEFAULT 0")]       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
 
 DEFAULTS = {
@@ -193,6 +194,11 @@ def hls_base(vid, ver, hours, who="0", secret=None):
     exp = (int(time.time()) // 300 + 1) * 300 + int(hours * 3600)
     name = "%s.%d" % (vid, ver)
     return "/hls/%s/%d/%s/%s" % (link_hash(name, exp, who, secret), exp, who, name)
+
+
+def series_poster(s, hours, who="0"):
+    """Serialga yuklangan umumiy rasm (hls/<serial>/cover.jpg), yuklanmagan bo'lsa, bo'sh matn."""
+    return "%s/cover.jpg?v=1-%d" % (hls_base(s["id"], 1, hours, who), s["cover"]) if s["cover"] else ""
 
 
 def poster_path(r, hours, who="0"):

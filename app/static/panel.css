@@ -185,3 +185,5 @@ body.stale{padding-top:var(--linkh)}.stale .find,.stale #sheetbody .bar{top:var(
 .steps .done:before{content:"✓";background:var(--audio);border-color:var(--audio);color:var(--sheet)}.steps .done:after{background:var(--audio)!important}
 .steps .now:before{border:5px solid var(--video)}.steps .bad:before{content:"!";background:var(--bad);border-color:var(--bad);color:var(--sheet)}.steps .lane{margin:2px 0}
 .stale .steps .now:before{border-color:var(--mute)}
+
+.sidepic{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-start}.sidepic .cover{flex:0 0 190px;max-width:190px}.sidepic>div:last-child{flex:1 1 220px;display:grid;gap:10px}

@@ -61,8 +61,8 @@ jobs:
             [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]'
       - name: Yangilash ketayotgan konvertatsiyani uzmaydi
         run: |
-          docker exec server tasma logs | grep -q "faqat bo'laklandi" || { echo "::error::mp4 qism qayta kodlandi"; exit 1; }
-          docker exec server tasma logs | grep -q "Asl sifatda ochildi" || { echo "::error::film darhol ochilmadi"; exit 1; }
+          docker exec server journalctl -u tasma-worker --no-pager | grep "faqat bo'laklandi" >/dev/null || { echo "::error::mp4 qism qayta kodlandi"; exit 1; }
+          docker exec server journalctl -u tasma-worker --no-pager | grep "Asl sifatda ochildi" >/dev/null || { echo "::error::film darhol ochilmadi"; exit 1; }
           docker exec server perl -e 'our %nrconf; do "/etc/needrestart/conf.d/tasma.conf"; die $@ if $@; my ($k) = keys %{$nrconf{override_rc}}; die unless "tasma-worker.service" =~ $k and "tasma-web.service" !~ $k'
           if docker exec server tasma logs | grep "Control server error"; then exit 1; fi
           docker cp . server:/root/yangi

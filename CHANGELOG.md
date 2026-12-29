@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.17.3
+
+- Serialga umumiy rasm yuklash: playerda serialning hamma qismida shu ko'rinadi. Alohida rasm yuklangan qismda o'ziniki qoladi, umumiy rasm yuklanmasa, har bir qismning o'z rasmi chiqaveradi
+- Serial rasmining doimiy havolasi: `/s/<serial>.jpg`
+
 ## 1.17.2
 
 - Yangilash tayyorlanayotgan videoni uzib qo'yishi mumkin bo'lgan ikki holat yopildi. Ishlab turgan konvertorga endi umuman tegilmaydi: u ishini tugatib, yangi versiyaga o'zi o'tadi. Yangilash oxiridagi tekshiruv ham bu paytda ffmpeg ishga tushirmaydi, xotirani talashmaydi

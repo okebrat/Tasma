@@ -187,7 +187,7 @@ def state():
         eps.setdefault(e["series_id"], []).append(
             {k: e[k] for k in ("video_id", "season", "episode", "title")})
     for s in g.db.execute("SELECT * FROM series ORDER BY created DESC"):
-        series.append({"id": s["id"], "title": s["title"], "created": s["created"], "episodes": eps.get(s["id"], [])})
+        series.append({"id": s["id"], "title": s["title"], "created": s["created"], "poster": c.series_poster(s, hours), "episodes": eps.get(s["id"], [])})
     domains = [r["domain"] for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")]
     st = c.get_settings(g.db)
     st.pop("password")
@@ -438,8 +438,17 @@ def video_cover(vid):
         except FileNotFoundError:
             pass
         return jsonify(video_json(video_row(vid)))
+    error = save_picture(path)
+    if error:
+        return bad(error)
+    g.db.execute("UPDATE videos SET cover=? WHERE id=?", (max(int(time.time()), row["cover"] + 1), vid))
+    return jsonify(video_json(video_row(vid)))
+
+
+def save_picture(path):
+    """So'rovdagi rasmni tekshirib, path ga JPEG qilib yozadi. Xato bo'lsa, sababini qaytaradi."""
     if not 0 < (request.content_length or 0) <= 8 << 20:
-        return bad("Rasm hajmi 8 MB dan oshmasin.")
+        return "Rasm hajmi 8 MB dan oshmasin."
     data, tmp = request.get_data(), path + ".%s.new" % secrets.token_hex(4)
     try:
         ok = data[:3] == b"\xff\xd8\xff" and not subprocess.run(
@@ -447,15 +456,31 @@ def video_cover(vid):
              "-map_metadata", "-1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", "-f", "mjpeg", tmp],
             input=data, capture_output=True, timeout=30).returncode and os.path.getsize(tmp) > 0
         if not ok:
-            return bad("Bu rasm ochilmadi. JPG yoki PNG rasm tanlang.")
+            return "Bu rasm ochilmadi. JPG yoki PNG rasm tanlang."
         os.replace(tmp, path)
     except (OSError, subprocess.TimeoutExpired):
-        return bad("Rasm saqlanmadi. Diskda joy borligini tekshirib, qayta urining.")
+        return "Rasm saqlanmadi. Diskda joy borligini tekshirib, qayta urining."
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    g.db.execute("UPDATE videos SET cover=? WHERE id=?", (max(int(time.time()), row["cover"] + 1), vid))
-    return jsonify(video_json(video_row(vid)))
+    return ""
+
+
+@app.route("/api/series/<sid>/cover", methods=["PUT", "DELETE"])
+@admin_api
+def series_cover(sid):
+    """Serialning umumiy rasmi: panel ro'yxatida va serial playerida, hamma qismda ko'rinadi."""
+    row, folder = series_row(sid), os.path.join(c.HLS, sid)
+    if request.method == "DELETE":
+        g.db.execute("UPDATE series SET cover=0 WHERE id=?", (sid,))
+        shutil.rmtree(folder, ignore_errors=True)
+        return jsonify(ok=True)
+    os.makedirs(folder, exist_ok=True)
+    error = save_picture(os.path.join(folder, "cover.jpg"))
+    if error:
+        return bad(error)
+    g.db.execute("UPDATE series SET cover=? WHERE id=?", (max(int(time.time()), row["cover"] + 1), sid))
+    return jsonify(ok=True)
 
 
 @app.route("/api/videos/<vid>/retry", methods=["POST"])
@@ -598,6 +623,7 @@ def series_edit(sid):
     if request.method == "DELETE":  # videolarning o'zi qoladi
         g.db.execute("DELETE FROM series WHERE id=?", (sid,))
         g.db.execute("DELETE FROM stats_video WHERE vid=?", ("s:" + sid,))
+        shutil.rmtree(os.path.join(c.HLS, sid), ignore_errors=True)
         return jsonify(ok=True)
     d = body()
     if "title" in d:
@@ -1283,9 +1309,12 @@ def play(kind, ident, vid):
     tail, hevc = "?v=%d-%s" % (r["version"], cluster.rev(r)), c.original(r["hevc"])
     if hevc:                                      # player buni faqat qurilma ocha olsa tanlaydi
         hevc["src"] = base + "/hevc.m3u8" + tail
+    poster = c.poster_path(r, hours, who)
+    if kind == "s" and not r["cover"]:             # umumiy rasm hamma qismda; alohida rasm yuklangan qismda o'ziniki qoladi
+        poster = c.series_poster(g.db.execute("SELECT * FROM series WHERE id=?", (ident,)).fetchone(), hours, who) or poster
     resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc,
                    node=server["id"] if server else "main", more=more,
-                   poster=c.poster_path(r, hours, who), audio=audio, partial=r["partial"] == 1, ttl=hours * 3600,
+                   poster=poster, audio=audio, partial=r["partial"] == 1, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -1316,18 +1345,36 @@ def direct_m3u8(vid):
     return resp
 
 
+@app.route("/s/<sid>.jpg")
+def direct_series_poster(sid):
+    """Serialning umumiy rasmi, yuklanmagan bo'lsa, birinchi qismniki."""
+    s = g.db.execute("SELECT * FROM series WHERE id=?", (sid,)).fetchone()
+    first = s and g.db.execute("SELECT v.id FROM episodes e JOIN videos v ON v.id=e.video_id WHERE e.series_id=? AND v.version>0 "
+                               "ORDER BY e.season, e.episode LIMIT 1", (sid,)).fetchone()
+    return send_poster(s and (c.series_poster(s, c.get_settings(g.db)["link_hours"]) or first and poster_of(first["id"])))
+
+
 @app.route("/v/<vid>.jpg")
 def direct_poster(vid):
-    """O'z playeri bor saytlar uchun doimiy rasm manzili. Begona sayt uni o'zida ko'rsata olmaydi."""
+    """O'z playeri bor saytlar uchun doimiy rasm manzili."""
+    return send_poster(poster_of(vid))
+
+
+def poster_of(vid):
+    r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
+    return c.poster_path(r, c.get_settings(g.db)["link_hours"]) if r and r["version"] else ""
+
+
+def send_poster(path):
+    """Imzolangan rasmga yo'naltiradi. Begona sayt uni o'zida ko'rsata olmaydi."""
     origin = request.headers.get("Origin") or request.headers.get("Referer")
     if origin and not is_admin():
         host = host_of(origin)
         if not (host == own_host() or c.host_allowed(g.db, host)):
             return bad("Bu domenga ruxsat berilmagan.", 403)
-    r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
-    if not r or not r["version"]:
+    if not path:
         abort(404)
-    resp = redirect(c.poster_path(r, c.get_settings(g.db)["link_hours"]))
+    resp = redirect(path)
     resp.headers["Vary"] = "Origin, Referer"
     resp.headers["Cache-Control"] = "private, max-age=300"
     return resp
