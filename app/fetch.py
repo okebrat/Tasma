@@ -189,6 +189,11 @@ def attempt(con, row):
     with conn:
         if r.status in (408, 425, 429) or r.status >= 500:
             raise OSError("HTTP %d" % r.status)
+        # Bo'lak aynan so'ralgan joydan boshlansin: boshqa joydan kelgani qo'shilsa, hajmi to'g'ri, ichi buzilgan fayl chiqadi
+        part = re.match(r"bytes\s+(\d+)-", r.headers.get("Content-Range") or "", re.I)
+        if r.status == 206 and (int(part.group(1)) if part else 0) != have:
+            con.execute("UPDATE videos SET received=0, size=0 WHERE id=?", (vid,))
+            raise OSError("sayt boshqa bo'lakni berdi")
         if r.status == 416 or (r.status == 206 and row["size"] and not (r.headers.get("Content-Range") or "").endswith("/%d" % row["size"])):
             con.execute("UPDATE videos SET received=0, size=0 WHERE id=?", (vid,))    # fayl o'zgargan: boshidan
             raise OSError("fayl o'zgargan")

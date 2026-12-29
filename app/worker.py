@@ -899,33 +899,61 @@ TAKEN = ("filename", "size", "received", "status", "progress", "eta", "error", "
          "hevc", "codec", "top", "partial", "qualities", "keep", "queued", "url", "tries", "local", "looked", "chapters", "frame")
 
 
+waiting = {}               # almashtirib bo'lmagan yangi fayl -> qachon qayta uriniladi
+
+
 def swap(con):
     """Almashtirish uchun yuklangan fayl ochilgan bo'lsa, eskisining o'rnini egallaydi.
 
-    Havola, nom, rasm, hudud, statistika va serialdagi o'rni eskisiniki bo'lib qoladi. Yarmida uzilsa, keyingi safar davom etadi.
+    Havola, nom, rasm, hudud, statistika va serialdagi o'rni eskisiniki bo'lib qoladi. Xato chiqsa, eskisi to'liq joyiga
+    qaytadi. Server shu lahzada o'chsa, keyingi safar davom etadi: hamma qadamni takrorlasa bo'ladi.
     """
     for new in con.execute("SELECT * FROM videos WHERE replaces<>'' AND version>0").fetchall():
-        old = con.execute("SELECT * FROM videos WHERE id=?", (new["replaces"],)).fetchone()
-        src, folder = c.source_path(new["id"]), os.path.join(c.HLS, new["id"])
+        if waiting.get(new["id"], 0) > time.time():
+            continue
+        try:
+            swap_one(con, new)
+        except OSError as e:
+            waiting[new["id"]] = time.time() + 60
+            print("Fayl almashtirilmadi, eskisi joyida qoldi, bir daqiqadan keyin qayta uriniladi:", new["replaces"], e, flush=True)
+
+
+def swap_one(con, new):
+    old = con.execute("SELECT * FROM videos WHERE id=?", (new["replaces"],)).fetchone()
+    src, folder, gained = c.source_path(new["id"]), os.path.join(c.HLS, new["id"]), c.meta_path(new["id"])
+    texts, undo, junk = [], [], []                             # undo: teskari qadamlar; junk: yangisi o'tgach o'chadiganlar
+    try:
         if old:
-            target, final = c.source_path(old["id"]), os.path.join(c.HLS, old["id"])
-            if os.path.exists(src):
-                os.replace(src, target)
-            elif os.path.exists(target) and os.path.getsize(target) != new["size"]:
-                os.remove(target)
+            target, final, meta = c.source_path(old["id"]), os.path.join(c.HLS, old["id"]), c.meta_path(old["id"])
+            junk += [final + ".old.tmp", target + ".old"]
             if os.path.exists(folder):
                 cover = os.path.join(final, "cover.jpg")
                 if os.path.exists(cover):
                     shutil.copy2(cover, os.path.join(folder, "cover.jpg"))
-                shutil.rmtree(final, ignore_errors=True)
+                if os.path.exists(final):
+                    shutil.rmtree(final + ".old.tmp", ignore_errors=True)
+                    os.rename(final, final + ".old.tmp")
+                    undo.append(lambda: os.rename(final + ".old.tmp", final))
                 os.rename(folder, final)
-            os.makedirs(c.meta_path(old["id"]), exist_ok=True)
-            for name in os.listdir(c.meta_path(new["id"])) if os.path.isdir(c.meta_path(new["id"])) else []:
-                os.replace(c.meta_path(new["id"], name), c.meta_path(old["id"], name))
+                undo.append(lambda: os.rename(final, folder))
+            os.makedirs(meta, exist_ok=True)
+            before = {}
+            undo.append(lambda: put_back(meta, before))
+            for name in os.listdir(gained) if os.path.isdir(gained) else []:
+                before[name] = grab(os.path.join(meta, name))
+                shutil.copy2(os.path.join(gained, name), os.path.join(meta, name))
             for kind in intro.WHERE:                          # yangi faylning ovoz izi boshidan olinadi
-                drop(c.meta_path(old["id"], kind))
-        elif os.path.exists(src):                     # eski video shu orada o'chirilgan
-            os.remove(src)
+                before.setdefault(kind, grab(os.path.join(meta, kind)))
+                drop(os.path.join(meta, kind))
+            here = os.path.exists(src)
+            if os.path.exists(target) and (here or os.path.getsize(target) != new["size"]):
+                os.replace(target, target + ".old")
+                undo.append(lambda: os.replace(target + ".old", target))
+            if here:
+                os.replace(src, target)
+                undo.append(lambda: os.replace(target, src))
+        else:                                                 # eski video shu orada o'chirilgan
+            junk.append(src)
         con.execute("BEGIN IMMEDIATE")
         if old:
             now = con.execute("SELECT subs, skips FROM videos WHERE id=?", (old["id"],)).fetchone() or old
@@ -936,13 +964,35 @@ def swap(con):
                         (json.dumps(texts, ensure_ascii=False), json.dumps(skips), *[new[k] for k in TAKEN], old["id"]))
         con.execute("DELETE FROM videos WHERE id=?", (new["id"],))
         con.execute("COMMIT")
-        if old:
-            keep = {"%d.%s" % (s["n"], x) for s in texts for x in ("vtt", "json", "bin")} | set(intro.WHERE)
-            for name in set(os.listdir(c.meta_path(old["id"]))) - keep:
-                drop(c.meta_path(old["id"], name))
-        shutil.rmtree(folder, ignore_errors=True)
-        shutil.rmtree(c.meta_path(new["id"]), ignore_errors=True)
-        print("Fayl almashtirildi", new["replaces"], new["filename"], flush=True)
+    except BaseException:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        for step in reversed(undo):
+            step()
+        raise
+    for path in junk + [folder, gained]:
+        shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else drop(path)
+    if old:
+        keep = {"%d.%s" % (s["n"], x) for s in texts for x in ("vtt", "json", "bin")} | set(intro.WHERE)
+        for name in set(os.listdir(meta)) - keep:
+            drop(os.path.join(meta, name))
+    print("Fayl almashtirildi", new["replaces"], new["filename"], flush=True)
+
+
+def grab(path):
+    """Kichik faylning ichi, bo'lmasa None."""
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            return f.read()
+
+
+def put_back(folder, files):
+    for name, data in files.items():
+        if data is None:
+            drop(os.path.join(folder, name))
+        else:
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(data)
 
 
 def drop(path):
@@ -1478,6 +1528,8 @@ def main():
             os.rename(os.path.join(c.HLS, name), os.path.join(c.HLS, name[:-8]))
         elif name.endswith(".tmp"):
             shutil.rmtree(os.path.join(c.HLS, name), ignore_errors=True)
+    for path in [os.path.join(c.UPLOADS, x) for x in os.listdir(c.UPLOADS) if x.endswith(".old")]:       # almashtirish yarmida server o'chgan
+        os.remove(path) if os.path.exists(path[:-4]) else os.replace(path, path[:-4])
     for name in os.listdir(c.META):
         if name.endswith(".tmp"):
             shutil.rmtree(c.meta_path(name), ignore_errors=True)
