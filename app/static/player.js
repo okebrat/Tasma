@@ -204,7 +204,7 @@
         if (v < needed() * 1.5) stay = Math.min(1200, stay * 2);
         else { move(d, false); tryAt = Date.now(); }
       });
-    }).catch(function () { trying = false; });
+    }).catch(function () { trying = false; homeAt = Date.now() + 30000 * (1 + Math.random()); });      // hali yonib ulgurmagan: tezroq qayta so'raladi
     return true;
   }
   function later(same) { gap = same ? Math.min(300, gap ? gap * 2 : 40) : 30; tryAt = Date.now(); }

@@ -339,9 +339,12 @@ def main():
         check("node’lar uzildi: zaxiradagi panel serveri ko‘rsatyapti", wait(lambda: last() not in NAMES.values() and last(), 90), last())
         [sh(k, "systemctl start nginx tasma-node") for k in NAMES]
         wait(lambda: all(node(k)["online"] for k in NAMES), 60)
-        was = fe.evaluate(TIME)
+        ready = [sh(k, "tasma test", False).returncode for k in NAMES]
+        was, t_ = fe.evaluate(TIME), fe.evaluate("() => performance.now()")
         fe.evaluate("() => { const n = Date.now; Date.now = () => n() + 400000 }")
-        check("node’lar qaytdi: tomoshabin ham paneldan node’ga qaytdi", wait(lambda: last() in NAMES.values(), 90), (last(), fe.evaluate(TIME), was))
+        check("node’lar qaytdi: tomoshabin ham paneldan node’ga qaytdi", wait(lambda: last() in NAMES.values(), 120), (last(), fe.evaluate(TIME), was, ready))
+        print("  so‘rovlar:", *fe.evaluate("""t => performance.getEntriesByType('resource').filter(e => /\\.ts|play\\/v/.test(e.name) && e.responseEnd > t).slice(0, 40)
+            .map(e => { const u = new URL(e.name); return [+((e.startTime - t) / 1000).toFixed(1), u.host.split('.')[0], u.pathname.split('/').slice(-2).join('/'), e.responseStatus] })""", t_), sep="\n    ", flush=True)
         check("player xatosiz", not e.errs, e.errs)
         e.context.close()
         both = page.evaluate("""async () => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
