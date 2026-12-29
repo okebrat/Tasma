@@ -200,6 +200,14 @@ class Collector:
                 del self.people[key]
         return minute, hour
 
+    def give_back(self, minute, hour):
+        """take() olgan qism bazaga yozilmadi: hisoblagichlarga qaytadi."""
+        with self.lock:
+            self.minute = {"bytes": self.minute["bytes"] + minute["bytes"], "peak": max(self.minute["peak"], minute["peak"])}
+            for key, (b, n, v) in hour.items():
+                h = self._hour(key)
+                h[0], h[1], h[2] = h[0] + b, max(h[1], n), h[2] + v
+
 
 LIMIT_FILE = os.path.join(c.DATA, "limit.json")
 
@@ -238,7 +246,10 @@ def save(con, minute, hour, now):
                     "bytes=bytes+excluded.bytes, viewers=MAX(viewers,excluded.viewers), views=views+excluded.views",
                     [(vid, int(now) // 3600 * 3600, *h) for vid, h in hour.items() if vid in known and any(h)])
     con.execute("DELETE FROM stats_total WHERE t<?", (now - 40 * 86400,))
-    con.execute("DELETE FROM stats_video WHERE t<?", (now - 400 * 86400,))
+    old = (now - 400 * 86400,)                                 # eski tarix o'chadi, jami soni esa qoladi
+    con.execute("INSERT INTO stats_past(vid,bytes,views) SELECT vid, SUM(bytes), SUM(views) FROM stats_video WHERE t<? GROUP BY vid "
+                "ON CONFLICT(vid) DO UPDATE SET bytes=bytes+excluded.bytes, views=views+excluded.views", old)
+    con.execute("DELETE FROM stats_video WHERE t<?", old)
     con.execute("COMMIT")
 
 
@@ -324,10 +335,11 @@ def writer(col, stop):
             flushed = int(now) // 60
             try:
                 save(con, minute, hour, stamp)
-            except Exception as e:            # baza band bo'lsa, bir daqiqalik yozuv yo'qoladi, xizmat to'xtamaydi
+            except Exception as e:            # baza band bo'lsa, xizmat to'xtamaydi, yozuv esa keyingi daqiqaga qo'shiladi
                 print("Statistika saqlanmadi:", e, flush=True)
                 if con.in_transaction:
                     con.execute("ROLLBACK")
+                col.give_back(minute, hour)
         if last:
             return
 

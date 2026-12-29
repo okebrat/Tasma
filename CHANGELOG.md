@@ -1,5 +1,13 @@
 # O'zgarishlar
 
+## 1.19.10
+
+- Uzilgan yuklashni davom ettirishda faylning ichi ham solishtiriladi: hajmi bir xil boshqa fayl tanlansa, ikkisi aralashib ketmaydi. Telefon nomini almashtirgan o'sha fayl avvalgidek davom etadi
+- Oxirgi bo'lak kelgan lahzada server o'chsa, yuklash 100% da qotib qolmaydi. Oldin qotib qolganlari ham o'zi tayyorlashga o'tadi
+- Diskdagi joy oldindan hisoblanadi: boshqa yuklashlarning qolgani va tayyor nusxaga ketadigan joy bilan. Fayl sig'sa-yu, tayyorlashga yetmasa, yuklashdan oldin so'raladi
+- Tayyorlash paytida disk to'lsa, ish darhol to'xtaydi va sababi yoziladi. Ilgari bunda soatlab qayta kodlashga o'tib ketardi
+- Jami ko'rishlar 400 kundan keyin ham kamaymaydi, baza band bo'lgan daqiqadagi statistika ham yo'qolmaydi
+
 ## 1.19.9
 
 - Playerda videoning sifati bitta bo'lsa ham ko'rinadi (masalan, 720p HD)

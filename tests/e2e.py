@@ -7,6 +7,7 @@ FIRST_URL (masalan http://172.17.0.2) berilsa, server domeni avval shu manzildag
 film.test (ruxsatli) va evil.test (begona) saytlari 9000-portda ochiladi,
 serverning o'zi SERVER_IP manzilida (odatda 127.0.0.1).
 """
+import base64
 import functools
 import http.server
 import os
@@ -599,11 +600,12 @@ def main():
                     return [r.status, await r.json()]; };
                 const [, a] = await go('POST', '/api/videos', {filename: 'telefon.mp4', size: 900000, replace: id});
                 await go('PUT', '/api/videos/' + a.id + '/data?offset=0', new Blob([new Uint8Array(400000)]));
-                const b = await go('POST', '/api/videos', {filename: 'IMG_1.mp4', size: 900000, replace: id, resume: a.id});
+                const b = await go('POST', '/api/videos', {filename: 'IMG_1.mp4', size: 900000, replace: id, resume: a.id, compare: true});
+                const blind = await go('POST', '/api/videos', {filename: 'IMG_1.mp4', size: 900000, replace: id, resume: a.id});
                 const wrong = await go('POST', '/api/videos', {filename: 'IMG_1.mp4', size: 900001, replace: id, resume: a.id});
                 const old = await go('POST', '/api/videos/' + id + '/retry');
-                return [b[1].id === a.id, b[1].received, wrong[0], old[0]]; }""", h["id"])
-            check("to‘xtagan yuklash davom etadi, almashtirishda eskisi qayta tayyorlanmaydi", got == [True, 400000, 404, 400], got)
+                return [b[1].id === a.id, b[1].received, b[1].samples.length, blind[0], wrong[0], old[0]]; }""", h["id"])
+            check("to‘xtagan yuklash davom etadi, almashtirishda eskisi qayta tayyorlanmaydi", got == [True, 400000, 8, 409, 404, 400], got)
             # ---- fayl almashtiriladi: tomoshabin ko'rib turibdi, havola o'sha
             full.click("#big")
             wait(lambda: full.evaluate(TIME) > 1, 30)
@@ -623,6 +625,32 @@ def main():
                 if x.get("host"):
                     panel.evaluate("async u => { await fetch(u, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", "/api/videos/" + x["id"])
             files.shutdown()
+
+        # ---- davom ettirish: hajmi bir xil boshqa fayl aralashmaydi, telefon nomini almashtirgan o'sha fayl esa davom etadi
+        one, two = os.urandom(3000000), os.urandom(3000000)
+        for name, data in (("Yarim.mp4", one), ("Boshqa.mp4", two), ("IMG_7.mp4", one)):
+            with open(os.path.join(WORK, name), "wb") as f:
+                f.write(data)
+        half = panel.evaluate("""async text => { const H = {'X-Panel': '1'};
+            const a = await (await fetch('/api/videos', {method: 'POST', headers: {...H, 'Content-Type': 'application/json'}, body: JSON.stringify({filename: 'Yarim.mp4', size: 3000000})})).json();
+            await fetch('/api/videos/' + a.id + '/data?offset=0', {method: 'PUT', headers: H, body: Uint8Array.from(atob(text), c => c.charCodeAt(0))}); return a.id; }""",
+                              base64.b64encode(one[:1000000]).decode())
+        now_ = lambda: next(({"status": x["status"], "received": x["received"]} for x in panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") if x["id"] == half), {})
+        asked = []
+
+        def resume(name):
+            panel.goto(BASE + "/#videolar")
+            panel.reload()
+            panel.click(".item:has-text('Yarim')")
+            with panel.expect_file_chooser() as fc:
+                panel.click("text=Faylni tanlab davom ettirish")
+            fc.value.set_files(os.path.join(WORK, name))
+        panel.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+        resume("Boshqa.mp4")
+        check("hajmi bir xil boshqa fayl aralashmadi", wait(lambda: asked, 15) and "boshqa fayl" in asked[0] and now_() == {"status": "uploading", "received": 1000000}, (asked, now_()))
+        resume("IMG_7.mp4")
+        check("nomi almashgan o‘sha fayl davom etdi", wait(lambda: now_().get("received") == 3000000 and now_()["status"] != "uploading", 30), now_())
+        panel.evaluate("async id => { await fetch('/api/videos/' + id, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", half)
 
         # ---- subtitr, intro, qora hoshiya, asl faylning o'zi o'chishi
         panel.goto(BASE + "/#videolar")

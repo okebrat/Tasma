@@ -7,6 +7,15 @@ permissions:
 env:
   D: video.tasma.test
 jobs:
+  tez:
+    name: Tez sinovlar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get install -yq python3-flask >/dev/null
+      - name: Yuklash va statistika
+        run: python3 tests/regressions.py
   ornatish:
     name: Ubuntu ${{ matrix.os }}
     runs-on: ubuntu-24.04

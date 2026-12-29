@@ -26,7 +26,7 @@
           clearTimeout(watch);
           if (r.status < 500) link.alive = Date.now();
           if (r.status === 401) { location.reload(); throw new Error("Panelga qaytadan kiring."); }
-          if (!r.ok) throw Object.assign(new Error(d.error || "Server javob bermadi (" + r.status + ")."), { code: r.status });
+          if (!r.ok) throw Object.assign(new Error(d.error || "Server javob bermadi (" + r.status + ")."), { code: r.status, tight: !!d.tight });
           return d;
         });
       }, function () { clearTimeout(watch); throw new Error("Server bilan aloqa yo‘q. Internetni tekshiring."); });
@@ -110,8 +110,9 @@
       catch (e) {
         if (e.lost || e.other) {                               // fayl endi o'qilmaydi yoki boshqa oynada yuklanyapti: yozuv serverdagi holatiga qaytadi
           ups = ups.filter(function (x) { return x !== u; });
-          if (e.lost) dropFile(u.id);
-          if (!u.auto) toast(e.message);
+          if (e.lost || e.differs) dropFile(u.id);
+          if (e.differs && !u.auto) { if (confirm(e.message + " Boshidan yuklansinmi?")) addFiles([u.file], null, u.replace || u.id); }
+          else if (!u.auto) toast(e.message);
         } else if (!u.gone) { u.state = "fail"; u.error = e.message; u.net = !e.code; if (e.code === 404) u.id = u.resume = undefined; }      // serverdan o'chirilgan: keyingisi boshidan
       }
       redraw();
@@ -133,7 +134,19 @@
   addEventListener("offline", function () { unlinked({}); later(); ups.forEach(function (u) { if (u.state === "send" && u.x) u.x.abort(); }); });
   document.addEventListener("visibilitychange", comeback);
   async function send(u) {
-    var r = await api("POST", "/api/videos", { filename: u.file.name, size: u.file.size, series_id: u.series, replace: u.replace, resume: u.resume });
+    var ask = { filename: u.file.name, size: u.file.size, series_id: u.series, replace: u.replace, resume: u.resume, compare: true };
+    function begin() {
+      return api("POST", "/api/videos", ask).catch(function (e) {
+        if (!e.tight || ask.anyway) throw e;                   // faylning o'zi sig'adi, tayyorlashga joy yetmasligi mumkin
+        if (!confirm(e.message + " Baribir yuklansinmi?")) throw Object.assign(new Error("Yuklanmadi: diskda joy kam."), { other: true });
+        ask.anyway = true; return begin();
+      });
+    }
+    var r = await begin();
+    if (r.samples && r.samples.length && !await alike(u.file, r.samples)) {
+      if (u.resume) throw Object.assign(new Error("“" + u.file.name + "” boshqa fayl: hajmi bir xil, lekin ichi yarmida qolgan yuklashnikiga mos kelmadi."), { differs: true, other: true });
+      ask.fresh = true; r = await begin();                     // nomi va hajmi tasodifan bir xil: alohida yangi yuklash
+    }
     var at = r.received;
     if (u.gone) throw new Error("To‘xtatildi");
     u.id = r.id;
@@ -143,6 +156,16 @@
       if (!own) throw Object.assign(new Error("Bu fayl panelning boshqa oynasida yuklanyapti."), { other: true });
       return pour(u, at);
     });
+  }
+  // Serverdagi yarim faylning bir necha joyidan olingan namunalar shu fayldagi bilan bir xilmi
+  async function alike(file, samples) {
+    for (var i = 0; i < samples.length; i++) {
+      var want = atob(samples[i][1]), have;
+      try { have = new Uint8Array(await file.slice(samples[i][0], samples[i][0] + want.length).arrayBuffer()); } catch (e) { throw lostFile(); }
+      if (have.length !== want.length) return false;
+      for (var k = 0; k < want.length; k++) if (have[k] !== want.charCodeAt(k)) return false;
+    }
+    return true;
   }
   async function pour(u, at) {
     var tries = 0;

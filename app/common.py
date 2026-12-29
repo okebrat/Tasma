@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS checks(node TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS login_fails(ip TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS stats_total(
   t INTEGER PRIMARY KEY, bytes INTEGER NOT NULL, viewers INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stats_past(vid TEXT PRIMARY KEY, bytes INTEGER NOT NULL, views INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stats_video(
   vid TEXT NOT NULL, t INTEGER NOT NULL, bytes INTEGER NOT NULL,
   viewers INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(vid, t)) WITHOUT ROWID;
@@ -136,7 +137,23 @@ def init():
             except sqlite3.OperationalError as e:      # boshqa xizmat shu zahoti qo'shib ulgurgan
                 if "duplicate" not in str(e):
                     raise
+    unstick(con)
     con.close()
+
+
+def unstick(con):
+    """To'liq kelgan, lekin navbatga turmay qolgan yuklash (1.19.9 gacha aynan shu lahzada server o'chsa, shunday bo'lardi)."""
+    con.execute("UPDATE videos SET status='queued', queued=? WHERE status='uploading' AND size>0 AND received>=size", (time.time(),))
+
+
+def pending(con, but=""):
+    """(hali kelmagan qismlar, tayyorlashga ketadigan joy): ochiq turgan ishlarga kerak bo'ladigan baytlar.
+
+    Tayyor nusxa taxminan asl fayldek joy oladi, asl fayl esa ish tugagandan keyingina o'chadi.
+    """
+    rows = con.execute("SELECT status, size, received, progress FROM videos WHERE status IN ('uploading','fetching','queued','processing') AND id<>?", (but,)).fetchall()
+    return (sum(max(0, r["size"] - r["received"]) for r in rows if r["status"] in ("uploading", "fetching")),
+            int(sum(r["size"] * (1 - (r["progress"] or 0) if r["status"] == "processing" else 1) for r in rows)))
 
 
 def get_settings(con):

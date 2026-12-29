@@ -208,9 +208,9 @@ def attempt(con, row):
             learn_name(con, row, file_name(r.headers.get("Content-Disposition"), last))
         else:
             head = b""
-        room = shutil.disk_usage(c.DATA).free
+        room = shutil.disk_usage(c.DATA).free - c.pending(con, vid)[0]      # boshqa yuklashlarning qolgan qismi ham sig'ishi kerak
         if size and size - have + c.FREE_RESERVE > room:
-            raise Refused("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB." % (size / 1024 ** 3, room / 1024 ** 3))
+            raise Refused("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB." % (size / 1024 ** 3, max(0, room) / 1024 ** 3))
         began, mark, start = time.time(), 0.0, have
         with open(path, "r+b") as f:
             f.truncate(have)
