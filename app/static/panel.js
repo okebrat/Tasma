@@ -829,7 +829,7 @@
     } } });
   }
   function subsEditor(v) {
-    var list = v.subs.map(function (s) { return Object.assign({}, s); }), text = list.filter(function (s) { return !s.pic; }), pics = list.filter(function (s) { return s.pic; });
+    var list = v.subs.map(function (s) { return Object.assign({}, s); }), text = list.filter(function (s) { return !s.pic || s.ready; }), pics = list.filter(function (s) { return s.pic && !s.ready; });
     var file = subsPicker("/api/videos/" + v.id + "/subs", function () { openVideo(v.id); });
     var wrap = el("div", {}, text.map(function (s) {
       return el("div", { className: "aud subt" },
@@ -839,7 +839,7 @@
         } } }),
         el("input", { value: s.name, maxLength: 80, "aria-label": "Subtitr nomi", on: { input: function () { s.name = this.value; } } }),
         el("label", { className: "small shift" }, "Surish, soniya", el("input", { value: s.shift || 0, inputMode: "text", autocomplete: "off", "aria-label": s.name + ": necha soniya kech chiqsin", on: { input: function () { s.shift = this.value.replace(",", ".").trim() || 0; } } })),
-        el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !s.hidden, on: { change: function () { s.hidden = !this.checked; } } }), "Playerda ko‘rinsin"),
+        el("label", { className: "check small hid" }, el("input", { type: "checkbox", checked: !s.hidden, on: { change: function () { s.hidden = !this.checked; } } }), "Playerda ko‘rinsin" + (s.pic ? " (rasmli)" : "")),
         btn("O‘chirish", function () {
           if (confirm("“" + s.name + "” o‘chirilsinmi?" + (s.own ? "" : " U faylning ichidan olingan, qaytarish uchun uni .srt qilib yuklash kerak bo‘ladi.")))
             act(api("DELETE", "/api/videos/" + v.id + "/subs/" + s.n), "Subtitr o‘chirildi").then(function () { openVideo(v.id); }).catch(quiet);
@@ -848,7 +848,8 @@
     return el("section", { id: "vsubs" }, el("h2", {}, "Subtitrlar"),
       el("p", { className: "small mute" }, text.length ? "Tomoshabin playerdan tanlaydi yoki o‘chiradi. Chapdagi belgi qo‘yilgani boshidan yoqilgan bo‘ladi. Gapdan oldin yoki keyin chiqsa, suring: 1.5 kechroq, -1.5 ertaroq."
         : !v.looked && v.has_source ? "Fayl ichidagi subtitrlar tekshirilyapti." : "Fayl ichida matnli subtitr yo‘q. SRT, ASS yoki WebVTT faylni o‘zingiz qo‘shishingiz mumkin."),
-      pics.length ? el("p", { className: "small" }, "Faylda rasmli subtitr bor: " + pics.map(function (s) { return s.name + " (" + s.pic + ")"; }).join(", ") + ". U matnga aylanmaydi va playerda chiqmaydi. O‘rniga .srt fayl yuklang.") : null,
+      pics.length ? el("p", { className: "small" }, "Faylda rasmli subtitr bor: " + pics.map(function (s) { return s.name + " (" + s.pic + ")"; }).join(", ") + ". " + (pics.some(function (s) { return s.ready === undefined || s.ready === null; }) && v.has_source ? "Rasmlari ajratib olinyapti." : "Uni o‘qib bo‘lmadi va playerda chiqmaydi. O‘rniga .srt fayl yuklang.")) : null,
+      text.some(function (s) { return s.pic; }) ? el("p", { className: "small mute" }, "“Rasmli” belgisi borlari Blu-ray yoki DVD’dagidek rasm bo‘lib chiqadi. Televizorga uzatilganda va iPhone’ning to‘liq ekranida ko‘rinmaydi, u yerda ham kerak bo‘lsa .srt yuklang.") : null,
       wrap, file,
       el("div", { className: "btns" }, text.length ? btn("Subtitrlarni saqlash", function () {
         act(api("PATCH", "/api/videos/" + v.id, { subs: text }), "Subtitrlar saqlandi").then(function () { openVideo(v.id); }).catch(quiet);

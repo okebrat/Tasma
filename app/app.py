@@ -14,7 +14,7 @@ from functools import wraps
 from urllib.parse import urlsplit
 
 from flask import (Flask, abort, g, jsonify, make_response, redirect,
-                   render_template, request, send_from_directory, session)
+                   render_template, request, send_file, send_from_directory, session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import cluster
@@ -156,7 +156,7 @@ def video_json(r, hours=6):
     d["levels"] = [l["q"] for l in json.loads(r["levels"])]
     d["fps"] = max([l.get("fps") or 0 for l in json.loads(r["levels"])], default=0)
     d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden", "ch", "wide")} for a in json.loads(r["audio"])]
-    d["subs"] = [{k: s.get(k) for k in ("n", "name", "lang", "default", "hidden", "own", "pic", "shift")} for s in json.loads(r["subs"])]
+    d["subs"] = [{k: s.get(k) for k in ("n", "name", "lang", "default", "hidden", "own", "pic", "ready", "shift")} for s in json.loads(r["subs"])]
     d["frame"], d["whole"] = json.loads(r["frame"] or "[]"), bool(r["whole"])
     d["skips"], d["chapters"], d["looked"] = json.loads(r["skips"]), len(json.loads(r["chapters"])), r["looked"]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
@@ -466,7 +466,7 @@ def change_subs(row, new):
         if not isinstance(s, dict) or s.get("n") not in old:
             return "Subtitr topilmadi. Sahifani yangilang."
         item, shift = dict(old.pop(s["n"])), moment(s.get("shift") or 0)
-        if not item.get("pic"):
+        if not item.get("pic") or item.get("ready"):
             item["name"] = str(s.get("name") or "").strip()[:80]
             if not item["name"] or item["name"] in names:
                 return "Har bir subtitrning nomi bo‘lsin va nomlar takrorlanmasin."
@@ -475,7 +475,7 @@ def change_subs(row, new):
             names.add(item["name"])
             item["hidden"], item["default"], item["shift"] = bool(s.get("hidden")), bool(s.get("default")) and not s.get("hidden"), shift
         out.append(item)
-    if [s for s in old.values() if not s.get("pic")]:
+    if [s for s in old.values() if not s.get("pic") or s.get("ready")]:
         return "Ro‘yxat to‘liq emas. Sahifani yangilab, qayta urining."
     first = next((s for s in out if s.get("default")), None)
     for s in out:
@@ -566,11 +566,32 @@ def subs_delete(vid, n):
         g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(left, ensure_ascii=False), vid))
     finally:
         g.db.execute("COMMIT")
-    try:
-        os.remove(c.meta_path(vid, "%d.vtt" % n))
-    except FileNotFoundError:
-        pass
+    for x in ("vtt", "json", "bin"):
+        try:
+            os.remove(c.meta_path(vid, "%d.%s" % (n, x)))
+        except FileNotFoundError:
+            pass
     return jsonify(video_json(video_row(vid)))
+
+
+@app.route("/play/subs/<vid>/<int:n>.<any(json,bin):kind>")
+def subs_pics(vid, n, kind):
+    """Rasmli subtitr: ro'yxati va rasmlari. Rasmlarni player bir necha daqiqalik bo'laklab (Range) so'raydi."""
+    if not c.check_page_token("t", "%s/%d" % (vid, n), request.args.get("t")):
+        return bad("Sahifani yangilang.", 403)
+    path = c.meta_path(vid, "%d.%s" % (n, kind))
+    if not os.path.isfile(path):
+        abort(404)
+    item = next((s for s in json.loads(video_row(vid)["subs"]) if s["n"] == n), {})
+    if kind == "json" and item.get("shift"):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["list"] = [[x[0] + item["shift"], x[1] + item["shift"]] + x[2:] for x in data["list"]]
+        resp = jsonify(data)
+    else:
+        resp = make_response(send_file(path, mimetype="application/json" if kind == "json" else "application/octet-stream", conditional=True))
+    resp.headers.update({"Access-Control-Allow-Origin": "*", "Cache-Control": "private, max-age=86400"})
+    return resp
 
 
 @app.route("/play/subs/<vid>/<int:n>.vtt")
@@ -1488,9 +1509,13 @@ def watch_series(sid):
 
 
 def play_subs(r):
-    return [{"name": s["name"], "lang": s["lang"], "default": bool(s.get("default")),
-             "url": "/play/subs/%s/%d.vtt?v=%d%s&t=%s" % (r["id"], s["n"], s.get("v", 0), "s%d" % round(s["shift"] * 100) if s.get("shift") else "", c.page_token("t", "%s/%d" % (r["id"], s["n"])))}
-            for s in json.loads(r["subs"]) if not s.get("pic") and not s.get("hidden")]
+    out = []
+    for s in json.loads(r["subs"]):
+        if s.get("hidden") or s.get("pic") and not s.get("ready"):
+            continue
+        link = "/play/subs/%s/%d.%%s?v=%d%s&t=%s" % (r["id"], s["n"], s.get("v", 0), "s%d" % round(s["shift"] * 100) if s.get("shift") else "", c.page_token("t", "%s/%d" % (r["id"], s["n"])))
+        out.append({"name": s["name"], "lang": s["lang"], "default": bool(s.get("default")), "url": link % ("json" if s.get("pic") else "vtt"), "pics": link % "bin" if s.get("pic") else None})
+    return out
 
 
 @app.route("/play/<kind>/<ident>/<vid>")

@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.19.5
+
+- Rasmli subtitrlar (Blu-ray PGS va DVD VobSub) ham playerda chiqadi, tanlash va o'chirish matnlilari bilan bir xil. Asl fayli shu sababli saqlanib turgan videolardan ham o'zi olinadi, shundan keyin asl faylni bemalol o'chirsa bo'ladi
+
 ## 1.19.4
 
 - Panelni yangi serverga ko'chirish: yangi serverda `tasma move ESKI_IP`. Nusxa sayt ishlab turganda olinadi, uzilsa davom etadi, oxirida fayllar solishtiriladi. O'tilgach, DNS yangilanguncha eski server so'rovlarni yangisiga uzatib turadi. Yarmida qolgan tayyorlash ham yangi serverda davom etadi. Qadamlari "Sozlamalar"da yozilgan

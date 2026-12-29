@@ -88,7 +88,7 @@ jobs:
             many() { find /var/lib/tasma/hls/uzunvideo1.part -name "*.ts" 2>/dev/null | wc -l; }
             sqlite "update videos set status=\x27queued\x27, partial=0, tries=0 where id=\x27uzunvideo1\x27"
             for _ in $(seq 300); do [ "$(many)" -ge 8 ] && break; sleep 1; done
-            had=$(many); systemctl kill -s KILL tasma-worker; sleep 5
+            had=$(many); pkill -KILL -u tasma -f worker.py || true; pkill -KILL -u tasma ffmpeg || true; sleep 5
             until_is "processing *"
             for _ in $(seq 60); do journalctl -u tasma-worker --no-pager | grep "Qolgan joyidan davom etadi" && break; sleep 1; done
             journalctl -u tasma-worker --no-pager | grep "Qolgan joyidan davom etadi" >/dev/null || { echo "boshidan boshladi, oldin $had bo\x27lak bor edi"; exit 1; }

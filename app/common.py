@@ -270,7 +270,7 @@ def join_subs(found, old):
 
 def losses(r):
     """Asl faylda bor, tayyor nusxada yo'q narsalar. Bo'sh bo'lsa, asl fayl bemalol o'chirilaveradi."""
-    out = sorted({s["pic"] for s in json.loads(r["subs"]) if s.get("pic")})
+    out = sorted({s["pic"] for s in json.loads(r["subs"]) if s.get("pic") and not s.get("ready")})
     if r["codec"] == "hevc" and not original(r["hevc"]) and r["keep"] != 0:
         out.append("hevc")
     return out

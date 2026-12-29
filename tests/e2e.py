@@ -11,6 +11,7 @@ import functools
 import http.server
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,21 @@ def make_hevc(name, secs):
     return path
 
 
+def blu_ray(path):
+    """Eng sodda PGS subtitr: 6-9-soniyada pastda oq to'rtburchak."""
+    def seg(t, kind, body):
+        return b"PG" + struct.pack(">IIBH", int(t * 90000), 0, kind, len(body)) + body
+
+    def look(n, first, on):
+        return struct.pack(">HHBHBBBB", 1280, 720, 16, n, first, 0, 0, on) + (struct.pack(">HBBHH", 0, 0, 0, 490, 560) if on else b"")
+    area, raw = b"\x01" + struct.pack(">BHHHH", 0, 490, 560, 300, 40), struct.pack(">HH", 300, 40) + b"\x00\xc1\x2c\x01\x00\x00" * 40
+    with open(path, "wb") as f:
+        f.write(b"".join(seg(t, k, b) for t, k, b in (
+            (6, 0x16, look(0, 0x80, 1)), (6, 0x17, area), (6, 0x14, b"\0\0\x01\xeb\x80\x80\xff"), (6, 0x15, b"\0\0\0\xc0" + struct.pack(">I", len(raw))[1:] + raw), (6, 0x80, b""),
+            (9, 0x16, look(1, 0, 0)), (9, 0x17, area), (9, 0x80, b""))))
+    return path
+
+
 def make_rich(name):
     """Subtitri, bo'limlari va o'ziga yozilgan qora hoshiyasi bor fayl."""
     path, srt, meta = (os.path.join(WORK, x) for x in (name, "gap.srt", "qism.txt"))
@@ -76,8 +92,8 @@ def make_rich(name):
     with open(meta, "w", encoding="utf-8") as f:
         f.write(";FFMETADATA1\n" + "".join("[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=%d\ntitle=%s\n" % x for x in ((0, 8, "Boshi"), (8, 24, "Opening"), (24, 60, "Film"))))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=60", "-f", "lavfi", "-i", "sine=440:d=60", "-i", srt, "-i", meta,
-                    "-map", "0", "-map", "1", "-map", "2", "-map_metadata", "3", "-map_chapters", "3", "-vf", "drawbox=0:0:iw:72:black:fill,drawbox=0:ih-72:iw:72:black:fill",
-                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-c:s", "srt", "-metadata:s:s:0", "language=uzb", path], check=True)
+                    "-itsoffset", "6", "-i", blu_ray(os.path.join(WORK, "rasm.sup")), "-map", "0", "-map", "1", "-map", "2", "-map", "4", "-map_metadata", "3", "-map_chapters", "3", "-vf", "drawbox=0:0:iw:72:black:fill,drawbox=0:ih-72:iw:72:black:fill",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-c:s:0", "srt", "-c:s:1", "copy", "-metadata:s:s:0", "language=uzb", "-metadata:s:s:1", "language=rus", path], check=True)
     return path
 
 
@@ -615,7 +631,7 @@ def main():
         fc.value.set_files(make_rich("Boy.Film.mkv"))
         rich = lambda: next((x for x in panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") if x["filename"] == "Boy.Film.mkv"), {})
         r = wait(lambda: rich().get("status") == "ready" and rich().get("looked") and rich(), 180, 1) or rich()
-        check("fayldan subtitr va intro olindi", [x["name"] for x in r.get("subs", [])] == ["O‘zbekcha"] and r["skips"].get("intro") == {"a": 8, "b": 24, "by": "file"}, (r.get("subs"), r.get("skips")))
+        check("fayldan subtitr va intro olindi", [(x["name"], x["ready"]) for x in r.get("subs", [])] == [("O‘zbekcha", None), ("Русский", True)] and r["skips"].get("intro") == {"a": 8, "b": 24, "by": "file"}, (r.get("subs"), r.get("skips")))
         check("qora hoshiya topildi", r.get("frame") and abs(r["frame"][1] - 0.1) < 0.006, r.get("frame"))
         check("asl fayl o‘zi o‘chdi", wait(lambda: not rich()["has_source"], 20), (r.get("lost"), r.get("looked")))
         full = admin.new_page()
@@ -628,6 +644,11 @@ def main():
         full.click("#menu >> text=O‘zbekcha")
         check("subtitr ekranda", wait(lambda: "Gap" in full.inner_text("#subs"), 10) and full.locator("#subs i").count() == 1, full.inner_text("#subs"))
         check("tasvir hoshiyasiz, oynani to‘ldirdi", "scale(1.1" in full.eval_on_selector("video", "e => e.style.transform"), full.eval_on_selector("video", "e => e.style.transform"))
+        full.click("#cc")
+        full.click("#menu >> text=Русский")
+        full.evaluate("() => { document.querySelector('video').currentTime = 6.3 }")
+        got = wait(lambda: full.evaluate("() => { const m = document.querySelector('#subs img'); return m && m.naturalWidth ? [m.naturalWidth, m.naturalHeight] : null }"), 15)
+        check("rasmli (Blu-ray) subtitr ekranda", got == [300, 40], got)
         check("intro tugmasi chiqdi", wait(lambda: full.is_visible("#leapgo"), 15), full.evaluate(TIME))
         solid = """id => { const b = document.getElementById(id).getBoundingClientRect(); let n = 0;
             for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (document.elementFromPoint(b.left + b.width * i / 10, b.top + b.height * j / 10).closest('#' + id)) n++;

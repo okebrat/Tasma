@@ -18,6 +18,7 @@ import edges
 import fetch
 import intro
 import parts
+import pics
 import subs
 from langs import CODE, NAMES
 
@@ -915,7 +916,7 @@ def swap(con):
         con.execute("DELETE FROM videos WHERE id=?", (new["id"],))
         con.execute("COMMIT")
         if old:
-            keep = {"%d.vtt" % s["n"] for s in texts} | set(intro.WHERE)
+            keep = {"%d.%s" % (s["n"], x) for s in texts for x in ("vtt", "json", "bin")} | set(intro.WHERE)
             for name in set(os.listdir(c.meta_path(old["id"]))) - keep:
                 drop(c.meta_path(old["id"], name))
         shutil.rmtree(folder, ignore_errors=True)
@@ -1273,11 +1274,67 @@ def look(con, vid, src):
     if not now:
         shutil.rmtree(folder, ignore_errors=True)
     elif got:
+        take_pics(con, vid, src)
         print("Subtitr topildi", vid, ", ".join(s["name"] + (" (rasmli)" if s.get("pic") else "") for s in got), flush=True)
+
+
+def take_pics(con, vid, src):
+    """Rasmli subtitrlar (PGS, VobSub) rasm holida olinadi. Natija "ready" da: True – playerda chiqadi, False – o'qib bo'lmadi."""
+    row = con.execute("SELECT subs FROM videos WHERE id=?", (vid,)).fetchone()
+    want = {s["n"] for s in json.loads(row["subs"]) if s.get("pic") in ("PGS", "VobSub") and "ready" not in s} if row else set()
+    if not want or not os.path.exists(src):
+        return False
+    tmp, done_ = c.meta_path(vid) + ".tmp", {}
+    try:
+        data = ffprobe(src)
+        begin, found = float(data["format"].get("start_time") or 0), [s for s in plan_subs(data["streams"]) if s["n"] in want]
+        fresh(tmp)
+        sup = lambda group: run_ffmpeg(["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", src] + [
+            x for s in group for x in ("-map", "0:%d" % s["index"], "-c:s", "copy", "-f", "sup", os.path.join(tmp, "%d.sup" % s["n"]))], 0, lambda p: None)
+        blu = [s for s in found if s["pic"] == "PGS"]
+        if blu:
+            try:
+                sup(blu)
+            except Bad:                               # biri buzuq bo'lsa, qolganlari alohida
+                for s in blu if len(blu) > 1 else []:
+                    try:
+                        sup([s])
+                    except Bad:
+                        pass
+        for s in found:
+            try:
+                if s["pic"] == "PGS":
+                    size, items = pics.pgs(os.path.join(tmp, "%d.sup" % s["n"]))
+                else:
+                    d = ffprobe(src, "-select_streams", str(s["index"]), "-show_packets", "-show_data")
+                    st = next(x for x in d["streams"] if x["index"] == s["index"])
+                    size, items = pics.vob([(float(p["pts_time"]) - begin, float(p.get("duration_time") or 0), pics.dump(p["data"])) for p in d.get("packets") or [] if "pts_time" in p],
+                                           pics.dump(st.get("extradata") or "").decode("latin-1"))
+                done_[s["n"]] = pics.write(items, size, c.meta_path(vid, str(s["n"])))
+            except (OSError, ValueError, KeyError, IndexError, struct.error, StopIteration) as e:
+                print("Rasmli subtitr o'qilmadi", vid, s["name"], repr(e), flush=True)
+    except (Bad, OSError, ValueError) as e:
+        print("Rasmli subtitrlar olinmadi", vid, repr(e), flush=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    con.execute("BEGIN IMMEDIATE")
+    now = con.execute("SELECT subs FROM videos WHERE id=?", (vid,)).fetchone()
+    if now:
+        subs_ = json.loads(now["subs"])
+        for s in subs_:
+            if s["n"] in want:
+                s["ready"], s["v"] = bool(done_.get(s["n"])), int(time.time())
+        con.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(subs_, ensure_ascii=False), vid))
+    con.execute("COMMIT")
+    print("Rasmli subtitrlar", vid, ", ".join("%d: %d rasm" % x for x in done_.items()) or "yo'q", flush=True)
+    return True
 
 
 def catch_up(con):
     """Oldingi versiyada tayyorlangan videolar: asl fayli turgan bo'lsa, u ham ko'rib chiqiladi. Har safar bittasi."""
+    for row in con.execute("SELECT id, subs FROM videos WHERE looked=1 AND version>0 AND replaces='' AND subs LIKE '%\"pic\": \"%'").fetchall():
+        if take_pics(con, row["id"], c.source_path(row["id"])):
+            return True
     for row in con.execute("SELECT id FROM videos WHERE looked=0 AND version>0 AND replaces=''").fetchall():
         if os.path.exists(c.source_path(row["id"])):
             look(con, row["id"], c.source_path(row["id"]))

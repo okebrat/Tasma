@@ -195,7 +195,7 @@ status() {
     done)
       local d ip me left=""; me="$ME"
       for d in $DOMAINS; do
-        ip=$(ip_of "$d" || true); if [ "$ip" = "$me" ]; then echo "  ✓ $d shu serverga qarab turibdi"; else echo "  ✗ $d hali ${ip:-hech qayerga} qarab turibdi"; left=1; fi
+        ip=$(ip_of "$d" || true); if [ "$ip" = "$me" ]; then echo "  ✓ $d shu serverga qarab turibdi"; else echo "  ✗ $d hali $([ -n "$ip" ] && echo "$ip ga qarab turibdi" || echo "hech qayerga qarab turmayapti")"; left=1; fi
       done
       if [ -n "$left" ]; then echo "Domenlar sotib olingan joyda A yozuvini $me ga o'zgartiring. Ungacha eski serverni o'chirmang."
       else echo "Hammasi shu serverda. Bir kundan keyin: tasma move clean. Shundan so'ng eski serverni o'chirsangiz bo'ladi."; fi ;;

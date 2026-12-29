@@ -93,11 +93,12 @@ window.TasmaTv = function (o) {
     q = new M.LoadRequest(i); q.currentTime = last; q.autoplay = true;
     if (d.subs && d.subs.length) {
       i.tracks = d.subs.map(function (s, n) {
+        if (!s.url) return null;                             // rasmli subtitrni televizor ko'rsata olmaydi
         var t = new M.Track(TEXT + n, M.TrackType.TEXT);
         t.trackContentId = s.url; t.trackContentType = "text/vtt"; t.subtype = M.TextTrackType.SUBTITLES; t.name = s.name; t.language = s.lang || "und";
         if (s.on) q.activeTrackIds = [TEXT + n];
         return t;
-      });
+      }).filter(Boolean);
       i.textTrackStyle = new M.TextTrackStyle();
     }
     s.loadMedia(q).then(function () {

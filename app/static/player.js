@@ -312,7 +312,7 @@
       var it = CFG.items[cur], full = function (u) { return new URL(u, location.href).href; };
       wantPlay = false;
       if (autoplay) tv.load({ id: it.id, url: full(src), at: resumeAt, title: CFG.title, sub: CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "", poster: full(info.poster), audio: mem("audio"),
-        subs: texts().map(function (s) { return { url: full(s.url), name: s.name, lang: s.lang, on: s === wantSub() }; }) });
+        subs: texts().map(function (s) { return { url: s.pics ? null : full(s.url), name: s.name, lang: s.lang, on: s === wantSub() }; }) });
       return drawButtons();
     }
     wantPlay = !!autoplay;
@@ -427,7 +427,7 @@
   function voice(b, name, tag) { b.textContent = name; if (tag) b.dataset.tag = tag; else delete b.dataset.tag; }
 
   // ---- subtitr: tanlov eslab qolinadi, keyingi qismda ham o'sha til yoqiladi ------
-  var text = TasmaText({ video: video, out: $("subs"), box: box }), sub = null;
+  var text = TasmaText({ video: video, out: $("subs"), box: box, view: view }), sub = null;
   function texts() { return info && info.subs || []; }
   function wantSub() {
     var want = mem("subs"), list = texts();
@@ -435,7 +435,7 @@
     if (!want.on) return null;
     return list.filter(function (s) { return s.name === want.name; })[0] || list.filter(function (s) { return want.lang && s.lang === want.lang; })[0] || null;
   }
-  function applySub() { sub = wantSub(); text.set(sub && sub.url); drawButtons(); }
+  function applySub() { sub = wantSub(); text.set(sub && sub.url, sub && sub.pics); drawButtons(); }
   function setSub(s) {
     var last = sub || mem("subs") || {};
     mem("subs", s ? { on: true, name: s.name, lang: s.lang } : { on: false, name: last.name, lang: last.lang });
@@ -713,8 +713,13 @@
 
   // ---- tasvir burchagidagi sayt nomi: ikki daqiqada bir boshqa burchakka o'tadi ----
   // Faylning o'ziga yozilgan qora hoshiya oynadan tashqariga chiqariladi: oynaga hoshiyali kadr emas, tasvirning o'zi moslanadi
+  function view() {                                          // video kadri oynaning qayerida turibdi: { x, y, w, h }, px
+    var f = info && info.frame || [0, 0, 1, 1], w = video.videoWidth || 16, h = video.videoHeight || 9, W = box.clientWidth, H = box.clientHeight, k = Math.min(W / (w * f[2]), H / (h * f[3]));
+    return { x: W / 2 - (f[0] + f[2] / 2) * w * k, y: H / 2 - (f[1] + f[3] / 2) * h * k, w: w * k, h: h * k };
+  }
   function frame() {
     var f = info && info.frame, w = video.videoWidth, h = video.videoHeight, W = box.clientWidth, H = box.clientHeight, s, k;
+    text.fit();
     if (!f || !w || !W) { video.style.transform = ""; return place(); }
     s = Math.min(W / w, H / h); k = Math.min(W / (w * f[2]), H / (h * f[3]));
     video.style.transform = "translate(" + ((0.5 - f[0] - f[2] / 2) * w * k).toFixed(1) + "px," + ((0.5 - f[1] - f[3] / 2) * h * k).toFixed(1) + "px) scale(" + (k / s).toFixed(4) + ")";
