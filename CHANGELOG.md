@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.17.1
+
+- Internet uzilsa yoki server javob bermasa, panel buni darhol aytadi va ekrandagi raqamlar soat nechadagi holat ekanini yozadi. Ilgari eski foiz va "taxminan 6 soat qoldi" yozuvi hech narsa bo'lmagandek turaverardi
+- Video oynasida uch bosqich ko'rinadi: fayl yuklandi, tayyorlanyapti, eskisining o'rniga o'tadi. Ro'yxatda ham "Yangi fayl yuklandi, tayyorlanyapti: 42%" deb aniq yoziladi
+- Aloqa qaytishi bilan raqamlar o'zi yangilanadi, boshqa ilovadan panelga qaytilganda ham kutib qolmaydi
+- Panel internet yo'q paytda ochilsa, keyin internet qaytganda yarmida qolgan yuklash ham o'zi davom etadi
+
 ## 1.17.0
 
 - Qurilmadan yuklash sahifa yopilsa yoki yangilansa ham faylni qayta so'ramaydi: panel qayta ochilganda qolgan joyidan o'zi davom etadi. Buning uchun yuklanayotgan faylning vaqtinchalik nusxasi shu qurilma brauzerida turadi va yuklab bo'lingach o'chiriladi. Fayl 4 GB dan katta yoki qurilmada joy kam bo'lsa, avvalgidek faylni qayta ko'rsatish kerak

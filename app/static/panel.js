@@ -18,16 +18,54 @@
   function btn(text, fn, cls, extra) { return el("button", Object.assign({ type: "button", className: cls || "", on: { click: fn } }, extra), text); }
   function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { $("toast").hidden = true; }, 4200); (sheet.open ? sheet : document.body).append($("toast")); }
 
-  function api(method, url, data) {
-    return fetch(url, { method: method, headers: { "X-Panel": "1", "Content-Type": data instanceof Blob ? data.type : "application/json" }, body: data instanceof Blob ? data : data ? JSON.stringify(data) : undefined })
+  function api(method, url, data, ms) {                        // ms: shuncha vaqtda javob kelmasa, aloqa yo'q deb hisoblanadi
+    var cut = ms && window.AbortController ? new AbortController() : null, watch = cut && setTimeout(function () { cut.abort(); }, ms);
+    return fetch(url, { method: method, signal: cut ? cut.signal : undefined, headers: { "X-Panel": "1", "Content-Type": data instanceof Blob ? data.type : "application/json" }, body: data instanceof Blob ? data : data ? JSON.stringify(data) : undefined })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
+          clearTimeout(watch);
+          if (r.status < 500) link.alive = Date.now();
           if (r.status === 401) { location.reload(); throw new Error("Panelga qaytadan kiring."); }
           if (!r.ok) throw Object.assign(new Error(d.error || "Server javob bermadi (" + r.status + ")."), { code: r.status });
           return d;
         });
-      }, function () { throw new Error("Server bilan aloqa yo‘q. Internetni tekshiring."); });
+      }, function () { clearTimeout(watch); throw new Error("Server bilan aloqa yo‘q. Internetni tekshiring."); });
   }
+
+  // ---- aloqa holati -------------------------------------------------------------------------
+  // Aloqa uzilsa, ekranda oxirgi olingan raqamlar qoladi. Ular eski ekani va soati aytiladi, chiziqlar kulrang bo'ladi
+  var link = { down: "", at: 0, alive: Date.now(), miss: 0 };
+  function clock(t) {
+    var d = new Date(t), two = function (x) { return (x < 10 ? "0" : "") + x; };
+    return (d.toDateString() === new Date().toDateString() ? "" : two(d.getDate()) + "." + two(d.getMonth() + 1) + " kuni ") + "soat " + two(d.getHours()) + ":" + two(d.getMinutes());
+  }
+  function stale() { return link.down && link.at ? " (" + clock(link.at) + " dagi holat)" : ""; }
+  function linked() { link.at = link.alive = Date.now(); link.miss = 0; if (link.down) { setLink(""); toast("Aloqa tiklandi"); } }
+  function unlinked(e) {
+    var off = navigator.onLine === false;
+    if (e.code && e.code < 500 || upd.busy && !off) return;     // yangilanish paytida panel bir necha soniya javob bermasligi odatiy hol
+    link.miss++;
+    if (!off && S && (link.miss < 2 || Date.now() - link.alive < 5000)) return;       // bitta so'rov o'tmasa, hali uzilish emas
+    setLink(off ? "off" : e.code ? "server" : "net");
+  }
+  function setLink(kind) {
+    if (link.down === kind) return;
+    link.down = kind;
+    var box = $("link") || el("div", { id: "link" });
+    box.setAttribute("role", "status"); box.hidden = !kind;
+    box.replaceChildren(el("b", {}, { off: "Internet yo‘q. ", net: "Server bilan aloqa yo‘q. ", server: "Server javob bermayapti. " }[kind] || ""),
+      (link.at ? "Ekranda " + clock(link.at) + " dagi holat turibdi. " : "") + (kind === "off" ? "Serverdagi ishlar to‘xtamaydi, internet qaytsa, bu yer o‘zi yangilanadi." : "Aloqa tiklansa, o‘zi yangilanadi."));
+    document.body.classList.toggle("stale", !!kind);
+    placeLink(box);
+    if (S) { draw(); freshSheet(); }
+  }
+  function placeLink(box) {                                   // ochiq oyna sahifani yopib turadi, xabar uning ichiga ko'chadi
+    box = box || $("link");
+    if (!box) return;
+    sheet.open ? sheet.prepend(box) : document.body.append(box);
+    document.documentElement.style.setProperty("--linkh", (box.hidden ? 0 : box.offsetHeight) + "px");
+  }
+  addEventListener("resize", function () { if (link.down) placeLink(); });
   function act(p, done) { return p.then(function (d) { if (done) toast(done); return load().then(function () { return d; }); }).catch(function (e) { toast(e.message); throw e; }); }
   var quiet = function () {};
 
@@ -38,7 +76,7 @@
   function size(b) { return b >= 1099511627776 ? num(b / 1099511627776, 2) + " TB" : b >= 1073741824 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1048576)) + " MB"; }
   function span(s) {
     s = Math.round(s || 0); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-    return h ? h + " soat " + m + " daqiqa" : m ? m + " daqiqa" : s + " soniya";
+    return h ? h + " soat" + (m ? " " + m + " daqiqa" : "") : m ? m + " daqiqa" : s + " soniya";
   }
   function copy(text) {
     var ok = function () { toast("Nusxalandi"); };
@@ -88,9 +126,10 @@
     var n = 0;
     ups.forEach(function (u) { if (u.state === "fail" && u.net) { u.state = "wait"; n++; } });
     if (n) { pump(); redraw(); } else if (busy) awake();
+    if (link.down || Date.now() - link.at > 3000) load().catch(quiet);          // qaytilganda eski raqamlar darhol yangilanadi
   }
   addEventListener("online", comeback);
-  addEventListener("offline", function () { ups.forEach(function (u) { if (u.state === "send" && u.x) u.x.abort(); }); });
+  addEventListener("offline", function () { unlinked({}); later(); ups.forEach(function (u) { if (u.state === "send" && u.x) u.x.abort(); }); });
   document.addEventListener("visibilitychange", comeback);
   async function send(u) {
     var r = await api("POST", "/api/videos", { filename: u.file.name, size: u.file.size, series_id: u.series, replace: u.replace, resume: u.resume });
@@ -133,7 +172,7 @@
       function stall(ms) { clearTimeout(watch); watch = setTimeout(function () { x.abort(); }, ms); }       // osilib qolgan so'rov kutib o'tirilmaydi
       x.open("PUT", "/api/videos/" + u.id + "/data?offset=" + at);
       x.setRequestHeader("X-Panel", "1");
-      x.upload.onprogress = function (e) { if (e.loaded) flows(u); u.sent = at + e.loaded; meter(u); stall(40000); };
+      x.upload.onprogress = function (e) { if (e.loaded) { flows(u); link.alive = Date.now(); } u.sent = at + e.loaded; meter(u); stall(40000); };
       x.upload.onload = function () { stall(120000); };
       x.onload = function () {
         clearTimeout(watch);
@@ -165,8 +204,7 @@
   }
   // Yuklash foizi va chizig'i: [matn, chiziq]. before – foizdan oldingi so'zlar
   function upLine(u, before) {
-    var w = { bar: el("i"), text: el("span", { className: "small mute" }, (before || "") + "yuklanyapti"), before: before || "", at: Date.now() };
-    if (!before) w.text.textContent = "Yuklanyapti";
+    var w = { bar: el("i"), text: el("span", { className: "small mute" }, before ? before.replace(/: $/, "") : "Yuklanyapti"), before: before || "", at: Date.now() };
     (u.views = u.views || []).push(w);
     if (u.state === "send") meter(u, true);
     return [w.text, el("div", { className: "lane up" }, w.bar)];
@@ -249,18 +287,36 @@
   function swapping(v) { var u = upOf(v.id); return v.swap || u && u.replace ? { u: u && u.replace ? u : null, n: v.swap } : null; }
   // Ro'yxatdagi satr uchun: [matn, chiziq]
   function swapLine(v) {
-    var x = swapping(v), say = "Fayl almashtirilyapti: ";
+    var x = swapping(v), say = "Yangi fayl: ", t;
     if (!x) return null;
-    if (!x.u) return [el("span", { className: "small " + (x.n.status === "error" ? "err" : "mute") }, say + status(x.n).textContent), laneOf(x.n)];
-    if (x.u.state === "send" && !x.u.wait) return upLine(x.u, say);
+    if (!x.u) {
+      t = status(x.n).textContent;
+      return [el("span", { className: "small " + (/error|uploading/.test(x.n.status) ? "err" : "mute") }, /error|uploading/.test(x.n.status) || x.n.error ? say + t : "Yangi fayl " + t.charAt(0).toLowerCase() + t.slice(1)), laneOf(x.n)];
+    }
+    if (x.u.state === "send" && !x.u.wait) return upLine(x.u, "Yangi fayl yuklanyapti: ");
     var bad = x.u.state === "fail" || x.u.wait;
     return [el("span", { className: "small " + (bad ? "err" : "mute") }, say + (x.u.wait ? "internet uzildi, o‘zi qayta ulanadi" : bad ? x.u.error : "yuklash navbatida, " + size(x.u.file.size))), null];
   }
+  // Faylning yo'li: yuklanadi, tayyorlanadi, ochiladi (yoki eskisining o'rniga o'tadi). Qaysi bosqichda turgani bir qarashda ko'rinadi.
+  // n – serverdagi yozuv, u – shu brauzerdan ketayotgan yuklash
+  var CODECS = { hevc: "H.265 (HEVC)", av1: "AV1", vp9: "VP9", vp8: "VP8", mpeg4: "MPEG-4", mpeg2video: "MPEG-2", vc1: "VC-1", wmv3: "WMV", prores: "ProRes" };
+  function steps(n, u, swap) {
+    var lost = n && n.status === "error" && !n.has_source, first = !!u || lost || /uploading|fetching/.test(n.status), bad = !first && n.status === "error", run = !first && n.status === "processing";
+    function step(kind) { return el("li", { className: kind, "aria-current": kind === "now" ? "step" : null }, [].concat.apply([], [].slice.call(arguments, 1))); }
+    function short() { var s = status(n); s.textContent = s.textContent.replace(/^Yuklandi, t/, "T"); return s; }
+    return el("ol", { className: "steps" },
+      first ? step(lost || n && n.status === "uploading" && !u || u && u.state === "fail" ? "bad" : "now", u ? upBits(u) : [status(n), laneOf(n)])
+        : step("done", el("span", { className: "small" }, "Fayl serverga to‘liq yuklandi, " + size(n.size))),
+      first ? step("next", el("span", { className: "small mute" }, "Tayyorlash")) : step(bad ? "bad" : "now", short(), laneOf(n),
+        run ? el("span", { className: "small mute" }, (n.codec && n.codec !== "h264" && n.codec !== "?" ? "Fayl " + (CODECS[n.codec] || n.codec.toUpperCase()) + " formatida. Hamma qurilmada ochilishi uchun H.264 ga qayta kodlanyapti, shuning uchun uzoqroq. " : "")
+          + "Bu ish serverda ketyapti: telefonni yopsangiz ham, internet o‘chsa ham to‘xtamaydi.") : null),
+      step("next", el("span", { className: "small mute" }, swap ? "Tayyor bo‘lgach, eskisining o‘rniga o‘zi o‘tadi" : "Tayyor bo‘lgach, video o‘zi ochiladi")));
+  }
   function stateBits(v) {
-    var x = swapping(v), out = v.status === "ready" || x && !v.playable ? [] : [status(v), laneOf(v)].filter(Boolean);
+    var x = swapping(v), out = v.status === "ready" || x && !v.playable ? [] : v.playable ? [status(v), laneOf(v)].filter(Boolean) : [steps(v, upOf(v.id), false)];
     if (canStop(v)) out.push(el("div", { className: "btns" }, stopBtn(v)));
     if (!x && pausedOf(v)) out.push(el("div", { className: "btns" }, resumeBtn(v)));
-    if (x) out.push(el("div", { className: "swap" }, el("b", {}, "Yangi fayl: " + (x.u ? x.u.file.name : x.n.filename)), x.u ? upBits(x.u) : [status(x.n), laneOf(x.n)],
+    if (x) out.push(el("div", { className: "swap" }, el("b", {}, "Yangi fayl: " + (x.u ? x.u.file.name : x.n.filename)), steps(x.n, x.u, true),
       v.playable ? el("span", { className: "small mute" }, "U tayyor bo‘lguncha eski video ko‘rsatiladi.") : null,
       el("div", { className: "btns" }, resumeBtn(v),
         !x.u && x.n.status === "error" && (x.n.has_source || x.n.refetch) ? btn("Qayta urinish", function () { act(api("POST", "/api/videos/" + x.n.id + "/retry"), "Navbatga qo‘yildi").catch(quiet); }) : null,
@@ -314,11 +370,11 @@
   function status(v) {
     if (v.status === "ready") return el("span", { className: "small mute" }, span(v.duration) + ", " + size(v.hls_size + (v.has_source ? v.size : 0)));
     if (v.status === "error") return el("span", { className: "small err" }, v.error);
-    if (v.status === "queued") return el("span", { className: "small mute" }, v.partial ? "Ochiq, qo‘shimcha sifatlar navbatda" : "Tayyorlash navbatida");
+    if (v.status === "queued") return el("span", { className: "small mute" }, v.partial ? "Ochiq, qo‘shimcha sifatlar navbatda" : v.playable ? "Qayta tayyorlash navbatida" : "Yuklandi, tayyorlash navbatida");
     if (v.status === "fetching") return el("span", { className: "small " + (v.error ? "err" : "mute") }, v.error || (!v.received ? "Havoladan yuklash navbatida: " + v.host
-      : "Serverga yuklanyapti: " + (v.size ? Math.floor(v.received / v.size * 100) + "%, " + size(v.received) + " / " + size(v.size) : size(v.received)) + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : "")));
+      : "Serverga yuklanyapti: " + (v.size ? Math.floor(v.received / v.size * 100) + "%, " + size(v.received) + " / " + size(v.size) : size(v.received)) + (stale() || (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""))));
     if (v.status === "uploading") return el("span", { className: "small err" }, "Yuklash " + Math.floor(v.received / v.size * 100) + "% da to‘xtagan. " + (shelf[v.id] ? "Qolgan joyidan davom ettirish mumkin." : "Shu faylni yana tanlang, qolgan joyidan davom etadi."));
-    return el("span", { className: "small mute" }, (v.partial ? "Ochiq, qo‘shimcha sifatlar tayyorlanyapti" : "Tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""));
+    return el("span", { className: "small mute" }, (v.partial ? "Ochiq, qo‘shimcha sifatlar tayyorlanyapti" : v.playable ? "Qayta tayyorlanyapti" : "Yuklandi, tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (stale() || (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : "")));
   }
   function laneOf(v) {                                        // ketayotgan ishning yurib turadigan chizig'i
     var get = v.status === "fetching", bar = el("i");
@@ -500,10 +556,10 @@
     sheetSync = null; delete sheet.dataset.video; delete sheet.dataset.node;
     $("sheetbody").replaceChildren(el("div", { className: "bar" }, el("h2", {}, title), btn("Yopish", function () { sheet.close(); })));
     $("sheetbody").append.apply($("sheetbody"), nodes.filter(Boolean));
-    if (!sheet.open) sheet.showModal();
+    if (!sheet.open) { sheet.showModal(); placeLink(); }
     sheet.scrollTop = 0;
   }
-  sheet.addEventListener("close", function () { $("sheetbody").replaceChildren(); document.body.append($("toast")); draw(); });
+  sheet.addEventListener("close", function () { $("sheetbody").replaceChildren(); document.body.append($("toast")); placeLink(); draw(); });
   sheet.addEventListener("click", function (e) { if (e.target === sheet) sheet.close(); });
 
   function codeBox(title, text, hint) {
@@ -742,7 +798,7 @@
     s.episodes.forEach(function (e) {
       var v = byId(S.videos, e.video_id), x = v && v.swap || v;
       if (!v || upOf(v.id) || x.status === "ready") return;
-      if (x.status === "processing") add(name(e) + "tayyorlanyapti: " + Math.floor(x.progress * 100) + "%", laneOf(x));
+      if (x.status === "processing") add(name(e) + "tayyorlanyapti: " + Math.floor(x.progress * 100) + "%" + stale(), laneOf(x));
       else if (x.status === "error" || x.status === "uploading") bad++;
       else if (x.status === "fetching" && x.received && !got) { got = true; add(name(e) + "havoladan yuklanyapti" + (x.size ? ": " + Math.floor(x.received / x.size * 100) + "%" : ""), laneOf(x)); }
       else wait++;
@@ -837,7 +893,7 @@
       e.paint = function () {
         var v = byId(S.videos, e.video_id), u = v && upOf(v.id), x = v && v.swap || v;
         if (!v) return;
-        var key = JSON.stringify([v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, Math.floor(x.progress * 100), v.moving, v.version, v.has_source, v.refetch, !!shelf[x.id], u && [u.state, u.wait, u.error, u.replace]]);
+        var key = JSON.stringify([link.down, v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, Math.floor(x.progress * 100), v.moving, v.version, v.has_source, v.refetch, !!shelf[x.id], u && [u.state, u.wait, u.error, u.replace]]);
         if (key === last) return;
         last = key;
         info.replaceChildren.apply(info, [el("span", { className: "name" }, v.filename)].concat(
@@ -935,7 +991,7 @@
     if (!T) return;
     document.querySelectorAll(".live[data-live]").forEach(function (n) {
       var id = n.dataset.live, a = now(id), d = T.day[id] || [0, 0, 0], v = T.views[id] || 0;
-      var busy = a && (a.n || a.bps >= 1e5);
+      var busy = a && !link.down && (a.n || a.bps >= 1e5);
       n.replaceChildren(busy ? el("b", {}, "Hozir " + a.n + " tomoshabin, " + speed(a.bps)) : "",
         v || d[0] ? el("span", {}, "24 soatda " + size(d[0]) + ", jami " + v.toLocaleString("ru") + " ko‘rish") : busy ? "" : "Hali ko‘rilmagan");
     });
@@ -1497,7 +1553,7 @@
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd] : [S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     // Qidiruvga yozilayotganda maydonga tegilmaydi, faqat ro'yxat yangilanadi
@@ -1513,24 +1569,26 @@
     $("disk").replaceChildren(el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, diskText(S.disk)));
   }
   function load() {
-    return api("GET", "/api/state").then(function (d) {
+    return api("GET", "/api/state", undefined, 15000).then(function (d) {
+      if (!d.videos) throw new Error("Javob to‘liq kelmadi.");   // aloqa javob o'rtasida uzilgan
       d.disk.free = Math.round(d.disk.free / 1e8) * 1e8;       // mayda o'zgarishda qayta chizilmasin
       if (S) d.videos.forEach(function (v) { var o = byId(S.videos, v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
       delete d.live;                                          // jonli raqamlar /api/stats dan olinadi
       S = d; vids = {}; homes = {};
       S.videos.forEach(function (v) { vids[v.id] = v; });
       S.series.forEach(function (s) { s.episodes.forEach(function (e) { homes[e.video_id] = s; }); });
-      sweepShelf(); draw(); freshSheet();
-    }).finally(later);
+      linked(); sweepShelf(); draw(); freshSheet();
+      if (!shelfSeen) { shelfSeen = true; takeShelf(); }
+    }, function (e) { unlinked(e); throw e; }).finally(later);
   }
   // Ish ketayotganda har 3 soniyada yangilanadi. Tugma bosilgach ham kutib qolmaydi: oraliq shu zahoti qayta hisoblanadi
-  var tickT;
+  var tickT, shelfSeen = false;
   function later() {
     clearTimeout(tickT);
     var hot = S && S.videos.some(function (v) { return v.moving.length || /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); });
-    tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : hot || busy ? 3000 : 10000);
+    tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : link.miss || link.down ? 2000 : hot || busy ? 3000 : 10000);
   }
-  load().then(takeShelf).catch(quiet);
+  load().catch(quiet);
   addEventListener("hashchange", function () { if (!find.keep) find.q = ""; find.keep = false; find.state = ""; find.n = STEP; scrollTo(0, 0); draw(true); });
   main.addEventListener("dragover", function (e) { e.preventDefault(); main.classList.add("drop"); });
   main.addEventListener("dragleave", function () { main.classList.remove("drop"); });
