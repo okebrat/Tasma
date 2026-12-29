@@ -181,6 +181,10 @@ def new_id():
     return "".join(secrets.choice(abc) for _ in range(10))
 
 
+def valid_name(x):
+    return bool(re.fullmatch(r"[a-z0-9]{4,20}", x or ""))
+
+
 def meta_path(vid, name=""):
     return os.path.join(META, vid, name) if name else os.path.join(META, vid)
 

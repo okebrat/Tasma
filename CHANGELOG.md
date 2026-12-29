@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.19.11
+
+- Bazaning kunlik zaxirasi node'larda saqlanadi: nomlar, seriallar, subtitrlar, rasmlar, sozlamalar, statistika. Videolarning o'zi kirmaydi. Har serverda bitta nusxa turadi: yangisi to'liq kelib tekshirilgach, eskisini almashtiradi. Holati va "Hozir olish" tugmasi Sozlamalarda
+- Panel serveri butunlay yo'qolsa: yangi serverda `tasma restore NODE_IP`. Fayli yo'qolgan video qayta yuklansa, saytdagi havolasi o'zgarmaydi
+
 ## 1.19.10
 
 - Uzilgan yuklashni davom ettirishda faylning ichi ham solishtiriladi: hajmi bir xil boshqa fayl tanlansa, ikkisi aralashib ketmaydi. Telefon nomini almashtirgan o'sha fayl avvalgidek davom etadi

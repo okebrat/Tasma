@@ -20,6 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import cluster
 import probe
+import vault
 import common as c
 import fetch as links
 import geo
@@ -206,7 +207,7 @@ def state():
     return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
-                   disk={"free": disk.free, "total": disk.total}, measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
+                   disk={"free": disk.free, "total": disk.total}, vault=vault_state(), measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
 
 
 def swap_target(d):
@@ -1257,7 +1258,34 @@ def node_sync(n):
     panels = [main_url()] + ["https://" + d for d in [s["video"] if s["video_https"] else ""] + s["old"] if d]
     # Panel serverini tekshirish topshirig'i: node undan bo'laklar olib ko'rib, tezligini keyingi muloqotda aytadi
     check = {"id": job["id"], "enough": job["enough"], "base": main_url() + c.hls_base(job["vid"], job["ver"], 1, probe.WHO)} if job and main_url() else None
-    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p], probe=check)
+    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p], probe=check, vault=vault.note() or None)
+
+
+@app.route("/api/node/vault")
+@node_api
+def node_vault(n):
+    """Bazaning kunlik zaxirasi: node uni o'zida saqlab turadi."""
+    if not vault.note():
+        return bad("Zaxira hali olinmagan.", 404)
+    return send_file(vault.FILE, mimetype="application/gzip", conditional=False, max_age=0)
+
+
+@app.route("/api/vault", methods=["POST"])
+@admin_api
+def vault_now():
+    if not any(cluster.online(n) and vault.able(n) for n in g.db.execute("SELECT * FROM nodes")):
+        return bad("Zaxira boshqa serverda saqlanadi. Hozir ishlab turgan server yo‘q.")
+    os.makedirs(vault.DIR, mode=0o700, exist_ok=True)
+    c.write_text(vault.ASK, "")
+    return jsonify(ok=True)
+
+
+def vault_state():
+    """Zaxira qachon olingan va qaysi serverlarga yetib borgan."""
+    d = vault.note()
+    nodes = g.db.execute("SELECT name, info FROM nodes ORDER BY created").fetchall()
+    return {"at": d.get("at", 0), "size": d.get("size", 0), "asked": os.path.exists(vault.ASK), "possible": any(vault.able(n) for n in nodes),
+            "nodes": [n["name"] for n in nodes if d and cluster.loads(n["info"], {}).get("vault") == d["id"]]}
 
 
 @app.route("/api/node/source/<vid>")

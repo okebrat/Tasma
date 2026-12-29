@@ -17,6 +17,7 @@ import cluster
 import common as c
 import geo
 import probe
+import vault
 
 PORT = 8098
 WINDOW = 20       # kanal tezligi shuncha soniya bo'yicha o'rtachalanadi
@@ -369,6 +370,7 @@ def main():
     t.start()
     threading.Thread(target=puller, args=(stop,), daemon=True).start()
     threading.Thread(target=probe.watcher, args=(stop,), daemon=True).start()
+    threading.Thread(target=vault.keeper, args=(stop,), daemon=True).start()
     threading.Thread(target=geo.updater, args=(stop,), daemon=True).start()
     listen(col, stop, t)
 

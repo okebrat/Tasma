@@ -4,6 +4,7 @@
 #   tasma move ESKI_IP     hamma fayllarni ko'chirib oladi; eski server bu paytda odatdagidek ishlayveradi
 #   tasma move             borishi va keyingi qadam
 #   tasma move finish      oxirgi o'zgarishlarni oladi va ishni shu serverga o'tkazadi
+#   tasma restore NODE_IP  panel serveri yo'qolgan bo'lsa: bazaning node'dagi zaxirasidan tiklaydi (yangi, bo'sh panelda)
 #   tasma move clean       DNS o'zgargach: vaqtinchalik kalit va sozlamalarni olib tashlaydi
 #
 # Eski serverdagi ma'lumotga tegilmaydi. O'tish paytida xato chiqsa, eski server o'z holicha qayta ishga tushadi.
@@ -17,6 +18,7 @@ die() { echo; echo "$*"; exit 1; }
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 note() { sed -i "/^$1=/d" "$NOTE"; echo "$1=$2" >> "$NOTE"; printf -v "$1" %s "$2"; }
 
+WHOM="ESKI serverning"; WHERE="Eski serverga"      # restore'da: node
 OLD=""; PORT=22; STATE=""; ME=""; DOMAINS=""
 if [ -f "$NOTE" ]; then . "$NOTE"; fi
 SSH=(ssh -i "$KEY" -o IdentitiesOnly=no -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOSTS" -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
@@ -47,9 +49,9 @@ patient() { # tarmoq uzilsa, kutib davom etadi
 
 by_hand() { # parol o'tmasa: kalitni eski serverga odamning o'zi qo'yadi
   local n
-  { true < /dev/tty; } 2>/dev/null || die "Eski serverga kirib bo'lmadi. IP va parolni tekshiring."
+  { true < /dev/tty; } 2>/dev/null || die "$WHERE kirib bo'lmadi. IP va parolni tekshiring."
   echo; echo "Parol qabul qilinmadi. Bunda parolsiz ham davom etsa bo'ladi:"
-  echo "1. Eski serverga ($OLD) root bo'lib kiring."
+  echo "1. $WHERE ($OLD) root bo'lib kiring."
   echo "2. Shu qatorni to'liq nusxalab, o'sha yerda bering:"
   echo; echo "mkdir -p /root/.ssh; printf '\\n%s\\n' '$(cat "$KEY.pub")' >> /root/.ssh/authorized_keys; chmod 700 /root/.ssh; chmod 600 /root/.ssh/authorized_keys"; echo
   while :; do
@@ -58,23 +60,23 @@ by_hand() { # parol o'tmasa: kalitni eski serverga odamning o'zi qo'yadi
     # Ketma-ket xato paroldan keyin SSH kirishni bir necha daqiqagacha yopib turadi: darrov taslim bo'linmaydi
     for n in $(seq 12); do if old true 2>/dev/null; then echo "Ulandi."; return 0; fi; sleep 5; done
     echo; echo "Hali kirib bo'lmadi: $(old true 2>&1 | tail -1)"
-    echo "Qator eski serverda root bo'lib va to'liq berilganini tekshiring. Xato parollardan keyin kirish 10 daqiqagacha yopiq turishi mumkin."
+    echo "Qator u yerda root bo'lib va to'liq berilganini tekshiring. Xato parollardan keyin kirish 10 daqiqagacha yopiq turishi mumkin."
   done
 }
 
 connect() { # connect IP[:PORT] : parolni ssh'ning o'zi so'raydi, keyin vaqtinchalik kalit bilan ishlanadi
   local to="${1#root@}"
-  [[ "$to" != *@* ]] || die "Eski serverga root bo'lib kiriladi: tasma move ESKI_IP"
+  [[ "$to" != *@* ]] || die "$WHERE root bo'lib kiriladi, faqat IP yoziladi."
   PORT=22; if [[ "$to" =~ ^(.+):([0-9]+)$ ]]; then to="${BASH_REMATCH[1]}"; PORT="${BASH_REMATCH[2]}"; fi
-  [[ "$to" =~ ^[A-Za-z0-9.-]+$ ]] || die "Namuna: tasma move 203.0.113.5"
+  [[ "$to" =~ ^[A-Za-z0-9.-]+$ ]] || die "IP noto'g'ri yozilgan. Namuna: 203.0.113.5"
   OLD="$to"
   [ -s "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C "tasma-move" -f "$KEY"
   if ! old true 2>/dev/null; then
-    echo "ESKI serverning ($OLD) root paroli so'raladi: terminaldan kiradigan parol, panelniki emas."
+    echo "$WHOM ($OLD) root paroli so'raladi: terminaldan kiradigan parol, panelniki emas."
     echo "Yozayotganda ekranda hech narsa ko'rinmaydi, bu normal. Parol saqlanmaydi."
     # Boshidagi bo'sh qator: fayl oxirida qator tugamagan bo'lsa, kalit oldingisiga yopishib qolmasin
     if ! "${SSH[@]}" -p "$PORT" "root@$OLD" 'umask 077; mkdir -p ~/.ssh; { echo; cat; } >> ~/.ssh/authorized_keys' < "$KEY.pub"; then by_hand; fi
-    old true || die "Kalit qabul qilinmadi. Eski serverda root uchun SSH kalit bilan kirish yopilgan bo'lishi mumkin."
+    old true || die "Kalit qabul qilinmadi. U serverda root uchun SSH kalit bilan kirish yopilgan bo'lishi mumkin."
   fi
 }
 
@@ -229,8 +231,31 @@ clean() {
   echo "Vaqtinchalik kalit va sozlamalar olib tashlandi."
 }
 
+restore() {
+  [ "$(. "$ENVF"; echo "${TASMA_ROLE:-main}")" = main ] || die "Bu node server. Buyruq yangi panel serverida beriladi."
+  [ -z "$STATE" ] || [ "$STATE" = done ] || die "Avval ko'chirishni tugating: tasma move"
+  local file="$1" got="" rc=0
+  if [ ! -f "$file" ]; then
+    WHOM="Node serverning"; WHERE="Node serverga"
+    connect "$file"
+    got=$(mktemp); file="$got"
+    old "cat $DATA/backup/panel.tar.gz" > "$got" || { rm -f "$got"; die "Bu serverda panel zaxirasi topilmadi. Boshqa node bo'lsa, o'shaning IP manzilini yozing."; }
+    old "sed -i '/ tasma-move\$/d' ~/.ssh/authorized_keys" || true
+    if [ -z "$STATE" ]; then rm -f "$KEY" "$KEY.pub" "$HOSTS"; fi
+  fi
+  systemctl stop "${SERVICES[@]}"
+  install -o tasma -g www-data -m 600 "$file" "$DATA/restore.tar.gz"; [ -z "$got" ] || rm -f "$got"
+  ( cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 TASMA_DATA="$DATA" python3 vault.py restore "$DATA/restore.tar.gz" ) || rc=1
+  rm -f "$DATA/restore.tar.gz"
+  systemctl start "${SERVICES[@]}"
+  [ $rc = 0 ] || exit 1
+  echo; echo "Panel paroli ham zaxiradagidek. Endi panel va video domenlarining A yozuvini shu serverga o'zgartirib, ularni ulang:"
+  echo "  sudo tasma domain PANEL_DOMENI"; echo "  sudo tasma video-domain VIDEO_DOMENI"; echo "Shundan keyin node'lar o'zi ulanadi."
+}
+
 case "${1:-}" in
   "") status ;;
+  restore) [ -n "${2:-}" ] || die "Namuna: tasma restore NODE_IP"; restore "$2" ;;
   copy) copy ;;
   finish) finish 2>&1 | tee -a "$LOG"; exit "${PIPESTATUS[0]}" ;;
   clean) clean ;;
