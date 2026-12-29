@@ -5,8 +5,8 @@
 <link rel="stylesheet" href="{{ asset('player.css') }}"></head>
 <body>
 <div id="player" class="paused">
-<script>window.CFG={{ cfg|js|safe }};
-/* Ko'rinish player chizilishidan oldin qo'yiladi: sahifa ochilganda rangi almashib miltillamaydi */
+<script>window.CFG={{ cfg|js|safe }};</script>
+<script>/* Ko'rinish player chizilishidan oldin qo'yiladi: sahifa ochilganda rangi almashib miltillamaydi */
 window.dress=function(l){
   var p=document.getElementById("player"),n=function(h){return [1,3,5].map(function(i){return parseInt(h.substr(i,2),16)})},a=n(l.accent),b=n(l.bg);
   p.className=p.className.replace(/\b(skin|name)-\w+|\bnoarrows\b/g,"").trim()+" skin-"+l.skin+" name-"+l.title+(l.arrows?"":" noarrows");
