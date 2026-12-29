@@ -20,7 +20,7 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 #top{position:absolute;inset:0 0 auto;padding:12px 64px 36px 16px;
   background:linear-gradient(rgba(0,0,0,.6),transparent);pointer-events:none;transition:opacity .2s}
 #top b,#top span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#top b{font-weight:700;font-size:20px;line-height:1.3}#sub{opacity:.85;font-size:14px}
-#bar{position:absolute;inset:auto 0 0;padding:44px 12px max(8px,env(safe-area-inset-bottom));
+#bar{position:absolute;inset:auto 0 0;padding:44px 12px max(8px,var(--safe));
   background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .2s}
 .fresh #bar,.fresh #tv{display:none}
 /* Panelning shaffof bo'sh joyi ostidagi tugmalarni to'smaydi, faqat o'z tugmalari bosiladi */
@@ -136,6 +136,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-width:620px){#back,#fwd,#vol,#eps span{display:none}.row>#eps{display:grid;padding:0}#eps svg{display:block}.row>button.txt{max-width:104px;padding:0 6px;font-size:13px}#time{font-size:12px;padding:0 2px}#bar{padding-left:6px;padding-right:6px}}
 @media(max-width:460px){#mute,.touch #play{display:none}.row>button{min-width:36px}#time{font-size:11.5px}}
 @media(max-width:340px){#time{display:none}}
+/* iPhone ekran pastidagi chiziq uchun joyni sayt ichidagi oynaga ham aytadi. U faqat player butun ekranni egallaganda kerak */
+#player{--safe:0px}#player.fs,#player.alone{--safe:env(safe-area-inset-bottom,0px)}
 /* ---- Ko'rinishlar (dress, player.html): "asosiy" yuqoridagining o'zi, qolganlari faqat farqini yozadi ---- */
 .name-off #top b,.name-off #top span,.name-full:not(.fs) #top b,.name-full:not(.fs) #top span{display:none}
 .noarrows .ep{display:none!important}
@@ -143,16 +145,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 /* Paneldagi namuna: fonning zichligi bilinsin deb orqada manzara turadi */
 #player.demo{background:radial-gradient(circle at 72% 30%,#ffd9a0 0 5%,transparent 5.5%),linear-gradient(168deg,transparent 62%,#1d3340 62.3%),linear-gradient(192deg,transparent 55%,#2f5361 55.3%),linear-gradient(#e08a5b,#8f6a7e 60%,#4a5f73)}.demo video,.demo #cover{visibility:hidden}
 /* Lenta: qismlar vaqt chizig'i ustidagi yurgizma qatorda, boshqaruv zich fonda */
-.skin-lenta #bar{padding:0 0 env(safe-area-inset-bottom);background:none}
+.skin-lenta #bar{padding:0 0 var(--safe);background:none}
 .skin-lenta .row{background:var(--sheet);padding:2px 8px}.skin-lenta #eps,.skin-lenta #epsbig{display:none}
 .skin-lenta #seek{height:14px;margin:0;border-radius:0;background:linear-gradient(transparent 5px,var(--sheet) 5px)}
 .skin-lenta #seek::-webkit-slider-runnable-track{height:5px;border-radius:0}.skin-lenta #seek::-moz-range-track{height:5px;border-radius:0}
-.skin-lenta #strip:not([hidden]){display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto;scrollbar-width:none;position:relative}
+.skin-lenta #strip:not([hidden]){display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto;scrollbar-width:none;position:relative;scroll-snap-type:x proximity;scroll-padding-left:var(--stay,10px)}
 #strip::-webkit-scrollbar{display:none}
-#strip button{flex:none;min-width:104px;padding:7px 12px;text-align:left;font-weight:600;font-size:14px;line-height:1.25;border-radius:var(--r);background:var(--sheet)}
+#strip button{scroll-snap-align:start;flex:none;min-width:104px;padding:7px 12px;text-align:left;font-weight:600;font-size:14px;line-height:1.25;border-radius:var(--r);background:var(--sheet)}
 #strip button{max-width:176px}#strip small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-weight:400;font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}
 #strip button[aria-current=true]{background:var(--accent);color:var(--on)}#strip button[aria-current=true] small{opacity:.85}
-#strip .back{position:sticky;left:0;z-index:1;min-width:0;background:var(--full);box-shadow:inset 0 0 0 1.5px var(--accent)}#strip .back::before{content:"";display:inline-block;width:7px;height:7px;margin:0 8px 1px 1px;border:solid;border-width:0 0 2px 2px;transform:rotate(45deg)}
+#strip .back{scroll-snap-align:none;position:sticky;left:0;z-index:1;min-width:0;background:var(--full);box-shadow:inset 0 0 0 1.5px var(--accent)}#strip .back::before{content:"";display:inline-block;width:7px;height:7px;margin:0 8px 1px 1px;border:solid;border-width:0 0 2px 2px;transform:rotate(45deg)}
 .skin-lenta.series.fresh #bar{display:block}.skin-lenta.fresh #seek,.skin-lenta.fresh .row{display:none}
 .skin-lenta #big{border-radius:var(--r)}.skin-lenta #menu{bottom:54px}
 .skin-lenta.series #nextbig,.skin-lenta.series #leap{bottom:122px}.skin-lenta.series #resume{bottom:62px}.skin-lenta.series:not(.idle) #subs .low{transform:translateY(-112px)}
@@ -177,7 +179,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #player.skin-yon #cback{left:108px;right:auto}#player.skin-yon #cfwd{left:168px;right:auto}.skin-yon .jump{background:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.7))}
 .skin-yon #epsbig:not([hidden]){display:flex!important;top:0;bottom:0;margin:auto;right:16px;width:58px;height:58px;padding:0;justify-content:center;background:var(--sheet);color:var(--btn);border:0;transition:opacity .2s}
 .skin-yon #epsbig span{display:none}.skin-yon #epsbig svg{width:30px;height:30px}.skin-yon.idle #epsbig{opacity:0;pointer-events:none}.skin-yon.rolling #epsbig{display:none!important}
-.skin-yon #bar{display:flex;flex-direction:column-reverse;padding-bottom:env(safe-area-inset-bottom)}.skin-yon.fresh #bar{display:none}
+.skin-yon #bar{display:flex;flex-direction:column-reverse;padding-bottom:var(--safe)}.skin-yon.fresh #bar{display:none}
 .skin-yon #bar{padding-left:0;padding-right:0}.skin-yon .row{padding:0 12px}.skin-yon #seek{height:12px;margin:0;width:100%}
 .skin-yon #seek::-webkit-slider-runnable-track{height:6px;border-radius:0}.skin-yon #seek::-moz-range-track{height:6px;border-radius:0}.skin-yon #seek::-webkit-slider-thumb{margin-top:-4px}
 .skin-yon #menu{bottom:64px}
@@ -185,13 +187,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #items .fold::after{content:"";width:8px;height:8px;margin-right:4px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}#items .fold[aria-expanded=true]{box-shadow:inset 3px 0 var(--accent)}#items .fold[aria-expanded=true]::after{transform:rotate(-135deg)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;padding:2px 0 12px}#items .tiles button{justify-content:center;padding:11px 0;font-variant-numeric:tabular-nums}
 /* Sokin: yumaloq suzuvchi panel, ortiqcha soya va to'ldirilgan tugmalarsiz */
-.skin-sokin #bar{inset:auto 12px max(12px,env(safe-area-inset-bottom));padding:4px 10px 2px;border-radius:var(--r);background:var(--sheet);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px var(--line);pointer-events:auto}.skin-sokin.idle #bar{pointer-events:none}
+.skin-sokin #bar{inset:auto 12px max(12px,var(--safe));padding:4px 10px 2px;border-radius:var(--r);background:var(--sheet);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px var(--line);pointer-events:auto}.skin-sokin.idle #bar{pointer-events:none}
 .skin-sokin #top{background:none;text-shadow:0 1px 4px rgba(0,0,0,.8)}
 .skin-sokin #big{background:var(--sheet);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
 .skin-sokin.touch:not(.fresh) #big,.skin-sokin .jump{background:var(--sheet)}.skin-sokin.touch:not(.fresh) #big{color:var(--btn);box-shadow:none}
 .skin-sokin #seek::-webkit-slider-runnable-track{height:3px}.skin-sokin #seek::-moz-range-track{height:3px}.skin-sokin #seek::-webkit-slider-thumb{width:12px;height:12px;margin-top:-4.5px}
 .skin-sokin #menu{bottom:86px}.skin-sokin:not(.idle) #subs .low{transform:translateY(-82px)}.skin-sokin #epsbig{border:0}
-@media(max-width:460px){.skin-tanlov.series #sub{display:none!important}.skin-tanlov.series #top{padding-top:16px}.skin-yon .row{padding:0 6px}#player.skin-yon.touch:not(.fresh) #big{left:10px}#player.skin-yon #cback{left:86px}#player.skin-yon #cfwd{left:140px}.skin-tanlov #top b{font-size:14px}#picks button{padding:0 25px 0 10px;font-size:13px;max-width:112px}#picks button:not(:disabled)::before{right:10px}#picks{gap:4px}.skin-tanlov.series #top{padding-right:275px}
+@media(max-width:460px){.skin-tanlov.series #sub{display:none!important}.skin-tanlov.series #top{padding-top:16px}.skin-yon .row{padding:0 6px}#player.skin-yon.touch:not(.fresh) #big{left:10px}#player.skin-yon #cback{left:86px}#player.skin-yon #cfwd{left:140px}.skin-tanlov #top b{font-size:14px}#picks button{padding:0 25px 0 10px;font-size:13px;max-width:112px}#picks button:not(:disabled)::before{right:10px}#picks{gap:4px}.skin-tanlov.series #top{padding-right:278px}
   .skin-lenta .row,.skin-sokin #bar{padding-left:4px;padding-right:4px}}
 /* Past oynada lenta bir qatorli bo'ladi va o'rtadagi tugmalar uning ustiga ko'tariladi */
 @media(max-height:300px){#strip small{display:none}.skin-lenta.series #resume{bottom:50px}.skin-lenta.series #goon{display:none}.skin-yon.leaping #epsbig{visibility:hidden}#resume button{height:38px;padding:0 11px;font-size:13px}#epsbig{height:38px}#strip button{min-width:0;padding:6px 11px;font-size:13px}.skin-lenta.series.touch .jump,.skin-lenta.series.touch:not(.fresh) #big,.skin-lenta.series.touch:not(.fresh) #spin{bottom:62px}.skin-lenta.series #leap,.skin-lenta.series #nextbig{bottom:104px}#menu.down{top:0;bottom:0}}
@@ -220,3 +222,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .rolling #bar,.rolling #top,.rolling #tv,.rolling #big,.rolling .jump,.rolling #epsbig,.rolling #nextbig,.rolling #leap,.rolling #subs,.rolling #spin,.rolling #menu,.rolling #list{display:none!important}
 /* Juda past oynada o'rtadagi tugmalar vaqt chizig'ini to'smasin */
 @media(max-height:200px){#player.touch:not(.fresh) #big,#player.touch:not(.fresh) #spin,.jump{bottom:30px}.jump{width:44px;height:44px}}
+@media(max-height:215px){.skin-lenta.series.touch .jump,#player.skin-lenta.series.touch:not(.fresh) #big,#player.skin-lenta.series.touch:not(.fresh) #spin{bottom:74px}#player.skin-lenta.series.touch:not(.fresh) #big{width:46px;height:46px}.skin-lenta.series .jump{width:42px;height:42px}.skin-lenta.series.touch #big svg{width:28px;height:28px}.skin-lenta.series .jump svg{width:24px;height:24px}}
+@media(max-height:215px){.skin-lenta.series #sub{display:none!important}}
+@media(max-height:300px){.skin-tanlov #tv:not([hidden]){top:49px;width:36px;height:31px}}
+@media(max-height:215px){.skin-lenta.series #tv{top:4px;width:36px;height:36px}}
+@media(max-height:200px){.skin-lenta.series #tv{top:0;height:31px}.skin-tanlov.series .jump.ep{display:none!important}}

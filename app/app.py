@@ -1453,9 +1453,9 @@ def look_demo(kind):
     names = {2: "Yo‘l boshi", 3: "Tog‘ ortidagi qishloqda o‘tgan uzun qish va kutilmagan mehmonlar haqida", 5: "Qaytish"}      # uzun nom ham sig'ishi ko'rinib tursin
     scene = lambda e: "data:image/svg+xml," + quote(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><path fill='hsl(%d 45%% 62%%)' d='M0 0h16v9H0z'/><circle cx='%d' cy='3' r='1.2' fill='#ffd9a0'/>"
-        "<path fill='#2f5361' d='M0 5l16 3v1H0z'/><path fill='#1d3340' d='M16 4L0 8v1h16z'/></svg>" % (e * 40, 3 + e))
+        "<path fill='#2f5361' d='M0 5l16 3v1H0z'/><path fill='#1d3340' d='M16 4L0 8v1h16z'/></svg>" % (e * 40, 3 + e % 11))
     items = [{"id": "namuna%d%d" % (s, e), "season": s, "episode": e, "title": names.get(e, "") if s == 2 else "", "duration": 2520 + 60 * e,
-              "poster": scene(e)} for s in (1, 2, 3) for e in range(1, 9)]
+              "poster": scene(e)} for s in (1, 2, 3) for e in range(1, 25 if s == 1 else 9)]
     cfg = {"title": "Serial nomi", "series": "namuna", "items": items, "start": {"season": 2, "episode": 3}} if kind == "serial" else \
         {"title": "Film nomi", "items": [{"id": "namuna", "title": "", "duration": 6480}]}
     return viewer_page("player.html", title="Namuna", cfg=dict(cfg, token="", demo=True, look=c.get_settings(g.db)["look"]))

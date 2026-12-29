@@ -371,7 +371,10 @@
       var retry = { default: { maxTimeToFirstByteMs: 8000, maxLoadTimeMs: 60000,
         timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 } } };
       hls = new Hls({ loader: Detour, fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
-      hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); go(); });
+      // Ijro buyrug'i ikkalasi ham tayyor bo'lgach beriladi. Ro'yxat keshdan tez kelib, video hali ulanmagan bo'lsa, brauzer buyruqni jimgina bekor qiladi
+      var parsed = false, joined = false, once = function () { if (parsed && joined && go) { go(); go = null; } };
+      hls.on(Hls.Events.MEDIA_ATTACHED, function () { joined = true; once(); });
+      hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); parsed = true; once(); });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { applyAudio(); drawButtons(); });
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, drawButtons);
       hls.on(Hls.Events.LEVEL_SWITCHED, drawButtons);
@@ -650,7 +653,11 @@
       });
     }
     on = s.querySelector("[aria-current=true]");
-    s.scrollLeft = on ? Math.max(0, on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2) : 0;
+    // Fasl tugmasi chapda qotib turadi: qatorning boshi yarim yopilgan qism bilan emas, butunidan boshlansin
+    var fixed = s.querySelector(".back"), left = fixed ? fixed.offsetWidth + 16 : 10, want = on ? on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2 : 0, to = 0;
+    s.style.setProperty("--stay", left + "px");
+    s.querySelectorAll("button:not(.back)").forEach(function (b) { if (b.offsetLeft - left <= want) to = b.offsetLeft - left; });
+    s.scrollLeft = Math.max(0, to);
   }
   $("strip").addEventListener("wheel", function (e) { if (!e.deltaX && this.scrollWidth > this.clientWidth) { this.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   $("strip").addEventListener("scroll", wake);
@@ -818,6 +825,25 @@
     $("big").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
     wake();
   }
+  // Tugma ijro ketayotganini ko'rsatsa, film rostdan yurishi kerak. Yurmay qolsa, avval o'zi turtib ko'radi, bo'lmasa tugma haqiqiy holatga qaytadi
+  var still = { t: -1, at: 0, n: 0 };
+  function kick() {
+    var now = Date.now(), t = video.currentTime, idle, p;
+    if (!info || demo || tv.on() || ads && ads.on() || video.seeking || dragging || video.ended || document.hidden) { still.at = now; return; }
+    if (box.classList.contains("paused") !== video.paused && !(wantPlay && now - still.at < 2000)) state();      // manba almashganda "pause" xabari kelmaydi
+    if (video.paused ? !wantPlay : t !== still.t) { still = { t: t, at: now, n: 0 }; return; }
+    idle = now - still.at;
+    if (idle < 2000 || still.n > 2) return;
+    if (ahead() <= 0.5 && (!hls || !started || cargo || now - alive < 2500)) return;      // internet sekin, bo'lak kelyapti: kutiladi
+    still.at = now; still.n++;
+    if (hls && ahead() < 0.5) hls.startLoad(t || resumeAt || -1);
+    if (still.n === 2 && ahead() > 1) video.currentTime = t + 0.1;
+    if (still.n === 3) return again();
+    if (!video.paused) video.pause();
+    wantPlay = true; p = video.play();
+    if (p && p.catch) p.catch(function (e) { if (e && e.name === "NotAllowedError") { wantPlay = false; state(); } });      // brauzer bosishni talab qilyapti
+  }
+  setInterval(kick, 500);
   function sound() {
     var far = tv.on(), size = far ? tv.level() : video.volume, off = (far ? tv.muted() : video.muted) || !size;
     $("mute").innerHTML = off ? ICON.off : ICON.on;

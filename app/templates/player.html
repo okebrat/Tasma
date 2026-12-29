@@ -13,6 +13,7 @@ window.dress=function(l){
   var v={accent:l.accent,on:a[0]*.299+a[1]*.587+a[2]*.114>110?"#0b1020":"#fff",btn:l.btn,text:l.text,sheet:"rgba("+b+","+l.alpha/100+")",solid:"rgba("+b+","+Math.max(l.alpha,88)/100+")",full:"rgb("+b+")",r:l.round+"px"};
   for(var k in v)p.style.setProperty("--"+k,v[k]);
 };
+if(window.self===window.top)document.getElementById("player").className+=" alone";
 if(CFG.look)dress(CFG.look);</script>
   <video id="video" playsinline preload="metadata"></video>
   <div id="cover"></div>

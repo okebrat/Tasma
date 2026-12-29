@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.21.2
+
+- iPhone'da sayt ichidagi player pastida ortiqcha bo'sh joy qolmaydi, "Lenta"da qismlar qatori o'rtadagi tugmalar ustiga chiqmaydi va butun qismdan boshlanadi
+- Boshqa qismga o'tganda tugma "ijro ketyapti" deb tursa ham film yurmay qolishi tuzatildi: ijro buyrug'i video tayyor bo'lgach beriladi, baribir yurmasa player o'zi qayta urinadi
+
 ## 1.21.1
 
 - Zaxiradan tiklash ishonchliroq: fayl yaroqsiz yoki disk to'lib qolsa, paneldagi ma'lumotga tegilmaydi va qayta urinsa bo'ladi
