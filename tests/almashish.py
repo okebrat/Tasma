@@ -114,4 +114,5 @@ for name in [x for x in dir(Base) if x.startswith("test_")]:          # meros si
 del Base
 
 if __name__ == "__main__":
+    from recovery12 import Backup, Restored, Routing, Restart
     unittest.main()
