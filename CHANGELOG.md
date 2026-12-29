@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.21.1
+
+- Zaxiradan tiklash ishonchliroq: fayl yaroqsiz yoki disk to'lib qolsa, paneldagi ma'lumotga tegilmaydi va qayta urinsa bo'ladi
+- Node zaxirani qabul qilishdan oldin ichidagi bazani ham tekshiradi. Videosi yo'q yangi panel node'dagi videoli zaxirani o'chirib yubormaydi
+- Almashtirish tugagan lahzada server o'chsa, ortiqcha papka qolmaydi
+
 ## 1.21.0
 
 - Player: qismlar ro'yxatida har bir qismning rasmi va nomi, "Keyingi qism" kartasida keyingisining rasmi va nomi chiqadi
