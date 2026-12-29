@@ -925,7 +925,7 @@ def swap_one(con, new):
     try:
         if old:
             target, final, meta = c.source_path(old["id"]), os.path.join(c.HLS, old["id"]), c.meta_path(old["id"])
-            junk += [final + ".old.tmp", target + ".old"]
+            junk += [final + ".old.tmp", target + ".old", final + ".part", folder + ".part"]      # .part – almashgan faylning yarim ishi
             if os.path.exists(folder):
                 cover = os.path.join(final, "cover.jpg")
                 if os.path.exists(cover):

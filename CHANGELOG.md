@@ -2,7 +2,7 @@
 
 ## 1.19.11
 
-- Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi
+- Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi. Eski faylning yarim qolgan ishi diskda qolib ketmaydi
 - Havoladan yuklashda sayt so'ralgan joydan boshqa bo'lakni bersa, u qo'shilmaydi, fayl boshidan olinadi
 - Video oynasida bir nechta narsa birga saqlanganda bittasi noto'g'ri bo'lsa, hech biri o'zgarmaydi (subtitr, intro, ovoz, sifatlar)
 - Import ro'yxatida takror kelgan fayl bir marta olinadi. Qism raqami avtomatik qo'yilganda 9999 dan oshmaydi
