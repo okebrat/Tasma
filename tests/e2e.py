@@ -410,6 +410,29 @@ def main():
         check("telefon: davom etdi", wait(lambda: not stopped(), 5))
         m.close()
 
+        # ---- playerning boshqa ko'rinishlari: qism har birining o'z tugmasi bilan tanlanadi va rostdan ijro etiladi
+        boss = browser.new_context(ignore_https_errors=True, storage_state=cookies)
+        looks = boss.request.get(BASE + "/api/state").json()["looks"]
+
+        def dress(name):
+            r = boss.request.patch(BASE + "/api/settings", headers={"X-Panel": "1"}, data={"look": dict(looks[name], skin=name, title="on", arrows=True, next=True)})
+            check("ko‘rinish saqlandi: " + name, r.status == 200, r.text()[:200])
+        ways = {"lenta": ["#strip .back", "#strip button:has-text('2-fasl')", "#strip button:has-text('1-qism')"], "tanlov": ["#pseason", "#menu button:has-text('2-fasl')", "#menu button:has-text('1-qism')"],
+                "yon": ["#epsbig", ".fold:has-text('2-fasl')", ".tiles button >> nth=0"], "sokin": ["#eps", "#seasons button:has-text('2-fasl')", "#items button:has-text('1-qism')"]}
+        for skin, clicks in ways.items():
+            dress(skin)
+            lp, lf = site("http://film.test:9000/s.html?" + skin)
+            lf.click("#big")
+            began = wait(lambda: lf.evaluate(TIME) > 1, 30)
+            for x in clicks:
+                lf.hover("video", position={"x": 130, "y": 90})
+                lf.click(x)
+            check("ko‘rinish %s: 2-fasl 1-qism tanlandi va ijro etildi" % skin, began and wait(lambda: "2-fasl, 1-qism" in lf.text_content("#sub") and near(lf.evaluate(FREQ), 1320), 30), (began, lf.text_content("#sub"), lf.evaluate(FREQ)))
+            check("player xatosiz: " + skin, not lp.errs, lp.errs)
+            lp.context.close()
+        dress("asosiy")
+        boss.close()
+
         # ---- serial: tomoshabin qismni o'zi tanlaydi
         pg, fr = site("http://film.test:9000/s.html")
         sub = lambda: fr.inner_text("#sub")
@@ -436,29 +459,6 @@ def main():
         fr.hover("video")
         fr.click("#prev")
         check("oldingi qism tugmasi", wait(lambda: "1-fasl, 1-qism" in sub() and near(fr.evaluate(FREQ), 440), 30), (sub(), fr.evaluate(FREQ)))
-
-        # ---- playerning boshqa ko'rinishlari: qism har birining o'z tugmasi bilan tanlanadi va rostdan ijro etiladi
-        boss = browser.new_context(ignore_https_errors=True, storage_state=cookies)
-        looks = boss.request.get(BASE + "/api/state").json()["looks"]
-
-        def dress(name):
-            r = boss.request.patch(BASE + "/api/settings", headers={"X-Panel": "1"}, data={"look": dict(looks[name], skin=name, title="on", arrows=True, next=True)})
-            check("ko‘rinish saqlandi: " + name, r.status == 200, r.text()[:200])
-        ways = {"lenta": ["#strip .back", "#strip button:has-text('2-fasl')", "#strip button:has-text('1-qism')"], "tanlov": ["#pseason", "#menu button:has-text('2-fasl')", "#menu button:has-text('1-qism')"],
-                "yon": ["#epsbig", ".fold:has-text('2-fasl')", ".tiles button >> nth=0"], "sokin": ["#eps", "#seasons button:has-text('2-fasl')", "#items button:has-text('1-qism')"]}
-        for skin, clicks in ways.items():
-            dress(skin)
-            lp, lf = site("http://film.test:9000/s.html?" + skin)
-            lf.click("#big")
-            began = wait(lambda: lf.evaluate(TIME) > 1, 30)
-            for x in clicks:
-                lf.hover("video", position={"x": 130, "y": 90})
-                lf.click(x)
-            check("ko‘rinish %s: 2-fasl 1-qism tanlandi va ijro etildi" % skin, began and wait(lambda: "2-fasl, 1-qism" in lf.text_content("#sub") and near(lf.evaluate(FREQ), 1320), 30), (began, lf.text_content("#sub"), lf.evaluate(FREQ)))
-            check("player xatosiz: " + skin, not lp.errs, lp.errs)
-            lp.context.close()
-        dress("asosiy")
-        boss.close()
 
         # ---- serial: tanlanmasa, keyingi qism o'zi boshlanadi
         fr.evaluate("() => { document.querySelector('video').currentTime = 10.5 }")
