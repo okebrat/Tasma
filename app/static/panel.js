@@ -571,14 +571,37 @@
   }
 
   var sheetSync = null;                                       // ochiq serial oynasini yangilab turadigan funksiya
-  function show(title, nodes) {
+  // Oynalar izma-iz: serial → qism → fayl almashtirish. "Orqaga" tugmasi ham, telefon yoki brauzernikisi ham bitta oldingisiga qaytaradi.
+  // me: { id, again: shu oynani qayta ochish, up: iz bo'lmasa ham qaytiladigan joy, root: undan oldingi iz unutiladi }
+  var trail = [];
+  function prior() {
+    for (var i = trail.length - 2; i >= 0; i--) if (trail[i].again) return trail[i];
+    return trail.length ? trail[trail.length - 1].up : null;
+  }
+  function goBack() {
+    var to = prior(), y = to && to.y || 0;
+    if (!to) return false;
+    to.again(); if (y) sheet.scrollTop = y;
+    return true;
+  }
+  function show(title, nodes, me) {
+    me = Object.assign({ id: title, y: 0 }, me);
+    if (!sheet.open) trail = []; else if (trail.length) trail[trail.length - 1].y = sheet.scrollTop;
+    var at = trail.findIndex(function (x) { return x.id === me.id; });
+    trail = (at >= 0 ? trail.slice(0, at) : me.root ? [] : trail).concat(me);
     sheetSync = null; delete sheet.dataset.video; delete sheet.dataset.node;
-    $("sheetbody").replaceChildren(el("div", { className: "bar" }, el("h2", {}, title), btn("Yopish", function () { sheet.close(); })));
+    var to = prior();
+    $("sheetbody").replaceChildren(el("div", { className: "bar" }, to && btn("‹ Orqaga", goBack, "goback", { title: to.title ? "“" + to.title + "”ga qaytish" : "" }), el("h2", {}, title), btn("Yopish", function () { sheet.close(); })));
     $("sheetbody").append.apply($("sheetbody"), nodes.filter(Boolean));
-    if (!sheet.open) { sheet.showModal(); placeLink(); }
+    if (!sheet.open) { sheet.showModal(); placeLink(); history.pushState({ sheet: 1 }, ""); }
     sheet.scrollTop = 0;
   }
-  sheet.addEventListener("close", function () { $("sheetbody").replaceChildren(); document.body.append($("toast")); placeLink(); draw(); });
+  if (history.state && history.state.sheet) history.replaceState(null, "");      // sahifa yangilangan, oyna esa yopiq
+  addEventListener("popstate", function () {
+    if (!sheet.open || history.state && history.state.sheet) return;
+    if (goBack()) history.pushState({ sheet: 1 }, ""); else sheet.close();
+  });
+  sheet.addEventListener("close", function () { trail = []; if (history.state && history.state.sheet) history.back(); $("sheetbody").replaceChildren(); document.body.append($("toast")); placeLink(); draw(); });
   sheet.addEventListener("click", function (e) { if (e.target === sheet) sheet.close(); });
 
   function codeBox(title, text, hint) {
@@ -600,10 +623,15 @@
     if (!v) return;
     var ready = v.status === "ready", play = v.playable, up = v.status === "uploading", home = seriesOf(id), add = el("select", { "aria-label": "Serial" }, S.series.map(function (s) { return el("option", { value: s.id }, s.title); }));
     function back() { home ? openSeries(home.id) : sheet.close(); }
+    function beside(d) {                                    // shu serialdagi qo'shni qism
+      var list = home.episodes, x = list[list.findIndex(function (e) { return e.video_id === id; }) + d];
+      return x ? function () { openVideo(x.video_id); } : null;
+    }
     var ep = home && home.episodes.filter(function (e) { return e.video_id === id; })[0], bits = stateBits(v);
     show(v.title, [
       play && el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: v.title }),
-      home ? el("div", { className: "btns home" }, btn("‹ " + home.title, function () { openSeries(home.id); }), el("span", { className: "small mute" }, ep.season + "-fasl, " + ep.episode + "-qism")) : null,
+      home ? el("div", { className: "btns home" }, btn("‹", beside(-1), "", { disabled: !beside(-1), "aria-label": "Oldingi qism" }), el("span", { className: "small" }, ep.season + "-fasl, " + ep.episode + "-qism"), btn("›", beside(1), "", { disabled: !beside(1), "aria-label": "Keyingi qism" }),
+        sheet.open && trail.length && trail[0].id !== "s:" + home.id && trail[0].id !== "e:" + home.id ? btn("“" + home.title + "” seriali", function () { openSeries(home.id); }) : null) : null,
       el("section", { id: "vstate", hidden: !bits.length }, bits),
       play && el("section", {}, el("h2", {}, "Statistika"), figures(id), charts(id)),
       up ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), (play ? "" : "Kodni hozirdan qo‘yishingiz mumkin: video tayyor bo‘lgach, o‘zi ochiladi. ") + (embedHint() || "")),
@@ -627,7 +655,7 @@
         !ready || !v.has_source || S.settings.keep_source ? null : v.lost.length ? el("p", { className: "small" }, "Asl fayl o‘zi o‘chmaydi: unda tayyor nusxaga o‘tmagan narsa bor – " + lost(v).join(" va ") + "." + (v.lost.indexOf("hevc") >= 0 ? " “Sifatlar” bo‘limida H.265’ni asl holicha uzatishni yoqsangiz, u ham saqlanadi." : "") + " Kerak bo‘lmasa, o‘zingiz o‘chiring.")
           : v.looked < 0 ? el("p", { className: "small" }, "Fayl ichini tekshirib bo‘lmadi, shuning uchun asl fayl o‘zi o‘chirilmadi.") : null,
         el("div", { className: "btns", id: "vfile" }, fileBtns(v)))
-    ]);
+    ], { id: home ? "e:" + home.id : "v:" + id, title: v.title, again: function () { openVideo(id); }, up: home && { title: home.title, again: function () { openSeries(home.id); } } });
     sheet.dataset.extra = extraKey(v); sheet.dataset.video = id; sheet.dataset.seen = [v.status, v.playable, v.version].join("|"); sheet.dataset.own = ownKey(v); sheet.dataset.acts = actsKey(v);
   }
   function actsKey(v) { return [!!swapping(v), v.refetch, canRedo(v), v.has_source, v.status].join("|"); }
@@ -1082,7 +1110,7 @@
         if (confirm("“" + s.title + "” seriali o‘chirilsinmi? Videolarning o‘zi “Videolar” bo‘limida qoladi."))
           act(api("DELETE", "/api/series/" + id), "Serial o‘chirildi").then(function () { sheet.close(); }).catch(quiet);
       }, "danger"))
-    ]);
+    ], { id: "s:" + id, title: s.title, root: true, again: function () { openSeries(id); } });
     sheetSync = sync; sync();
     if (part.y) { sheet.scrollTop = part.y; part.y = 0; } else if (q) tools.scrollIntoView();
   }
@@ -1456,7 +1484,7 @@
             var x = byId(N.nodes, id) || n;
             if (x.sole) { if (confirm(x.sole + " ta video FAQAT shu serverda turibdi va u bilan birga yo‘qoladi. Avval “Bo‘shatish”ni bosgan ma’qul. Baribir olib tashlansinmi?")) drop(true); }
             else if (confirm(n.name + " olib tashlansinmi? Undagi videolarning nusxasi boshqa serverlarda bor.")) drop(false);
-          }, "danger")))]);
+          }, "danger")))], { id: "n:" + id, title: n.name, again: function () { openNode(id); } });
     sheet.dataset.node = id; paintNodeSheet();
   }
   // Serverdagi videolar: avval ketayotgani, keyin navbat, xato, to'xtatilgan, oxirida tayyorlari (yig'ilgan holda)

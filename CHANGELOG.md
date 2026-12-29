@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.19.2
+
+- Panelda qism oynasining tepasida "‹ Orqaga" tugmasi: serialga, ro'yxatda turgan joyingizga qaytaradi. Telefon yoki brauzerning orqaga tugmasi ham endi panelni yopib yubormaydi, bitta oldingi oynaga qaytaradi
+- Qism oynasida oldingi va keyingi qismga o'tish tugmalari
+
 ## 1.19.1
 
 - Telefonda "Introni o'tkazish" bosilganda film boshqa joyga sakrab ketishi tuzatildi: tugmaning ustini vaqt chizig'i yopib qo'ygan edi. "Keyingi qism" tugmasi ham endi butunligicha bosiladi

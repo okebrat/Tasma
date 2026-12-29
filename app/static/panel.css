@@ -96,7 +96,7 @@ dialog{border:0;padding:0;color:inherit;background:var(--sheet);width:min(680px,
 dialog::backdrop{background:rgba(8,14,18,.55)}
 #sheetbody{padding:16px 18px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
 #sheetbody .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--sheet);padding:6px 0;z-index:2;margin:-8px 0 -8px}
-#sheetbody .bar h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheetbody .bar h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sheetbody .bar button{flex:none}.goback{padding:8px 12px}
 #sheetbody section{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
 #sheetbody iframe{width:100%;aspect-ratio:16/9;border:0;background:#000;border-radius:4px;display:block}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
