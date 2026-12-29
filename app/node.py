@@ -215,10 +215,12 @@ class Origin:
             self.known[(vid, ver)] = s
         return s
 
-    def connect(self, base):
+    def connect(self, base, fresh=False):
         u = urlsplit(base)
         with self.lock:
             free = self.idle.get(u.netloc)
+            if free and fresh:                                 # bittasi yopilgan bo'lsa, birga turganlari ham yopilgan
+                free.clear()
             if free:
                 return free.pop(), True
         if u.scheme == "https":
@@ -227,13 +229,13 @@ class Origin:
 
     def open(self, vid, ver, name):
         """(ulanish, javob) qaytaradi; manba ishlamasa, boshqasini so'raydi."""
-        avoid, error = None, None
+        avoid, error, fresh = None, None, False
         for _ in range(4):
             s = self.source(vid, ver, avoid)
             if not s["base"] or s["version"] != ver:
                 break
             path = urlsplit(s["base"]).path + "/" + name
-            conn, reused = self.connect(s["base"])
+            conn, reused = self.connect(s["base"], fresh)
             try:
                 conn.request("GET", path, headers={"User-Agent": "tasma-node"})
                 r = conn.getresponse()
@@ -245,9 +247,10 @@ class Origin:
                 error = e
                 conn.close()
                 if reused:                                     # eski ulanish yopilib qolgan: shu manbaga yangisi bilan
+                    fresh = True
                     continue
             conn.close()
-            avoid = s["from"]
+            avoid, fresh = s["from"], False
         raise c.Broken("Bo'lak olinmadi: %s/%s: %s" % (vid, name, error))
 
     def give_back(self, base, conn):

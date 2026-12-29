@@ -181,15 +181,20 @@ def main():
             setInterval(() => { const b = v.buffered; if (b.length) __min = Math.min(__min, b.end(b.length - 1) - v.currentTime) }, 250) }""")
         avg = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"][0]["avg"]
         narrow(avg * 0.5)
-        t0, at = time.time(), fq.evaluate(TIME)
-        left = wait(lambda: NAMES[away] in hosts(q), 45)
+        t0, at, t_ = time.time(), fq.evaluate(TIME), fq.evaluate("() => performance.now()")
+        # Player ichidagi so'rovlar: [siqilgandan keyingi soniya, server, fayl, holat]
+        trail = lambda: fq.evaluate("""t => performance.getEntriesByType('resource').filter(e => /\\.ts|play\\/v/.test(e.name) && e.responseEnd > t)
+            .map(e => { const u = new URL(e.name); return [+((e.startTime - t) / 1000).toFixed(1), +((e.responseEnd - t) / 1000).toFixed(1), u.host.split('.')[0],
+                /play/.test(u.pathname) ? (u.search.match(/&(not|try|slow)=[^&]*/g) || ['']).join('') : u.pathname.split('/').slice(-2).join('/'), e.responseStatus] })""", t_)
+        left = wait(lambda: any(x[2] == away and ".ts" in x[3] for x in trail()), 45)
         took = time.time() - t0
-        time.sleep(20)
+        fq.wait_for_timeout(20000)
+        print("  so‘rovlar:", *trail(), sep="\n    ", flush=True)
         gap, low_, went = fq.evaluate("() => __gap"), fq.evaluate("() => __min"), fq.evaluate(TIME) - at
         check("sekinlashgan serverdan %d soniyada boshqasiga o‘tdi" % took, left, hosts(q))
         check("film bir lahza ham to‘xtamadi (eng kam zaxira %.0f s)" % low_, not gap and low_ > 2 and went > time.time() - t0 - 2, (gap, low_, went, time.time() - t0))
-        tail = [u.split("/")[2] for u in q.seg]
-        check("keyingi bo‘laklar faqat yangi serverdan", set(tail[tail.index(NAMES[away]):]) == {NAMES[away]} if left else False, tail)
+        moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 1]
+        check("keyingi bo‘laklar faqat yangi serverdan", len(moved) > 2 and {x[2] for x in moved} == {away}, moved)
         check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 15), node(home))
         n_, fn = viewer()
         check("yangi tomoshabin darhol boshqa serverga", wait(lambda: fn.evaluate(TIME) > 2, 30) and hosts(n_) == {NAMES[away]}, hosts(n_))
