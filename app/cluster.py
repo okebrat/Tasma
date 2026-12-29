@@ -262,7 +262,7 @@ def ingest(con, n, body, now=None):
     info = {"version": str(body.get("version") or "")[:20], "https": bool(body.get("https")),
             "disk": {"free": int(number(disk.get("free"))), "total": int(number(disk.get("total")))},
             "load": {k: int(number(load[k])) for k in ("cpu", "cores", "ram", "total") if k in load},
-            "error": str(body.get("error") or "")[:300]}
+            "error": str(body.get("error") or "")[:300], "vault": str(body.get("vault") or "")[:40]}
     domain = c.clean_domain(body.get("domain"), keep_www=True) if body.get("domain") else None
     url = "https://" + domain if domain and not DEV else n["url"]
     con.execute("BEGIN IMMEDIATE")

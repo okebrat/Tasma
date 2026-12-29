@@ -77,6 +77,16 @@ sudo tasma move finish           # oxirgi o'zgarishlar olinadi va ish shu server
 
 Shundan keyin domenlarning A yozuvi yangi server IP manziliga o'zgartiriladi. DNS yangilanguncha eski server kelgan so'rovlarni yangisiga uzatib turadi. O'tishda xato chiqsa, eski server o'z holicha ishlayveradi. Oxirida: `sudo tasma move clean`.
 
+## Panel serveri yo'qolsa
+
+Bazaning kunlik zaxirasi har bir node'da turadi (`/var/lib/tasma/backup`, bitta nusxa, videolarsiz). Yangi serverga Tasma o'rnatiladi va o'sha yerda:
+
+```bash
+sudo tasma restore NODE_IP
+```
+
+Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochiladi, qolganlarining faylini qayta yuklash kerak bo'ladi, saytdagi havolalar o'zgarmaydi.
+
 ## Buyruqlar
 
 | Buyruq | Vazifasi |

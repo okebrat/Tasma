@@ -143,7 +143,7 @@
     var L = hls.levels, l = L[hls.autoLevelEnabled ? hls.maxAutoLevel : hls.loadLevel] || L[L.length - 1];
     return l ? l.averageBitrate || l.bitrate : 0;
   }
-  function sample(base, ms) {                                // shu serverdan keyingi bo'lakni olib ko'radi: { v: bit/s }
+  function sample(base, ms, anew) {                                // shu serverdan keyingi bo'lakni olib ko'radi: { v: bit/s }
     var part = "v" + info.levels[0].q + "/" + ("0000" + Math.floor(video.currentTime / 6)).slice(-5) + ".ts", f = cargo || prior, list, n;
     if (hls && f && f.url) {
       list = (hls.levels[f.level] || {}).details; list = list ? list.fragments : [];
@@ -153,7 +153,9 @@
     var stop = window.AbortController ? new AbortController() : null, t0 = performance.now(), got = 0;
     var done = function () { clearTimeout(timer); return clocked(performance.now() - t0, got); };
     var timer = setTimeout(function () { if (stop) stop.abort(); }, ms);
-    return fetch(abs(base) + "/" + part, stop ? { signal: stop.signal } : {}).then(function (r) {
+    var how = anew ? { cache: "no-store" } : {};             // anew: hozirgina olingan bo'lak brauzer keshidan chiqib, tezlikni soxta ko'rsatmasin
+    if (stop) how.signal = stop.signal;
+    return fetch(abs(base) + "/" + part, how).then(function (r) {
       if (!r.ok) throw r;
       if (!r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { got = b.byteLength; return done(); });
       var rd = r.body.getReader();
@@ -165,11 +167,17 @@
     trying = true; tryAt = Date.now();
     fetch(address(i, old.node) + "&try=" + old.node).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
       if (d.node === old.node) throw d;
-      return Promise.all([sample(d.base, 6000), mine === null ? sample(old.base, 6000).catch(function () { return 0; }) : mine]).then(function (v) {
+      // Zaxira server boshqalarga ham kerak: unga faqat farq juda katta bo'lsa o'tiladi
+      var gain = d.spare ? 3 : 1.5, both = function (anew, ms) { return Promise.all([sample(d.base, ms, anew), sample(old.base, ms, anew).catch(function () { return 0; })]); };
+      return (mine === null ? both(false, 6000) : sample(d.base, 6000).then(function (v) {
+        // mine – oldinroq o'lchangan. Shu orada tomoshabinning interneti tiklangan bo'lishi mumkin: hukmdan oldin ikkalasi bir vaqtda o'lchanadi
+        return v < Math.min(mine, (speedNow() || { v: mine }).v) * gain || v < 3e5 ? [v, v] : both(true, 4000);
+      })).then(function (v) {
         trying = false;
         if (cur !== i || info !== old) return;
-        var now = mine === null ? v[1] : Math.min(v[1], (speedNow() || { v: v[1] }).v);
-        if (v[0] < now * 1.5 || v[0] < 3e5) return later(true);
+        var now = v[1];
+        if (v[0] < now * gain || v[0] < 3e5) return later(true);
+        if (d.spare) stay = Math.min(1200, stay * 3);        // yo'li rostdan yomon tomoshabin tez-tez borib kelavermaydi
         bad.push({ id: old.node, at: Date.now() });
         if (v[0] > now * 2) fetch(address(i) + "&slow=" + old.node, { keepalive: true }).catch(function () {});   // panel tekshirib ko'rsin. Kichik farq mobil internetda o'zi ham bo'lib turadi
         later(false);
@@ -179,6 +187,25 @@
         } else { info = d; loadedAt = Date.now(); resumeAt = video.currentTime || resumeAt; start(d.src, !video.paused || wantPlay); }
       });
     }).catch(function () { trying = false; later(true); });
+  }
+  // Zaxira serverga o'tgan tomoshabin asosiysi tiklangach qaytadi: bufer va ijro tegilmaydi
+  var stay = 90, homeAt = 0, spared = null;
+  function goHome() {
+    if (!info.spare) { spared = null; return false; }
+    if (spared !== info.node) { spared = info.node; homeAt = Date.now() + stay * (1 + Math.random()) * 1000; }
+    if (Date.now() < homeAt || !hls || !hls.levels || !hls.levels.length || ahead() < 12) return false;
+    var i = cur, old = info;
+    trying = true; homeAt = Date.now() + stay * (1 + Math.random()) * 1000;
+    fetch(address(i)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
+      if (d.spare || !alike(d)) throw d;
+      return sample(d.base, 6000).then(function (v) {
+        trying = false;
+        if (cur !== i || info !== old) return;
+        if (v < needed() * 1.5) stay = Math.min(1200, stay * 2);
+        else { move(d, false); tryAt = Date.now(); }
+      });
+    }).catch(function () { trying = false; homeAt = Date.now() + 30000 * (1 + Math.random()); });      // hali yonib ulgurmagan: tezroq qayta so'raladi
+    return true;
   }
   function later(same) { gap = same ? Math.min(300, gap ? gap * 2 : 40) : 30; tryAt = Date.now(); }
   // Ehtiyot chorasi: zaxira tugab boryapti, lekin hech narsa so'ralmayapti. Avval yuklash turtib qo'yiladi, bo'lmasa shu joyidan qayta ochiladi
@@ -190,7 +217,8 @@
     if (Date.now() - nudged > 6000) { alive = Date.now(); resumeAt = video.currentTime; again(); }
   }
   setInterval(function () {
-    if (!info || !(info.more > 0) || trying || hopping || tv.on() || video.paused && !wantPlay || document.hidden) return;
+    if (!info || !(info.more > 0 || info.spare) || trying || hopping || tv.on() || video.paused && !wantPlay || document.hidden) return;
+    if (goHome() || !(info.more > 0)) return;
     var wait = tryAt + gap * 1000 - Date.now(), s, left;
     if (!hls) {                                              // eski iPhone'ning o'z playeri: tezligi bilinmaydi, qotib qolsa solishtiriladi
       stuck = video.readyState < 3 ? stuck + 1 : 0;

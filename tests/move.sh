@@ -97,4 +97,23 @@ docker stop -t 5 panel >/dev/null; sleep 15
 for _ in $(seq 30); do [ "$(seen)" -lt 12 ] && break; sleep 1; done
 [ "$(state "$NEW" | brief)" = "$before" ] && [ "$(seen)" -lt 12 ] && ok "eski server o'chirilgandan keyin ham hammasi ishlayapti" || no "eski serversiz ishlamadi: node $(seen)"
 Y "tasma test" >/dev/null && ok "yangi serverda tekshiruv o'tdi" || no "tasma test"
+
+# panel serveri butunlay yo'qoldi: baza node'dagi kunlik zaxiradan yangi serverda tiklanadi
+node=""; for x in n1 n2; do if docker exec $x test -s /var/lib/tasma/backup/panel.tar.gz; then node=$x; fi; done
+Y "cd /opt/tasma && runuser -u tasma -g www-data -- touch /var/lib/tasma/backup/now"
+want() { Y "python3 -c 'import json;print(json.load(open(\"/var/lib/tasma/backup/panel.json\"))[\"id\"])'"; }
+was=$(want); for _ in $(seq 30); do Y "test -e /var/lib/tasma/backup/now" || break; sleep 1; done
+for n in n1 n2; do for _ in $(seq 20); do if docker exec $n grep -qs "$(want)" /var/lib/tasma/backup/panel.json; then node=$n; break 2; fi; sleep 1; done; done
+[ -n "$node" ] && [ "$(docker exec $node ls /var/lib/tasma/backup | tr '\n' ' ')" = "panel.json panel.tar.gz " ] && ok "zaxira node'da, bitta nusxa ($node, $was -> $(want))" || no "zaxira node'ga bormadi"
+docker run -d --name tiklash --hostname tiklash --network tasma --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server:26.04 >/dev/null
+for _ in $(seq 30); do docker exec tiklash systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+T() { docker exec tiklash bash -c "$1"; }
+T "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash" > /tmp/tiklash.log 2>&1 || { tail -40 /tmp/tiklash.log; exit 1; }
+docker exec $node bash -c "apt-get install -yq openssh-server >/dev/null 2>&1; mkdir -p ~/.ssh; systemctl restart ssh"
+T "apt-get install -yq openssh-client >/dev/null 2>&1; mkdir -p ~/.ssh; ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; cat ~/.ssh/id_ed25519.pub" | docker exec -i $node bash -c 'umask 077; cat >> ~/.ssh/authorized_keys'
+T "tasma restore $node" | tee /tmp/m6 || true
+list="select id, title from videos order by id"
+[ -n "$(db tiklash "$list")" ] && [ "$(db tiklash "$list")" = "$(db yangi "$list")" ] && ok "baza zaxiradan tiklandi" || { no "tiklanmadi"; cat /tmp/m6; }
+if T "tasma restore $node" >/tmp/m7 2>&1; then no "to'la panel ustiga tikladi"; else grep -q "videolar bor" /tmp/m7 && ok "videosi bor panel ustiga tiklamaydi"; fi
+T "tasma test" >/dev/null && ok "tiklangan panel ishlayapti" || no "tiklangan panel ishlamadi"
 exit $bad

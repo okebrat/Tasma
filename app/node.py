@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 import common as c
 import probe
 import stats
+import vault
 
 PANEL = os.environ.get("TASMA_PANEL", "").rstrip("/")
 PANELS = os.path.join(c.DATA, "panels.json")       # panelning boshqa manzillari: domeni almashsa kerak bo'ladi
@@ -365,8 +366,31 @@ class Check:
         self.result = {"id": job["id"], "v": v}
 
 
+class Vault:
+    """Panel bazasining zaxirasi: panelda yangisi chiqsa, olinadi. Olinmasa, 10 daqiqadan keyin qayta uriniladi."""
+
+    def __init__(self):
+        self.id, self.busy, self.after = vault.note().get("id", ""), False, 0
+
+    def look(self, d):
+        if isinstance(d, dict) and d.get("id") and d["id"] != self.id and not self.busy and time.time() > self.after:
+            self.busy = True
+            threading.Thread(target=self.run, args=(d,), daemon=True).start()
+
+    def run(self, d):
+        try:
+            req = urllib.request.Request(PANEL + "/api/node/vault", headers={"Authorization": "Bearer " + KEY, "User-Agent": "tasma-node/" + c.app_version()})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                vault.take(d, r)
+            self.id = d["id"]
+        except Exception as e:
+            print("Panel zaxirasi olinmadi:", e, flush=True)
+            self.after = time.time() + 600
+        self.busy = False
+
+
 def syncer(col, store, stop):
-    check = Check()
+    check, safe = Check(), Vault()
     net, load, tx, rx = probe.Network(), stats.Load(), None, None
     pending, minute, sent, refused, panels = [], int(time.time()) // 60, None, 0, None
     asked = {"update": 0, "ssl": time.time()}
@@ -395,7 +419,7 @@ def syncer(col, store, stop):
         disk = shutil.disk_usage(c.DATA)
         report = store.report()
         body = {"version": c.app_version(), "domain": DOMAIN, "https": HTTPS, "live": live,
-                "disk": {"free": disk.free, "total": disk.total}, "load": load.read(), "stats": pending[:60]}
+                "disk": {"free": disk.free, "total": disk.total}, "load": load.read(), "stats": pending[:60], "vault": safe.id}
         if check.result:
             body["probed"], check.result = check.result, None
         if report != sent or int(now) % 60 < EVERY:
@@ -410,6 +434,7 @@ def syncer(col, store, stop):
             refused = 0
             if isinstance(r.get("probe"), dict):
                 check.start(r["probe"])
+            safe.look(r.get("vault"))
             if r.get("panels") and r["panels"] != panels:
                 panels = r["panels"]
                 c.write_text(PANELS, json.dumps(panels))

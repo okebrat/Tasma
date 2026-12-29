@@ -348,6 +348,7 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
     if run_update "${2:-}"; then echo "Yangilandi: $(cat "$APP/VERSION")"; else echo; echo "$WHY"; exit 1; fi ;;
   update-request) update_request ;;
   update-step) step "${2:-0}" "${3:-0}" "${4:-}" ;;
+  restore) exec bash "$APP/move.sh" restore "${2:-}" ;;
   move) shift; exec bash "$APP/move.sh" "$@" ;;
   rollback)
     last=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort | tail -1)
@@ -377,6 +378,7 @@ tasma password [yangi]           panel parolini almashtirish
 tasma domain panel.sayt.uz       panel domenini almashtirish va SSL olish
 tasma video-domain video.sayt.uz tomoshabinlar uchun alohida domen
 tasma move ESKI_IP               panelni eski serverdan shu yangi serverga ko'chirish
+tasma restore NODE_IP            panel serveri yo'qolgan bo'lsa: node'dagi kunlik zaxiradan tiklash
 tasma ssl                        SSL sertifikatni qayta so'rash
 tasma update                     eng yangi versiyaga yangilash (avval zaxira nusxa olinadi)
 tasma rollback                   oxirgi yangilashdan oldingi versiyaga qaytish

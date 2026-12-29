@@ -20,6 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import cluster
 import probe
+import vault
 import common as c
 import fetch as links
 import geo
@@ -206,7 +207,7 @@ def state():
     return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
-                   disk={"free": disk.free, "total": disk.total}, measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
+                   disk={"free": disk.free, "total": disk.total}, vault=vault_state(), measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
 
 
 def swap_target(d):
@@ -384,7 +385,7 @@ def quality_list(q):
     return sorted({int(x) for x in q}, reverse=True)
 
 
-def choose_levels(row, q, keep=None):
+def choose_levels(row, q, keep=None, dry=False):
     """Shu videoga asl sifatdan tashqari qaysi sifatlar kerakligi. Yo'g'i navbatga qo'yiladi, keraksizi darhol o'chadi.
 
     keep: HEVC fayl asl holicha ham uzatilsinmi (None – o'zgarmaydi).
@@ -399,6 +400,8 @@ def choose_levels(row, q, keep=None):
     new = {x for x in q if x <= have[0] * 0.87} - set(have) if have else set()
     if new and not row["local"] and not os.path.exists(c.source_path(vid)):
         return "Bu video faqat node serverda, asl fayli esa o‘chirilgan. Avval “Serverlar” bo‘limida panel serveriga ham nusxa qo‘ying."
+    if dry:
+        return None
     g.db.execute("UPDATE videos SET qualities=?, keep=? WHERE id=?", (json.dumps(q), row["keep"] if keep is None else int(bool(keep)), vid))
     # Hozir tayyorlanayotgan bo'lsa, konvertor to'xtaydi va yangi tanlov bilan qaytadan boshlaydi
     g.db.execute("UPDATE videos SET status='queued', progress=0, eta=NULL, tries=0 WHERE id=? AND status='processing'", (vid,))
@@ -429,47 +432,18 @@ def video_edit(vid):
             simple["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
         except ValueError as e:
             return bad(str(e))
-    if "qualities" in d:
-        error = choose_levels(row, d["qualities"], d.get("hevc"))
-        if error:
-            return bad(error)
     if "whole" in d:
         simple["whole"] = int(bool(d["whole"]))
-    if "subs" in d:
-        error = edit_subs(row, d["subs"])
+    # Avval hammasi tekshiriladi, keyin yoziladi: bittasi noto'g'ri bo'lsa, hech narsa o'zgarmaydi.
+    # Sifatlar oxirida: keraksizining fayllari o'chadi, buni qaytarib bo'lmaydi
+    for dry in (True, False):
+        error = "subs" in d and edit_subs(row, d["subs"], dry)
+        for kind in ("intro", "outro"):
+            error = error or kind in d and edit_skip(row, kind, d[kind], bool(d.get("season")), dry)
+        error = error or "audio" in d and edit_audio(row, d["audio"], dry)
+        error = error or "qualities" in d and choose_levels(row, d["qualities"], d.get("hevc"), dry)
         if error:
             return bad(error)
-    for kind in ("intro", "outro"):
-        if kind in d:
-            error = edit_skip(row, kind, d[kind], bool(d.get("season")))
-            if error:
-                return bad(error)
-    if "audio" in d:
-        if row["status"] != "ready":
-            return bad("Ovozlarni video tayyor bo‘lgandan keyin o‘zgartirish mumkin.")
-        old = {a["n"]: a for a in json.loads(row["audio"])}
-        new, names = [], set()
-        for a in d["audio"] if isinstance(d["audio"], list) else []:
-            if not isinstance(a, dict) or a.get("n") not in old:
-                return bad("Ovoz yo‘lagi topilmadi.")
-            item = dict(old.pop(a["n"]))
-            item["name"] = str(a.get("name") or "").strip()[:80]
-            item["hidden"] = bool(a.get("hidden"))
-            item["default"] = bool(a.get("default")) and not item["hidden"]
-            if not item["name"] or item["name"] in names:
-                return bad("Har bir ovozning nomi bo‘lsin va nomlar takrorlanmasin.")
-            names.add(item["name"])
-            new.append(item)
-        if old:
-            return bad("Ro‘yxat to‘liq emas. Sahifani yangilab, qayta urining.")
-        shown = [a for a in new if not a["hidden"]]
-        if new and not shown:
-            return bad("Kamida bitta ovoz ko‘rinib tursin.")
-        first = next((a for a in shown if a["default"]), shown[0] if shown else None)
-        for a in new:
-            a["default"] = a is first
-        c.write_master(os.path.join(c.HLS, vid), json.loads(row["levels"]), new, row["hevc"])
-        g.db.execute("UPDATE videos SET audio=? WHERE id=?", (json.dumps(new, ensure_ascii=False), vid))
     for column, value in simple.items():
         g.db.execute("UPDATE videos SET %s=? WHERE id=?" % column, (value, vid))
     return jsonify(video_json(video_row(vid)))
@@ -483,15 +457,46 @@ def moment(x):
     return round(x, 2) if -36000 < x < 360000 else None                # nan ham o'tmaydi
 
 
-def edit_subs(row, new):
+def edit_audio(row, wanted, dry):
+    """Ovozlarning nomi, tartibi va ko'rinishi. dry: faqat tekshiriladi."""
+    if row["status"] != "ready":
+        return "Ovozlarni video tayyor bo‘lgandan keyin o‘zgartirish mumkin."
+    old = {a["n"]: a for a in json.loads(row["audio"])}
+    new, names = [], set()
+    for a in wanted if isinstance(wanted, list) else []:
+        if not isinstance(a, dict) or a.get("n") not in old:
+            return "Ovoz yo‘lagi topilmadi."
+        item = dict(old.pop(a["n"]))
+        item["name"] = str(a.get("name") or "").strip()[:80]
+        item["hidden"] = bool(a.get("hidden"))
+        item["default"] = bool(a.get("default")) and not item["hidden"]
+        if not item["name"] or item["name"] in names:
+            return "Har bir ovozning nomi bo‘lsin va nomlar takrorlanmasin."
+        names.add(item["name"])
+        new.append(item)
+    if old:
+        return "Ro‘yxat to‘liq emas. Sahifani yangilab, qayta urining."
+    shown = [a for a in new if not a["hidden"]]
+    if new and not shown:
+        return "Kamida bitta ovoz ko‘rinib tursin."
+    first = next((a for a in shown if a["default"]), shown[0] if shown else None)
+    for a in new:
+        a["default"] = a is first
+    if dry:
+        return None
+    c.write_master(os.path.join(c.HLS, row["id"]), json.loads(row["levels"]), new, row["hevc"])
+    g.db.execute("UPDATE videos SET audio=? WHERE id=?", (json.dumps(new, ensure_ascii=False), row["id"]))
+
+
+def edit_subs(row, new, dry=False):
     g.db.execute("BEGIN IMMEDIATE")                         # konvertor shu lahzada fayldan topganini yozayotgan bo'lishi mumkin
     try:
-        return change_subs(video_row(row["id"]), new)
+        return change_subs(video_row(row["id"]), new, dry)
     finally:
         g.db.execute("COMMIT")
 
 
-def change_subs(row, new):
+def change_subs(row, new, dry=False):
     """Nomi, tartibi, ko'rinishi, boshidan yoqilishi va vaqt siljishi."""
     old, names, out = {s["n"]: s for s in json.loads(row["subs"])}, set(), []
     for s in new if isinstance(new, list) else []:
@@ -509,13 +514,15 @@ def change_subs(row, new):
         out.append(item)
     if [s for s in old.values() if not s.get("pic") or s.get("ready")]:
         return "Ro‘yxat to‘liq emas. Sahifani yangilab, qayta urining."
+    if dry:
+        return None
     first = next((s for s in out if s.get("default")), None)
     for s in out:
         s["default"] = s is first
     g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(out + list(old.values()), ensure_ascii=False), row["id"]))
 
 
-def edit_skip(row, kind, new, season):
+def edit_skip(row, kind, new, season, dry=False):
     """new: [boshi, oxiri], None – bu qismda yo'q, "auto" – yana o'zi topsin. season: faslning hamma qismiga."""
     if new in (None, "auto"):
         value = None if new == "auto" else {"by": "none"}
@@ -524,6 +531,8 @@ def edit_skip(row, kind, new, season):
         if a is None or b is None or not 0 <= a < b or b - a < 3 or row["duration"] and a > row["duration"]:
             return "Vaqt noto‘g‘ri: oxiri boshidan kamida 3 soniya keyin bo‘lsin."
         value = {"a": a, "b": b, "by": "hand"}
+    if dry:
+        return None
     ids = [row["id"]]
     if season:
         ids += [r[0] for r in g.db.execute("SELECT o.video_id FROM episodes e JOIN episodes o ON o.series_id=e.series_id AND o.season=e.season WHERE e.video_id=?", (row["id"],))]
@@ -816,15 +825,16 @@ def import_folder():
         return jsonify(files=[{"name": n, "size": s} for n, s in files.items()], folder=c.IMPORT)
     d, added = body(), 0
     old, wrong = swap_target(d)
-    if wrong or old and len(d.get("names") or []) != 1:
+    names = list(dict.fromkeys(str(x) for x in d["names"])) if isinstance(d.get("names"), list) else []      # takrori bir marta olinadi
+    if wrong or old and len(names) != 1:
         return bad(wrong or "Bitta video o‘rniga bitta fayl tanlang.")
-    for name in d.get("names") or []:
-        if name not in files or not files[name]:
-            continue
+    names = [x for x in names if files.get(x)]
+    for name in names:                                         # avval hammasi tekshiriladi: yarmi olinib, yarmi qolib ketmaydi
+        if not os.access(os.path.join(c.IMPORT, name), os.R_OK):
+            return bad("“%s” faylini o‘qishga ruxsat yo‘q. Serverda: chmod 644 bilan ruxsat bering." % name)
+    for name in names:
         vid = c.new_id()
         src = os.path.join(c.IMPORT, name)
-        if not os.access(src, os.R_OK):
-            return bad("“%s” faylini o‘qishga ruxsat yo‘q. Serverda: chmod 644 bilan ruxsat bering." % name)
         os.rename(src, c.source_path(vid))
         now = time.time()
         g.db.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) "
@@ -883,7 +893,7 @@ def series_edit(sid):
         try:
             for e in d["episodes"]:
                 s, n = int(e["season"]), int(e["episode"])
-                if not (0 <= s <= 999 and 0 <= n <= 9999):
+                if not (0 <= s <= 999 and 0 <= n <= c.LAST):
                     raise ValueError
                 if (s, n) in seen:
                     return bad("%d-fasl %d-qism ikki marta yozilgan." % (s, n))
@@ -1257,7 +1267,34 @@ def node_sync(n):
     panels = [main_url()] + ["https://" + d for d in [s["video"] if s["video_https"] else ""] + s["old"] if d]
     # Panel serverini tekshirish topshirig'i: node undan bo'laklar olib ko'rib, tezligini keyingi muloqotda aytadi
     check = {"id": job["id"], "enough": job["enough"], "base": main_url() + c.hls_base(job["vid"], job["ver"], 1, probe.WHO)} if job and main_url() else None
-    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p], probe=check)
+    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p], probe=check, vault=vault.note() or None)
+
+
+@app.route("/api/node/vault")
+@node_api
+def node_vault(n):
+    """Bazaning kunlik zaxirasi: node uni o'zida saqlab turadi."""
+    if not vault.note():
+        return bad("Zaxira hali olinmagan.", 404)
+    return send_file(vault.FILE, mimetype="application/gzip", conditional=False, max_age=0)
+
+
+@app.route("/api/vault", methods=["POST"])
+@admin_api
+def vault_now():
+    if not any(cluster.online(n) and vault.able(n) for n in g.db.execute("SELECT * FROM nodes")):
+        return bad("Zaxira boshqa serverda saqlanadi. Hozir ishlab turgan server yo‘q.")
+    os.makedirs(vault.DIR, mode=0o700, exist_ok=True)
+    c.write_text(vault.ASK, "")
+    return jsonify(ok=True)
+
+
+def vault_state():
+    """Zaxira qachon olingan va qaysi serverlarga yetib borgan."""
+    d = vault.note()
+    nodes = g.db.execute("SELECT name, info FROM nodes ORDER BY created").fetchall()
+    return {"at": d.get("at", 0), "size": d.get("size", 0), "asked": os.path.exists(vault.ASK), "possible": any(vault.able(n) for n in nodes),
+            "nodes": [n["name"] for n in nodes if d and cluster.loads(n["info"], {}).get("vault") == d["id"]]}
 
 
 @app.route("/api/node/source/<vid>")
@@ -1632,6 +1669,8 @@ def play(kind, ident, vid):
         poster = c.series_poster(g.db.execute("SELECT * FROM series WHERE id=?", (ident,)).fetchone(), hours, who) or poster
     resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc,
                    node=server["id"] if server else "main", more=more,
+                   # Zaxiradagi panel serveri: asosiysi tiklangach player qaytadi. Hozir hamma node o'chiq bo'lsa ham shunday
+                   spare=not server and c.get_settings(g.db)["main_role"] != "stream" and bool(g.db.execute("SELECT 1 FROM nodes WHERE state='active'").fetchone()),
                    poster=poster, audio=audio, subs=play_subs(r), frame=None if r["whole"] else json.loads(r["frame"] or "[]") or None, skips={k: [s["a"], s["b"]] for k, s in json.loads(r["skips"]).items() if s.get("b")}, partial=r["partial"] == 1, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"

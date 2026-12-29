@@ -181,6 +181,10 @@ def new_id():
     return "".join(secrets.choice(abc) for _ in range(10))
 
 
+def valid_name(x):
+    return bool(re.fullmatch(r"[a-z0-9]{4,20}", x or ""))
+
+
 def meta_path(vid, name=""):
     return os.path.join(META, vid, name) if name else os.path.join(META, vid)
 
@@ -216,6 +220,9 @@ def guess_episode(name):
     return season, int(m.group(1))
 
 
+LAST = 9999                # qism raqamining chegarasi: panelda ham shundan kattasi yozilmaydi
+
+
 def place(con, sid, vid, name, again=False):
     """Videoni serialga fayl nomidagi raqam bilan qo'shadi. Bitta raqamda ikki qism turmaydi.
 
@@ -233,6 +240,9 @@ def place(con, sid, vid, name, again=False):
             season = here["season"] if here else con.execute("SELECT COALESCE(MAX(season),1) FROM episodes WHERE series_id=?", (sid,)).fetchone()[0]
         end = con.execute("SELECT COALESCE(MAX(episode),0)+1 FROM episodes WHERE series_id=? AND season=? AND video_id<>?", (sid, season, vid)).fetchone()[0]
         there = con.execute("SELECT * FROM episodes WHERE series_id=? AND season=? AND episode=? AND video_id<>?", (sid, season, ep, vid)).fetchone()
+        if end > LAST:                                          # chegaradan oshmaydi: fasldagi birinchi bo'sh raqam
+            taken = {r[0] for r in con.execute("SELECT episode FROM episodes WHERE series_id=? AND season=? AND video_id<>?", (sid, season, vid))} | {ep}
+            end = next(n for n in range(1, LAST + 2) if n not in taken)
         note, auto = None, ep is None or bool(there and not there["auto"])
         if there and there["auto"]:
             con.execute("UPDATE episodes SET episode=? WHERE series_id=? AND video_id=?", (end, sid, there["video_id"]))

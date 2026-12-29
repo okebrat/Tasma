@@ -1805,6 +1805,12 @@
         el("input", { id: "f-channel", type: "number", min: 0, inputMode: "numeric", value: st.channel_mbps || "", placeholder: "1000", on: { change: function () { save({ channel_mbps: this.value || 0 }); } } })),
       el("form", { className: "field", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/password", { old: o1.value, new: o2.value }), "Parol almashtirildi").then(function () { o1.value = o2.value = ""; }).catch(quiet); } } },
         el("h2", {}, "Parolni almashtirish"), el("label", {}, "Hozirgi parol", o1), el("label", {}, "Yangi parol, kamida 10 belgi", o2), el("div", {}, el("button", {}, "Parolni almashtirish"))),
+      el("div", { className: "field", id: "vault" }, el("h2", {}, "Bazaning kunlik zaxirasi"),
+        el("p", { className: "small mute" }, "Nomlar, seriallar, subtitrlar, sozlamalar, parol va statistika kuniga bir marta boshqa serverlarga nusxalanadi. Videolarning o‘zi kirmaydi. Bitta nusxa turadi, yangisi eskisini almashtiradi."),
+        el("p", { className: "small" + (S.vault.possible ? "" : " err") }, !S.vault.possible ? "Zaxira yo‘q: uni saqlaydigan boshqa server ulanmagan yoki hali yangilanmagan." : S.vault.asked ? "Olinyapti…" : !S.vault.at ? "Birinchi zaxira bir necha daqiqada olinadi."
+          : "Oxirgisi " + new Date(S.vault.at * 1000).toLocaleString("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ", " + size(S.vault.size) + ". " + (S.vault.nodes.length ? "Saqlangan joyi: " + S.vault.nodes.join(", ") + "." : "Serverga ko‘chirilyapti…")),
+        S.vault.possible ? el("div", {}, btn("Hozir olish", function () { act(api("POST", "/api/vault"), "Zaxira olinyapti").catch(quiet); })) : null,
+        el("p", { className: "small mute" }, "Panel serveri butunlay yo‘qolsa: yangi serverga Tasma o‘rnatib, unda sudo tasma restore NODE_IP buyrug‘ini bering. Fayli yo‘qolgan videolarni qayta yuklaysiz, saytdagi havolalar o‘zgarmaydi.")),
       el("div", { className: "field" }, el("h2", {}, "Yangi serverga ko‘chirish"),
         el("p", { className: "small mute" }, "Videolar, seriallar, subtitrlar, statistika, sozlamalar, domenlar, parol va node’lar yo‘qotishsiz ko‘chadi. Saytdagi player kodlari o‘zgarmaydi."),
         btn("Qanday ko‘chiriladi", moveSheet)),
@@ -1819,7 +1825,7 @@
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, S.measured > 0, U && U.newer] : page === "serverlar" ? [U && U.newer] : page === "sozlamalar" ? [S.settings, S.measured > 0, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, S.measured > 0, U && U.newer] : page === "serverlar" ? [U && U.newer] : page === "sozlamalar" ? [S.vault, S.settings, S.measured > 0, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     // Qidiruvga yozilayotganda maydonga tegilmaydi, faqat ro'yxat yangilanadi

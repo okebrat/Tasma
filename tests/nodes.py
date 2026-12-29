@@ -208,7 +208,7 @@ def main():
         gap, low_, went = fq.evaluate("() => __gap"), fq.evaluate("() => __min"), fq.evaluate(TIME) - at
         check("sekinlashgan serverdan %d soniyada boshqasiga o‘tdi" % took, left, hosts(q))
         check("film bir lahza ham to‘xtamadi (eng kam zaxira %.0f s)" % low_, not gap and low_ > 2 and went > time.time() - t0 - 2, (gap, low_, went, time.time() - t0))
-        moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 1]
+        moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 5]          # o'tishdan oldin ikkala server 4 soniyagacha birga o'lchanadi
         check("keyingi bo‘laklar faqat yangi serverdan", len(moved) > 2 and {x[2] for x in moved} == {away}, moved)
         check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 30), node(home))
         n_, fn = viewer()
@@ -332,6 +332,20 @@ def main():
         check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(asked), (api("GET", "/api/nodes")["store"], asked))
         e, fe = viewer()
         check("video node keshidan ochiladi, paneldan emas", wait(lambda: fe.evaluate(TIME) > 2, 40) and hosts(e) <= set(NAMES.values()), hosts(e))
+        # node'lar uzildi: panel serveri zaxira bo'lib oladi, ular qaytgach tomoshabin ham qaytadi
+        [sh(k, "systemctl stop nginx tasma-node") for k in NAMES]
+        fe.evaluate("() => { const v = document.querySelector('video'); v.currentTime = v.duration > 200 ? 90 : v.currentTime }")
+        last = lambda: fe.evaluate("""() => { const x = performance.getEntriesByType('resource').filter(e => /\\.ts/.test(e.name)); return x.length ? new URL(x[x.length - 1].name).host : '' }""")
+        check("node’lar uzildi: zaxiradagi panel serveri ko‘rsatyapti", wait(lambda: last() not in NAMES.values() and last(), 90), last())
+        [sh(k, "systemctl start nginx tasma-node") for k in NAMES]
+        wait(lambda: all(node(k)["online"] for k in NAMES), 60)
+        ready = [sh(k, "tasma test", False).returncode for k in NAMES]
+        was, t_ = fe.evaluate(TIME), fe.evaluate("() => performance.now()")
+        fe.evaluate("() => { const n = Date.now; Date.now = () => n() + 400000 }")
+        check("node’lar qaytdi: tomoshabin ham paneldan node’ga qaytdi", wait(lambda: last() in NAMES.values(), 120), (last(), fe.evaluate(TIME), was, ready))
+        print("  so‘rovlar:", *fe.evaluate("""t => performance.getEntriesByType('resource').filter(e => /\\.ts|play\\/v/.test(e.name) && e.responseEnd > t).slice(0, 40)
+            .map(e => { const u = new URL(e.name); return [+((e.startTime - t) / 1000).toFixed(1), u.host.split('.')[0], u.pathname.split('/').slice(-2).join('/'), e.responseStatus] })""", t_), sep="\n    ", flush=True)
+        check("player xatosiz", not e.errs, e.errs)
         e.context.close()
         both = page.evaluate("""async () => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
             body: JSON.stringify({copies: -1, main_role: 'none'})})).status""")
