@@ -258,9 +258,8 @@ def learn_name(con, row, name):
     now = con.execute("SELECT title FROM videos WHERE id=?", (row["id"],)).fetchone()
     title = c.title_from(name) if now and now["title"] == c.title_from(row["filename"]) else None
     con.execute("UPDATE videos SET filename=?, title=COALESCE(?,title) WHERE id=?", (name, title, row["id"]))
-    season, ep = c.guess_episode(name)
-    if ep is not None:
-        con.execute("UPDATE episodes SET episode=?, season=COALESCE(?,season) WHERE video_id=?", (ep, season, row["id"]))
+    for r in con.execute("SELECT series_id FROM episodes WHERE video_id=?", (row["id"],)).fetchall():
+        c.place(con, r["series_id"], row["id"], name, again=True)
 
 
 def run(threads=2):

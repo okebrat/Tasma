@@ -6,6 +6,8 @@
 - Oxirgi bo'lak kelgan lahzada server o'chsa, yuklash 100% da qotib qolmaydi. Oldin qotib qolganlari ham o'zi tayyorlashga o'tadi
 - Diskdagi joy oldindan hisoblanadi: boshqa yuklashlarning qolgani va tayyor nusxaga ketadigan joy bilan. Fayl sig'sa-yu, tayyorlashga yetmasa, yuklashdan oldin so'raladi
 - Tayyorlash paytida disk to'lsa, ish darhol to'xtaydi va sababi yoziladi. Ilgari bunda soatlab qayta kodlashga o'tib ketardi
+- Serialda bitta raqamga ikki qism tushib qolmaydi: raqami band bo'lsa, yangisi fasl oxiriga qo'yiladi va bu aytiladi
+- Tahrir rad etilsa, nomning o'zi o'zgarib qolmaydi: yo hammasi saqlanadi, yo hech narsa
 - Jami ko'rishlar 400 kundan keyin ham kamaymaydi, baza band bo'lgan daqiqadagi statistika ham yo'qolmaydi
 
 ## 1.19.9

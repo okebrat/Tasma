@@ -564,6 +564,7 @@ def run_ffmpeg(cmd, duration, on_progress):
             p.kill()
             p.wait()
             raise
+        p.stdout.close()
         code = p.wait()
         err.seek(0, 2)
         err.seek(max(0, err.tell() - 3000))

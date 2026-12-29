@@ -264,10 +264,10 @@ def samples(vid, received):
     return out
 
 
-def upload_reply(row, d):
+def upload_reply(row, d, note=None):
     """Davom ettirilayotgan yuklashda brauzer (compare) namunalarni ham oladi: hajmi bir xil boshqa fayl aralashib ketmasin."""
     c.unstick(g.db)                                           # hammasi kelib bo'lgan-u, navbatga turmagan bo'lsa
-    return jsonify(id=row["id"], received=row["received"], samples=samples(row["id"], row["received"]) if d.get("compare") and row["received"] and row["status"] == "uploading" else [])
+    return jsonify(id=row["id"], received=row["received"], note=note, samples=samples(row["id"], row["received"]) if d.get("compare") and row["received"] and row["status"] == "uploading" else [])
 
 
 @app.route("/api/videos", methods=["POST"])
@@ -312,9 +312,8 @@ def upload_start():
         row = video_row(vid)
         if old:
             swap_begin(old, vid)
-    if d.get("series_id") and not old:
-        attach(str(d["series_id"]), row["id"], name)
-    return upload_reply(row, d)
+    note = attach(str(d["series_id"]), row["id"], name) if d.get("series_id") and not old else None
+    return upload_reply(row, d, note)
 
 
 @app.route("/api/videos/fetch", methods=["POST"])
@@ -420,24 +419,22 @@ def choose_levels(row, q, keep=None):
 @app.route("/api/videos/<vid>", methods=["PATCH"])
 @admin_api
 def video_edit(vid):
-    row, d = video_row(vid), body()
+    row, d, simple = video_row(vid), body(), {}              # simple: hammasi to'g'ri chiqqandan keyin, oxirida yoziladi
     if "title" in d:
-        title = str(d["title"]).strip()[:200]
-        if not title:
+        simple["title"] = str(d["title"]).strip()[:200]
+        if not simple["title"]:
             return bad("Nom bo‘sh bo‘lmasin.")
-        g.db.execute("UPDATE videos SET title=? WHERE id=?", (title, vid))
     if "geo" in d:
         try:
-            rule = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
+            simple["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
         except ValueError as e:
             return bad(str(e))
-        g.db.execute("UPDATE videos SET geo=? WHERE id=?", (rule, vid))
     if "qualities" in d:
         error = choose_levels(row, d["qualities"], d.get("hevc"))
         if error:
             return bad(error)
     if "whole" in d:
-        g.db.execute("UPDATE videos SET whole=? WHERE id=?", (int(bool(d["whole"])), vid))
+        simple["whole"] = int(bool(d["whole"]))
     if "subs" in d:
         error = edit_subs(row, d["subs"])
         if error:
@@ -473,6 +470,8 @@ def video_edit(vid):
             a["default"] = a is first
         c.write_master(os.path.join(c.HLS, vid), json.loads(row["levels"]), new, row["hevc"])
         g.db.execute("UPDATE videos SET audio=? WHERE id=?", (json.dumps(new, ensure_ascii=False), vid))
+    for column, value in simple.items():
+        g.db.execute("UPDATE videos SET %s=? WHERE id=?" % column, (value, vid))
     return jsonify(video_json(video_row(vid)))
 
 
@@ -842,15 +841,9 @@ def import_folder():
 # ---- seriallar --------------------------------------------------------------
 
 def attach(sid, vid, name):
-    if not g.db.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
-        return
-    season, ep = c.guess_episode(name)
-    if season is None:
-        season = g.db.execute("SELECT COALESCE(MAX(season),1) FROM episodes WHERE series_id=?", (sid,)).fetchone()[0]
-    if ep is None:
-        ep = g.db.execute("SELECT COALESCE(MAX(episode),0)+1 FROM episodes WHERE series_id=? AND season=?",
-                          (sid, season)).fetchone()[0]
-    g.db.execute("INSERT OR IGNORE INTO episodes(series_id,video_id,season,episode) VALUES(?,?,?,?)", (sid, vid, season, ep))
+    """Serialga qo'shadi. Raqami band bo'lsa, nima qilingani haqida matn qaytadi."""
+    if g.db.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
+        return c.place(g.db, sid, vid, name)
 
 
 def series_row(sid):
@@ -880,12 +873,11 @@ def series_edit(sid):
         forget_stats("s:" + sid)
         shutil.rmtree(os.path.join(c.HLS, sid), ignore_errors=True)
         return jsonify(ok=True)
-    d = body()
+    d, title = body(), None
     if "title" in d:
         title = str(d["title"]).strip()[:200]
         if not title:
             return bad("Serial nomini yozing.")
-        g.db.execute("UPDATE series SET title=? WHERE id=?", (title, sid))
     if "episodes" in d:
         rows, seen = [], set()
         try:
@@ -907,6 +899,8 @@ def series_edit(sid):
         except sqlite3.IntegrityError:
             g.db.execute("ROLLBACK")
             return bad("Tanlangan videolardan biri o‘chirilgan yoki takrorlangan. Sahifani yangilang.")
+    if title:                                                  # qismlar rad etilsa, nom ham o'zgarmaydi
+        g.db.execute("UPDATE series SET title=? WHERE id=?", (title, sid))
     return jsonify(ok=True)
 
 
@@ -914,11 +908,12 @@ def series_edit(sid):
 @admin_api
 def series_add(sid):
     series_row(sid)
+    notes = []
     for vid in body().get("videos") or []:
         r = g.db.execute("SELECT * FROM videos WHERE id=?", (str(vid),)).fetchone()
         if r:
-            attach(sid, r["id"], r["filename"])
-    return jsonify(ok=True)
+            notes.append(attach(sid, r["id"], r["filename"]))
+    return jsonify(ok=True, note=" ".join(filter(None, notes)))
 
 
 # ---- domenlar va sozlamalar -------------------------------------------------

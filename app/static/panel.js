@@ -148,6 +148,7 @@
       ask.fresh = true; r = await begin();                     // nomi va hajmi tasodifan bir xil: alohida yangi yuklash
     }
     var at = r.received;
+    if (r.note) toast(r.note);
     if (u.gone) throw new Error("To‘xtatildi");
     u.id = r.id;
     // Bitta faylni ikki oyna birdaniga yuklamasin
@@ -660,7 +661,7 @@
       up ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), (play ? "" : "Kodni hozirdan qo‘yishingiz mumkin: video tayyor bo‘lgach, o‘zi ochiladi. ") + (embedHint() || "")),
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       home || !S.series.length ? null : el("section", {}, el("h2", {}, "Serialga qo‘shish"), el("div", { className: "inline" }, add, btn("Qo‘shish", function () {
-        act(api("POST", "/api/series/" + add.value + "/add", { videos: [id] }), "Serialga qo‘shildi").then(function () { openSeries(add.value); }).catch(quiet); }))),
+        act(api("POST", "/api/series/" + add.value + "/add", { videos: [id] }), "Serialga qo‘shildi").then(function (r) { if (r.note) toast(r.note); openSeries(add.value); }).catch(quiet); }))),
       v.poster ? coverEditor(v) : null,
       play ? frameEditor(v) : null,
       levelEditor(v.swap || v),
@@ -1165,7 +1166,7 @@
       return { text: v.title + " " + v.filename, node: el("label", { className: "pick" }, el("input", { type: "checkbox", on: { change: function () { picked[v.id] = this.checked; } } }), el("span", {}, v.title)) };
     });
     show("Yuklangan videolar", [free.length ? el("section", {}, sifter(rows, true), rows.map(function (r) { return r.node; }), el("div", { className: "btns" }, btn("Serialga qo‘shish", function () {
-      act(api("POST", "/api/series/" + sid + "/add", { videos: free.map(function (v) { return v.id; }).filter(function (x) { return picked[x]; }) }), "Qo‘shildi").then(function () { openSeries(sid); }).catch(quiet);
+      act(api("POST", "/api/series/" + sid + "/add", { videos: free.map(function (v) { return v.id; }).filter(function (x) { return picked[x]; }) }), "Qo‘shildi").then(function (r) { if (r.note) toast(r.note); openSeries(sid); }).catch(quiet);
     }, "main"), btn("Orqaga", function () { openSeries(sid); }))) : el("section", {}, el("p", {}, "Serialga qo‘shilmagan video yo‘q."), el("div", { className: "btns" }, btn("Orqaga", function () { openSeries(sid); })))]);
   }
 
