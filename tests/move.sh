@@ -94,6 +94,7 @@ for b in yangi n2; do docker exec "$b" bash -c "echo '$NEW $names' >> /etc/hosts
 Y "tasma move" | grep -q "Hammasi shu serverda" && ok "DNS o'zgarganini ko'rdi" || no "DNS o'zgargani ko'rinmadi"
 Y "tasma move clean"; P "grep -c tasma-move ~/.ssh/authorized_keys || true" | grep -q '^0' && ok "vaqtinchalik kalit olib tashlandi" || no "kalit qoldi"
 docker stop -t 5 panel >/dev/null; sleep 15
+for _ in $(seq 30); do [ "$(seen)" -lt 12 ] && break; sleep 1; done
 [ "$(state "$NEW" | brief)" = "$before" ] && [ "$(seen)" -lt 12 ] && ok "eski server o'chirilgandan keyin ham hammasi ishlayapti" || no "eski serversiz ishlamadi: node $(seen)"
 Y "tasma test" >/dev/null && ok "yangi serverda tekshiruv o'tdi" || no "tasma test"
 exit $bad

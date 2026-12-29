@@ -146,6 +146,8 @@ def get_settings(con):
     v = out["ads"]["vast"]
     if "count" in v:                          # 1.6.0 gacha: bir videoda jami necha marta, birinchisi boshida
         v["pre"], v["mid"] = 1, max(0, v.pop("count") - 1)
+    if out["copies"] < 0 and out["main_role"] == "none":      # 1.19.6 gacha ikkalasini birga tanlab bo'lardi: nusxa faqat panelda, u yerdan o'chmaydi
+        out["main_role"] = "backup"
     return out
 
 

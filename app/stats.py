@@ -304,7 +304,7 @@ def writer(col, stop):
             rx = b if rx is None else int(rx * 0.6 + b * 0.4)
         out = dict(col.live(now), tx=tx, rx=rx, load=load.read())
         col.doubt.tick(now, out_speed(out, a))
-        out.update(col.doubt.report())
+        out.update(col.doubt.report(), pull=dict(cluster.pulling))
         try:
             cluster.merge(out, con.execute("SELECT * FROM nodes").fetchall(), col.series, now)
             if now - planned >= PLAN_EVERY and not last:

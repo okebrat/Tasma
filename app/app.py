@@ -1097,9 +1097,14 @@ def nodes():
                     "ready": k.get("ready", [0])[0], "coming": k.get("wait", [0])[0] + k.get("copy", [0])[0],
                     "progress": k.get("copy", [0, 0])[1], "failed": k.get("error", [0])[0],
                     "error": k.get("error", [0, 0, None])[2], "sole": cluster.sole(g.db, n["id"])})
-    here = g.db.execute("SELECT COUNT(*) n, COALESCE(SUM(local),0) l FROM videos WHERE version>0").fetchone()
+    here = g.db.execute("SELECT COUNT(*) n, COALESCE(SUM(local),0) l, COALESCE(SUM(local*hls_size),0) size FROM videos WHERE version>0").fetchone()
+    back, room = cluster.returning(g.db)
+    pull = live.get("pull") or {}
+    row = pull and g.db.execute("SELECT v.title, s.title series, e.season, e.episode FROM videos v LEFT JOIN episodes e ON e.video_id=v.id LEFT JOIN series s ON s.id=e.series_id WHERE v.id=?", (pull["id"],)).fetchone()
+    pull = {"title": "%s, %d-fasl %d-qism" % (row["series"], row["season"], row["episode"]) if row["series"] else row["title"], "part": pull["part"]} if row else None
     return jsonify(nodes=out, main={"live": mine if live.get("main") else None, **speeds("main", st["channel_mbps"], mine), "load": live.get("load"), "videos": here["l"], "all": here["n"], "role": st["main_role"],
-                                    "capacity": st["channel_mbps"], "alone": not any(n["online"] and c.version_key(n["version"]) >= cluster.CHECKS for n in out)}, copies=st["copies"], ready=bool(main_url()), now=now)
+                                    "capacity": st["channel_mbps"], "alone": not any(n["online"] and c.version_key(n["version"]) >= cluster.CHECKS for n in out)}, copies=st["copies"], ready=bool(main_url()), now=now,
+                   store={"here": here["size"], "back": back, "away": here["n"] - here["l"], "room": max(0, room), "pull": pull})
 
 
 @app.route("/api/nodes/<nid>", methods=["PATCH", "DELETE"])
@@ -1399,14 +1404,23 @@ def settings_save():
         if not 0 <= m <= 1000000:
             return bad("Kanal kengligini Mbit/s da yozing, masalan 1000.")
         c.set_setting(g.db, "channel_mbps", m)
-    if "copies" in d:
-        if str(d["copies"]) not in ("-1", "0", "1", "2", "3"):
+    if "copies" in d or "main_role" in d:
+        st = c.get_settings(g.db)
+        n, role = str(d.get("copies", st["copies"])), d.get("main_role", st["main_role"])
+        if n not in ("-1", "0", "1", "2", "3"):
             return bad("Nusxalar soni noto‘g‘ri tanlangan.")
-        c.set_setting(g.db, "copies", int(d["copies"]))
-    if "main_role" in d:
-        if d["main_role"] not in ("backup", "stream", "none"):
+        if role not in ("backup", "stream", "none"):
             return bad("Panel serverining vazifasi noto‘g‘ri tanlangan.")
-        c.set_setting(g.db, "main_role", d["main_role"])
+        if n == "-1" and role == "none":
+            if "main_role" in d:
+                return bad("Videolar faqat panel serverida tursa, ularni u yerdan o‘chirib bo‘lmaydi.")
+            role = "backup"
+        if role != "none" and (st["main_role"] == "none" or n == "-1"):      # boshqa serverlardagi videolar panelga qaytadi
+            back, room = cluster.returning(g.db)
+            if back > room:
+                return bad("Panel serverining diskida joy yetmaydi: %.1f GB qaytishi kerak, %.1f GB joy bor." % (back / 2 ** 30, max(0, room) / 2 ** 30))
+        c.set_setting(g.db, "copies", int(n))
+        c.set_setting(g.db, "main_role", role)
     if "ads" in d:
         try:
             c.set_setting(g.db, "ads", check_ads(d["ads"], c.get_settings(g.db)["ads"]))

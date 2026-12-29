@@ -420,7 +420,7 @@ def syncer(col, store, stop):
             refused += 1
             if refused % 15 == 1:
                 print("Panel rad etdi (%s). Server paneldan olib tashlangan bo'lishi mumkin." % e.code, flush=True)
-            stop.wait(10 if not last else 0)
+            stop.wait(0 if last else 10 if e.code < 500 else 1)     # 5xx: panel qayta ishga tushyapti yoki ko'chyapti, tez qaytadi
         except (OSError, ValueError, KeyError) as e:
             print("Panel javob bermadi:", e, flush=True)
         if not HTTPS and DOMAIN and now - asked["ssl"] > 1200:  # DNS keyin to'g'rilangan bo'lishi mumkin

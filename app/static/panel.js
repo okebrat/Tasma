@@ -1376,22 +1376,58 @@
 
   // ---- serverlar -----------------------------------------------------------------------------
   var N = null;                                               // /api/nodes javobi
-  function pageServers() {
-    var st = S.settings;
-    function pick(key, opts, label) {
-      return el("select", { "aria-label": label, on: { change: function () { var d = {}; d[key] = this.value; act(api("PATCH", "/api/settings", d), "Saqlandi").then(loadNodes).catch(quiet); } } },
-        opts.map(function (o) { return el("option", { value: o[0], selected: String(st[key]) === String(o[0]) }, o[1]); }));
+  // Videolar qayerda turadi: bitta savol. Qolgan sozlamalar javobga qarab chiqadi, bir-biriga zid tanlov bo'lmaydi
+  function paintStore() {
+    var box = $("store"), D = N.store, all = N.nodes.filter(function (n) { return n.state !== "new"; }), k = all.length;
+    var mode = N.copies < 0 ? "main" : N.main.role === "none" ? "away" : "both";
+    if (!box) return;
+    var key = JSON.stringify([mode, N.copies, N.main.role, k, D.away, Math.round(D.back / 1e8), Math.round(D.here / 1e8), Math.round(D.room / 1e9)]);
+    var tight = D.back > D.room, wide = k > 1 ? "boshqa serverlar" : k && all[0].name, Wide = first(wide);
+    paintGoing(mode, wide, tight);
+    if (box.dataset.key === key || box.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+    box.dataset.key = key;
+    if (!k) return box.replaceChildren(el("h2", {}, "Videolar qayerda tursin?"), el("p", { className: "small mute" }, "Hozircha hammasi shu serverda. Boshqa server qo‘shsangiz, qayerda turishini shu yerda tanlaysiz."));
+    function save(d) { delete box.dataset.key; return act(api("PATCH", "/api/settings", d), "Saqlandi").then(loadNodes, function () { loadNodes(); }); }
+    function choose(to) {
+      var ask = { main: D.away ? D.away + " ta video (" + size(D.back) + ") avval panel serveriga qaytariladi. Keyin " + wide + "dagi nusxalar o‘chiriladi." : Wide + "dagi doimiy nusxalar o‘chiriladi, bo‘laklar kerak bo‘lganda paneldan olinadi.",
+        both: D.away ? D.away + " ta video (" + size(D.back) + ") panel serveriga ham qaytariladi." : "",
+        away: "Panel serveridan " + size(D.here) + " atrofida joy bo‘shaydi. Har bir video " + wide + "da to‘liq tayyor bo‘lgandan keyingina paneldan o‘chiriladi." + (k < 2 ? " " + all[0].name + " ishlamay qolsa, videolar ochilmaydi." : "") }[to];
+      if (ask && !confirm(ask + " Davom etilsinmi?")) { delete box.dataset.key; return paintStore(); }
+      save({ copies: to === "main" ? -1 : N.copies < 0 ? 1 : N.copies, main_role: to === "away" ? "none" : N.main.role === "none" ? "backup" : N.main.role });
     }
+    function way(to, title, text, stop) {
+      return el("label", { className: "way" + (stop ? " off" : "") }, el("input", { type: "radio", name: "store", checked: mode === to, disabled: !!stop, on: { change: function () { choose(to); } } }),
+        el("span", {}, el("b", {}, title), el("span", { className: "small mute" }, text), stop ? el("span", { className: "small err" }, stop) : null));
+    }
+    function pick(label, keyName, value, opts) {
+      return el("label", {}, label, el("select", { on: { change: function () { var d = {}; d[keyName] = this.value; this.blur(); save(d); } } }, opts.map(function (o) { return el("option", { value: o[0], selected: String(o[0]) === String(value) }, o[1]); })));
+    }
+    var full = tight ? "Panel diskida joy yetmaydi: " + size(D.back) + " kerak, " + (D.room > 0 ? size(D.room) : "0 MB") + " bor." : "", many = [1, 2, 3].filter(function (x) { return x < k || x === N.copies; }).map(function (x) { return [x, x + " ta serverda, qolganlari kesh"]; });
+    box.replaceChildren.apply(box, [el("h2", {}, "Videolar qayerda tursin?"),
+      way("main", "Panel serverida", Wide + " kesh bo‘lib ishlaydi: ko‘rilayotgan bo‘lakni paneldan bir marta olib, hammaga o‘zi uzatadi.", mode !== "main" && full),
+      way("both", "Panelda ham, " + wide + "da ham", "Biri ishlamay qolsa, video ikkinchisidan ochiladi.", mode === "away" && full),
+      way("away", "Faqat " + wide + "da", "Panel diski bo‘shaydi, u faqat boshqaruv va tayyorlash bilan shug‘ullanadi."),
+      mode !== "main" && k > 1 ? pick("Har bir video nechta serverda tursin", "copies", N.copies, many.concat([[0, "Hammasida"]])) : null,
+      mode !== "away" ? pick("Panel serveri tomoshabinga uzatsinmi", "main_role", N.main.role, [["backup", "Faqat " + wide + " ishlamasa yoki to‘lib qolsa"], ["stream", mode === "main" ? "Ha, avval panel, u to‘lib borsa " + wide : "Ha, " + wide + " bilan teng"]]) : null,
+      el("div", { id: "going" })].filter(Boolean));
+    paintGoing(mode, wide, tight);
+  }
+  // Ko'chish borishi: panelga qaytayotgani, qolgani va boshqa serverlardan o'chadigan nusxalar
+  function paintGoing(mode, wide, tight) {
+    var box = $("going"), D = N.store, left = N.nodes.reduce(function (a, n) { return a + n.ready; }, 0); if (!box) return;
+    var bar = el("i"); bar.style.width = (D.pull ? D.pull.part * 100 : 0) + "%";
+    box.replaceChildren.apply(box, mode === "away" || !D.away && !(mode === "main" && left) ? [] : [
+      D.pull ? el("div", { className: "copyrow" }, el("b", {}, "Panelga ko‘chirilyapti: " + D.pull.title), el("span", { className: "small mute" }, Math.floor(D.pull.part * 100) + "%"), el("div", { className: "lane" }, bar)) : null,
+      D.away ? el("p", { className: "small " + (tight ? "err" : "mute") }, "Panelda hali yo‘q: " + D.away + " ta video, " + size(D.back) + ". " + (tight ? "Panel diskida joy yetmayapti, sig‘maganlari " + wide + "da qoladi." : "Bittalab ko‘chiriladi.")) : null,
+      mode === "main" && left ? el("p", { className: "small mute" }, first(wide) + "da hali " + left + " ta nusxa bor. Har biri panelga to‘liq kelgandan keyin o‘chadi.") : null].filter(Boolean));
+  }
+  function first(w) { return w === "boshqa serverlar" ? "Boshqa serverlar" : w; }        // server nomi bosh harfga aylantirilmaydi
+  function pageServers() {
     setTimeout(loadNodes, 0);
     return [el("div", { className: "top" }, el("h1", {}, "Serverlar"), el("div", {}, btn("Server qo‘shish", addNode, "main"))),
-      el("p", { className: "small mute", style: "max-width:62ch;margin-bottom:16px" }, "Tomoshabin avval video turgan serverga boradi. Uning kanali 60% dan oshsa yoki amalda yetishmay qolsa, boshqa serverlar ham ulanadi: ular ko‘rilayotgan bo‘laklarni keshlab uzatadi, to‘liq nusxa kerak emas. Haqiqiy tezlikni serverlar bir-biridan ikki soniya fayl olib o‘lchaydi: haftada bir marta va biror server sekinlashgandek ko‘ringanda. Server o‘chsa yoki sekinlashsa, player qotmasdan boshqasiga o‘tadi."),
+      el("p", { className: "small mute", style: "max-width:62ch;margin-bottom:16px" }, "Tomoshabin qaysi serverga borishi o‘zi hal bo‘ladi: birining kanali 60% dan oshsa yoki amalda yetishmay qolsa, boshqalari ham ulanadi. Haqiqiy tezlikni serverlar bir-biridan ikki soniya fayl olib o‘lchaydi: haftada bir marta va biror server sekinlashgandek ko‘ringanda. Server o‘chsa yoki sekinlashsa, player qotmasdan boshqasiga o‘tadi."),
       el("div", { id: "nodes", className: "rows" }),
-      el("div", { className: "field" }, el("h2", {}, "Videoning doimiy nusxasi"),
-        pick("copies", [[1, "1 ta serverda, qolganlari kesh"], [2, "2 ta serverda, qolganlari kesh"], [3, "3 ta serverda, qolganlari kesh"], [0, "Hamma serverda"], [-1, "Faqat panel serverida, hamma serverlar kesh"]], "Nusxalar soni"),
-        el("p", { className: "small mute" }, "Yuklamani taqsimlash uchun 1 ta nusxa yetadi. 2 ta nusxa bo‘lsa, bitta server butunlay ishdan chiqsa ham hamma video ochiladi.")),
-      el("div", { className: "field" }, el("h2", {}, "Panel serverining o‘zida"),
-        pick("main_role", [["backup", "Nusxa tursin, faqat boshqalar ishlamasa yoki to‘lib qolsa uzatsin"], ["stream", "Nusxa tursin va boshqalar bilan teng uzatsin"], ["none", "Nusxa turmasin, disk bo‘shatilsin"]], "Panel serverining vazifasi"),
-        el("p", { className: "small mute" }, "Nusxa boshqa serverlarda tayyor bo‘lgandan keyingina panel serveridan o‘chiriladi."))];
+      el("section", { id: "store", className: "field" })];
   }
   function loadNodes() { return api("GET", "/api/nodes").then(function (d) { N = d; paintNodes(); }).catch(quiet); }
   function gauge(name, part, text) {
@@ -1441,6 +1477,7 @@
     var box = $("nodes");
     if (N && sheet.open && sheet.dataset.node) paintNodeSheet();
     if (!box || !N) return;
+    paintStore();
     var m = N.main, live = m.live || { viewers: 0, bps: 0 }, d = S.disk;
     box.replaceChildren.apply(box, N.nodes.map(function (n) {
       var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
@@ -1452,7 +1489,7 @@
         n.state === "new" ? null : el("span", { className: "small mute wide" }, L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" +
           (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti (ustiga bosing)" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : "")));
     }).concat(el("div", { className: "node" }, el("b", {}, "Panel serveri"),
-      el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat panel va tayyorlash" : "Zaxirada"),
+      el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat boshqaruv va tayyorlash" : N.copies < 0 ? "Fayllar shu yerda, uzatishda zaxira" : "Zaxirada"),
       el("span", { className: "gauges" }, channel(live, m),
         gauge("Disk", 1 - d.free / d.total, diskText(d)), loadGauges(m.load)), limitNote(m, N.nodes.some(function (n) { return n.online && n.state === "active"; })),
       m.alone || m.role === "none" ? null : measureLine(m, "main", "Boshqa server"),
@@ -1759,7 +1796,7 @@
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     // Qidiruvga yozilayotganda maydonga tegilmaydi, faqat ro'yxat yangilanadi

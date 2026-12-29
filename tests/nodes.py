@@ -323,6 +323,25 @@ def main():
         check("video baribir ochiladi", wait(lambda: fe.evaluate(TIME) > 2, 30), hosts(e))
         e.context.close()
 
+        # ---- teskarisi, paneldan bosib: fayllar panelga qaytadi, node'lar faqat kesh bo'lib uzatadi
+        asked = []
+        page.on("dialog", lambda d: (asked.append(d.message), d.accept()))
+        page.click("#nav >> text=Serverlar")
+        page.click("#store .way >> nth=0")
+        full = lambda: (lambda d: d["store"]["away"] == 0 and sum(n["ready"] for n in d["nodes"]) == 0 and d["copies"] == -1)(api("GET", "/api/nodes"))
+        check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(asked), (api("GET", "/api/nodes")["store"], asked))
+        e, fe = viewer()
+        check("video node keshidan ochiladi, paneldan emas", wait(lambda: fe.evaluate(TIME) > 2, 40) and hosts(e) <= set(NAMES.values()), hosts(e))
+        e.context.close()
+        both = page.evaluate("""async () => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
+            body: JSON.stringify({copies: -1, main_role: 'none'})})).status""")
+        check("bir-biriga zid tanlov rad etiladi", both == 400, both)
+        wait(lambda: page.locator("#store .way >> nth=2").count(), 10)
+        page.click("#store .way >> nth=2")
+        check("yana faqat node’larda, panel diski bo‘shadi", wait(lambda: sh("panel", "find /var/lib/tasma/hls -name '*.ts' -o -name '*.m4s' | wc -l").stdout.strip() == "0", 150, 2), api("GET", "/api/nodes")["store"])
+        home = next(k for k, d in NAMES.items() if where().get(d) == "ready")
+        away = "n2" if home == "n1" else "n1"
+
         # ---- node o'zi yangilanadi, keyin bo'shatib olib tashlanadi
         sh(away, "echo 0.9.0 > /opt/tasma/VERSION; systemctl restart tasma-node")
         want = open(os.path.join(os.path.dirname(__file__), "..", "app", "VERSION")).read().strip()

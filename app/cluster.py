@@ -368,6 +368,8 @@ def plan(con, now=None):
             con.execute("INSERT OR IGNORE INTO copies(video_id,node_id,state,changed) VALUES(?,?,'wait',?)", (v["id"], i, now))
             free[i] -= v["hls_size"]
             taken.add(i)
+        if want < 0:                                          # nusxa kerak emas: boshlangan ko'chirish ham to'xtaydi
+            con.execute("DELETE FROM copies WHERE video_id=? AND state<>'ready'", (v["id"],))
         if len(ready) > target and (target or v["local"]):    # ortiqcha nusxa
             worst = min(ready, key=lambda k: (alive[k["node_id"]]["state"] == "active", free[k["node_id"]]))
             con.execute("DELETE FROM copies WHERE video_id=? AND node_id=?", (v["id"], worst["node_id"]))
@@ -395,17 +397,27 @@ def drop_segments(folder):
                     os.remove(os.path.join(p, name))
 
 
+def returning(con):
+    """(panel serverida nusxasi yo'q videolar hajmi, panel diskidagi foydalansa bo'ladigan joy)"""
+    back = con.execute("SELECT COALESCE(SUM(hls_size),0) FROM videos WHERE version>0 AND local=0").fetchone()[0]
+    return back * 1.02, shutil.disk_usage(c.DATA).free - c.FREE_RESERVE
+
+
 def to_pull(con, now=None):
     """Panel serveriga qaytarilishi kerak bo'lgan bitta video (bo'lsa)."""
     now = now or time.time()
     st = c.get_settings(con)
     others = con.execute("SELECT 1 FROM nodes WHERE state='active' AND seen>?", (now - LOST,)).fetchone()
-    if st["main_role"] == "none" and st["copies"] >= 0 and others:
+    if st["main_role"] == "none" and others:
         return None
+    room = returning(con)[1]
     for v in con.execute("SELECT * FROM videos WHERE version>0 AND local=0 ORDER BY created DESC"):
-        if any(online(n, now) for n in holders(con, v["id"], v["version"])):
+        if v["hls_size"] < room and any(online(n, now) for n in holders(con, v["id"], v["version"])):
             return v
     return None
+
+
+pulling = {}         # panelga hozir qaytarilayotgan video: {id, part}. Statistika xizmati live.json ga yozadi
 
 
 def pull(con, stop):
@@ -416,7 +428,11 @@ def pull(con, stop):
     if not src or not src["base"]:
         return False
     folder = os.path.join(c.HLS, v["id"])
-    c.fetch_video(src["base"], folder, src["rate"], stop=stop)
+    try:
+        pulling.update(id=v["id"], part=0)
+        c.fetch_video(src["base"], folder, src["rate"], lambda p: pulling.update(part=round(p, 3)), stop)
+    finally:
+        pulling.clear()
     c.write_master(folder, json.loads(v["levels"]), json.loads(v["audio"]), v["hevc"])
     con.execute("UPDATE videos SET local=1 WHERE id=? AND version=?", (v["id"], v["version"]))
     print("Panel serveriga qaytarildi:", v["id"], flush=True)

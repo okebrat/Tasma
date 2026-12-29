@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.19.7
+
+- "Serverlar" bo'limida videolar qayerda turishi bitta savol bilan tanlanadi: panel serverida, panelda ham boshqa serverlarda ham, yoki faqat boshqa serverlarda. Bir-biriga zid tanlov qilib bo'lmaydi. Tanlashdan oldin necha GB ko'chishi yoki bo'shashi aytiladi, diskda joy yetmasa, sababi yoziladi
+- Videolar panelga qaytarilayotganda qaysi biri ketayotgani, foizi va qanchasi qolgani ko'rinadi. Diskka sig'maydigan video ko'chirilmaydi
+- Panel qayta ishga tushganda yoki ko'chganda node'lar unga tezroq qayta ulanadi
+
 ## 1.19.6
 
 - "Server yetishtira olmayapti" degan yolg'on ogohlantirishlar tuzatildi. Ilgari bitta tomoshabinning shikoyati yoki kechqurun mobil internetning ko'pchilikda birga sekinlashishi yetarli edi. Endi bu faqat gumon: boshqa server shu serverdan bir-ikki soniya fayl olib ko'radi va faqat haqiqatan sekin chiqsa, ogohlantirish chiqadi. Gumon asossiz chiqsa, tekshiruvlar siyraklashadi
