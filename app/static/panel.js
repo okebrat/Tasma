@@ -1480,20 +1480,21 @@
     var m = N.main, live = m.live || { viewers: 0, bps: 0 }, d = S.disk;
     box.replaceChildren.apply(box, N.nodes.map(function (n) {
       var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
-      return el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
+      return el("div", { className: "nodebox" }, el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
         el("span", { className: "state " + st[0] }, st[1]),
         n.state === "new" ? null : el("span", { className: "gauges" }, channel(L, n),
           gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)),
         n.online ? limitNote(n, true) : null,
         n.state === "new" ? null : el("span", { className: "small mute wide" }, L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" +
-          (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti (ustiga bosing)" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : "")));
+          (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti (ustiga bosing)" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : ""))),
+        n.online ? measureLine(n, n.id, "Panel serveri") : null);
     }).concat(el("div", { className: "node" }, el("b", {}, "Panel serveri"),
       el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat boshqaruv va tayyorlash" : N.copies < 0 ? "Fayllar shu yerda, uzatishda zaxira" : "Zaxirada"),
       el("span", { className: "gauges" }, channel(live, m),
         gauge("Disk", 1 - d.free / d.total, diskText(d)), loadGauges(m.load)), limitNote(m, N.nodes.some(function (n) { return n.online && n.state === "active"; })),
-      m.alone || m.role === "none" ? null : measureLine(m, "main", "Boshqa server"),
       m.load && m.load.cpu > 85 && S.videos.some(function (v) { return v.status === "processing"; }) ? el("span", { className: "small mute wide" }, "Video tayyorlanyapti, shuning uchun CPU band. Bu odatiy hol, ko‘rishga deyarli ta’sir qilmaydi.") : null,
-      el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"))));
+      el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"),
+      m.alone || m.role === "none" ? null : measureLine(m, "main", "Boshqa server"))));
   }
   function addNode() {
     if (!N || !N.ready) return N ? toast("Avval “Domenlar” bo‘limida panel domenini ulang.") : loadNodes().then(addNode);

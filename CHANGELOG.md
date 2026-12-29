@@ -2,6 +2,8 @@
 
 ## 1.19.9
 
+- Playerda videoning sifati bitta bo'lsa ham ko'rinadi (masalan, 720p HD)
+- "Qayta o'lchash" tugmasi hamma serverda bir xil joyda: ro'yxatning o'zida, har birining ostida
 - Saytga qo'yish kodi: shablonda iframe uchun balandlik belgilangan bo'lsa ham, player 16:9 bo'lib turadi, ikki yonida qora joy qolmaydi
 
 ## 1.19.8

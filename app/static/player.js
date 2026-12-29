@@ -464,11 +464,13 @@
     $("cc").hidden = !texts().length || !!tv.air;
     $("cc").classList.toggle("on", !!sub);
     $("cc").setAttribute("aria-label", "Subtitr: " + (sub ? sub.name : "o‘chirilgan"));
-    var many = !tv.on() && hls && hls.levels && choices().length > 1;
-    $("qual").hidden = !many;
-    if (many) {
-      if (menuFor === $("qual")) mark($("menu").firstChild, autoName());               // menyu ochiq turganda sifat almashsa
-      mark($("qual"), picked ? shownAs(picked) : autoName());
+    // Sifat bitta bo'lsa ham yozib qo'yiladi, faqat bosilmaydi. Eski iPhone'ning o'z playerida (hls.js'siz) bir nechtasidan tanlab bo'lmaydi
+    var d = coming || info || {}, one = (d.levels || []).length === 1 && !(d.hevc && d.hevc.ok);
+    var set = tv.on() ? [] : hls ? hls.levels && hls.levels.length ? choices() : [] : one ? [{ name: shownAs(d.levels[0].q + "p") }] : [], many = set.length > 1;
+    $("qual").hidden = !set.length; $("qual").disabled = !many;
+    if (many && menuFor === $("qual")) mark($("menu").firstChild, autoName());         // menyu ochiq turganda sifat almashsa
+    if (set.length) {
+      mark($("qual"), !many ? set[0].name : picked ? shownAs(picked) : autoName());
       $("qual").setAttribute("aria-label", "Sifat: " + $("qual").textContent);
     }
   }
