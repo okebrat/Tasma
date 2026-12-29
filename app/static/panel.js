@@ -1681,6 +1681,16 @@
   }
 
   // ---- sozlamalar ----------------------------------------------------------------------
+  function moveSheet() {
+    var ip = S.server.ip || "ESKI_SERVER_IP", names = [S.server.domain, S.server.video].concat(S.server.old).filter(Boolean);
+    show("Yangi serverga ko‘chirish", [
+      el("p", { className: "mute" }, "Hamma buyruq yangi serverda beriladi. U toza Ubuntu 22.04, 24.04 yoki 26.04 bo‘lsin, diskida kamida " + size((S.disk.total - S.disk.free) * 1.1) + " bo‘sh joy tursin."),
+      codeBox("1. Tasma’ni o‘rnatish", "curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash", "Domen so‘ralganda bo‘sh qoldiring: u shu serverdan ko‘chib o‘tadi."),
+      codeBox("2. Nusxa olish", "sudo tasma move " + ip, "Shu serverning root paroli bir marta so‘raladi. Nusxa orqa fonda olinadi, terminalni yopsangiz ham davom etadi, sayt esa odatdagidek ishlayveradi. Borishini ko‘rish: sudo tasma move"),
+      codeBox("3. O‘tish", "sudo tasma move finish", "“Nusxa tayyor” yozuvi chiqqach bering. Sayt bir daqiqagacha to‘xtaydi: oxirgi o‘zgarishlar olinadi, fayllar solishtiriladi. Biror narsa xato bo‘lsa, shu server o‘z holicha ishlashda davom etadi."),
+      el("section", {}, el("h2", {}, "4. DNS"), el("p", { className: "small mute" }, names.length ? "Shu domenlarning A yozuvini yangi server IP manziliga o‘zgartiring: " + names.join(", ") + ". Ungacha shu server kelgan so‘rovlarni yangisiga uzatib turadi, sayt to‘xtamaydi." : "Domen ulanmagan: panel yangi serverning IP manzilida ochiladi.")),
+      codeBox("5. Yakunlash", "sudo tasma move clean", "DNS yangilangach, bir kundan keyin. Shundan so‘ng eski serverni o‘chirsangiz bo‘ladi. Undagi ma’lumotga Tasma tegmaydi.")]);
+  }
   function pageSettings() {
     var st = S.settings;
     function save(d) { return act(api("PATCH", "/api/settings", d), "Saqlandi").catch(quiet); }
@@ -1721,6 +1731,9 @@
         el("input", { id: "f-channel", type: "number", min: 0, inputMode: "numeric", value: st.channel_mbps || "", placeholder: "1000", on: { change: function () { save({ channel_mbps: this.value || 0 }); } } })),
       el("form", { className: "field", on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/password", { old: o1.value, new: o2.value }), "Parol almashtirildi").then(function () { o1.value = o2.value = ""; }).catch(quiet); } } },
         el("h2", {}, "Parolni almashtirish"), el("label", {}, "Hozirgi parol", o1), el("label", {}, "Yangi parol, kamida 10 belgi", o2), el("div", {}, el("button", {}, "Parolni almashtirish"))),
+      el("div", { className: "field" }, el("h2", {}, "Yangi serverga ko‘chirish"),
+        el("p", { className: "small mute" }, "Videolar, seriallar, subtitrlar, statistika, sozlamalar, domenlar, parol va node’lar yo‘qotishsiz ko‘chadi. Saytdagi player kodlari o‘zgarmaydi."),
+        btn("Qanday ko‘chiriladi", moveSheet)),
       el("div", { className: "field", style: "border:0" }, el("div", {}, btn("Paneldan chiqish", function () { api("POST", "/logout").then(function () { location.reload(); }).catch(function (e) { toast(e.message); }); }))),
       el("p", { className: "small mute" }, "Diskda " + size(S.disk.free) + " bo‘sh joy bor, jami " + size(S.disk.total) + ".")];
   }

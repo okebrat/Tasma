@@ -65,11 +65,24 @@ sudo tasma update
 
 Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa, avvalgisi o'zi qaytadi.
 
+## Yangi serverga ko'chirish
+
+Hamma buyruq yangi serverda beriladi. Avval unga Tasma odatdagidek o'rnatiladi, domen so'ralganda bo'sh qoldiriladi.
+
+```bash
+sudo tasma move ESKI_SERVER_IP   # nusxa orqa fonda olinadi, eski sayt ishlayveradi
+sudo tasma move                  # borishi
+sudo tasma move finish           # oxirgi o'zgarishlar olinadi va ish shu serverga o'tadi
+```
+
+Shundan keyin domenlarning A yozuvi yangi server IP manziliga o'zgartiriladi. DNS yangilanguncha eski server kelgan so'rovlarni yangisiga uzatib turadi. O'tishda xato chiqsa, eski server o'z holicha ishlayveradi. Oxirida: `sudo tasma move clean`.
+
 ## Buyruqlar
 
 | Buyruq | Vazifasi |
 | --- | --- |
 | `sudo tasma password` | panel parolini almashtirish |
+| `sudo tasma move ESKI_IP` | panelni eski serverdan shu yangi serverga ko'chirish |
 | `sudo tasma domain panel.sayt.uz` | panel domenini almashtirish va SSL olish (panelda ham bor) |
 | `sudo tasma video-domain video.sayt.uz` | video havolalari domenini almashtirish (panelda ham bor) |
 | `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
