@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.19.1
+
+- Telefonda "Introni o'tkazish" bosilganda film boshqa joyga sakrab ketishi tuzatildi: tugmaning ustini vaqt chizig'i yopib qo'ygan edi. "Keyingi qism" tugmasi ham endi butunligicha bosiladi
+
 ## 1.19.0
 
 - Introni o'tkazish: bir fasldagi qismlarning ovozi solishtiriladi, hammasida takrorlanadigan joy intro bo'ladi. O'sha payt playerda "Introni o'tkazish" tugmasi chiqadi, tomoshabin xohlasa, keyingi qismlarda o'zi o'tkazib yuboradi. Oldin yuklangan seriallarda ham ishlaydi, asl fayl kerak emas. Vaqtini panelda tuzatish, butun faslga qo'yish yoki o'chirish mumkin. Oxirgi titrlar ham topiladi: "Keyingi qism" tugmasi titrlar boshlanganda chiqadi

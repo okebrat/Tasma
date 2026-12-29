@@ -629,6 +629,15 @@ def main():
         check("subtitr ekranda", wait(lambda: "Gap" in full.inner_text("#subs"), 10) and full.locator("#subs i").count() == 1, full.inner_text("#subs"))
         check("tasvir hoshiyasiz, oynani to‘ldirdi", "scale(1.1" in full.eval_on_selector("video", "e => e.style.transform"), full.eval_on_selector("video", "e => e.style.transform"))
         check("intro tugmasi chiqdi", wait(lambda: full.is_visible("#leapgo"), 15), full.evaluate(TIME))
+        solid = """id => { const b = document.getElementById(id).getBoundingClientRect(); let n = 0;
+            for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (document.elementFromPoint(b.left + b.width * i / 10, b.top + b.height * j / 10).closest('#' + id)) n++;
+            return [n, Math.round(document.getElementById('seek').getBoundingClientRect().top - b.bottom)] }"""
+        for size in ((440, 219), (360, 203), (880, 440)):        # telefondagi kichik oynada ham tugmaning ustini hech narsa yopmasin
+            full.set_viewport_size({"width": size[0], "height": size[1]})
+            full.evaluate("() => document.getElementById('player').classList.remove('idle')")
+            full.wait_for_timeout(250)
+            got = full.evaluate(solid, "leapgo")
+            check("intro tugmasi butunligicha bosiladi, %dx%d" % size, got[0] == 81 and got[1] >= 12, got)
         full.click("#leapgo")
         check("intro o‘tkazildi", wait(lambda: 23 < full.evaluate(TIME) < 30, 10), full.evaluate(TIME))
         full.keyboard.press("c")

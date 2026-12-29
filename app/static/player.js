@@ -649,7 +649,9 @@
   // ---- introni o'tkazish --------------------------------------------------------
   // leapt: "" – hali emas, "seen" – tugma chiqqan, "done" – o'tkazildi, "back" – tomoshabin qaytardi, endi so'ralmaydi
   var leapt = "", leapT, before = 0;
-  new MutationObserver(function () { box.classList.toggle("leaping", !$("leap").hidden); }).observe($("leap"), { attributes: true, attributeFilter: ["hidden"] });
+  // Kichik oynada bu tugmalar o'rtadagi "+10" va "keyingi" o'rnida chiqadi, ustma-ust tushmasin
+  var watch = new MutationObserver(function () { box.classList.toggle("leaping", !$("leap").hidden || !$("nextbig").hidden); });
+  ["leap", "nextbig"].forEach(function (id) { watch.observe($(id), { attributes: true, attributeFilter: ["hidden"] }); });
   function marks(kind) { return info && info.skips && info.skips[kind]; }
   function leap(t) {
     var s = marks("intro"), b = $("leap"), inside = s && !dragging && t >= s[0] && t < s[1] - 2, slid = Math.abs(t - before) > 1.5;

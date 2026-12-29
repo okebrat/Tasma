@@ -23,6 +23,8 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 #bar{position:absolute;inset:auto 0 0;padding:44px 12px max(8px,env(safe-area-inset-bottom));
   background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .2s}
 .fresh #bar,.fresh #tv{display:none}
+/* Panelning shaffof bo'sh joyi ostidagi tugmalarni to'smaydi, faqat o'z tugmalari bosiladi */
+#bar{pointer-events:none}#bar>*{pointer-events:auto}.idle #bar>*{pointer-events:none}
 /* Televizorga uzatish: tugma tepada o'ngda, uzatilayotganda film o'rnida qurilma nomi */
 #tv{position:absolute;top:6px;right:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;transition:opacity .2s}
 #tv.on{color:var(--accent)}.idle #tv{opacity:0;pointer-events:none}
@@ -82,7 +84,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #note{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
 #note p{margin:0;max-width:34ch}#note div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#note #other{background:rgba(255,255,255,.16);color:#fff}
 #note button,#nextbig,#leapgo{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
-#nextbig,#leap{position:absolute;right:16px;bottom:96px}
+/* Pastki paneldan (#bar) ustun turadi: aks holda tugma bosilganda vaqt chizig'i bosilib ketadi */
+#nextbig,#leap{position:absolute;z-index:1;right:16px;bottom:96px}#menu{z-index:2}
 /* Introni o'tkazish: 8 soniyadan keyin boshqaruv tugmalari bilan birga yashirinadi va ular bilan qaytadi */
 #leap{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;transition:opacity .2s;max-width:calc(100% - 32px)}.idle #leap.old{opacity:0;pointer-events:none}
 #leap span{padding:9px 12px;border-radius:6px;background:var(--sheet)}#leapset{padding:9px 14px;border-radius:6px;background:var(--sheet);border:1px solid rgba(255,255,255,.45);font-weight:600}
@@ -125,10 +128,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-width:340px){#time{display:none}}
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
-  #big{width:60px;height:60px}#nextbig,#leap{bottom:72px}#leap{right:10px}#top{padding:8px 12px 20px}}
+  #big{width:60px;height:60px}#top{padding:8px 12px 20px}}
 /* Kichik oynada boshqaruv tugmalari chiqqan 3 soniyada subtitrga joy yo'q; intro tugmasi esa ular bilan ustma-ust tushmasin */
 @media(max-height:300px){#player:not(.idle) #subs .low{opacity:0}#subs div{transition:opacity .15s}
-  #leap{bottom:62px;gap:6px}#leapgo,#leapset,#leap span{padding:5px 12px;font-size:13px}.leaping.touch:not(.idle):not(.fresh) #big,.leaping.touch .jump{bottom:28px}}
+  #leap,#nextbig{bottom:88px;right:10px}#leap{gap:6px}#nextbig,#leapgo,#leapset,#leap span{padding:8px 14px;font-size:14px}.leaping.touch #cfwd,.leaping.touch #cnext{visibility:hidden}}
 /* Reklama oynasi hamma narsaning ustida turadi, playerning o'z tugmalari shu payt yashirin. SDK tugmalarini #rollslot ichida chizadi */
 #roll{position:absolute;inset:0;background:#000;z-index:5}
 #roll.wait{background:rgba(0,0,0,.35)}
