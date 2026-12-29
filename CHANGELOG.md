@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.20.0
+
+- Playerning ko'rinishini tanlash (Sozlamalar): Asosiy, Lenta, Tepada tanlov, Yon oyna, Sokin. Faol rang, tugmalar, yozuv, fon, uning zichligi va burchaklar o'zgartiriladi, hammasi saqlashdan oldin jonli namunada ko'rinadi. Saytdagi kodlar o'zgarmaydi, yangilagandan keyin ko'rinish avvalgidek qoladi
+- Nomini faqat to'liq ekranda ko'rsatish yoki yashirish, oldingi/keyingi qism tugmalarini olib tashlash va keyingi qismga o'zi o'tishni o'chirish mumkin
+
 ## 1.19.12
 
 - Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi. Eski faylning yarim qolgan ishi diskda qolib ketmaydi

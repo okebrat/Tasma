@@ -437,6 +437,22 @@ def main():
         fr.click("#prev")
         check("oldingi qism tugmasi", wait(lambda: "1-fasl, 1-qism" in sub() and near(fr.evaluate(FREQ), 440), 30), (sub(), fr.evaluate(FREQ)))
 
+        # ---- playerning boshqa ko'rinishlari: qism har birining o'z tugmasi bilan tanlanadi va rostdan ijro etiladi
+        looks = api("GET", "/api/state")["looks"]
+        ways = {"lenta": ["#strip .back", "#strip button:has-text('2-fasl')", "#strip button:has-text('1-qism')"], "tanlov": ["#pseason", "#menu button:has-text('2-fasl')", "#menu button:has-text('1-qism')"],
+                "yon": ["#epsbig", ".fold:has-text('2-fasl')", ".tiles button >> nth=0"], "sokin": ["#eps", "#seasons button:has-text('2-fasl')", "#items button:has-text('1-qism')"]}
+        for skin, clicks in ways.items():
+            api("PATCH", "/api/settings", {"look": dict(looks[skin], skin=skin, title="on", arrows=True, next=True)})
+            lp, lf = site("http://film.test:9000/s.html?" + skin)
+            lf.click("#big")
+            began = wait(lambda: lf.evaluate(TIME) > 1, 30)
+            for x in clicks:
+                lf.hover("video", position={"x": 300, "y": 150})
+                lf.click(x)
+            check("ko‘rinish %s: 2-fasl 1-qism tanlandi va ijro etildi" % skin, began and wait(lambda: "2-fasl, 1-qism" in lf.text_content("#sub") and near(lf.evaluate(FREQ), 1320), 30), (began, lf.text_content("#sub"), lf.evaluate(FREQ)))
+            lp.close()
+        api("PATCH", "/api/settings", {"look": dict(looks["asosiy"], skin="asosiy", title="on", arrows=True, next=True)})
+
         # ---- serial: tanlanmasa, keyingi qism o'zi boshlanadi
         fr.evaluate("() => { document.querySelector('video').currentTime = 10.5 }")
         nxt = wait(lambda: "1-fasl, 2-qism" in sub() and fr.evaluate(TIME) > 1, 40)

@@ -1,9 +1,9 @@
-:root{--accent:#6f8bff;--sheet:rgba(17,24,30,.96);--line:rgba(255,255,255,.14)}
+:root{--accent:#6f8bff;--on:#0b1020;--btn:#fff;--text:#fff;--sheet:rgba(17,24,30,.96);--solid:rgba(17,24,30,.96);--r:6px;--line:rgba(255,255,255,.14)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:#000;overflow:hidden}
 body{color:#fff;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 [hidden]{display:none!important}
-#player{position:relative;width:100%;height:100%;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none}
+#player{color:var(--text);position:relative;width:100%;height:100%;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none}
 #player.idle{cursor:none}
 video{width:100%;height:100%;display:block;object-fit:contain}
 /* Boshlashdan oldingi rasm. Nisbati boshqacha bo'lsa (masalan tik afisha), chetlari shu rasmning xira nusxasi bilan to'ladi */
@@ -19,14 +19,14 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 
 #top{position:absolute;inset:0 0 auto;padding:12px 16px 36px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;
   background:linear-gradient(rgba(0,0,0,.6),transparent);pointer-events:none;transition:opacity .2s}
-#top b{font-weight:600}#sub{color:#d5dde3;font-size:.92em}
+#top b{font-weight:600}#sub{opacity:.85;font-size:.92em}
 #bar{position:absolute;inset:auto 0 0;padding:44px 12px max(8px,env(safe-area-inset-bottom));
   background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .2s}
 .fresh #bar,.fresh #tv{display:none}
 /* Panelning shaffof bo'sh joyi ostidagi tugmalarni to'smaydi, faqat o'z tugmalari bosiladi */
 #bar{pointer-events:none}#bar>*{pointer-events:auto}.idle #bar>*{pointer-events:none}
 /* Televizorga uzatish: tugma tepada o'ngda, uzatilayotganda film o'rnida qurilma nomi */
-#tv{position:absolute;top:6px;right:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;transition:opacity .2s}
+#tv{color:var(--btn);position:absolute;top:6px;right:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;transition:opacity .2s}
 #tv.on{color:var(--accent)}.idle #tv{opacity:0;pointer-events:none}
 @media(hover:hover){#tv:hover{background:rgba(255,255,255,.16)}}
 #tvbox{position:absolute;inset:0;background:#0e151b;color:#d5dde3;text-align:center;padding:44px 60px 0;font-size:14px;pointer-events:none}
@@ -35,7 +35,7 @@ svg text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 #mark{position:absolute;pointer-events:none;font-weight:600;font-size:clamp(11px,1.5vw,22px);line-height:1;white-space:nowrap;text-shadow:0 0 3px rgba(0,0,0,.65);opacity:0;transition:opacity 1s}
 #player.idle:not(.fresh) #mark:not(.off){opacity:.38}#tvbox:not([hidden])~#mark{display:none}
 .row{display:flex;align-items:center;gap:2px}
-.row>button{min-width:40px;height:40px;display:grid;place-items:center;border-radius:6px}
+.row>button{min-width:40px;height:40px;display:grid;place-items:center;border-radius:var(--r);color:var(--btn)}
 .row>button.txt{padding:0 10px;font-size:14px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 @media(hover:hover){.row>button:hover{background:rgba(255,255,255,.16)}}
 .gap{flex:1}
@@ -59,15 +59,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #seek{width:100%;display:block}
 #vol{width:74px}
 
-#big{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;background:var(--accent);color:#0b1020;display:grid;place-items:center}
+#big{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;background:var(--accent);color:var(--on);display:grid;place-items:center}
 #big svg{width:36px;height:36px}
 #player:not(.fresh):not(.touch) #big{display:none}
 /* Telefonda ijro paytida: boshqaruv bilan birga o'rtada pauza tugmasi, yuklanish halqasi uning atrofida aylanadi */
-#player.touch:not(.fresh) #big{width:64px;height:64px;background:rgba(10,16,20,.62);color:#fff;transition:opacity .2s}
+#player.touch:not(.fresh) #big{width:64px;height:64px;background:rgba(10,16,20,.62);color:var(--btn);transition:opacity .2s}
 #player.touch.idle:not(.fresh) #big{opacity:0;pointer-events:none}
 #player.touch:not(.fresh) #spin{width:80px;height:80px}
 /* Uning ikki yonida 10 soniya orqaga va oldinga */
-.jump{position:absolute;top:0;bottom:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(10,16,20,.62);display:grid;place-items:center;transition:opacity .2s}
+.jump{color:var(--btn);position:absolute;top:0;bottom:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(10,16,20,.62);display:grid;place-items:center;transition:opacity .2s}
 .jump svg{width:30px;height:30px}
 #cback{left:calc(50% - min(27vw,126px) - 26px)}#cfwd{left:calc(50% + min(27vw,126px) - 26px)}
 /* Serialda ular pauzaga yaqinroq, chetlarida oldingi va keyingi qism */
@@ -83,12 +83,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(prefers-reduced-motion:reduce){#spin{animation-duration:3s}#top,#bar{transition:none}}
 #note{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
 #note p{margin:0;max-width:34ch}#note div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#note #other{background:rgba(255,255,255,.16);color:#fff}
-#note button,#nextbig,#leapgo{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:6px}
+#note button,#nextbig,#leapgo{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:var(--r)}
 /* Pastki paneldan (#bar) ustun turadi: aks holda tugma bosilganda vaqt chizig'i bosilib ketadi */
 #nextbig,#leap{position:absolute;z-index:1;right:16px;bottom:96px}#menu{z-index:2}
 /* Introni o'tkazish: 8 soniyadan keyin boshqaruv tugmalari bilan birga yashirinadi va ular bilan qaytadi */
 #leap{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;transition:opacity .2s;max-width:calc(100% - 32px)}.idle #leap.old{opacity:0;pointer-events:none}
-#leap span{padding:9px 12px;border-radius:6px;background:var(--sheet)}#leapset{padding:9px 14px;border-radius:6px;background:var(--sheet);border:1px solid rgba(255,255,255,.45);font-weight:600}
+#leap span{padding:9px 12px;border-radius:var(--r);background:var(--sheet)}#leapset{padding:9px 14px;border-radius:var(--r);background:var(--sheet);border:1px solid rgba(255,255,255,.45);font-weight:600}
 /* Subtitr: boshqaruv tugmalari chiqqanda ularning ustiga ko'tariladi */
 #subs{position:absolute;inset:0;pointer-events:none;text-align:center;font-weight:500;line-height:1.32}
 #subs div{position:absolute;left:5%;right:5%;bottom:4.5%;transition:transform .2s}#subs .up{bottom:auto;top:4.5%}
@@ -99,33 +99,92 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .row>#cc{opacity:.75}.row>#cc.on{opacity:1;color:var(--accent)}
 
 /* Boshlashdan oldin ham qism tanlash mumkin */
-#epsbig{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px 0 10px;border-radius:6px;background:var(--sheet);border:1px solid var(--line);font-weight:600}
+#epsbig{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px 0 10px;border-radius:var(--r);background:var(--sheet);border:1px solid var(--line);font-weight:600}
 #epsbig svg{width:20px;height:20px}
 #player:not(.fresh) #epsbig{display:none}
 
-#menu{position:absolute;right:12px;bottom:58px;min-width:190px;max-width:calc(100% - 24px);max-height:calc(100% - 70px);overflow:auto;background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:6px}
-#menu button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;padding:10px 12px 10px 8px;border-radius:5px}
+#menu{position:absolute;right:12px;bottom:58px;min-width:190px;max-width:calc(100% - 24px);max-height:calc(100% - 70px);overflow:auto;background:var(--solid);border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:6px}
+#menu button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;padding:10px 12px 10px 8px;border-radius:calc(var(--r)*.8)}
 #menu button::before{content:"";width:8px;height:8px;border-radius:50%;flex:none}
 #menu button[aria-checked=true]{font-weight:600}
 #menu button[aria-checked=true]::before{background:var(--accent)}
-#menu .x{display:none;color:#b9c6cf}
+#menu .x{display:none;opacity:.75}
 @media(hover:hover){#menu button:hover,#items button:hover{background:rgba(255,255,255,.1)}}
 
-#list{position:absolute;z-index:3;inset:0 0 0 auto;width:min(340px,86%);background:var(--sheet);display:flex;flex-direction:column}
+#list{position:absolute;z-index:3;inset:0 0 0 auto;width:min(340px,86%);background:var(--solid);display:flex;flex-direction:column}
 #list .head{display:flex;align-items:center;border-bottom:1px solid var(--line);padding:6px 6px 6px 10px}
 #seasons{flex:1;display:flex;gap:4px;overflow-x:auto}
-#seasons button{padding:8px 12px;border-radius:6px;white-space:nowrap;color:#b9c6cf}
-#seasons button[aria-pressed=true]{background:rgba(255,255,255,.14);color:#fff;font-weight:600}
+#seasons button{padding:8px 12px;border-radius:var(--r);white-space:nowrap;opacity:.75}
+#seasons button[aria-pressed=true]{background:rgba(255,255,255,.14);opacity:1;font-weight:600}
 #listx{width:40px;height:40px;display:grid;place-items:center;flex:none}
 #items{list-style:none;margin:0;padding:6px;overflow:auto;flex:1}
-#items button{display:flex;width:100%;gap:12px;text-align:left;padding:11px 10px;border-radius:6px;align-items:baseline}
-#items button span{flex:1}#items small{color:#a3b2bd;font-variant-numeric:tabular-nums}
-#items button[aria-current=true]{background:var(--accent);color:#0b1020;font-weight:600}
-#items button[aria-current=true] small{color:inherit}
+#items button{display:flex;width:100%;gap:12px;text-align:left;padding:11px 10px;border-radius:var(--r);align-items:baseline}
+#items button span{flex:1}#items small{opacity:.68;font-variant-numeric:tabular-nums}
+#items button[aria-current=true]{background:var(--accent);color:var(--on);font-weight:600}
+#items button[aria-current=true] small{opacity:.85}
 
 @media(max-width:620px){#back,#fwd,#vol,#eps span{display:none}.row>#eps{display:grid;padding:0}#eps svg{display:block}.row>button.txt{max-width:104px;padding:0 6px;font-size:13px}#time{font-size:12px;padding:0 2px}#bar{padding-left:6px;padding-right:6px}}
 @media(max-width:460px){#mute,.touch #play{display:none}.row>button{min-width:36px}#time{font-size:11.5px}}
 @media(max-width:340px){#time{display:none}}
+/* ---- Ko'rinishlar (dress, player.html): "asosiy" yuqoridagining o'zi, qolganlari faqat farqini yozadi ---- */
+.name-off #top b,.name-off #top span,.name-full:not(.fs) #top b,.name-full:not(.fs) #top span{display:none}
+.noarrows .ep{display:none!important}
+#picks{display:none}#strip{display:none}
+/* Paneldagi namuna: fonning zichligi bilinsin deb orqada manzara turadi */
+#player.demo{background:radial-gradient(circle at 72% 30%,#ffd9a0 0 5%,transparent 5.5%),linear-gradient(168deg,transparent 62%,#1d3340 62.3%),linear-gradient(192deg,transparent 55%,#2f5361 55.3%),linear-gradient(#e08a5b,#8f6a7e 60%,#4a5f73)}.demo video,.demo #cover{visibility:hidden}
+/* Lenta: qismlar vaqt chizig'i ustidagi yurgizma qatorda, boshqaruv zich fonda */
+.skin-lenta #bar{padding:0 0 env(safe-area-inset-bottom);background:none}
+.skin-lenta .row{background:var(--sheet);padding:2px 8px}.skin-lenta #eps,.skin-lenta #epsbig{display:none}
+.skin-lenta #seek{height:14px;margin:0;border-radius:0;background:linear-gradient(transparent 5px,var(--sheet) 5px)}
+.skin-lenta #seek::-webkit-slider-runnable-track{height:5px;border-radius:0}.skin-lenta #seek::-moz-range-track{height:5px;border-radius:0}
+.skin-lenta #strip:not([hidden]){display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto;scrollbar-width:none;position:relative}
+#strip::-webkit-scrollbar{display:none}
+#strip button{flex:none;min-width:104px;padding:7px 12px;text-align:left;font-weight:600;font-size:14px;line-height:1.25;border-radius:var(--r);background:var(--sheet)}
+#strip small{display:block;font-weight:400;font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}
+#strip button[aria-current=true]{background:var(--accent);color:var(--on)}#strip button[aria-current=true] small{opacity:.85}
+#strip .back{position:sticky;left:0;z-index:1;min-width:0;background:var(--full);box-shadow:inset 0 0 0 1.5px var(--accent)}#strip .back::before{content:"";display:inline-block;width:7px;height:7px;margin:0 8px 1px 1px;border:solid;border-width:0 0 2px 2px;transform:rotate(45deg)}
+.skin-lenta.series.fresh #bar{display:block}.skin-lenta.fresh #seek,.skin-lenta.fresh .row{display:none}
+.skin-lenta #big{border-radius:var(--r)}.skin-lenta #menu{bottom:54px}
+.skin-lenta.series #nextbig,.skin-lenta.series #leap{bottom:122px}.skin-lenta.series:not(.idle) #subs .low{transform:translateY(-112px)}
+/* Tepada tanlov: fasl, qism va ovoz tepada, vaqt chizig'i eng pastda */
+.skin-tanlov #picks{position:absolute;z-index:1;top:10px;right:12px;display:flex;gap:6px;transition:opacity .2s}
+.skin-tanlov #top{padding-top:18px}.skin-tanlov #tv:not([hidden]){top:54px}.skin-tanlov.idle #picks{opacity:0;pointer-events:none}.rolling #picks{display:none!important}
+#picks button{position:relative;height:38px;max-width:150px;padding:0 30px 0 13px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--r);background:var(--sheet);color:var(--btn)}
+#picks button:not(:disabled)::before{content:"";position:absolute;right:13px;top:13px;width:7px;height:7px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#picks #aud[data-tag]{padding-right:62px}#picks #aud[data-tag]::after{right:28px}
+.skin-tanlov #top{padding-right:min(330px,72%)}.skin-tanlov:not(.series) #top{padding-right:160px}.skin-tanlov #top b,.skin-tanlov #top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skin-tanlov.series #top #sub{display:none}
+.skin-tanlov #eps,.skin-tanlov #epsbig{display:none}
+.skin-tanlov #bar{display:flex;flex-direction:column-reverse;gap:0;padding-left:14px;padding-right:14px}.skin-tanlov.fresh #bar{display:none}
+.skin-tanlov #big{border-radius:calc(var(--r)*1.6)}
+#menu.down{top:54px;bottom:auto}
+/* Yon oyna: ijro tugmasi chapda, qismlar tugmasi o'ngda, qismlar raqamlar bilan */
+#player.skin-yon #big,#player.skin-yon.touch:not(.fresh) #big{right:auto;left:20px;background:none;color:var(--btn);width:72px;height:72px;filter:drop-shadow(0 1px 5px rgba(0,0,0,.7));transition:opacity .2s}
+#player.skin-yon #big svg{width:64px;height:64px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+#player.skin-yon:not(.fresh):not(.touch) #big{display:grid}.skin-yon.idle #big{opacity:0;pointer-events:none}
+.skin-yon #play,.skin-yon #cprev,.skin-yon #cnext,.skin-yon #eps{display:none!important}
+.skin-yon.touch #prev:not([hidden]),.skin-yon.touch #next:not([hidden]){display:grid}
+#player.skin-yon #cback{left:108px;right:auto}#player.skin-yon #cfwd{left:168px;right:auto}.skin-yon .jump{background:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.7))}
+.skin-yon #epsbig:not([hidden]){display:flex!important;top:0;bottom:0;margin:auto;right:16px;width:58px;height:58px;padding:0;justify-content:center;background:var(--sheet);color:var(--btn);border:0;transition:opacity .2s}
+.skin-yon #epsbig span{display:none}.skin-yon #epsbig svg{width:30px;height:30px}.skin-yon.idle #epsbig{opacity:0;pointer-events:none}.skin-yon.rolling #epsbig{display:none!important}
+.skin-yon #bar{display:flex;flex-direction:column-reverse;padding-bottom:env(safe-area-inset-bottom)}.skin-yon.fresh #bar{display:none}
+.skin-yon #bar{padding-left:0;padding-right:0}.skin-yon .row{padding:0 12px}.skin-yon #seek{height:12px;margin:0;width:100%}
+.skin-yon #seek::-webkit-slider-runnable-track{height:6px;border-radius:0}.skin-yon #seek::-moz-range-track{height:6px;border-radius:0}.skin-yon #seek::-webkit-slider-thumb{margin-top:-4px}
+.skin-yon #menu{bottom:64px}
+#seasons>b{padding:8px 6px}#items .fold{justify-content:space-between;font-weight:600;background:rgba(255,255,255,.1);margin-bottom:6px;align-items:center}
+#items .fold::after{content:"";width:8px;height:8px;margin-right:4px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}#items .fold[aria-expanded=true]{box-shadow:inset 3px 0 var(--accent)}#items .fold[aria-expanded=true]::after{transform:rotate(-135deg)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;padding:2px 0 12px}#items .tiles button{justify-content:center;padding:11px 0;font-variant-numeric:tabular-nums}
+/* Sokin: yumaloq suzuvchi panel, ortiqcha soya va to'ldirilgan tugmalarsiz */
+.skin-sokin #bar{inset:auto 12px max(12px,env(safe-area-inset-bottom));padding:4px 10px 2px;border-radius:var(--r);background:var(--sheet);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);pointer-events:auto}.skin-sokin.idle #bar{pointer-events:none}
+.skin-sokin #top{background:none;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.skin-sokin #big{background:var(--sheet);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.skin-sokin.touch:not(.fresh) #big,.skin-sokin .jump{background:var(--sheet)}.skin-sokin.touch:not(.fresh) #big{color:var(--btn);box-shadow:none}
+.skin-sokin #seek::-webkit-slider-runnable-track{height:3px}.skin-sokin #seek::-moz-range-track{height:3px}.skin-sokin #seek::-webkit-slider-thumb{width:12px;height:12px;margin-top:-4.5px}
+.skin-sokin #menu{bottom:86px}.skin-sokin:not(.idle) #subs .low{transform:translateY(-82px)}.skin-sokin #epsbig{border:0}
+@media(max-width:460px){.skin-yon .row{padding:0 6px}#player.skin-yon.touch:not(.fresh) #big{left:10px}#player.skin-yon #cback{left:86px}#player.skin-yon #cfwd{left:140px}.skin-tanlov #top b{font-size:14px}#picks button{padding:0 25px 0 10px;font-size:13px;max-width:112px}#picks button:not(:disabled)::before{right:10px}#picks{gap:4px}.skin-tanlov.series #top{padding-right:275px}
+  .skin-lenta .row,.skin-sokin #bar{padding-left:4px;padding-right:4px}}
+/* Past oynada lenta bir qatorli bo'ladi va o'rtadagi tugmalar uning ustiga ko'tariladi */
+@media(max-height:300px){#strip small{display:none}#strip button{min-width:0;padding:6px 11px;font-size:13px}.skin-lenta.series.touch .jump,.skin-lenta.series.touch:not(.fresh) #big,.skin-lenta.series.touch:not(.fresh) #spin{bottom:62px}.skin-lenta.series #leap,.skin-lenta.series #nextbig{bottom:104px}#menu.down{top:0;bottom:0}}
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
   #big{width:60px;height:60px}#top{padding:8px 12px 20px}}
