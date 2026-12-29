@@ -271,7 +271,7 @@
     return (l ? l.q : level.height) + "p";
   }
   // Kadr tezligi yuqori bo'lsa, u ham yoziladi: 1080p60. Tanlov esa "1080p" deb eslab qolinadi va boshqa videolarga ham mos keladi
-  function named(q, fps) { return q + (fps > 31 ? Math.round(fps) : ""); }
+  function named(q, fps) { return q + (fps >= 59 ? Math.round(fps) : ""); }          // 50 kadr yozilmaydi, faqat 60 va undan yuqorisi
   function shownAs(name) {
     var d = coming || info || {}, l;
     if (name === ORIG) return d.hevc ? origName(d.hevc) : "Avto";

@@ -163,6 +163,7 @@ def video_json(r, hours=6):
     d["geo"] = json.loads(r["geo"]) if r["geo"] else None
     d["choice"] = json.loads(r["qualities"]) if r["qualities"] else None
     d["top"], d["version"] = max(0, r["top"]), r["version"]
+    d["why"] = r["why"]
     d["codec"], d["keep"], h = r["codec"], r["keep"], json.loads(r["hevc"] or "{}")
     d["hevc"] = {"error": h["error"]} if "error" in h else dict({k: h[k] for k in ("q", "range", "avg")}, size=int(h["avg"] * (r["duration"] or 0) / 8)) if h else None
     d["sizes"] = {l["q"]: int(l.get("avg", 0) * (r["duration"] or 0) / 8) for l in json.loads(r["levels"])}

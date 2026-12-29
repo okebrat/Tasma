@@ -1,5 +1,14 @@
 # O'zgarishlar
 
+## 1.17.2
+
+- Yangilash tayyorlanayotgan videoni uzib qo'yishi mumkin bo'lgan ikki holat yopildi. Ishlab turgan konvertorga endi umuman tegilmaydi: u ishini tugatib, yangi versiyaga o'zi o'tadi. Yangilash oxiridagi tekshiruv ham bu paytda ffmpeg ishga tushirmaydi, xotirani talashmaydi
+- Fayl nega uzoq tayyorlanayotgani video oynasida aniq yoziladi: masalan "kalit kadrlar juda siyrak" yoki "H.265 formatida"
+- 50/60 kadrli 4K fayllar (H.264) endi bekorga qayta kodlanmaydi, bir necha daqiqada tayyor bo'ladi
+- Almashtirilayotgan faylni tayyorlashni ham to'xtatib, keyin qayta boshlasa bo'ladi: yuklangan fayl saqlanadi
+- Kadr tezligi sifat yonida faqat 60 va undan yuqorida yoziladi (2160p60), 50 kadrli video shunchaki 2160p bo'lib chiqadi
+- Boshida foizning o'ndan biri ham ko'rinadi (0,3%), qolgan vaqt ertaroq chiqadi
+
 ## 1.17.1
 
 - Internet uzilsa yoki server javob bermasa, panel buni darhol aytadi va ekrandagi raqamlar soat nechadagi holat ekanini yozadi. Ilgari eski foiz va "taxminan 6 soat qoldi" yozuvi hech narsa bo'lmagandek turaverardi

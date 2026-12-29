@@ -148,7 +148,10 @@ main() {
     rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py}
   fi
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
-  rm -rf "$APP"; mv "$APP.new" "$APP"
+  # 1.17.1 gacha konvertorni kuzatib turgan xizmat: dastur almashayotgan lahzada u ketayotgan ishni uzib qo'yishi mumkin edi
+  systemctl stop tasma-refresh 2>/dev/null || true
+  rm -rf "$APP.old"; if [ -d "$APP" ]; then mv "$APP" "$APP.old"; fi
+  mv "$APP.new" "$APP"; rm -rf "$APP.old"
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma
   local units=(tasma-web.service tasma-worker.service tasma-stats.service) u
   if [ "$role" = node ]; then units=(tasma-node.service); fi

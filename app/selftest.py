@@ -66,15 +66,28 @@ def links():
     check("eskirgan havola yopiq", get(old), 410)
 
 
+def sample():
+    """Soxta bo'laklar: havola va statistikani tekshirishga yetadi."""
+    os.makedirs(os.path.join(OUT, "v720"), exist_ok=True)
+    c.write_text(os.path.join(OUT, "master.m3u8"), "#EXTM3U\n")
+    for i in range(2):
+        c.write_text(os.path.join(OUT, "v720", "0000%d.ts" % i), "x" * 400000)
+
+
+def working():
+    """Hozir video tayyorlanyaptimi? Bilib bo'lmasa ham "ha": sinov ffmpeg'i xotirani olib, soatlab ketgan ishni uzib qo'ymasin."""
+    try:
+        return bool(c.db().execute("SELECT 1 FROM videos WHERE status='processing'").fetchone())
+    except Exception:
+        return True
+
+
 def node():
     """Node server: ffmpeg yo'q, shuning uchun tayyor fayllar bilan tekshiriladi."""
     import node as n
     try:
-        os.makedirs(os.path.join(OUT, "v720"), exist_ok=True)
+        sample()
         c.write_text(os.path.join(OUT, "copy.json"), '{"version":0,"rev":""}')
-        c.write_text(os.path.join(OUT, "master.m3u8"), "#EXTM3U\n")
-        for i in range(2):
-            c.write_text(os.path.join(OUT, "v720", "0000%d.ts" % i), "x" * 400000)
         links()
         counted()
         code = None
@@ -93,13 +106,17 @@ def node():
 def main():
     import worker
     try:
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=25:d=8",
-                        "-f", "lavfi", "-i", "sine=440:d=8", "-f", "lavfi", "-i", "sine=880:d=8",
-                        "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
-                        "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", "-f", "matroska", SRC], check=True)
-        r = worker.convert(SRC, OUT, dict(c.DEFAULTS))
-        check("konvertor: sifatlar", [l["q"] for l in r["levels"]], [720, 480, 360])
-        check("konvertor: ovoz tillari", [a["lang"] for a in r["audio"]], ["uz", "ru"])
+        if working():
+            print("  – konvertor: hozir video tayyorlanyapti, unga xalaqit bermaslik uchun sinab ko‘rilmadi", flush=True)
+            sample()
+        else:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=25:d=8",
+                            "-f", "lavfi", "-i", "sine=440:d=8", "-f", "lavfi", "-i", "sine=880:d=8",
+                            "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                            "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", "-f", "matroska", SRC], check=True)
+            r = worker.convert(SRC, OUT, dict(c.DEFAULTS))
+            check("konvertor: sifatlar", [l["q"] for l in r["levels"]], [720, 480, 360])
+            check("konvertor: ovoz tillari", [a["lang"] for a in r["audio"]], ["uz", "ru"])
         check("sayt ochiladi", get("/"), 200)
         if os.environ.get("TASMA_VIDEO_HTTPS") == "1":
             check("video domenida panel ko‘rinmaydi", get("/", os.environ["TASMA_VIDEO_DOMAIN"]), 404)

@@ -70,11 +70,15 @@ jobs:
             st() { python3 -c "import sqlite3; print(*sqlite3.connect(\"/var/lib/tasma/tasma.db\").execute(\"select status, tries from videos where id=?\", (\"uzunvideo1\",)).fetchone())"; }
             pid() { systemctl show -p MainPID --value tasma-worker; }
             until_is() { for _ in $(seq 500); do [[ "$(st)" == $1 ]] && return 0; sleep 1; done; echo "kutilgan $1, holat: $(st)"; return 1; }
-            ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=24:d=240 -c:v libx264 -preset ultrafast -g 9999 -f matroska /var/lib/tasma/uploads/uzunvideo1
+            ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=24:d=480 -c:v libx264 -preset ultrafast -g 9999 -f matroska /var/lib/tasma/uploads/uzunvideo1
             chown tasma:www-data /var/lib/tasma/uploads/uzunvideo1
             runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"insert into videos(id,title,filename,size,received,status,created,queued) values(\x27uzunvideo1\x27,\x27Uzun\x27,\x27uzun.mkv\x27,1,1,\x27queued\x27,1,1)\"); c.commit()"
             until_is "processing 1"; old=$(pid)
+            tasma update /root/yangi | tee /tmp/u1
+            grep -q "unga xalaqit bermaslik uchun" /tmp/u1 || { echo "yangilash sinovi ketayotgan ish yonida ffmpeg ishlatdi"; exit 1; }
+            # ketma-ket ikkinchi yangilanish, keyin dastur papkasi birpas umuman yo\x27q: ish baribir uzilmaydi
             tasma update /root/yangi
+            mv /opt/tasma /opt/tasma.yoq; sleep 7; mv /opt/tasma.yoq /opt/tasma
             [ "$(st)" = "processing 1" ] && [ "$(pid)" = "$old" ] || { echo "ish uzildi: $(st)"; exit 1; }
             until_is "ready 0"
             for _ in $(seq 20); do [ "$(pid)" != "$old" ] && break; sleep 1; done

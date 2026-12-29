@@ -252,17 +252,12 @@ d = sqlite3.connect(c.DATA + "/backup.tmp"); c.db().backup(d); d.close()' &&
   find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -5 | xargs -r rm -rf
 }
 
-busy() { # hozir video tayyorlanyaptimi?
-  [ "$ROLE" = main ] && [ -f "$DATA/tasma.db" ] && systemctl is-active -q tasma-worker &&
-    as_app python3 -c 'import sys, common as c
-sys.exit(0 if c.db().execute("SELECT 1 FROM videos WHERE status=\"processing\"").fetchone() else 1)' 2>/dev/null
-}
-
-restart_worker() { # ketayotgan ish uzilmaydi: konvertor uni tugatgach qayta ishga tushadi
-  if busy; then
-    systemctl stop tasma-refresh 2>/dev/null || true
-    systemd-run -q --collect --unit=tasma-refresh /usr/local/bin/tasma worker-refresh "$(systemctl show -p MainPID --value tasma-worker)"
-    echo "Hozir video tayyorlanyapti. Konvertor uni tugatgach yangi versiyaga o'tadi."
+restart_worker() {
+  # Ishlab turgan konvertorga hech qachon tegilmaydi: yangi fayllarni o'zi sezadi va ish orasida yangi versiyaga o'tadi
+  # (worker.main). "Bandmi?" deb so'rab, javobiga qarab to'xtatish xavfli edi: javob kelmasa, soatlab ketgan ish uzilardi.
+  systemctl stop tasma-refresh 2>/dev/null || true
+  if systemctl is-active -q tasma-worker; then
+    echo "Konvertor ishlayapti. Tayyorlanayotgan video bo'lsa, uni tugatib yangi versiyaga o'zi o'tadi."
   else
     systemctl restart tasma-worker
   fi
@@ -347,11 +342,6 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
     if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
   domain-request) domain_request ;;
   restart-worker) restart_worker ;;
-  worker-refresh)
-    while [ "$(systemctl show -p MainPID --value tasma-worker)" = "${2:-}" ]; do
-      if ! busy; then systemctl restart tasma-worker; break; fi
-      sleep 5
-    done ;;
   ssl) get_ssl ;;
   nginx) write_nginx ;;
   update)

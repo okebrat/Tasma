@@ -278,25 +278,36 @@ def plan_audio(streams, default_lang):
 GOOD_TIMES = ("matroska", "mov", "mpegts", "flv")   # AVI va VOB da kadr vaqtlari ishonchsiz
 
 
-def can_copy(src, info, levels):
-    """Asl sifatni qayta kodlash shart emasmi? H.264 bo'lsa va brauzerlar uni shundayligicha ocha olsa."""
+CODECS = {"hevc": "H.265 (HEVC)", "av1": "AV1", "vp9": "VP9", "vp8": "VP8", "mpeg4": "MPEG-4", "mpeg2video": "MPEG-2", "vc1": "VC-1", "wmv3": "WMV", "prores": "ProRes"}
+
+
+def why_not(src, info, levels):
+    """Asl sifat nega qayta kodlanishi kerakligi. Bo'sh matn: H.264, brauzerlar shundayligicha ocha oladi, qayta kodlash shart emas."""
     v = info["video"]
-    if v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p":
-        return False
-    if v.get("profile") not in ("Constrained Baseline", "Baseline", "Main", "High") or int(v.get("level") or 99) > 51:
-        return False
-    if (frac(v.get("avg_frame_rate")) or 0) > 61 or info["turned"] or not info["square"] or v.get("field_order", "progressive") not in ("progressive", "unknown"):
-        return False
-    if v["width"] % 2 or v["height"] % 2 or not any(f in info["format"] for f in GOOD_TIMES):
-        return False
+    name = v.get("codec_name") or "?"
+    if name != "h264":
+        return "Fayl %s formatida, u hamma qurilmada ochilmaydi." % CODECS.get(name, name.upper())
+    if v.get("pix_fmt") != "yuv420p" or v.get("profile") not in ("Constrained Baseline", "Baseline", "Main", "High"):
+        return "Fayl H.264’ning brauzerlar ochmaydigan turida (%s, %s)." % (v.get("profile") or "?", v.get("pix_fmt") or "?")
+    fps = float(frac(v.get("avg_frame_rate")) or 0)   # fayldagi "level" yozuviga qaralmaydi: 4K 50/60 kadrda u 5.2, qayta kodlansa ham shunday chiqadi
+    if fps > 61 or v["width"] * v["height"] > 4096 * 2304:
+        return "Faylning kadr tezligi yoki o‘lchami brauzerlar uchun katta (%sx%s, %d kadr)." % (v["width"], v["height"], round(fps))
+    if info["turned"] or not info["square"] or v["width"] % 2 or v["height"] % 2:
+        return "Tasvir burilgan yoki nisbati nostandart (%sx%s, piksel %s)." % (v["width"], v["height"], v.get("sample_aspect_ratio") or "1:1")
+    if v.get("field_order", "progressive") not in ("progressive", "unknown"):
+        return "Tasvir chiziqma-chiziq (interlaced) yozilgan, tekislash kerak."
+    if not any(f in info["format"] for f in GOOD_TIMES):
+        return "Fayl turida (%s) kadrlarning aniq vaqti yo‘q." % info["format"].split(",")[0]
     found = packets(src, info)
     if not found:
-        return False
+        return "Fayldagi kadrlarning vaqti buzuq."
     info["first"], gap, rate = found
     info["rate"] = int(rate)
-    if gap > SEG * 2.5:
-        return False                                  # kalit kadrlar siyrak: vaqtni surish sekin bo'lardi
-    return rate < max_rate(levels[0]["q"], info["fps"]) * 1000 * 2   # juda og'ir fayl kanalni band qiladi
+    if gap > SEG * 2.5:                               # vaqtni surish sekin bo'lardi
+        return "Faylda kalit kadrlar juda siyrak (oralig‘i %d soniyagacha), shundayligicha uzatilsa, vaqtni surish qotardi." % round(gap)
+    if rate >= max_rate(levels[0]["q"], info["fps"]) * 1000 * 2:
+        return "Fayl juda og‘ir (%d Mbit/s), shundayligicha uzatilsa, kanalni band qiladi." % round(rate / 1e6)
+    return ""
 
 
 def packets(src, info):
@@ -638,14 +649,18 @@ def fresh(folder):
 
 def copy_top(src, out, info, levels, audio, on_progress=lambda p: None):
     """Asl sifatni qayta kodlamasdan bo'laklaydi, ovozlarni ham tayyorlaydi. Bunday qilib bo'lmasa, False."""
-    if not can_copy(src, info, levels):
+    info["why"] = why_not(src, info, levels)
+    if info["why"]:
+        print("Qayta kodlanadi:", info["why"], flush=True)
         return False
     try:
         run_ffmpeg(build_cmd(src, out, info, levels[:1], audio, "", copy=True), info["duration"], on_progress)
         if not healthy(os.path.join(out, "v%d" % levels[0]["q"]), info["duration"]):
+            info["why"] = "Faylning ayrim joylari buzuq, shundayligicha uzatib bo‘lmadi."
             return False
     except (Bad, OSError) as e:
         print("Qayta kodlamasdan bo'lmadi:", e, flush=True)
+        info["why"] = "Faylni shundayligicha bo‘laklab bo‘lmadi."
         return False
     levels[0].update(w=int(info["video"]["width"]), h=int(info["video"]["height"]), first=info["first"])
     print("Asl sifat nusxalandi, kodlanadi: " + ", ".join("%dp" % l["q"] for l in levels[1:]) if levels[1:]
@@ -725,13 +740,14 @@ def finish(out, info, levels, audio, old_audio=None, hevc=("", 0)):
             "hevc": hevc[0], "codec": info["video"].get("codec_name") or "?"}
 
 
-def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False):
+def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False, on_why=lambda text: None):
     """Hamma sifatni birga tayyorlaydi: asl sifat iloji bo'lsa nusxalanadi, faqat undan pastlari kodlanadi."""
     info = analyse(src)
     levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
     fresh(out)
     hevc = keep_hevc(src, out, info, levels[0]["q"], on_progress) if settings["hevc"] else ("", 0)
     copied = copy_top(src, out, info, levels, audio, on_progress if len(levels) == 1 else lambda p: None)
+    on_why(info["why"])
     if not copied:
         encode(src, out, info, levels, audio, settings["preset"], lite, on_progress)
     elif levels[1:]:
@@ -839,7 +855,9 @@ def quick(con, row):
         levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
         fresh(tmp)
         if not copy_top(src, tmp, info, levels, audio):
+            con.execute("UPDATE videos SET why=? WHERE id=?", (info["why"], vid))
             return
+        con.execute("UPDATE videos SET why='' WHERE id=?", (vid,))
         r = finish(tmp, info, levels[:1], audio, json.loads(row["audio"]))
         if publish(con, vid, tmp, final, r, "queued", more=len(levels) > 1):
             print("Asl sifatda ochildi, qolganlari navbatda" if levels[1:] else "Asl sifatda tayyor", vid, "%dp" % levels[0]["q"], flush=True)
@@ -956,7 +974,7 @@ def process(con, row):
         now = time.time()
         if now - last[0] < 2:
             return
-        eta = int((now - started) * (1 - p) / p) if p > 0.005 else None
+        eta = int((now - started) * (1 - p) / p) if p > 0.002 else None
         cur = con.execute("UPDATE videos SET progress=?, eta=? WHERE id=? AND status='processing'", (p, eta, vid))
         if not cur.rowcount:
             raise Cancelled()
@@ -972,7 +990,8 @@ def process(con, row):
             if not os.path.exists(src):
                 raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
             # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
-            r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0)
+            r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0,
+                        on_why=lambda text: con.execute("UPDATE videos SET why=? WHERE id=?", (text, vid)))
             if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
                 raise Cancelled()
             if not publish(con, vid, tmp, final, r, "processing"):
@@ -1007,7 +1026,7 @@ def stop(*_):
 
 def main():
     here = os.path.abspath(__file__)
-    born = os.stat(here).st_mtime_ns
+    born = os.stat(here)
     signal.signal(signal.SIGTERM, stop)
     c.init()
     con = c.db()
@@ -1023,7 +1042,8 @@ def main():
             shutil.rmtree(os.path.join(c.HLS, name), ignore_errors=True)
     while True:
         # Tasma yangilangan bo'lsa, ish orasida chiqadi va systemd yangi versiyani ishga tushiradi
-        if not os.path.exists(here) or os.stat(here).st_mtime_ns != born:
+        now = os.stat(here) if os.path.exists(here) else None
+        if not now or (now.st_ino, now.st_mtime_ns) != (born.st_ino, born.st_mtime_ns):
             print("Yangi versiyaga o'tilmoqda", flush=True)
             return
         open_new(con)

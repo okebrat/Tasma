@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS copies(
 """
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
-COLUMNS = [("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi
+COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega qayta kodlanyapti
+           ("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi
            ("videos", "tries", "INTEGER NOT NULL DEFAULT 0"),  # nechta urinish yarmida uzildi
            ("videos", "cover", "INTEGER NOT NULL DEFAULT 0"),  # qo'lda yuklangan rasm vaqti, 0 = videodan olingan kadr
            ("videos", "partial", "INTEGER NOT NULL DEFAULT 0"),  # 1 = hozircha faqat asl sifat ochilgan, -1 = darhol ochib bo'lmadi

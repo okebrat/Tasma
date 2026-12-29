@@ -74,6 +74,7 @@
     return b >= 1e9 ? num(b / 1e9, 2).replace(/,?0+$/, "") + " Gbit/s" : b >= 1e7 ? Math.round(b / 1e6) + " Mbit/s" : b >= 1e5 ? num(b / 1e6, 1) + " Mbit/s" : Math.round(b / 1e3) + " Kbit/s";
   }
   function size(b) { return b >= 1099511627776 ? num(b / 1099511627776, 2) + " TB" : b >= 1073741824 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1048576)) + " MB"; }
+  function percent(p) { return p < 0.1 ? num(Math.floor(p * 1000) / 10, 1) + "%" : Math.floor(p * 100) + "%"; }       // uzoq ishda 1% ham ancha vaqt: boshida o'ndan biri ham ko'rinadi
   function span(s) {
     s = Math.round(s || 0); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
     return h ? h + " soat" + (m ? " " + m + " daqiqa" : "") : m ? m + " daqiqa" : s + " soniya";
@@ -299,7 +300,6 @@
   }
   // Faylning yo'li: yuklanadi, tayyorlanadi, ochiladi (yoki eskisining o'rniga o'tadi). Qaysi bosqichda turgani bir qarashda ko'rinadi.
   // n – serverdagi yozuv, u – shu brauzerdan ketayotgan yuklash
-  var CODECS = { hevc: "H.265 (HEVC)", av1: "AV1", vp9: "VP9", vp8: "VP8", mpeg4: "MPEG-4", mpeg2video: "MPEG-2", vc1: "VC-1", wmv3: "WMV", prores: "ProRes" };
   function steps(n, u, swap) {
     var lost = n && n.status === "error" && !n.has_source, first = !!u || lost || /uploading|fetching/.test(n.status), bad = !first && n.status === "error", run = !first && n.status === "processing";
     function step(kind) { return el("li", { className: kind, "aria-current": kind === "now" ? "step" : null }, [].concat.apply([], [].slice.call(arguments, 1))); }
@@ -308,8 +308,8 @@
       first ? step(lost || n && n.status === "uploading" && !u || u && u.state === "fail" ? "bad" : "now", u ? upBits(u) : [status(n), laneOf(n)])
         : step("done", el("span", { className: "small" }, "Fayl serverga to‘liq yuklandi, " + size(n.size))),
       first ? step("next", el("span", { className: "small mute" }, "Tayyorlash")) : step(bad ? "bad" : "now", short(), laneOf(n),
-        run ? el("span", { className: "small mute" }, (n.codec && n.codec !== "h264" && n.codec !== "?" ? "Fayl " + (CODECS[n.codec] || n.codec.toUpperCase()) + " formatida. Hamma qurilmada ochilishi uchun H.264 ga qayta kodlanyapti, shuning uchun uzoqroq. " : "")
-          + "Bu ish serverda ketyapti: telefonni yopsangiz ham, internet o‘chsa ham to‘xtamaydi.") : null),
+        run ? el("span", { className: "small mute" }, (n.why ? n.why + " Shuning uchun boshidan oxirigacha qayta kodlanyapti, bu uzoq davom etadi. " : "")
+          + "Bu ish serverda ketyapti: sahifani yopsangiz ham, internetingiz uzilsa ham to‘xtamaydi.") : null),
       step("next", el("span", { className: "small mute" }, swap ? "Tayyor bo‘lgach, eskisining o‘rniga o‘zi o‘tadi" : "Tayyor bo‘lgach, video o‘zi ochiladi")));
   }
   function stateBits(v) {
@@ -319,6 +319,7 @@
     if (x) out.push(el("div", { className: "swap" }, el("b", {}, "Yangi fayl: " + (x.u ? x.u.file.name : x.n.filename)), steps(x.n, x.u, true),
       v.playable ? el("span", { className: "small mute" }, "U tayyor bo‘lguncha eski video ko‘rsatiladi.") : null,
       el("div", { className: "btns" }, resumeBtn(v),
+        !x.u && canStop(x.n) ? stopBtn(x.n) : null,
         !x.u && x.n.status === "error" && (x.n.has_source || x.n.refetch) ? btn("Qayta urinish", function () { act(api("POST", "/api/videos/" + x.n.id + "/retry"), "Navbatga qo‘yildi").catch(quiet); }) : null,
         x.u ? x.u.state === "fail" && btn("Boshqa fayl", function () { replaceSheet(v); }) : /uploading|error/.test(x.n.status) && btn("Boshqa fayl", function () { replaceSheet(v); }),
         btn("Almashtirishni bekor qilish", function () {
@@ -364,7 +365,7 @@
   // ---- videolar -----------------------------------------------------------------
   function tracks(v) {
     return el("div", { className: "tracks" },
-      el("div", { className: "v" }, v.levels.map(function (q) { return el("i", {}, q + "p" + (v.fps > 31 ? Math.round(v.fps) : "")); })),
+      el("div", { className: "v" }, v.levels.map(function (q) { return el("i", {}, q + "p" + (v.fps >= 59 ? Math.round(v.fps) : "")); })),
       v.audio.length ? el("div", { className: "a" }, v.audio.filter(function (a) { return !a.hidden; }).map(function (a) { return el("i", {}, a.name + (a.ch === 6 ? " 5.1" : "")); })) : null);
   }
   function status(v) {
@@ -374,7 +375,7 @@
     if (v.status === "fetching") return el("span", { className: "small " + (v.error ? "err" : "mute") }, v.error || (!v.received ? "Havoladan yuklash navbatida: " + v.host
       : "Serverga yuklanyapti: " + (v.size ? Math.floor(v.received / v.size * 100) + "%, " + size(v.received) + " / " + size(v.size) : size(v.received)) + (stale() || (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : ""))));
     if (v.status === "uploading") return el("span", { className: "small err" }, "Yuklash " + Math.floor(v.received / v.size * 100) + "% da to‘xtagan. " + (shelf[v.id] ? "Qolgan joyidan davom ettirish mumkin." : "Shu faylni yana tanlang, qolgan joyidan davom etadi."));
-    return el("span", { className: "small mute" }, (v.partial ? "Ochiq, qo‘shimcha sifatlar tayyorlanyapti" : v.playable ? "Qayta tayyorlanyapti" : "Yuklandi, tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + Math.floor(v.progress * 100) + "%" + (stale() || (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : "")));
+    return el("span", { className: "small mute" }, (v.partial ? "Ochiq, qo‘shimcha sifatlar tayyorlanyapti" : v.playable ? "Qayta tayyorlanyapti" : "Yuklandi, tayyorlanyapti") + (v.tries > 1 ? " (" + v.tries + "-urinish)" : "") + ": " + (v.progress ? percent(v.progress) : "fayl tekshirilyapti") + (stale() || (v.eta ? ", taxminan " + span(v.eta) + " qoldi" : "")));
   }
   function laneOf(v) {                                        // ketayotgan ishning yurib turadigan chizig'i
     var get = v.status === "fetching", bar = el("i");
@@ -798,7 +799,7 @@
     s.episodes.forEach(function (e) {
       var v = byId(S.videos, e.video_id), x = v && v.swap || v;
       if (!v || upOf(v.id) || x.status === "ready") return;
-      if (x.status === "processing") add(name(e) + "tayyorlanyapti: " + Math.floor(x.progress * 100) + "%" + stale(), laneOf(x));
+      if (x.status === "processing") add(name(e) + "tayyorlanyapti: " + (x.progress ? percent(x.progress) : "fayl tekshirilyapti") + stale(), laneOf(x));
       else if (x.status === "error" || x.status === "uploading") bad++;
       else if (x.status === "fetching" && x.received && !got) { got = true; add(name(e) + "havoladan yuklanyapti" + (x.size ? ": " + Math.floor(x.received / x.size * 100) + "%" : ""), laneOf(x)); }
       else wait++;
@@ -893,7 +894,7 @@
       e.paint = function () {
         var v = byId(S.videos, e.video_id), u = v && upOf(v.id), x = v && v.swap || v;
         if (!v) return;
-        var key = JSON.stringify([link.down, v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, Math.floor(x.progress * 100), v.moving, v.version, v.has_source, v.refetch, !!shelf[x.id], u && [u.state, u.wait, u.error, u.replace]]);
+        var key = JSON.stringify([link.down, v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, percent(x.progress), v.moving, v.version, v.has_source, v.refetch, !!shelf[x.id], u && [u.state, u.wait, u.error, u.replace]]);
         if (key === last) return;
         last = key;
         info.replaceChildren.apply(info, [el("span", { className: "name" }, v.filename)].concat(
