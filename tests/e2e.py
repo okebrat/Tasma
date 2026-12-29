@@ -711,7 +711,7 @@ def main():
             got = full.evaluate(solid, "leapgo")
             check("intro tugmasi butunligicha bosiladi, %dx%d" % size, got[0] == 81 and got[1] >= 12, got)
         full.click("#leapgo")
-        check("intro o‘tkazildi", wait(lambda: 23 < full.evaluate(TIME) < 30, 10), full.evaluate(TIME))
+        check("intro o‘tkazildi", wait(lambda: 23 < full.evaluate(TIME) < 30, 10) and full.is_hidden("#leap"), full.evaluate(TIME))
         full.keyboard.press("c")
         check("subtitr o‘chirildi", wait(lambda: full.inner_text("#subs").strip() == "", 5), full.inner_text("#subs"))
         full.close()

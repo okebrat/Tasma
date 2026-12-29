@@ -242,10 +242,10 @@
     if (CFG.demo) return sample0(it);
     $("title").textContent = CFG.title;
     $("sub").textContent = $("sub").title = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
-    $("resume").hidden = !(at > 60 && box.classList.contains("fresh"));      // film oldin yarmida qolgan
+    halfway(at > 60 && box.classList.contains("fresh"));      // film oldin yarmida qolgan
     $("goon").textContent = "Davom etish " + clock(at);
     $("nextbig").hidden = $("leap").hidden = true; leapt = "";
-    if (i !== shown) { text.set(null); before = at || 0; }
+    if (i !== shown) { text.set(null); }
     drawEps();
     hideNote();
     resumeAt = lastT = at;
@@ -277,13 +277,14 @@
     });
   }
 
+  function halfway(on) { $("resume").hidden = !on; box.classList.toggle("halfway", on); }      // "Davom etish" chiqsa, kichik oynada katta tugma unga joy beradi
   // Paneldagi namuna: tugmalar, menyular va qismlar haqiqiy, faqat video yo'q
   function sample0(it) {
     var name = function (n, on) { return { name: n, lang: "", on: on, id: n }; };
     info = { levels: [{ q: 1080 }, { q: 720 }, { q: 480 }], audio: [], subs: [], more: 0 };
     demo = demo || [name("O‘zbekcha", true), name("Ruscha", false)];
     $("title").textContent = CFG.title; $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
-    resumeAt = it.duration * 0.36; $("resume").hidden = !box.classList.contains("fresh"); $("goon").textContent = "Davom etish " + clock(resumeAt); drawEps(); drawList(); drawButtons(); paint();
+    resumeAt = it.duration * 0.36; halfway(box.classList.contains("fresh")); $("goon").textContent = "Davom etish " + clock(resumeAt); drawEps(); drawList(); drawButtons(); paint();
     return Promise.resolve();
   }
   var demo = null;
@@ -770,7 +771,7 @@
     } else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone
   }
   $("play").onclick = $("big").onclick = $("goon").onclick = toggle;
-  $("anew").onclick = function () { resumeAt = lastT = 0.01; mem("pos:" + CFG.items[cur].id, 0); if (video.currentTime) video.currentTime = 0; $("resume").hidden = true; paint(); toggle(); };
+  $("anew").onclick = function () { resumeAt = lastT = 0.01; mem("pos:" + CFG.items[cur].id, 0); if (video.currentTime) video.currentTime = 0; halfway(false); paint(); toggle(); };
   $("back").onclick = $("cback").onclick = function () { skip(-10); };
   $("fwd").onclick = $("cfwd").onclick = function () { skip(10); };
   $("mute").onclick = mute;
@@ -794,38 +795,23 @@
   }
 
   // ---- introni o'tkazish --------------------------------------------------------
-  // leapt: "" – hali emas, "seen" – tugma chiqqan, "done" – o'tkazildi, "back" – tomoshabin qaytardi, endi so'ralmaydi
-  var leapt = "", leapT, before = 0;
+  // leapt: "" – hali emas, "seen" – tugma chiqqan
+  var leapt = "", leapT;
   // Kichik oynada bu tugmalar o'rtadagi "+10" va "keyingi" o'rnida chiqadi, ustma-ust tushmasin
   var watch = new MutationObserver(function () { box.classList.toggle("leaping", !$("leap").hidden || !$("nextbig").hidden); });
   ["leap", "nextbig"].forEach(function (id) { watch.observe($(id), { attributes: true, attributeFilter: ["hidden"] }); });
   function marks(kind) { return info && info.skips && info.skips[kind]; }
   function leap(t) {
-    var s = marks("intro"), b = $("leap"), inside = s && !dragging && t >= s[0] && t < s[1] - 2, slid = Math.abs(t - before) > 1.5;
-    before = t;
-    if (leapt === "done" || leapt === "back" && inside) return;
-    if (!inside) { b.hidden = true; leapt = ""; return; }
+    var s = marks("intro"), b = $("leap");
+    if (!s || dragging || t < s[0] || t >= s[1] - 2) { b.hidden = true; leapt = ""; return; }
     if (leapt === "seen" || !(tv.on() ? !tv.paused() : !video.paused)) return;
-    if (mem("leap") && !slid && t - s[0] < 3) return jumpOver(s, true);
-    leapt = "seen"; tell("", "Introni o‘tkazish", "");
+    leapt = "seen"; b.hidden = false;
     b.classList.remove("old"); clearTimeout(leapT); leapT = setTimeout(function () { b.classList.add("old"); }, 8000);
   }
-  function tell(text, go, set) {
-    var b = $("leap"), t = b.querySelector("span");
-    b.classList.remove("old"); b.hidden = false; t.textContent = text; t.hidden = !text;
-    $("leapgo").textContent = go; $("leapgo").hidden = !go; $("leapset").textContent = set; $("leapset").hidden = !set;
-  }
-  function seekTo(t) { if (tv.on()) tv.seek(t); else video.currentTime = t; before = t; }
-  function jumpOver(s, self) {
-    leapt = "done"; seekTo(s[1]);
-    if (self) tell("Intro o‘tkazildi", "", "Qaytarish"); else if (CFG.series && !mem("leap")) tell("", "", "Har doim o‘zi o‘tkazsin"); else $("leap").hidden = true;
-    clearTimeout(leapT); leapT = setTimeout(function () { if (leapt === "done") { $("leap").hidden = true; leapt = ""; } }, 7000);
-  }
-  $("leapgo").onclick = function () { var s = marks("intro"); if (s) jumpOver(s, false); };
-  $("leapset").onclick = function () {
-    var s = marks("intro"), back = !$("leap").querySelector("span").hidden;
-    clearTimeout(leapT); $("leap").hidden = true; mem("leap", !back); leapt = back ? "back" : "";
-    if (back && s) seekTo(s[0]);
+  $("leapgo").onclick = function () {
+    var s = marks("intro"); if (!s) return;
+    if (tv.on()) tv.seek(s[1]); else video.currentTime = s[1];
+    $("leap").hidden = true;
   };
   seek.oninput = function () { dragging = true; paint(); wake(); };
   seek.onchange = function () { dragging = false; if (demo) { resumeAt = seek.value / 1000 * CFG.items[cur].duration; return paint(); } if (tv.on()) return tv.seek(seek.value / 1000 * (tv.length() || CFG.items[cur].duration || 0)); resumeAt = 0; if (video.duration) video.currentTime = seek.value / 1000 * video.duration; paint(); };

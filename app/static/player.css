@@ -88,7 +88,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #nextbig,#leap{position:absolute;z-index:1;right:16px;bottom:96px}#menu{z-index:2}
 /* Introni o'tkazish: 8 soniyadan keyin boshqaruv tugmalari bilan birga yashirinadi va ular bilan qaytadi */
 #leap{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;transition:opacity .2s;max-width:calc(100% - 32px)}.idle #leap.old{opacity:0;pointer-events:none}
-#leap span{padding:9px 12px;border-radius:var(--r);background:var(--sheet)}#leapset{padding:9px 14px;border-radius:var(--r);background:var(--sheet);border:1px solid rgba(255,255,255,.45);font-weight:600}
 /* Keyingi qism: rasmi va nomi bilan */
 #nextbig{display:flex;align-items:center;gap:12px;max-width:min(320px,calc(100% - 32px));padding:6px 16px 6px 6px;text-align:left;border-radius:calc(var(--r) + 2px);background:var(--solid);color:var(--text);box-shadow:inset 0 0 0 1.5px var(--accent)}
 #nextbig img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r);flex:none}#nextbig img[hidden]+span{padding-left:10px}
@@ -196,13 +195,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-width:460px){.skin-tanlov.series #sub{display:none!important}.skin-tanlov.series #top{padding-top:16px}.skin-yon .row{padding:0 6px}#player.skin-yon.touch:not(.fresh) #big{left:10px}#player.skin-yon #cback{left:86px}#player.skin-yon #cfwd{left:140px}.skin-tanlov #top b{font-size:14px}#picks button{padding:0 25px 0 10px;font-size:13px;max-width:112px}#picks button:not(:disabled)::before{right:10px}#picks{gap:4px}.skin-tanlov.series #top{padding-right:278px}
   .skin-lenta .row,.skin-sokin #bar{padding-left:4px;padding-right:4px}}
 /* Past oynada lenta bir qatorli bo'ladi va o'rtadagi tugmalar uning ustiga ko'tariladi */
-@media(max-height:300px){#strip small{display:none}.skin-lenta.series #resume{bottom:50px}.skin-lenta.series #goon{display:none}.skin-yon.leaping #epsbig{visibility:hidden}#resume button{height:38px;padding:0 11px;font-size:13px}#epsbig{height:38px}#strip button{min-width:0;padding:6px 11px;font-size:13px}.skin-lenta.series.touch .jump,.skin-lenta.series.touch:not(.fresh) #big,.skin-lenta.series.touch:not(.fresh) #spin{bottom:62px}.skin-lenta.series #leap,.skin-lenta.series #nextbig{bottom:104px}#menu.down{top:0;bottom:0}}
+@media(max-height:300px){#strip small{display:none}.skin-lenta.series #resume{bottom:50px}#player.skin-lenta.series.halfway.fresh #big{bottom:88px}.skin-yon.leaping #epsbig{visibility:hidden}#resume button{height:38px;padding:0 11px;font-size:13px}#epsbig{height:38px}#strip button{min-width:0;padding:6px 11px;font-size:13px}.skin-lenta.series.touch .jump,.skin-lenta.series.touch:not(.fresh) #big,.skin-lenta.series.touch:not(.fresh) #spin{bottom:62px}.skin-lenta.series #leap,.skin-lenta.series #nextbig{bottom:104px}#menu.down{top:0;bottom:0}}
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
 @media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
   #big{width:60px;height:60px}#top{padding:8px 12px 20px}}
 /* Kichik oynada boshqaruv tugmalari chiqqan 3 soniyada subtitrga joy yo'q; intro tugmasi esa ular bilan ustma-ust tushmasin */
 @media(max-height:300px){#player:not(.idle) #subs .low{opacity:0}#subs div{transition:opacity .15s}
-  #leap,#nextbig{bottom:88px;right:10px}#leap{gap:6px}#nextbig img{display:none}#nextbig{padding:5px 12px;max-width:min(230px,60%)}#nextbig span{padding-left:0!important}#top b{font-size:16px}#sub{font-size:12.5px}#items img{width:72px}#items button{padding:5px 8px}#leapgo,#leapset,#leap span{padding:8px 14px;font-size:14px}.leaping.touch #cfwd,.leaping.touch #cnext{visibility:hidden}}
+  #leap,#nextbig{bottom:88px;right:10px}#leap{gap:6px}#nextbig img{display:none}#nextbig{padding:5px 12px;max-width:min(230px,60%)}#nextbig span{padding-left:0!important}#top b{font-size:16px}#sub{font-size:12.5px}#items img{width:72px}#items button{padding:5px 8px}#leapgo{padding:8px 14px;font-size:14px}.leaping.touch #cfwd,.leaping.touch #cnext{visibility:hidden}}
 /* Reklama oynasi hamma narsaning ustida turadi, playerning o'z tugmalari shu payt yashirin. SDK tugmalarini #rollslot ichida chizadi */
 #roll{position:absolute;inset:0;background:#000;z-index:5}
 #roll.wait{background:rgba(0,0,0,.35)}
@@ -227,3 +226,4 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-height:300px){.skin-tanlov #tv:not([hidden]){top:49px;width:36px;height:31px}}
 @media(max-height:215px){.skin-lenta.series #tv{top:4px;width:36px;height:36px}}
 @media(max-height:200px){.skin-lenta.series #tv{top:0;height:31px}.skin-tanlov.series .jump.ep{display:none!important}}
+@media(max-width:350px){.halfway #epsbig span{display:none}.halfway #epsbig{padding:0 10px}}

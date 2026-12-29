@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.21.4
+
+- "Lenta": kichik oynada ham "Davom etish" tugmasi chiqadi
+- Introda faqat "Introni o'tkazish" tugmasi qoldi: "Har doim o'zi o'tkazsin" va "Qaytarish" olib tashlandi
+
 ## 1.21.3
 
 - "Yon oyna": qismlar doim faqat raqam bilan, bitta qatorda. Ko'p bo'lsa, yonga suriladi, hozirgisi o'rtada turadi
