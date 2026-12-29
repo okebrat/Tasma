@@ -1,0 +1,19 @@
+name: Tasma regressiya sinovlari
+on:
+  push:
+    branches: [codex/tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Flask
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install Flask==3.1.3
+      - name: Yuklash va statistika
+        run: .venv/bin/python tests/regressions.py
