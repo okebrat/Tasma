@@ -36,6 +36,7 @@ class Doubt:
     SPAN = 12            # tomoshabinning tezligi shuncha soniyadagi bo'laklari bo'yicha
     SMALL = 150_000      # bundan kichik bo'lak tezlikni ko'rsatmaydi (bayt)
     ENOUGH = 12e6        # tomoshabinga shuncha bit/s kelayotgan bo'lsa, sekinlashsa ham yetadi
+    LAST = 2             # shu vaqt ichidagi oxirgi bo'laklari: sekinlashgani darrov bilinsin
     TOP = 16e6           # bundan tezi farq qilmaydi. Kichik bo'lak tarmoq buferiga bir zumda sig'ib, soxta katta tezlik ko'rsatardi
 
     def __init__(self, proved=0):
@@ -57,7 +58,8 @@ class Doubt:
                 while q and q[0][0] < now - self.SPAN:
                     q.popleft()
                 if q:
-                    out[who] = sum(x[1] for x in q) / sum(x[2] for x in q)
+                    tail = list(q)[-self.LAST:]
+                    out[who] = sum(x[1] for x in tail) / sum(x[2] for x in tail)
                 else:
                     del self.parts[who]
             return out

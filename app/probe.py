@@ -39,8 +39,8 @@ def _connect(u, timeout):
     return http.client.HTTPConnection(u.netloc, timeout=timeout)
 
 
-def segments(base, few=False):
-    """O'lchash uchun bo'laklar: eng yirik uchdan biri. few – serverda nusxa yo'q, keshga tushib olsin deb bir nechtasi."""
+def segments(base):
+    """O'lchash uchun bo'laklar: eng yirik uchdan biri."""
     u = urlsplit(base)
     conn = _connect(u, 10)
     try:
@@ -52,7 +52,7 @@ def segments(base, few=False):
     finally:
         conn.close()
     files = sorted(((s, n) for n, s in json.loads(text).items() if re.fullmatch(r"[vh]\d+/\d+\.(ts|m4s)", n)), reverse=True)
-    return [n for _, n in files[:4 if few else max(4, len(files) // 3)]]
+    return [n for _, n in files[:max(4, len(files) // 3)]]
 
 
 def once(base, files, secs, enough=0):
@@ -116,9 +116,12 @@ def once(base, files, secs, enough=0):
     return (b[1] - a[1]) * 8 / max(b[0] - a[0], 0.05)
 
 
-def measure(base, enough=0, few=False):
-    """enough berilsa, shu tezlik chiqqan zahoti to'xtaydi; chiqmasa, bir lahzalik emasligini bilish uchun yana bir uriniladi."""
-    files, best = segments(base, few), None
+def measure(base, enough=0, few=None):
+    """enough berilsa, shu tezlik chiqqan zahoti to'xtaydi; chiqmasa, bir lahzalik emasligini bilish uchun yana bir uriniladi.
+
+    few – serverda to'liq nusxa yo'q, u faqat keshlab uzatadi: aynan shu bo'laklar olinadi, birinchi urinishda keshga tushadi.
+    """
+    files, best = few or segments(base), None
     if not files:
         return None
     for k in range(2 if enough or few else 1):
@@ -186,16 +189,19 @@ def put(con, key, data):
 
 
 def subject(con, sid):
-    """(video, versiya, nusxasi bormi): tekshiriladigan serverda turgan video."""
+    """(video, versiya, bo'laklar): tekshiriladigan serverda turgan video. Nusxasi yo'q bo'lsa, boshidagi to'rtta bo'lak aytiladi."""
     if sid == "main":
         rows = con.execute("SELECT id, version FROM videos WHERE local=1 AND version>0 ORDER BY hls_size DESC LIMIT 5").fetchall()
     else:
         rows = con.execute("SELECT v.id, v.version FROM copies k JOIN videos v ON v.id=k.video_id AND v.version=k.version "
                            "WHERE k.node_id=? AND k.state='ready' ORDER BY v.hls_size DESC LIMIT 5", (sid,)).fetchall()
     if rows:
-        return (*random.choice(rows), True)
-    row = con.execute("SELECT id, version FROM videos WHERE version>0 ORDER BY hls_size DESC LIMIT 1").fetchone() if sid != "main" else None
-    return (*row, False) if row else None
+        return (*random.choice(rows), None)
+    row = con.execute("SELECT id, version, levels FROM videos WHERE version>0 AND duration>30 ORDER BY hls_size DESC LIMIT 1").fetchone() if sid != "main" else None
+    if not row:
+        return None
+    top = max((l["q"] for l in json.loads(row["levels"])), default=0)
+    return (row["id"], row["version"], ["v%d/%05d.ts" % (top, k) for k in range(4)]) if top else None
 
 
 def ask(con, by, what, enough, stop):
@@ -228,6 +234,7 @@ def look(con, stop, now=None):
     jobs = []
     for sid, mbps, live, cpu in todo:
         m = marks.get(sid) or {}
+        live = dict(cluster.seen(sid, live, marks, now), strain=live.get("strain"))      # oldingi o'lchovning trafigi hisobga olinmaydi
         calm = cluster.busy(live) < 0.3 * cluster.capacity(mbps, live) and max(cpu, my_cpu) < 70
         want = "want:" + sid in marks                          # panelda tugma bosilgan: eng birinchi
         kind = "full" if want else due(m, live, bool(live.get("strain") or slow.get(sid)), calm, now)
@@ -246,7 +253,7 @@ def look(con, stop, now=None):
                 v = ask(con, other["id"], what, enough, stop)
             else:
                 n = next(n for n in nodes if n["id"] == sid)
-                v = measure(cluster.base_url(n, what[0], what[1], 1, WHO), enough, not what[2])
+                v = measure(cluster.base_url(n, what[0], what[1], 1, WHO), enough, what[2])
         except (OSError, ValueError, http.client.HTTPException, c.Broken) as e:
             print("Tezlik o'lchanmadi:", sid, e, flush=True)
     # Tekshirgan serverning o'zi shu payt fayl qabul qilayotgan bo'lsa (masalan, film yuklanyapti), past natija hech narsani isbotlamaydi

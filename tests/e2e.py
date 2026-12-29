@@ -630,7 +630,7 @@ def main():
             panel.click("text=Video yuklash")
         fc.value.set_files(make_rich("Boy.Film.mkv"))
         rich = lambda: next((x for x in panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") if x["filename"] == "Boy.Film.mkv"), {})
-        r = wait(lambda: rich().get("status") == "ready" and rich().get("looked") and rich(), 180, 1) or rich()
+        r = wait(lambda: rich().get("status") == "ready" and rich().get("looked") and any(s["ready"] for s in rich().get("subs", [])) and rich(), 180, 1) or rich()
         check("fayldan subtitr va intro olindi", [(x["name"], x["ready"]) for x in r.get("subs", [])] == [("O‘zbekcha", None), ("Русский", True)] and r["skips"].get("intro") == {"a": 8, "b": 24, "by": "file"}, (r.get("subs"), r.get("skips")))
         check("qora hoshiya topildi", r.get("frame") and abs(r["frame"][1] - 0.1) < 0.006, r.get("frame"))
         check("asl fayl o‘zi o‘chdi", wait(lambda: not rich()["has_source"], 20), (r.get("lost"), r.get("looked")))

@@ -27,9 +27,8 @@ docker cp ca.crt yangi:/usr/local/share/ca-certificates/tasma.crt; docker cp tes
 for _ in $(seq 30); do docker exec yangi systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
 Y update-ca-certificates >/dev/null
 Y "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash" > /tmp/yangi.log 2>&1 || { tail -40 /tmp/yangi.log; exit 1; }
-Y "apt-get install -yq openssh-client >/dev/null 2>&1; mkdir -p ~/.ssh; ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519"
-P "apt-get install -yq openssh-server >/dev/null 2>&1; mkdir -p ~/.ssh; systemctl restart ssh"
-Y "cat ~/.ssh/id_ed25519.pub" | docker exec -i panel bash -c 'umask 077; cat >> ~/.ssh/authorized_keys'
+Y "apt-get install -yq openssh-client >/dev/null 2>&1"
+P "apt-get install -yq openssh-server >/dev/null 2>&1; mkdir -p ~/.ssh; printf 'ssh-ed25519 AAAA oldingi-kalit' > ~/.ssh/authorized_keys; systemctl restart ssh"      # oxirida qator tugamagan
 OLD=$(ip panel); NEW=$(ip yangi)
 
 # eski serverda: katta fayl, qo'lda yuklangan subtitr va yarmida qolgan tayyorlash
@@ -46,7 +45,20 @@ db yangi "insert into videos(id,title,filename,status,created) values('begona','
 if Y "tasma move panel" >/tmp/m0 2>&1; then no "videosi bor server ustiga ko'chirib yubordi"; else grep -q "videolar bor" /tmp/m0 && ok "videosi bor server ustiga yozmaydi"; fi
 db yangi "delete from videos where id='begona'"
 
-Y "tasma move panel"; sleep 1.5
+# Uch marta xato parol, keyin parolsiz yo'l: chiqqan qator eski serverda beriladi va Enter bosiladi
+Y "rm -f /tmp/in /tmp/out; mkfifo /tmp/in; nohup sh -c 'sleep 900 > /tmp/in' >/dev/null 2>&1 & nohup script -qfc 'tasma move panel' /tmp/out < /tmp/in > /dev/null 2>&1 &"
+shown() { Y "tr -d '\r' < /tmp/out" 2>/dev/null; }
+for k in 1 2 3; do
+  for _ in $(seq 40); do [ "$(shown | grep -o "password:" | wc -l)" -ge $k ] && break; sleep 0.5; done
+  Y "echo xato-parol > /tmp/in"
+done
+for _ in $(seq 60); do shown | grep -q "Enter bosing" && break; sleep 0.5; done
+line=$(shown | grep "^mkdir -p /root/.ssh" || true)
+[ -n "$line" ] && ok "parol o'tmasa, parolsiz yo'li ko'rsatildi" || { no "parolsiz yo'l ko'rsatilmadi"; shown; exit 1; }
+P "$line"; Y "echo > /tmp/in"
+for _ in $(seq 160); do shown | grep -q "Ko'chirish boshlandi" && break; sleep 0.5; done
+shown | grep -q "Ko'chirish boshlandi" && ok "parolsiz ulandi, ko'chirish boshlandi" || { no "parolsiz ulanmadi"; shown; exit 1; }
+sleep 1.5
 P "pkill -x rsync" || true                                      # yarmida aloqa uzildi
 for _ in $(seq 180); do Y "tasma move" | tee /tmp/m1 | grep -q "Nusxa tayyor" && break; sleep 1; done
 grep -q "Nusxa tayyor" /tmp/m1 && ok "nusxa olindi" || { no "nusxa olinmadi: $(cat /tmp/m1)"; Y "tail -30 /var/log/tasma-move.log"; exit 1; }

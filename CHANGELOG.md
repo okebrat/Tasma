@@ -4,6 +4,7 @@
 
 - "Server yetishtira olmayapti" degan yolg'on ogohlantirishlar tuzatildi. Ilgari bitta tomoshabinning shikoyati yoki kechqurun mobil internetning ko'pchilikda birga sekinlashishi yetarli edi. Endi bu faqat gumon: boshqa server shu serverdan bir-ikki soniya fayl olib ko'radi va faqat haqiqatan sekin chiqsa, ogohlantirish chiqadi. Gumon asossiz chiqsa, tekshiruvlar siyraklashadi
 - Kanal shkalasida sotuvchi va'da qilgan raqam emas, o'lchangan tezlik turadi. Serverlar bir-birini haftada bir marta, bo'sh paytida o'lchaydi, panelda "Qayta o'lchash" tugmasi ham bor
+- Panelni ko'chirishda (`tasma move`) eski serverning paroli o'tmasa yoki u yerda parol bilan kirish yopilgan bo'lsa, parolsiz yo'li ko'rsatiladi: bitta tayyor qator eski serverda beriladi, xolos
 - Serverning o'zi joyida bo'lib, tomoshabinlarning katta qismiga yo'l yomon bo'lsa, bu alohida aytiladi
 
 ## 1.19.5

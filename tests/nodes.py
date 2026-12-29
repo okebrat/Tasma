@@ -94,11 +94,11 @@ def main():
         away = "n2" if home == "n1" else "n1"
 
         # ---- serverlar bir-birini o'lchaydi: node'ni panel serveri, panel serverini node (haqiqiy havola, nginx va SSL orqali)
-        for k in (ids[home], "main"):
+        for k in (ids[home], ids[away], "main"):               # ikkinchi node'da nusxa yo'q: kesh orqali uzatayotgani o'lchanadi
             r = api("POST", "/api/nodes/%s/measure" % k, {})
-            check("o‘lchash buyurildi: " + (home if k != "main" else k), r.get("ok"), r)
+            check("o‘lchash buyurildi", r.get("ok"), r)
         speeds = lambda: (lambda d: {**{n["domain"]: n["measured"] for n in d["nodes"]}, "main": d["main"]["measured"]})(api("GET", "/api/nodes"))
-        check("haqiqiy tezlik o‘lchandi", wait(lambda: speeds()[NAMES[home]] > 100e6 and speeds()["main"] > 100e6, 90, 2), speeds())
+        check("haqiqiy tezlik o‘lchandi", wait(lambda: min(speeds().values()) > 100e6, 90, 2), speeds())
         print("  o‘lchangan:", {k: "%d Mbit/s" % (v / 1e6) for k, v in speeds().items()}, flush=True)
 
         # ---- tomoshabinlar
