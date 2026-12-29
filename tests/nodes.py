@@ -245,7 +245,7 @@ def main():
         need = sum(sizes[-50:]) / len(sizes[-50:]) * 8 * 8 / 3         # sakkiz kishiga kerak bo'lgan jami tezlik
         narrow(need * 0.3)                                             # har biriga ko'rish uchun zo'rg'a yetadigan tezlik
         t0 = time.time()
-        found = wait(lambda: node(home)["strain"], 60)
+        found = wait(lambda: node(home)["strain"], 75)          # sezish va boshqa serverdan tekshirib tasdiqlash
         check("server o‘z chegarasini %d soniyada sezdi" % (time.time() - t0), found, node(home))
         time.sleep(12)
         n = node(home)

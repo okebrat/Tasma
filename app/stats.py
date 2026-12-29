@@ -33,16 +33,16 @@ class Doubt:
     Lekin bu isbot emas: kechqurun mobil internet ham ko'pchilikda birga sekinlashadi. Shuning uchun bu yerda hukm chiqarilmaydi,
     boshqa server tekshirib ko'radi (probe.py), xulosasini cluster.seen beradi.
     """
-    SPAN = 12            # tomoshabinning tezligi shuncha soniyadagi bo'laklari bo'yicha
+    SPAN = 12            # shuncha soniya bo'lak olmagan tomoshabin hisobga kirmaydi
     SMALL = 150_000      # bundan kichik bo'lak tezlikni ko'rsatmaydi (bayt)
     ENOUGH = 12e6        # tomoshabinga shuncha bit/s kelayotgan bo'lsa, sekinlashsa ham yetadi
-    LAST = 2             # shu vaqt ichidagi oxirgi bo'laklari: sekinlashgani darrov bilinsin
-    TOP = 16e6           # bundan tezi farq qilmaydi. Kichik bo'lak tarmoq buferiga bir zumda sig'ib, soxta katta tezlik ko'rsatardi
+    LAST = 2             # tezlik oxirgi ikki bo'lak bo'yicha: sekinlashgani darrov bilinsin
+    TOP = 24e6           # bundan tezi farq qilmaydi. Kichik bo'lak tarmoq buferiga bir zumda sig'ib, soxta katta tezlik ko'rsatardi
 
     def __init__(self, proved=0):
         self.lock = threading.Lock()
         self.parts, self.best = {}, {}       # tomoshabin -> oxirgi bo'laklari; -> [eng yaxshi tezligi, vaqti, birinchi vaqti]
-        self.usual, self.on, self.mark, self.calm = 0, False, None, None
+        self.usual, self.on, self.calm, self.pace = 0, False, None, 0      # pace – tomoshabinlarning o'rtadagi tezligi
         self.proved, self.at, self.first, self.steady = proved, None, None, collections.deque(maxlen=15)
 
     def feed(self, who, size, took, at):
@@ -68,24 +68,23 @@ class Doubt:
         """bps: serverdan shu paytda chiqayotgan jami tezlik."""
         dt, self.at, self.first = max(0, now - (self.at or now)), now, self.first or now
         fast = self.speeds(now)
+        self.pace = statistics.median(fast.values()) if len(fast) >= 4 else 0
         # Oldindan ko'rayotganlarning o'z odatdagi tezligi ma'lum, xulosa shularga qarab chiqadi. Ular kam bo'lsa,
         # yangi kelganlar ham qo'shilib, server uchun odatdagi tezlik bilan solishtiriladi
         old = [w for w in fast if w in self.best and now - self.best[w][2] > 60]
         judge = old if len(old) >= 4 else list(fast)
         usual = {w: self.best[w][0] if w in old else max(self.usual, self.best.get(w, (0,))[0]) for w in judge}
         slow, n = sum(1 for w in judge if fast[w] < self.ENOUGH and fast[w] < usual[w] * 0.5), len(judge)
-        if n >= 4 and slow >= n * (0.75 if n < 10 else 0.5):
-            self.calm, self.mark = None, self.mark or now
-            self.on = self.on or now - self.mark >= 3          # bir lahzalik sakrash emas
+        if n >= 4 and slow >= n * (0.6 if n < 10 else 0.5):
+            self.calm, self.on = None, True                    # adashgan bo'lsa ham zarari yo'q: tekshiruvda bilinadi
         else:
-            self.mark = None
             self.calm = (self.calm or now) if self.on and slow <= n * 0.25 else None
             if self.calm and now - self.calm >= 20:
                 self.on = False
         # Server amalda uzatib ko'rsatgan tezlik: bir lahzalik sakrash emas, yarim daqiqa ushlab turilgani
         self.steady.append(bps)
         self.proved = max(self.proved * 0.5 ** (dt / 86400), min(self.steady) if now - self.first > 30 else 0)
-        if not self.on and not self.mark:
+        if not self.on:
             for w, v in fast.items():
                 b = self.best.get(w, (0, now, now))
                 self.best[w] = (max(v, b[0] * 0.5 ** ((now - b[1]) / 1800)), now, b[2])
@@ -96,7 +95,7 @@ class Doubt:
             del self.best[w]
 
     def report(self):
-        return {"strain": self.on, "proved": int(self.proved)}
+        return {"strain": self.on, "proved": int(self.proved), "pace": int(self.pace)}
 
 
 def out_speed(live, tx):

@@ -143,20 +143,24 @@ def need(m, tx):
     return min(x, m["v"] * 0.5) if m.get("v") else x
 
 
-def due(m, live, doubt, calm, now):
-    """'doubt' – gumon tekshiriladi, 'again' – qiynalayotgani qayta ko'riladi, 'full' – to'liq o'lchov, None – shart emas."""
+def due(m, live, doubt, calm, now, told=0):
+    """'doubt' – gumon tekshiriladi, 'again' – qiynalayotgani qayta ko'riladi, 'full' – to'liq o'lchov, None – shart emas.
+
+    Kechqurun mobil internetda gumon soatlab turishi mumkin, shuning uchun asossiz chiqqan sari tekshiruv siyraklashadi. Lekin
+    ahvol oldingi tekshiruvdagidan yomonlashsa (trafik, tezlik yoki shikoyatlar bo'yicha), navbati kutilmaydi. told – shikoyatlar soni.
+    """
     if m.get("bad"):
         return "again" if now - m["at"] >= AGAIN else None
     if doubt:
-        grown = cluster.busy(live) > max(50e6, 2 * m.get("tx", 0)) and now - m.get("at", 0) > 60
-        if now >= m.get("next", 0) or grown:
+        worse = cluster.busy(live) > max(50e6, 2 * m.get("tx", 0)) or 0 < live.get("pace", 0) < 0.5 * m.get("pace", 0) or told > 2 * m.get("told", 0) + 2
+        if now >= m.get("next", 0) or worse and now - m.get("at", 0) > 60:
             return "doubt"
     if calm and now - m.get("v_at", 0) > WEEK and now - m.get("tried", 0) > 1800:
         return "full"
     return None
 
 
-def settle(m, kind, v, tx, now):
+def settle(m, kind, v, tx, now, pace=0, told=0):
     """O'lchov natijasini xulosaga aylantiradi. tx – o'lchashdan oldin serverdan chiqayotgan tezlik."""
     m["quiet"] = now + 10                                      # o'lchash trafigi yuklama deb olinmasin
     m["tried" if kind == "full" else "next"] = now if kind == "full" else now + 120
@@ -179,8 +183,8 @@ def settle(m, kind, v, tx, now):
         m.update(bad=False, tries=0, limit=int(max(m["limit"], v + tx)), next=now + 60, until=now + min(HOLD_MAX, HOLD * 2 ** (m.get("hits", 1) - 1)))
     else:
         m["tries"] = m.get("tries", 0) + 1 if now - last < 7200 else 1
-        m["next"] = now + min(1800, 120 * 2 ** (m["tries"] - 1))      # gumon asossiz chiqqan sari tekshiruv siyraklashadi
-    m["tx"] = tx
+        m["next"] = now + min(900, 120 * 2 ** (m["tries"] - 1))
+    m.update(tx=tx, pace=pace, told=told)
     return m
 
 
@@ -237,7 +241,7 @@ def look(con, stop, now=None):
         live = dict(cluster.seen(sid, live, marks, now), strain=live.get("strain"))      # oldingi o'lchovning trafigi hisobga olinmaydi
         calm = cluster.busy(live) < 0.3 * cluster.capacity(mbps, live) and max(cpu, my_cpu) < 70
         want = "want:" + sid in marks                          # panelda tugma bosilgan: eng birinchi
-        kind = "full" if want else due(m, live, bool(live.get("strain") or slow.get(sid)), calm, now)
+        kind = "full" if want else due(m, live, bool(live.get("strain") or slow.get(sid)), calm, now, slow.get(sid, 0))
         if kind:
             jobs.append((0 if want else 2 if kind == "full" else 1, sid, kind, live, m))
     if not jobs:
@@ -262,7 +266,7 @@ def look(con, stop, now=None):
         v = None
     if stop.is_set():
         return None
-    m = settle(m, kind, v, tx, time.time())
+    m = settle(m, kind, v, tx, time.time(), live.get("pace") or 0, slow.get(sid, 0))
     if kind == "full":
         m["missed"] = v is None
     put(con, sid, m)

@@ -251,7 +251,7 @@ def ingest(con, n, body, now=None):
     videos = {str(k)[:40]: [int(number(v[0])), int(number(v[1]))] for k, v in list((live.get("videos") or {}).items())[:5000]}
     live = {"viewers": int(number(live.get("viewers"))), "bps": int(number(live.get("bps"))),
             "tx": int(number(live.get("tx"))), "rx": int(number(live.get("rx"))), "videos": videos,
-            "strain": live.get("strain") is True, "proved": int(number(live.get("proved")))}
+            "strain": live.get("strain") is True, "proved": int(number(live.get("proved"))), "pace": int(number(live.get("pace")))}
     disk = body.get("disk") or {}
     load = body.get("load") if isinstance(body.get("load"), dict) else {}
     info = {"version": str(body.get("version") or "")[:20], "https": bool(body.get("https")),
@@ -433,7 +433,7 @@ def sole(con, node_id):
 
 def merge(base, nodes, series, now=None):
     """Panel serveri va node'larning jonli ko'rsatkichlarini qo'shadi."""
-    base["main"] = {k: base.get(k) for k in ("viewers", "bps", "tx", "rx", "strain", "proved")}
+    base["main"] = {k: base.get(k) for k in ("viewers", "bps", "tx", "rx", "strain", "proved", "pace")}
     base["nodes"] = {}
     for n in nodes:
         if not online(n, now):
