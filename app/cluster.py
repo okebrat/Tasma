@@ -102,6 +102,11 @@ def complain(con, node, who, now=None):
     con.execute("DELETE FROM slow WHERE at<?", (now - 3600,))
 
 
+def doubted(sid, slow):
+    """Shu serverdan ko'rayotganlardan biri hozir uni boshqasi bilan solishtiryapti: kesh node'lar bo'lakni undan olmay tursin."""
+    return sid + "?" in slow or sid in slow
+
+
 def load_of(sid, mbps, live, slow, now):
     """(bo'sh joy bit/s, bandlik 0..1). Qiynalayotgan server to'lgan hisoblanadi, raqamlari joyida bo'lsa ham."""
     cap = capacity(mbps, live)
@@ -261,14 +266,15 @@ def source(con, vid, node_id, main_url, settings, avoid=None):
            "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])),
            "hevc": c.hevc_text(v["hevc"], json.loads(v["audio"])), "base": None, "rate": 0, "from": None}
     slow = complaints(con, now)
-    choices = [(n, n["url"], load_of(n["id"], n["capacity"], loads(n["live"], {}), slow, now)[0]) for n in holders(con, vid, v["version"])
+    choices = [(n, n["url"], load_of(n["id"], n["capacity"], loads(n["live"], {}), slow, now)[0], not doubted(n["id"], slow)) for n in holders(con, vid, v["version"])
                if n["id"] != node_id and online(n, now)]
     if v["local"] and main_url:
         live = main_live() or {}
-        choices.append((None, main_url, load_of("main", settings["channel_mbps"], live.get("main") or live, slow, now)[0]))
-    choices = [x for x in choices if (x[0]["id"] if x[0] else "main") != avoid] or choices
+        choices.append((None, main_url, load_of("main", settings["channel_mbps"], live.get("main") or live, slow, now)[0], not doubted("main", slow)))
+    avoid = set((avoid or "").split(","))
+    choices = [x for x in choices if (x[0]["id"] if x[0] else "main") not in avoid] or choices
     if choices:
-        n, url, room = max(choices, key=lambda x: x[2])
+        n, url, room, _ = max(choices, key=lambda x: (x[3], x[2]))
         secret = n["link_secret"] if n else None
         out["base"] = url + c.hls_base(vid, v["version"], 6, "n" + (node_id or "main")[:10], secret)
         out["from"] = n["id"] if n else "main"

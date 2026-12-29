@@ -153,7 +153,7 @@
   function seekFaster(mine) {
     var i = cur, old = info;
     trying = true; tryAt = Date.now();
-    fetch(address(i, old.node)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
+    fetch(address(i, old.node) + "&try=" + old.node).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
       if (d.node === old.node) throw d;
       return Promise.all([sample(d.base, 6000), mine === null ? sample(old.base, 6000).catch(function () { return 0; }) : mine]).then(function (v) {
         trying = false;

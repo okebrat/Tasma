@@ -182,7 +182,7 @@ def main():
         avg = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"][0]["avg"]
         narrow(avg * 0.5)
         t0, at = time.time(), fq.evaluate(TIME)
-        left = wait(lambda: NAMES[away] in hosts(q), 60)
+        left = wait(lambda: NAMES[away] in hosts(q), 45)
         took = time.time() - t0
         time.sleep(20)
         gap, low_, went = fq.evaluate("() => __gap"), fq.evaluate("() => __min"), fq.evaluate(TIME) - at
@@ -224,13 +224,13 @@ def main():
         n = node(home)
         check("server yetishtirayotganda jim turadi", not n["strain"] and not n["limit"] and n["live"]["viewers"] >= 0 and len(sizes) > 100, (n["strain"], n["limit"], len(sizes)))
         need = sum(sizes[-50:]) / len(sizes[-50:]) * 8 * 8 / 3         # sakkiz kishiga kerak bo'lgan jami tezlik
-        narrow(need * 0.5)
+        narrow(need * 0.3)                                             # har biriga ko'rish uchun zo'rg'a yetadigan tezlik
         t0 = time.time()
         found = wait(lambda: node(home)["strain"], 60)
         check("server o‘z chegarasini %d soniyada sezdi" % (time.time() - t0), found, node(home))
         time.sleep(12)
         n = node(home)
-        check("o‘lchangan chegara haqiqiysiga yaqin", 0.65 < n["limit"] / (need * 0.5) < 1.35 and n["real"] == n["limit"] and n["capacity"] == 1000, (n["limit"], need * 0.5))
+        check("o‘lchangan chegara haqiqiysiga yaqin", 0.65 < n["limit"] / (need * 0.3) < 1.35 and n["real"] == n["limit"] and n["capacity"] == 1000, (n["limit"], need * 0.3))
         got = {json.loads(fetch("https://%s/play/v/%s/%s?w=yangi%d&t=%s" % (VIDEO, vid, vid, i, urllib.request.quote(tok))))["node"] for i in range(12)}
         check("12 ta yangi tomoshabindan hech biri unga yuborilmadi", got == {ids[away]}, got)
         page.click("#nav >> text=Serverlar")

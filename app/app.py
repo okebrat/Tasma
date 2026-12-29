@@ -1308,6 +1308,8 @@ def play(kind, ident, vid):
         if cluster.known(g.db, request.args["slow"]):
             cluster.complain(g.db, request.args["slow"], who)
         return "", 204
+    if cluster.known(g.db, request.args.get("try", "")):      # hozir solishtiryapti: bo'lak shu serverning o'zidan olib berilmasin
+        cluster.complain(g.db, request.args["try"] + "?", who)
     server, more = cluster.pick(g.db, r, c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]))
     if server == "none":
         return bad("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.", 503)

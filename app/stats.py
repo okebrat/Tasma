@@ -89,8 +89,9 @@ class Limit:
             else:
                 self.calm = None
         if self.strain:
-            self.peak = max(self.peak * 0.995, bps)
-            self.value = self.peak
+            if not self.calm:                                  # yengillashgach, tezlik chegaradan emas, tomoshabinlar soniga bog'liq
+                self.peak = max(self.peak * 0.995, bps)
+            self.value = self.peak or bps
         else:
             self.steady.append(bps)                            # bir lahzalik sakrash emas, yarim daqiqa ushlab turilgani
             self.proved = max(self.proved * 0.5 ** (dt / 86400), min(self.steady) if now - self.first > 30 else 0)

@@ -29,6 +29,7 @@ KEY = os.environ.get("TASMA_NODE_KEY", "")
 DOMAIN = os.environ.get("TASMA_DOMAIN", "")
 HTTPS = os.environ.get("TASMA_HTTPS") == "1"
 EVERY = float(os.environ.get("TASMA_SYNC", 4))
+SLUGGISH = 8e6                                     # manba bundan sekin (bit/s) bersa, boshqasi so'raladi
 GRACE = float(os.environ.get("TASMA_GC", 600))     # keraksiz nusxa shuncha soniyadan keyin o'chiriladi
 
 
@@ -187,15 +188,27 @@ class Origin:
     """
 
     def __init__(self):
-        self.lock, self.known, self.idle = threading.Lock(), {}, {}
+        self.lock, self.known, self.idle, self.lag = threading.Lock(), {}, {}, {}
+
+    def judge(self, vid, ver, base, size, took):
+        """Manba bo'lakni sekin berdi: keyingilari boshqa serverdan so'raladi."""
+        if size < 150000 or size * 8 / max(took, 0.01) > SLUGGISH:
+            return
+        with self.lock:
+            s = self.known.get((vid, ver))
+            if s and s["base"] == base:
+                self.lag[s["from"]] = time.time()
+                self.known.pop((vid, ver))
 
     def source(self, vid, ver, avoid=None):
         with self.lock:
             s = self.known.get((vid, ver))
         if s and not avoid and s["until"] > time.time():
             return s
-        s = call("/api/node/source/%s%s" % (vid, "?not=" + avoid if avoid else ""), timeout=10)
-        s["until"] = time.time() + 600
+        with self.lock:
+            skip = {f for f, t in self.lag.items() if f and t > time.time() - 120} | ({avoid} if avoid else set())
+        s = call("/api/node/source/%s%s" % (vid, "?not=" + ",".join(sorted(skip)) if skip else ""), timeout=10)
+        s["until"] = time.time() + 120                         # manba band bo'lib qolishi mumkin: tez-tez qayta so'raladi
         with self.lock:
             if len(self.known) > 5000:
                 self.known.clear()
@@ -276,7 +289,7 @@ class Origin:
                 self.send_header("Content-Length", str(size))
                 self.send_header("X-Accel-Expires", str(30 * 86400))
                 self.end_headers()
-                sent = 0
+                sent, begun = 0, time.time()
                 try:
                     while True:
                         part = r.read(1 << 17)
@@ -286,6 +299,7 @@ class Origin:
                         sent += len(part)
                 except (OSError, http.client.HTTPException):
                     pass
+                origin.judge(vid, ver, base, sent, time.time() - begun)
                 if sent == size:
                     origin.give_back(base, conn)
                 else:                                          # chala javob keshga tushmasligi uchun ulanish uziladi
