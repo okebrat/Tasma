@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.19.3
+
+- Tayyorlash yarmida uzilsa (server o'chib yonsa, xizmat to'xtasa yoki xotira yetmay qolsa), qolgan joyidan davom etadi: tayyor bo'laklar saqlanadi, kodlash aynan keyingi kadrdan boshlanadi. Hali ochilmagan videoni to'xtatib, keyin "Qayta urinish" bosilsa ham shunday
+- Tayyorlanayotgan paytda sifatlar tanlovi o'zgarsa, kerakli sifatning tayyor qismi qayta kodlanmaydi
+
 ## 1.19.2
 
 - Panelda qism oynasining tepasida "‹ Orqaga" tugmasi: serialga, ro'yxatda turgan joyingizga qaytaradi. Telefon yoki brauzerning orqaga tugmasi ham endi panelni yopib yubormaydi, bitta oldingi oynaga qaytaradi

@@ -83,6 +83,16 @@ jobs:
             until_is "ready 0"
             for _ in $(seq 20); do [ "$(pid)" != "$old" ] && break; sleep 1; done
             [ "$(pid)" != "$old" ] || { echo "konvertor yangi versiyaga o\x27tmadi"; exit 1; }
+            # tok birdan o\x27chsa (kill -9), kodlash tayyor bo\x27laklardan keyin davom etadi
+            sqlite() { runuser -u tasma -- python3 -c "import sqlite3,sys; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\",timeout=30); c.execute(sys.argv[1].encode().decode(\"unicode_escape\")); c.commit()" "$1"; }
+            many() { find /var/lib/tasma/hls/uzunvideo1.part -name "*.ts" 2>/dev/null | wc -l; }
+            sqlite "update videos set status=\x27queued\x27, partial=0, tries=0 where id=\x27uzunvideo1\x27"
+            for _ in $(seq 300); do [ "$(many)" -ge 8 ] && break; sleep 1; done
+            had=$(many); systemctl kill -s KILL tasma-worker; sleep 5
+            until_is "processing *"
+            for _ in $(seq 60); do journalctl -u tasma-worker --no-pager | grep "Qolgan joyidan davom etadi" && break; sleep 1; done
+            journalctl -u tasma-worker --no-pager | grep "Qolgan joyidan davom etadi" >/dev/null || { echo "boshidan boshladi, oldin $had bo\x27lak bor edi"; exit 1; }
+            until_is "ready 0"; [ ! -e /var/lib/tasma/hls/uzunvideo1.part ] || { echo "yarim ish papkasi qoldi"; exit 1; }
             # xizmat to\x27xtatilsa, ish yo\x27qolmaydi va urinish hisoblanmaydi
             sleep 3; runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"update videos set status=\x27queued\x27 where id=\x27uzunvideo1\x27\"); c.commit()"
             until_is "processing 1"; sleep 3; systemctl stop tasma-worker; [ "$(st)" = "queued 0" ] || { st; exit 1; }

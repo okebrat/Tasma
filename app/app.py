@@ -242,6 +242,7 @@ def remove_video(vid):
     g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
     g.db.execute("DELETE FROM stats_video WHERE vid=?", (vid,))
     shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
+    shutil.rmtree(os.path.join(c.HLS, vid + ".part"), ignore_errors=True)
     shutil.rmtree(c.meta_path(vid), ignore_errors=True)
     drop_source(vid)
 

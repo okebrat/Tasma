@@ -17,6 +17,7 @@ import common as c
 import edges
 import fetch
 import intro
+import parts
 import subs
 from langs import CODE, NAMES
 
@@ -480,13 +481,15 @@ def grid(folder, first, fps):
     return None if all(abs(s - SEG) < 0.15 for s in secs[:-1]) else False
 
 
-def graph(info, levels):
+def graph(info, levels, late=0):
     """Asl tasvirdan hamma sifatga: qatorlarni yig'ish, kadr tezligi, HDR, o'lcham."""
     v, fps = info["video"], info["fps"]
     chain = []
     if v.get("field_order") in ("tt", "bb", "tb", "bt"):
         chain.append("bwdif=mode=send_frame:deint=interlaced")
     # start_time=0: tasvir ovozdan kech boshlansa ham sinxron saqlanadi
+    if late:                                          # davom ettirilganda kirish oldinroqdan ochiladi, ortig'i shu yerda tashlanadi
+        chain.append("setpts=PTS-%.6f/TB" % late)
     chain.append("fps=%s:start_time=0" % fps)
     if v.get("color_transfer") in ("smpte2084", "arib-std-b67"):  # HDR -> oddiy ekran
         chain.append("zscale=tin=%s:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,"
@@ -502,19 +505,25 @@ def graph(info, levels):
     return ";".join(out)
 
 
-def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None):
+def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None, begin=None):
+    """begin: (nechta bo'lak tayyor, davomi qaysi kadrdan, undan keyingi chegaralar) – sifatlar kodlanayotganda."""
     v, fps = info["video"], info["fps"]
+    n, at, marks = begin or (0, 0, [])
+    late, seek, off = 1 if n else 0, info.get("shift") or 0, 1 + at / float(fps)      # bir soniya oldindan ochiladi: chegaradagi kadr yo'q bo'lsa, undan oldingisi turadi
+    if n:
+        cuts = ["%.4f" % ((x - at - 0.5) / float(fps)) for x in marks] or ["0"]
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
            "-progress", "pipe:1", "-stats_period", "2",
            "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts"] + (["-threads", "2"] if lite else []) + [
            # tayyor sifatning o'zidan olinganda uning vaqti asl fayldagidek suriladi
-           *(["-itsoffset", "%.6f" % info["shift"]] if info.get("shift") else []), "-i", src] + ([] if copy or not levels else ["-filter_complex", graph(info, levels)])
+           *(["-ss", "%.6f" % max(0, at / float(fps) - late - seek)] if n else ["-itsoffset", "%.6f" % seek] if seek else []), "-i", src] + (
+               [] if copy or not levels else ["-filter_complex", graph(info, levels, late)])
 
     def hls(folder, seg=SEG):
         os.makedirs(os.path.join(out, folder), exist_ok=True)
         # Umumiy 1 soniyalik siljish: busiz B-kadrlar sabab tasvir ovozdan ~80 ms kech qoladi
-        return ["-output_ts_offset", "1", "-max_muxing_queue_size", "9999", "-map_metadata", "-1", "-map_chapters", "-1",
-                "-f", "hls", "-hls_time", str(seg), "-hls_playlist_type", "vod",
+        return ["-output_ts_offset", "%.6f" % off, "-max_muxing_queue_size", "9999", "-map_metadata", "-1", "-map_chapters", "-1",
+                "-f", "hls", "-hls_time", str(seg), "-hls_playlist_type", "event" if begin and folder[0] == "v" else "vod", *(["-start_number", str(n)] if n else []),
                 "-hls_list_size", "0", "-hls_flags", "independent_segments",
                 "-hls_segment_filename", os.path.join(out, folder, "%05d.ts"),
                 os.path.join(out, folder, "index.m3u8")]
@@ -654,23 +663,70 @@ def copy_top(src, out, info, levels, audio, on_progress=lambda p: None):
     return True
 
 
-def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None):
+def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None, keep=None):
+    """Sifatlarni kodlaydi. keep: yarmida uzilsa ham qoladigan papka, keyingi safar ish o'sha yerdagi bo'laklardan davom etadi."""
     info["rate"] = info.get("rate") or source_rate(src, info)
+    home, fps = keep or out, info["fps"]
+    marks = parts.edges(cuts, fps, info["duration"], SEG)
+    st = os.stat(src)
+    note = parts.begin(home, json.dumps([st.st_size, int(st.st_mtime), str(fps), info["w"], info["h"], info["turned"], info.get("shift") or 0, len(marks), marks[-1:], bool(cuts)])) if keep else {}
+    # Boshqa turdagi fayllarda aniq kadrga o'tib bo'lmaydi, ular boshidan kodlanadi
+    exact = bool(keep) and any(x in info["format"] for x in ("matroska", "mov", "hls"))
+    box, cost = lambda l: os.path.join(home, "v%d" % l["q"]), lambda l: l["w"] * l["h"] + info["w"] * info["h"] * 0.25
+    have, whole = {}, sum(cost(l) for l in levels) or 1
+
+    def look_back():
+        """Har bir sifatdan nechta bo'lak tayyor: have[sifat] = (soni, tugaganmi)."""
+        for l in levels:
+            old, end = parts.gather(box(l)) if exact else ([], False)
+            n = len(old) if end else parts.usable(old[:-1], marks, fps)
+            have[l["q"]] = (n, end)
+            if not end:
+                parts.cut(box(l), old[:n]) if n else shutil.rmtree(box(l), ignore_errors=True)
+
+    def share(l):
+        n, end = have[l["q"]]
+        return cost(l) * (1 if end else min(1, marks[n - 1] / float(fps) / info["duration"]) if n and info["duration"] else 0)
 
     def run(lite):
-        for name in ["v%d" % l["q"] for l in levels] + ["a%d" % a["n"] for a in audio] + ["a%d" % (WIDER + a["n"]) for a in audio if a["wide"]]:
-            shutil.rmtree(os.path.join(out, name), ignore_errors=True)
-        steps = [(levels, audio, 1.0)]
-        if lite:                                      # tejamli: sifatlar bittadan tayyorlanadi, sekinroq, lekin xotira kam ketadi
-            cost = [l["w"] * l["h"] + info["w"] * info["h"] * 0.25 for l in levels]
-            steps = [([l], [], 0.96 * x / sum(cost)) for l, x in zip(levels, cost)] + ([([], audio, 0.04)] if audio else [])
-        done = 0.0
-        if levels and not info.get("plan"):
-            info["plan"] = tune(src, out, info, levels, preset, lite, on_progress)
-        for ls, au, share in steps:
-            run_ffmpeg(build_cmd(src, out, info, ls, au, preset, lite=lite, cuts=cuts), info["duration"],
-                       lambda p, base=done, part=share: on_progress(min(0.99, base + part * p)))
-            done += share
+        look_back()
+        n = sum(x[0] for x in have.values())
+        if n:
+            print("Qolgan joyidan davom etadi: " + ", ".join("%dp %s" % (q, "tayyor" if x[1] else "%d/%d bo'lak" % (x[0], len(marks))) for q, x in have.items()), flush=True)
+        if keep:
+            note["seen"] = parts.ready(home)
+        if levels and not all(str(l["q"]) in note.get("plan", {}) for l in levels):
+            note["plan"] = {str(q): x for q, x in tune(src, out, info, levels, preset, lite, on_progress if not n else lambda p: on_progress(0)).items()}
+        info["plan"] = {int(q): tuple(x) for q, x in note.get("plan", {}).items()}
+        if keep:
+            parts.save(os.path.join(home, parts.NOTE), note)
+        left, groups = [l for l in levels if not have[l["q"]][1]], []
+        for l in left:                                # tejamli usulda sifatlar bittadan: sekinroq, lekin xotira kam ketadi
+            near = not lite and next((g for g in groups if abs(have[g[0]["q"]][0] - have[l["q"]][0]) < 5), None)
+            groups.append([l]) if not near else near.append(l)
+        sound = audio if not note.get("audio") else []
+        for name in ["a%d" % a["n"] for a in sound] + ["a%d" % (WIDER + a["n"]) for a in sound if a["wide"]]:
+            shutil.rmtree(os.path.join(home, name), ignore_errors=True)
+        together = len(groups) == 1 and not lite and not n
+        big = 1.0 if together or not sound else 0.96
+        for g in groups:
+            start = min(have[l["q"]][0] for l in g)
+            for l in g:
+                if have[l["q"]][0] > start:
+                    parts.cut(box(l), parts.gather(box(l))[0][:start])
+                    have[l["q"]] = (start, False)
+            base, more = sum(share(l) for l in levels) / whole * big, sum(cost(l) - share(l) for l in g) / whole * big
+            at = marks[start - 1] if start else 0
+            run_ffmpeg(build_cmd(src, home, info, g, sound if together else [], preset, lite=lite, cuts=cuts, begin=(start, at, marks[start:])),
+                       (info["duration"] or 0) - at / float(fps), lambda p: on_progress(min(0.99, base + more * p)))
+            for l in g:
+                parts.close(box(l))
+                have[l["q"]] = (0, True)
+        if sound and not together:
+            run_ffmpeg(build_cmd(src, home, info, [], sound, preset, lite=lite), info["duration"], lambda p: on_progress(min(0.99, big + 0.04 * p)))
+        if sound and keep:
+            note["audio"] = True
+            parts.save(os.path.join(home, parts.NOTE), note)
 
     lite = lite or (len(levels) > 1 and tight(levels))
     try:
@@ -678,8 +734,14 @@ def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda
     except Killed:
         if lite:
             raise
-        print("Xotira yetmadi, tejamli usulda qaytadan", flush=True)
+        print("Xotira yetmadi, tejamli usulda davom etadi", flush=True)
         run(True)
+    if keep:
+        for name in os.listdir(home):
+            if re.fullmatch(r"[va]\d+", name):
+                shutil.rmtree(os.path.join(out, name), ignore_errors=True)
+                os.rename(os.path.join(home, name), os.path.join(out, name))
+        shutil.rmtree(home, ignore_errors=True)
 
 
 def measure_levels(out, info, levels):
@@ -758,7 +820,7 @@ def finish(out, info, levels, audio, old_audio=None, hevc=("", 0)):
             "frame": json.dumps(box or []), "hevc": hevc[0], "codec": info["video"].get("codec_name") or "?"}
 
 
-def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False, on_why=lambda text: None):
+def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False, on_why=lambda text: None, keep=None):
     """Hamma sifatni birga tayyorlaydi: asl sifat iloji bo'lsa nusxalanadi, faqat undan pastlari kodlanadi."""
     info = analyse(src)
     levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
@@ -767,10 +829,10 @@ def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite
     copied = copy_top(src, out, info, levels, audio, on_progress if len(levels) == 1 else lambda p: None)
     on_why(info["why"])
     if not copied:
-        encode(src, out, info, levels, audio, settings["preset"], lite, on_progress)
+        encode(src, out, info, levels, audio, settings["preset"], lite, on_progress, keep=keep)
     elif levels[1:]:
         encode(src, out, info, levels[1:], [], settings["preset"], lite, on_progress,
-               cut_times(os.path.join(out, "v%d" % levels[0]["q"]), info["first"], info["fps"]))
+               cut_times(os.path.join(out, "v%d" % levels[0]["q"]), info["first"], info["fps"]), keep)
     return dict(finish(out, info, levels, audio, old_audio, hevc), copied=copied)
 
 
@@ -1079,7 +1141,7 @@ def add_levels(con, row, src, tmp, final, settings, progress, again=False):
         hevc, size = keep_hevc(src, tmp, info, top["q"], progress)
         kept = c.original(hevc) and "h%d" % top["q"]
     if todo:
-        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts)
+        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts, final + ".part")
         size += measure_levels(tmp, info, todo)[1]
     con.execute("BEGIN IMMEDIATE")
     try:
@@ -1242,13 +1304,17 @@ def tidy(con, vid, src, settings):
 def process(con, row):
     vid, src = row["id"], c.source_path(row["id"])
     tmp, final = os.path.join(c.HLS, vid + ".tmp"), os.path.join(c.HLS, vid)
-    started, last = time.time(), [0.0]
+    started, last, first = time.time(), [0.0], []
 
     def progress(p):
         now = time.time()
         if now - last[0] < 2:
             return
-        eta = int((now - started) * (1 - p) / p) if p > 0.002 else None
+        # Davom ettirilgan ishda tezlik shu urinishning o'zidan hisoblanadi
+        if p > 0 and not first:
+            first.extend((now, p) if p > 0.01 else (started, 0))
+        gone = p - first[1] if first else 0
+        eta = int((now - first[0]) * (1 - p) / gone) if gone > 0.002 else None
         cur = con.execute("UPDATE videos SET progress=?, eta=? WHERE id=? AND status='processing'", (p, eta, vid))
         if not cur.rowcount:
             raise Cancelled()
@@ -1268,7 +1334,7 @@ def process(con, row):
             if not os.path.exists(src):
                 raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
             # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
-            r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0,
+            r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0, keep=final + ".part",
                         on_why=lambda text: con.execute("UPDATE videos SET why=? WHERE id=?", (text, vid)))
             if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
                 raise Cancelled()
@@ -1277,10 +1343,11 @@ def process(con, row):
         shutil.rmtree(tmp, ignore_errors=True)
         look(con, vid, src)
         tidy(con, vid, src, settings)
-    except Cancelled:
+    except Cancelled:                                 # to'xtatilgan, lekin hali ochilmagan video qayta boshlansa, qolgan joyidan davom etadi
         shutil.rmtree(tmp, ignore_errors=True)
+        sweep(con)
     except Stopping:                                  # bu urinish hisoblanmaydi
-        con.execute("UPDATE videos SET status='queued', progress=0, eta=NULL, tries=MAX(0,tries-1) WHERE id=? AND status='processing'", (vid,))
+        con.execute("UPDATE videos SET status='queued', eta=NULL, tries=MAX(0,tries-1) WHERE id=? AND status='processing'", (vid,))
         raise
     except Bad as e:
         fail(con, vid, tmp, str(e))
@@ -1291,10 +1358,20 @@ def process(con, row):
         fail(con, vid, tmp, "Kutilmagan xato: %r" % e)
 
 
+def sweep(con):
+    """Yarim qolgan kodlash faqat davomi kerak bo'ladigan videolarda saqlanadi."""
+    for name in os.listdir(c.HLS):
+        if name.endswith(".part"):
+            r = con.execute("SELECT status, version FROM videos WHERE id=?", (name[:-5],)).fetchone()
+            if not r or r["status"] not in ("queued", "processing") and not (r["status"] == "error" and not r["version"]):
+                shutil.rmtree(os.path.join(c.HLS, name), ignore_errors=True)
+
+
 def fail(con, vid, tmp, text):
     print("XATO", vid, text, flush=True)
     shutil.rmtree(tmp, ignore_errors=True)
     con.execute("UPDATE videos SET status='error', error=?, eta=NULL WHERE id=? AND status='processing'", (text, vid))
+    sweep(con)
 
 
 def stop(*_):
@@ -1309,10 +1386,14 @@ def main():
     c.init()
     con = c.db()
     fetch.run()
-    # Server o'chib-yonsa, chala qolgan video qaytadan navbatga turadi, lekin cheksiz emas
+    # Server o'chib-yonsa, chala qolgan video qaytadan navbatga turadi, lekin cheksiz emas: ish oldinga siljigan bo'lsa, davom etaveradi
+    for r in con.execute("SELECT id FROM videos WHERE status='processing' AND tries>1").fetchall():
+        if parts.moved(os.path.join(c.HLS, r["id"] + ".part")):
+            con.execute("UPDATE videos SET tries=1 WHERE id=?", (r["id"],))
     con.execute("UPDATE videos SET status='error', eta=NULL, error=? WHERE status='processing' AND tries>=3",
                 ("Tayyorlash 3 marta yarmida uzildi. Ko‘pincha sababi server xotirasi yetmasligi: sifatlar sonini kamaytirib, qayta urining.",))
-    con.execute("UPDATE videos SET status='queued', progress=0, eta=NULL WHERE status='processing'")
+    con.execute("UPDATE videos SET status='queued', eta=NULL WHERE status='processing'")
+    sweep(con)
     for name in os.listdir(c.HLS):
         if name.endswith(".old.tmp") and not os.path.exists(os.path.join(c.HLS, name[:-8])):      # almashish lahzasida o'chib qolgan
             os.rename(os.path.join(c.HLS, name), os.path.join(c.HLS, name[:-8]))
