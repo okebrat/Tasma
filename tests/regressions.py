@@ -96,7 +96,11 @@ class RegressionTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    import app
-    import common as c
-    import stats
-    unittest.main(verbosity=2)
+    # app.py initializes storage at import time, before setUp runs.
+    with tempfile.TemporaryDirectory() as root:
+        for key in ("DATA", "RUN", "RUN_STATS"):
+            os.environ["TASMA_" + key] = str(Path(root) / key)
+        import app
+        import common as c
+        import stats
+        unittest.main(verbosity=2)
