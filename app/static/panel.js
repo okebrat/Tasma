@@ -611,7 +611,7 @@
   }
   function publicUrl(path) { return (S.server.video_https ? "https://" + S.server.video : location.origin) + path; }
   function frame(path) {
-    return '<iframe src="' + publicUrl(path) + '" style="width:100%;aspect-ratio:16/9;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
+    return '<iframe src="' + publicUrl(path) + '" style="display:block;width:100%;height:auto;aspect-ratio:16/9;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
   }
   function titleForm(val, save) {
     var i = el("input", { value: val, maxLength: 200, "aria-label": "Nomi" });

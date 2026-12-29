@@ -1,5 +1,9 @@
 # O'zgarishlar
 
+## 1.19.9
+
+- Saytga qo'yish kodi: shablonda iframe uchun balandlik belgilangan bo'lsa ham, player 16:9 bo'lib turadi, ikki yonida qora joy qolmaydi
+
 ## 1.19.8
 
 - Server qo'shishda kanal kengligi so'ralmaydi: server ulangach, tezligini boshqa server o'zi o'lchaydi. Eskidan yozilgan raqamlar hisobga olinmaydi. Kerak bo'lsa, server oynasida cheklov qo'ysa bo'ladi
