@@ -1,5 +1,14 @@
 # O'zgarishlar
 
+## 1.17.0
+
+- Qurilmadan yuklash sahifa yopilsa yoki yangilansa ham faylni qayta so'ramaydi: panel qayta ochilganda qolgan joyidan o'zi davom etadi. Buning uchun yuklanayotgan faylning vaqtinchalik nusxasi shu qurilma brauzerida turadi va yuklab bo'lingach o'chiriladi. Fayl 4 GB dan katta yoki qurilmada joy kam bo'lsa, avvalgidek faylni qayta ko'rsatish kerak
+- Uzoq uzilishdan keyin internet qaytsa yoki panelga qaytilsa, yuklash tugma bosilmasdan davom etadi. Ilgari bunday paytda navbat qotib qolishi mumkin edi
+- Sekin va uziladigan internetda ham oxiriga yetadi: bo'laklar hajmi tezlikka moslanadi, osilib qolgan so'rov 3 daqiqa kutilmaydi
+- Boshqa ilovaga o'tib qaytilganda ham yuklash tugaguncha telefon ekrani o'chmaydi
+- Bitta fayl panelning ikki oynasida birdaniga yuklanmaydi
+- Telefon tanlangan faylni o'chirib yuborgan bo'lsa, "internet uzildi" deb kutib turmaydi, faylni qayta tanlashni so'raydi
+
 ## 1.16.0
 
 - "Videolar" va "Seriallar"da qidiruv: nomi va fayl nomi bo'yicha. Kirill va lotin, "o‘" va "o", katta-kichik harf farq qilmaydi, so'zlar tartibi ham
