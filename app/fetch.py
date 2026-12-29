@@ -208,9 +208,9 @@ def attempt(con, row):
             learn_name(con, row, file_name(r.headers.get("Content-Disposition"), last))
         else:
             head = b""
-        room = shutil.disk_usage(c.DATA).free
+        room = shutil.disk_usage(c.DATA).free - c.pending(con, vid)[0]      # boshqa yuklashlarning qolgan qismi ham sig'ishi kerak
         if size and size - have + c.FREE_RESERVE > room:
-            raise Refused("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB." % (size / 1024 ** 3, room / 1024 ** 3))
+            raise Refused("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB." % (size / 1024 ** 3, max(0, room) / 1024 ** 3))
         began, mark, start = time.time(), 0.0, have
         with open(path, "r+b") as f:
             f.truncate(have)
@@ -258,9 +258,8 @@ def learn_name(con, row, name):
     now = con.execute("SELECT title FROM videos WHERE id=?", (row["id"],)).fetchone()
     title = c.title_from(name) if now and now["title"] == c.title_from(row["filename"]) else None
     con.execute("UPDATE videos SET filename=?, title=COALESCE(?,title) WHERE id=?", (name, title, row["id"]))
-    season, ep = c.guess_episode(name)
-    if ep is not None:
-        con.execute("UPDATE episodes SET episode=?, season=COALESCE(?,season) WHERE video_id=?", (ep, season, row["id"]))
+    for r in con.execute("SELECT series_id FROM episodes WHERE video_id=?", (row["id"],)).fetchall():
+        c.place(con, r["series_id"], row["id"], name, again=True)
 
 
 def run(threads=2):

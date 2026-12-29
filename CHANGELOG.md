@@ -1,5 +1,20 @@
 # O'zgarishlar
 
+## 1.19.10
+
+- Uzilgan yuklashni davom ettirishda faylning ichi ham solishtiriladi: hajmi bir xil boshqa fayl tanlansa, ikkisi aralashib ketmaydi. Telefon nomini almashtirgan o'sha fayl avvalgidek davom etadi
+- Oxirgi bo'lak kelgan lahzada server o'chsa, yuklash 100% da qotib qolmaydi. Oldin qotib qolganlari ham o'zi tayyorlashga o'tadi
+- Diskdagi joy oldindan hisoblanadi: boshqa yuklashlarning qolgani va tayyor nusxaga ketadigan joy bilan. Fayl sig'sa-yu, tayyorlashga yetmasa, yuklashdan oldin so'raladi
+- Tayyorlash paytida disk to'lsa, ish darhol to'xtaydi va sababi yoziladi. Ilgari bunda soatlab qayta kodlashga o'tib ketardi
+- Serialda bitta raqamga ikki qism tushib qolmaydi: raqami band bo'lsa, yangisi fasl oxiriga qo'yiladi va bu aytiladi
+- Tahrir rad etilsa, nomning o'zi o'zgarib qolmaydi: yo hammasi saqlanadi, yo hech narsa
+- Jami ko'rishlar 400 kundan keyin ham kamaymaydi, baza band bo'lgan daqiqadagi statistika ham yo'qolmaydi
+
+## 1.19.9
+
+- Playerda videoning sifati bitta bo'lsa ham ko'rinadi (masalan, 720p HD)
+- "Qayta o'lchash" tugmasi hamma serverda bir xil joyda: ro'yxatning o'zida, har birining ostida
+
 ## 1.19.8
 
 - Server qo'shishda kanal kengligi so'ralmaydi: server ulangach, tezligini boshqa server o'zi o'lchaydi. Eskidan yozilgan raqamlar hisobga olinmaydi. Kerak bo'lsa, server oynasida cheklov qo'ysa bo'ladi

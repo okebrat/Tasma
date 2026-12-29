@@ -26,7 +26,7 @@
           clearTimeout(watch);
           if (r.status < 500) link.alive = Date.now();
           if (r.status === 401) { location.reload(); throw new Error("Panelga qaytadan kiring."); }
-          if (!r.ok) throw Object.assign(new Error(d.error || "Server javob bermadi (" + r.status + ")."), { code: r.status });
+          if (!r.ok) throw Object.assign(new Error(d.error || "Server javob bermadi (" + r.status + ")."), { code: r.status, tight: !!d.tight });
           return d;
         });
       }, function () { clearTimeout(watch); throw new Error("Server bilan aloqa yo‘q. Internetni tekshiring."); });
@@ -110,8 +110,9 @@
       catch (e) {
         if (e.lost || e.other) {                               // fayl endi o'qilmaydi yoki boshqa oynada yuklanyapti: yozuv serverdagi holatiga qaytadi
           ups = ups.filter(function (x) { return x !== u; });
-          if (e.lost) dropFile(u.id);
-          if (!u.auto) toast(e.message);
+          if (e.lost || e.differs) dropFile(u.id);
+          if (e.differs && !u.auto) { if (confirm(e.message + " Boshidan yuklansinmi?")) addFiles([u.file], null, u.replace || u.id); }
+          else if (!u.auto) toast(e.message);
         } else if (!u.gone) { u.state = "fail"; u.error = e.message; u.net = !e.code; if (e.code === 404) u.id = u.resume = undefined; }      // serverdan o'chirilgan: keyingisi boshidan
       }
       redraw();
@@ -133,8 +134,21 @@
   addEventListener("offline", function () { unlinked({}); later(); ups.forEach(function (u) { if (u.state === "send" && u.x) u.x.abort(); }); });
   document.addEventListener("visibilitychange", comeback);
   async function send(u) {
-    var r = await api("POST", "/api/videos", { filename: u.file.name, size: u.file.size, series_id: u.series, replace: u.replace, resume: u.resume });
+    var ask = { filename: u.file.name, size: u.file.size, series_id: u.series, replace: u.replace, resume: u.resume, compare: true };
+    function begin() {
+      return api("POST", "/api/videos", ask).catch(function (e) {
+        if (!e.tight || ask.anyway) throw e;                   // faylning o'zi sig'adi, tayyorlashga joy yetmasligi mumkin
+        if (!confirm(e.message + " Baribir yuklansinmi?")) throw Object.assign(new Error("Yuklanmadi: diskda joy kam."), { other: true });
+        ask.anyway = true; return begin();
+      });
+    }
+    var r = await begin();
+    if (r.samples && r.samples.length && !await alike(u.file, r.samples)) {
+      if (u.resume) throw Object.assign(new Error("“" + u.file.name + "” boshqa fayl: hajmi bir xil, lekin ichi yarmida qolgan yuklashnikiga mos kelmadi."), { differs: true, other: true });
+      ask.fresh = true; r = await begin();                     // nomi va hajmi tasodifan bir xil: alohida yangi yuklash
+    }
     var at = r.received;
+    if (r.note) toast(r.note);
     if (u.gone) throw new Error("To‘xtatildi");
     u.id = r.id;
     // Bitta faylni ikki oyna birdaniga yuklamasin
@@ -143,6 +157,16 @@
       if (!own) throw Object.assign(new Error("Bu fayl panelning boshqa oynasida yuklanyapti."), { other: true });
       return pour(u, at);
     });
+  }
+  // Serverdagi yarim faylning bir necha joyidan olingan namunalar shu fayldagi bilan bir xilmi
+  async function alike(file, samples) {
+    for (var i = 0; i < samples.length; i++) {
+      var want = atob(samples[i][1]), have;
+      try { have = new Uint8Array(await file.slice(samples[i][0], samples[i][0] + want.length).arrayBuffer()); } catch (e) { throw lostFile(); }
+      if (have.length !== want.length) return false;
+      for (var k = 0; k < want.length; k++) if (have[k] !== want.charCodeAt(k)) return false;
+    }
+    return true;
   }
   async function pour(u, at) {
     var tries = 0;
@@ -637,7 +661,7 @@
       up ? null : codeBox("Saytga qo‘yish kodi", frame("/v/" + id), (play ? "" : "Kodni hozirdan qo‘yishingiz mumkin: video tayyor bo‘lgach, o‘zi ochiladi. ") + (embedHint() || "")),
       el("section", {}, el("h2", {}, "Nomi"), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
       home || !S.series.length ? null : el("section", {}, el("h2", {}, "Serialga qo‘shish"), el("div", { className: "inline" }, add, btn("Qo‘shish", function () {
-        act(api("POST", "/api/series/" + add.value + "/add", { videos: [id] }), "Serialga qo‘shildi").then(function () { openSeries(add.value); }).catch(quiet); }))),
+        act(api("POST", "/api/series/" + add.value + "/add", { videos: [id] }), "Serialga qo‘shildi").then(function (r) { if (r.note) toast(r.note); openSeries(add.value); }).catch(quiet); }))),
       v.poster ? coverEditor(v) : null,
       play ? frameEditor(v) : null,
       levelEditor(v.swap || v),
@@ -1142,7 +1166,7 @@
       return { text: v.title + " " + v.filename, node: el("label", { className: "pick" }, el("input", { type: "checkbox", on: { change: function () { picked[v.id] = this.checked; } } }), el("span", {}, v.title)) };
     });
     show("Yuklangan videolar", [free.length ? el("section", {}, sifter(rows, true), rows.map(function (r) { return r.node; }), el("div", { className: "btns" }, btn("Serialga qo‘shish", function () {
-      act(api("POST", "/api/series/" + sid + "/add", { videos: free.map(function (v) { return v.id; }).filter(function (x) { return picked[x]; }) }), "Qo‘shildi").then(function () { openSeries(sid); }).catch(quiet);
+      act(api("POST", "/api/series/" + sid + "/add", { videos: free.map(function (v) { return v.id; }).filter(function (x) { return picked[x]; }) }), "Qo‘shildi").then(function (r) { if (r.note) toast(r.note); openSeries(sid); }).catch(quiet);
     }, "main"), btn("Orqaga", function () { openSeries(sid); }))) : el("section", {}, el("p", {}, "Serialga qo‘shilmagan video yo‘q."), el("div", { className: "btns" }, btn("Orqaga", function () { openSeries(sid); })))]);
   }
 
@@ -1480,20 +1504,21 @@
     var m = N.main, live = m.live || { viewers: 0, bps: 0 }, d = S.disk;
     box.replaceChildren.apply(box, N.nodes.map(function (n) {
       var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
-      return el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
+      return el("div", { className: "nodebox" }, el("button", { type: "button", className: "node", on: { click: function () { openNode(n.id); } } }, el("b", {}, n.name),
         el("span", { className: "state " + st[0] }, st[1]),
         n.state === "new" ? null : el("span", { className: "gauges" }, channel(L, n),
           gauge("Disk", n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)),
         n.online ? limitNote(n, true) : null,
         n.state === "new" ? null : el("span", { className: "small mute wide" }, L.viewers + " tomoshabin, " + n.ready + " ta doimiy nusxa" +
-          (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti (ustiga bosing)" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : "")));
+          (n.coming ? ", yana " + n.coming + " tasi ko‘chirilyapti (ustiga bosing)" : "") + (n.failed ? ", " + n.failed + " tasida xato: " + n.error : ""))),
+        n.online ? measureLine(n, n.id, "Panel serveri") : null);
     }).concat(el("div", { className: "node" }, el("b", {}, "Panel serveri"),
       el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? "Ishlayapti" : m.role === "none" ? "Faqat boshqaruv va tayyorlash" : N.copies < 0 ? "Fayllar shu yerda, uzatishda zaxira" : "Zaxirada"),
       el("span", { className: "gauges" }, channel(live, m),
         gauge("Disk", 1 - d.free / d.total, diskText(d)), loadGauges(m.load)), limitNote(m, N.nodes.some(function (n) { return n.online && n.state === "active"; })),
-      m.alone || m.role === "none" ? null : measureLine(m, "main", "Boshqa server"),
       m.load && m.load.cpu > 85 && S.videos.some(function (v) { return v.status === "processing"; }) ? el("span", { className: "small mute wide" }, "Video tayyorlanyapti, shuning uchun CPU band. Bu odatiy hol, ko‘rishga deyarli ta’sir qilmaydi.") : null,
-      el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"))));
+      el("span", { className: "small mute wide" }, live.viewers + " tomoshabin, " + m.videos + " ta video"),
+      m.alone || m.role === "none" ? null : measureLine(m, "main", "Boshqa server"))));
   }
   function addNode() {
     if (!N || !N.ready) return N ? toast("Avval “Domenlar” bo‘limida panel domenini ulang.") : loadNodes().then(addNode);

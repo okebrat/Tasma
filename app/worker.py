@@ -34,6 +34,10 @@ class Bad(Exception):
     """Foydalanuvchiga ko'rsatiladigan xato."""
 
 
+class Full(Bad):
+    """Diskda joy tugadi: boshqa usulda urinishning foydasi yo'q."""
+
+
 class Killed(Bad):
     """ffmpeg tizim tomonidan majburan to'xtatildi (odatda xotira yetmaydi)."""
 
@@ -560,13 +564,14 @@ def run_ffmpeg(cmd, duration, on_progress):
             p.kill()
             p.wait()
             raise
+        p.stdout.close()
         code = p.wait()
         err.seek(0, 2)
         err.seek(max(0, err.tell() - 3000))
         tail = err.read().decode("utf-8", "replace").strip()
     if code:
         if "No space left" in tail:
-            raise Bad("Diskda joy tugadi. Keraksiz videolarni o‘chirib, qayta urinib ko‘ring.")
+            raise Full(NO_ROOM)
         if code in (-9, 137):
             raise Killed("Serverda operativ xotira yetmadi. Sozlamalarda sifatlar sonini kamaytiring yoki kuchliroq server oling.")
         raise Bad("Konvertatsiya to‘xtadi: " + (tail.splitlines()[-1][:300] if tail else "kod %s" % code))
@@ -643,18 +648,34 @@ def fresh(folder):
     os.makedirs(folder)
 
 
+NO_ROOM = "Diskda joy tugadi. Keraksiz videolarni o‘chirib, qayta urinib ko‘ring."
+LAST_ROOM = 300 << 20    # shundan kam qolsa, baza ham yozolmay qolishi mumkin: ish to'xtaydi
+
+
+def room_for(need):
+    """Tayyor nusxa taxminan asl fayldek joy oladi. Sig'maydigan ish boshlanmaydi: yarmida to'xtaguncha diskni to'ldirib qo'yardi."""
+    free = shutil.disk_usage(c.HLS).free
+    if need * 0.95 + LAST_ROOM > free:
+        raise Full("Diskda joy yetmaydi: tayyorlashga taxminan %.1f GB kerak, %.1f GB bo‘sh. Joy bo‘shatib, qayta urinib ko‘ring." % (need / 1024 ** 3, free / 1024 ** 3))
+
+
 def copy_top(src, out, info, levels, audio, on_progress=lambda p: None):
     """Asl sifatni qayta kodlamasdan bo'laklaydi, ovozlarni ham tayyorlaydi. Bunday qilib bo'lmasa, False."""
     info["why"] = why_not(src, info, levels)
     if info["why"]:
         print("Qayta kodlanadi:", info["why"], flush=True)
         return False
+    room_for(os.path.getsize(src) if os.path.isfile(src) else 0)
     try:
         run_ffmpeg(build_cmd(src, out, info, levels[:1], audio, "", copy=True), info["duration"], on_progress)
         if not healthy(os.path.join(out, "v%d" % levels[0]["q"]), info["duration"]):
             info["why"] = "Faylning ayrim joylari buzuq, shundayligicha uzatib bo‘lmadi."
             return False
+    except Full:                                      # disk to'lgan: qayta kodlash ham soatlab ishlab, shu yerga kelib to'xtardi
+        raise
     except (Bad, OSError) as e:
+        if isinstance(e, OSError) and e.errno == 28:
+            raise Full(NO_ROOM)
         print("Qayta kodlamasdan bo'lmadi:", e, flush=True)
         info["why"] = "Faylni shundayligicha bo‘laklab bo‘lmadi."
         return False
@@ -1367,6 +1388,8 @@ def process(con, row):
         now = time.time()
         if now - last[0] < 2:
             return
+        if shutil.disk_usage(c.HLS).free < LAST_ROOM:
+            raise Full(NO_ROOM)
         # Davom ettirilgan ishda tezlik shu urinishning o'zidan hisoblanadi
         if p > 0 and not first:
             first.extend((now, p) if p > 0.01 else (started, 0))
@@ -1409,8 +1432,7 @@ def process(con, row):
     except Bad as e:
         fail(con, vid, tmp, str(e))
     except OSError as e:
-        fail(con, vid, tmp, "Diskda joy tugadi. Keraksiz videolarni o‘chirib, qayta urinib ko‘ring."
-             if e.errno == 28 else "Server xatosi: %s" % e)
+        fail(con, vid, tmp, NO_ROOM if e.errno == 28 else "Server xatosi: %s" % e)
     except Exception as e:  # bitta video xatosi navbatni to'xtatmasin
         fail(con, vid, tmp, "Kutilmagan xato: %r" % e)
 

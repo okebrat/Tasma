@@ -1,4 +1,5 @@
 """Veb qism: boshqaruv paneli API, player sahifalari, domen tekshiruvi."""
+import base64
 import json
 import ipaddress
 import os
@@ -239,13 +240,34 @@ def drop_source(vid):
         pass
 
 
+def forget_stats(key):
+    for table in ("stats_video", "stats_past"):
+        g.db.execute("DELETE FROM %s WHERE vid=?" % table, (key,))
+
+
 def remove_video(vid):
     g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
-    g.db.execute("DELETE FROM stats_video WHERE vid=?", (vid,))
+    forget_stats(vid)
     shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
     shutil.rmtree(os.path.join(c.HLS, vid + ".part"), ignore_errors=True)
     shutil.rmtree(c.meta_path(vid), ignore_errors=True)
     drop_source(vid)
+
+
+def samples(vid, received):
+    """Serverga kelgan qismning bir necha joyidan namuna: [[o'rni, base64], ...]. Brauzer davom ettirishdan oldin o'z fayli bilan solishtiradi."""
+    out, n = [], min(2048, received)
+    with open(c.source_path(vid), "rb") as f:
+        for at in sorted({(received - n) * k // 7 for k in range(8)}):
+            f.seek(at)
+            out.append([at, base64.b64encode(f.read(n)).decode()])
+    return out
+
+
+def upload_reply(row, d, note=None):
+    """Davom ettirilayotgan yuklashda brauzer (compare) namunalarni ham oladi: hajmi bir xil boshqa fayl aralashib ketmasin."""
+    c.unstick(g.db)                                           # hammasi kelib bo'lgan-u, navbatga turmagan bo'lsa
+    return jsonify(id=row["id"], received=row["received"], note=note, samples=samples(row["id"], row["received"]) if d.get("compare") and row["received"] and row["status"] == "uploading" else [])
 
 
 @app.route("/api/videos", methods=["POST"])
@@ -268,14 +290,21 @@ def upload_start():
         row = g.db.execute("SELECT * FROM videos WHERE id=? AND size=?", (str(d["resume"]), size)).fetchone()
         if not row or row["status"] not in ("uploading", "queued") or row["replaces"] != (old["id"] if old else ""):
             return bad("Bu yuklash endi yo‘q. Faylni boshidan yuklang.", 404)
-        return jsonify(id=row["id"], received=row["received"])
-    row = g.db.execute("SELECT * FROM videos WHERE status='uploading' AND filename=? AND size=? AND replaces=? "
-                       "ORDER BY created DESC LIMIT 1", (name, size, old["id"] if old else "")).fetchone()
+        if row["received"] and row["filename"] != name and not d.get("compare"):      # mazmunini solishtirmaydigan eski sahifa
+            return bad("Bu boshqa faylga o‘xshaydi: nomi mos emas. Panel sahifasini yangilab, qayta urinib ko‘ring.", 409)
+        return upload_reply(row, d)
+    row = None if d.get("fresh") else g.db.execute(
+        "SELECT * FROM videos WHERE status='uploading' AND filename=? AND size=? AND replaces=? ORDER BY created DESC LIMIT 1",
+        (name, size, old["id"] if old else "")).fetchone()
     if not row:
-        free = shutil.disk_usage(c.DATA).free
-        if size + c.FREE_RESERVE > free:
-            return bad("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB."
-                       % (size / 1024 ** 3, free / 1024 ** 3), 507)
+        free, gb = shutil.disk_usage(c.DATA).free, 1024 ** 3
+        rest, make = c.pending(g.db)
+        if size + rest + c.FREE_RESERVE > free:
+            return bad("Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB%s." % (
+                size / gb, free / gb, ", shundan %.1f GB yarmida turgan yuklashlarga kerak" % (rest / gb) if rest > 0.05 * gb else ""), 507)
+        if size * 2 + rest + make + c.FREE_RESERVE > free and not d.get("anyway"):      # fayl sig'adi, tayyor nusxasi esa yo'q
+            return jsonify(error="Fayl sig‘adi, lekin uni tayyorlashga joy yetmasligi mumkin: jami %.1f GB kerak, diskda %.1f GB bo‘sh." % (
+                (size * 2 + rest + make + c.FREE_RESERVE) / gb, free / gb), tight=True), 507
         vid = c.new_id()
         g.db.execute("INSERT INTO videos(id,title,filename,size,status,created) VALUES(?,?,?,?, 'uploading', ?)",
                      (vid, c.title_from(name), name, size, time.time()))
@@ -283,9 +312,8 @@ def upload_start():
         row = video_row(vid)
         if old:
             swap_begin(old, vid)
-    if d.get("series_id") and not old:
-        attach(str(d["series_id"]), row["id"], name)
-    return jsonify(id=row["id"], received=row["received"])
+    note = attach(str(d["series_id"]), row["id"], name) if d.get("series_id") and not old else None
+    return upload_reply(row, d, note)
 
 
 @app.route("/api/videos/fetch", methods=["POST"])
@@ -341,9 +369,12 @@ def upload_chunk(vid):
     if got != length:
         return bad("Bo‘lak to‘liq kelmadi.")
     done = offset + got
-    g.db.execute("UPDATE videos SET received=? WHERE id=? AND received=? AND status='uploading'", (done, vid, offset))
-    if done == row["size"]:
-        g.db.execute("UPDATE videos SET status='queued', queued=? WHERE id=? AND status='uploading'", (time.time(), vid))
+    # Oxirgi bo'lakda hajmi va holati bitta yozuvda o'zgaradi: orada server o'chsa, yuklash 100% da qotib qolmaydi
+    full = done == row["size"]
+    if not g.db.execute("UPDATE videos SET received=?, status=?, queued=? WHERE id=? AND received=? AND status='uploading'",
+                        (done, "queued" if full else "uploading", time.time() if full else row["queued"], vid, offset)).rowcount:
+        now = video_row(vid)
+        return jsonify(error="offset", received=now["received"]), 409
     return jsonify(received=done)
 
 
@@ -388,24 +419,22 @@ def choose_levels(row, q, keep=None):
 @app.route("/api/videos/<vid>", methods=["PATCH"])
 @admin_api
 def video_edit(vid):
-    row, d = video_row(vid), body()
+    row, d, simple = video_row(vid), body(), {}              # simple: hammasi to'g'ri chiqqandan keyin, oxirida yoziladi
     if "title" in d:
-        title = str(d["title"]).strip()[:200]
-        if not title:
+        simple["title"] = str(d["title"]).strip()[:200]
+        if not simple["title"]:
             return bad("Nom bo‘sh bo‘lmasin.")
-        g.db.execute("UPDATE videos SET title=? WHERE id=?", (title, vid))
     if "geo" in d:
         try:
-            rule = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
+            simple["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
         except ValueError as e:
             return bad(str(e))
-        g.db.execute("UPDATE videos SET geo=? WHERE id=?", (rule, vid))
     if "qualities" in d:
         error = choose_levels(row, d["qualities"], d.get("hevc"))
         if error:
             return bad(error)
     if "whole" in d:
-        g.db.execute("UPDATE videos SET whole=? WHERE id=?", (int(bool(d["whole"])), vid))
+        simple["whole"] = int(bool(d["whole"]))
     if "subs" in d:
         error = edit_subs(row, d["subs"])
         if error:
@@ -441,6 +470,8 @@ def video_edit(vid):
             a["default"] = a is first
         c.write_master(os.path.join(c.HLS, vid), json.loads(row["levels"]), new, row["hevc"])
         g.db.execute("UPDATE videos SET audio=? WHERE id=?", (json.dumps(new, ensure_ascii=False), vid))
+    for column, value in simple.items():
+        g.db.execute("UPDATE videos SET %s=? WHERE id=?" % column, (value, vid))
     return jsonify(video_json(video_row(vid)))
 
 
@@ -810,15 +841,9 @@ def import_folder():
 # ---- seriallar --------------------------------------------------------------
 
 def attach(sid, vid, name):
-    if not g.db.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
-        return
-    season, ep = c.guess_episode(name)
-    if season is None:
-        season = g.db.execute("SELECT COALESCE(MAX(season),1) FROM episodes WHERE series_id=?", (sid,)).fetchone()[0]
-    if ep is None:
-        ep = g.db.execute("SELECT COALESCE(MAX(episode),0)+1 FROM episodes WHERE series_id=? AND season=?",
-                          (sid, season)).fetchone()[0]
-    g.db.execute("INSERT OR IGNORE INTO episodes(series_id,video_id,season,episode) VALUES(?,?,?,?)", (sid, vid, season, ep))
+    """Serialga qo'shadi. Raqami band bo'lsa, nima qilingani haqida matn qaytadi."""
+    if g.db.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
+        return c.place(g.db, sid, vid, name)
 
 
 def series_row(sid):
@@ -845,15 +870,14 @@ def series_edit(sid):
     series_row(sid)
     if request.method == "DELETE":  # videolarning o'zi qoladi
         g.db.execute("DELETE FROM series WHERE id=?", (sid,))
-        g.db.execute("DELETE FROM stats_video WHERE vid=?", ("s:" + sid,))
+        forget_stats("s:" + sid)
         shutil.rmtree(os.path.join(c.HLS, sid), ignore_errors=True)
         return jsonify(ok=True)
-    d = body()
+    d, title = body(), None
     if "title" in d:
         title = str(d["title"]).strip()[:200]
         if not title:
             return bad("Serial nomini yozing.")
-        g.db.execute("UPDATE series SET title=? WHERE id=?", (title, sid))
     if "episodes" in d:
         rows, seen = [], set()
         try:
@@ -875,6 +899,8 @@ def series_edit(sid):
         except sqlite3.IntegrityError:
             g.db.execute("ROLLBACK")
             return bad("Tanlangan videolardan biri o‘chirilgan yoki takrorlangan. Sahifani yangilang.")
+    if title:                                                  # qismlar rad etilsa, nom ham o'zgarmaydi
+        g.db.execute("UPDATE series SET title=? WHERE id=?", (title, sid))
     return jsonify(ok=True)
 
 
@@ -882,11 +908,12 @@ def series_edit(sid):
 @admin_api
 def series_add(sid):
     series_row(sid)
+    notes = []
     for vid in body().get("videos") or []:
         r = g.db.execute("SELECT * FROM videos WHERE id=?", (str(vid),)).fetchone()
         if r:
-            attach(sid, r["id"], r["filename"])
-    return jsonify(ok=True)
+            notes.append(attach(sid, r["id"], r["filename"]))
+    return jsonify(ok=True, note=" ".join(filter(None, notes)))
 
 
 # ---- domenlar va sozlamalar -------------------------------------------------
@@ -1262,7 +1289,8 @@ def stats():
     day = {r["vid"]: [r["b"], r["p"], r["n"]] for r in g.db.execute(
         "SELECT vid, SUM(bytes) b, MAX(viewers) p, SUM(views) n FROM stats_video WHERE t>? GROUP BY vid",
         (time.time() - 86400,))}
-    views = {r[0]: r[1] for r in g.db.execute("SELECT vid, SUM(views) FROM stats_video GROUP BY vid")}
+    views = {r[0]: r[1] for r in g.db.execute("SELECT vid, SUM(n) FROM (SELECT vid, SUM(views) n FROM stats_video GROUP BY vid "
+                                              "UNION ALL SELECT vid, views FROM stats_past) GROUP BY vid")}
     st, ns = c.get_settings(g.db), g.db.execute("SELECT * FROM nodes WHERE state='active'").fetchall()
     live = live_stats()
     see = cluster.picture(g.db, time.time(), ns)

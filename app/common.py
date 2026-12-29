@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS checks(node TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS login_fails(ip TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS stats_total(
   t INTEGER PRIMARY KEY, bytes INTEGER NOT NULL, viewers INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stats_past(vid TEXT PRIMARY KEY, bytes INTEGER NOT NULL, views INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stats_video(
   vid TEXT NOT NULL, t INTEGER NOT NULL, bytes INTEGER NOT NULL,
   viewers INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(vid, t)) WITHOUT ROWID;
@@ -90,6 +91,7 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("videos", "frame", "TEXT NOT NULL DEFAULT ''"),        # fayldagi qora hoshiyasiz tasvir: [x, y, eni, bo'yi] ulushlarda, [] = hoshiya yo'q
            ("videos", "whole", "INTEGER NOT NULL DEFAULT 0"),      # 1 = hoshiya kesilmasin, kadr butun ko'rsatilsin
            ("videos", "hold", "INTEGER NOT NULL DEFAULT 0"),       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
+           ("episodes", "auto", "INTEGER NOT NULL DEFAULT 0"),     # 1 = raqamini dastur o'zi bergan (fayl nomida yo'q yoki band edi)
            ("nodes", "cap", "INTEGER NOT NULL DEFAULT 0")]         # admin qo'ygan cheklov (Mbit/s), 0 = o'lchangan tezlikkacha. capacity: 1.19.7 gacha qo'lda yozilgan taxmin
 
 DEFAULTS = {
@@ -136,7 +138,23 @@ def init():
             except sqlite3.OperationalError as e:      # boshqa xizmat shu zahoti qo'shib ulgurgan
                 if "duplicate" not in str(e):
                     raise
+    unstick(con)
     con.close()
+
+
+def unstick(con):
+    """To'liq kelgan, lekin navbatga turmay qolgan yuklash (1.19.9 gacha aynan shu lahzada server o'chsa, shunday bo'lardi)."""
+    con.execute("UPDATE videos SET status='queued', queued=? WHERE status='uploading' AND size>0 AND received>=size", (time.time(),))
+
+
+def pending(con, but=""):
+    """(hali kelmagan qismlar, tayyorlashga ketadigan joy): ochiq turgan ishlarga kerak bo'ladigan baytlar.
+
+    Tayyor nusxa taxminan asl fayldek joy oladi, asl fayl esa ish tugagandan keyingina o'chadi.
+    """
+    rows = con.execute("SELECT status, size, received, progress FROM videos WHERE status IN ('uploading','fetching','queued','processing') AND id<>?", (but,)).fetchall()
+    return (sum(max(0, r["size"] - r["received"]) for r in rows if r["status"] in ("uploading", "fetching")),
+            int(sum(r["size"] * (1 - (r["progress"] or 0) if r["status"] == "processing" else 1) for r in rows)))
 
 
 def get_settings(con):
@@ -196,6 +214,36 @@ def guess_episode(name):
         nums = re.findall(r"\d{1,4}", t)
         return season, int(nums[-1]) if nums else None
     return season, int(m.group(1))
+
+
+def place(con, sid, vid, name, again=False):
+    """Videoni serialga fayl nomidagi raqam bilan qo'shadi. Bitta raqamda ikki qism turmaydi.
+
+    Raqam band bo'lsa, yangisi fasl oxiriga qo'yiladi va shu haqda matn qaytadi. O'rnini dastur o'zi bergan qism egallab
+    turgan bo'lsa, u yon beradi: fayllar aralash tartibda kelganda ham nomida raqami borlari o'z o'rniga tushadi.
+    again – fayl nomi keyin ma'lum bo'ldi, raqami yangilanadi.
+    """
+    season, ep = guess_episode(name)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        here = con.execute("SELECT * FROM episodes WHERE series_id=? AND video_id=?", (sid, vid)).fetchone()
+        if here and not (again and ep is not None):
+            return None
+        if season is None:
+            season = here["season"] if here else con.execute("SELECT COALESCE(MAX(season),1) FROM episodes WHERE series_id=?", (sid,)).fetchone()[0]
+        end = con.execute("SELECT COALESCE(MAX(episode),0)+1 FROM episodes WHERE series_id=? AND season=? AND video_id<>?", (sid, season, vid)).fetchone()[0]
+        there = con.execute("SELECT * FROM episodes WHERE series_id=? AND season=? AND episode=? AND video_id<>?", (sid, season, ep, vid)).fetchone()
+        note, auto = None, ep is None or bool(there and not there["auto"])
+        if there and there["auto"]:
+            con.execute("UPDATE episodes SET episode=? WHERE series_id=? AND video_id=?", (end, sid, there["video_id"]))
+        elif there:
+            note = "%d-fasl %d-qism allaqachon bor. “%s” %d-qism qilib qo‘shildi, raqamini serial oynasida o‘zgartirsa bo‘ladi." % (season, ep, title_from(name), end)
+        con.execute("INSERT INTO episodes(series_id,video_id,season,episode,auto) VALUES(?,?,?,?,?) "
+                    "ON CONFLICT(series_id,video_id) DO UPDATE SET season=excluded.season, episode=excluded.episode, auto=excluded.auto",
+                    (sid, vid, season, end if auto else ep, int(auto)))
+        return note
+    finally:
+        con.execute("COMMIT")
 
 
 # ---- imzolangan havolalar ---------------------------------------------------

@@ -7,6 +7,15 @@ permissions:
 env:
   D: video.tasma.test
 jobs:
+  tez:
+    name: Tez sinovlar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
+      - name: Yuklash, serial, statistika va tayyorlash
+        run: python3 tests/regressions.py
   ornatish:
     name: Ubuntu ${{ matrix.os }}
     runs-on: ubuntu-24.04
