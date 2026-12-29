@@ -332,6 +332,17 @@ def main():
         check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(asked), (api("GET", "/api/nodes")["store"], asked))
         e, fe = viewer()
         check("video node keshidan ochiladi, paneldan emas", wait(lambda: fe.evaluate(TIME) > 2, 40) and hosts(e) <= set(NAMES.values()), hosts(e))
+        # node'lar uzildi: panel serveri zaxira bo'lib oladi, ular qaytgach tomoshabin ham qaytadi
+        [sh(k, "systemctl stop nginx tasma-node") for k in NAMES]
+        fe.evaluate("() => { const v = document.querySelector('video'); v.currentTime = v.duration > 200 ? 90 : v.currentTime }")
+        last = lambda: fe.evaluate("""() => { const x = performance.getEntriesByType('resource').filter(e => /\\.ts/.test(e.name)); return x.length ? new URL(x[x.length - 1].name).host : '' }""")
+        check("node’lar uzildi: zaxiradagi panel serveri ko‘rsatyapti", wait(lambda: last() not in NAMES.values() and last(), 90), last())
+        [sh(k, "systemctl start nginx tasma-node") for k in NAMES]
+        wait(lambda: all(node(k)["online"] for k in NAMES), 60)
+        was = fe.evaluate(TIME)
+        fe.evaluate("() => { const n = Date.now; Date.now = () => n() + 400000 }")
+        check("node’lar qaytdi: tomoshabin ham paneldan node’ga qaytdi", wait(lambda: last() in NAMES.values(), 90), (last(), fe.evaluate(TIME), was))
+        check("player xatosiz", not e.errs, e.errs)
         e.context.close()
         both = page.evaluate("""async () => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
             body: JSON.stringify({copies: -1, main_role: 'none'})})).status""")

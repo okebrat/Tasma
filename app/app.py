@@ -1660,6 +1660,7 @@ def play(kind, ident, vid):
         poster = c.series_poster(g.db.execute("SELECT * FROM series WHERE id=?", (ident,)).fetchone(), hours, who) or poster
     resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc,
                    node=server["id"] if server else "main", more=more,
+                   spare=not server and more > 0 and c.get_settings(g.db)["main_role"] != "stream",      # zaxiradagi panel serveri: asosiysi tiklangach player qaytadi
                    poster=poster, audio=audio, subs=play_subs(r), frame=None if r["whole"] else json.loads(r["frame"] or "[]") or None, skips={k: [s["a"], s["b"]] for k, s in json.loads(r["skips"]).items() if s.get("b")}, partial=r["partial"] == 1, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
