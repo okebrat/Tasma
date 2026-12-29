@@ -1,5 +1,10 @@
 # O'zgarishlar
 
+## 1.21.3
+
+- "Yon oyna": qismlar doim faqat raqam bilan, bitta qatorda. Ko'p bo'lsa, yonga suriladi, hozirgisi o'rtada turadi
+- "Lenta" va "Tepada tanlov": serialda fasl bitta bo'lsa ham uning yozuvi ko'rinadi
+
 ## 1.21.2
 
 - iPhone'da sayt ichidagi player pastida ortiqcha bo'sh joy qolmaydi, "Lenta"da qismlar qatori o'rtadagi tugmalar ustiga chiqmaydi va butun qismdan boshlanadi

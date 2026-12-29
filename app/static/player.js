@@ -616,23 +616,36 @@
   // ---- ko'rinishlar: tugmalar hammasida bitta, faqat joylashuvi va qism tanlash usuli har xil ------
   function skin(name) { return box.classList.contains("skin-" + name); }
   function seasons() { var all = []; CFG.items.forEach(function (x) { if (all.indexOf(x.season) < 0) all.push(x.season); }); return all; }
+  var tiles = null;
+  function middle() {                                        // hozirgi qism qatorning o'rtasida tursin
+    var on = tiles && tiles.querySelector("[aria-current=true]"), W = tiles ? tiles.clientWidth : 0, n = tiles ? tiles.childNodes.length : 0;
+    // Hammasi sig'sa, qatorga teng yoyiladi. Sig'masa, chetdagisi yarim ko'rinadi: davomi borligi bilinib turadi
+    if (W) tiles.style.setProperty("--tile", (n * 42 <= W ? Math.min(64, (W - 4 * (n - 1)) / n) : W / (Math.floor(W / 48 - 0.5) + 0.5) - 4) + "px");
+    if (on) tiles.scrollLeft = on.offsetLeft - (tiles.clientWidth - on.offsetWidth) / 2;
+  }
+  function sideways(s) {                                     // sichqoncha g'ildiragi ham yonga suradi, chetiga yetsa, ro'yxatning o'zi suriladi
+    s.addEventListener("wheel", function (e) {
+      var to = Math.max(0, Math.min(s.scrollWidth - s.clientWidth, s.scrollLeft + e.deltaY));
+      if (!e.deltaX && Math.abs(to - s.scrollLeft) >= 1) { s.scrollLeft = to; e.preventDefault(); }
+    }, { passive: false });
+  }
   function drawTiles(all) {                                  // "Yon oyna": fasllar ustma-ust, ochilganida qismlar raqam bilan
     $("seasons").appendChild(make("b", "Qismlar")); $("items").textContent = "";
     all.forEach(function (s) {
       var li = document.createElement("li"), open_ = s === season, b = make("button", s + "-fasl", "fold", function () { season = open_ ? -1 : s; drawList(); });
       b.setAttribute("aria-expanded", String(open_)); li.appendChild(b);
       if (open_) {
-        var named = CFG.items.some(function (x) { return x.season === s && x.title; }), grid = document.createElement("div"); grid.className = named ? "" : "tiles";      // nomi bor qismlar raqam emas, qator bo'ladi
+        var grid = document.createElement("div"); grid.className = "tiles";      // bitta qator, sig'magani yonga suriladi
         CFG.items.forEach(function (x, i) {
           if (x.season !== s) return;
-          if (named) return grid.appendChild(row(x, i));
           var t = make("button", x.episode, "", function () { $("list").hidden = true; jump(i); });
           t.title = epName(x) + (x.title ? " – " + x.title : ""); t.setAttribute("aria-label", t.title); t.setAttribute("aria-current", String(i === cur)); grid.appendChild(t);
         });
-        li.appendChild(grid);
+        li.appendChild(grid); sideways(grid); tiles = grid;
       }
       $("items").appendChild(li);
     });
+    middle();
   }
   var lane = null;                                           // "Lenta": qaysi fasl ko'rinib turibdi, 0 – fasllar ro'yxati
   function drawStrip() {
@@ -645,7 +658,8 @@
       var b = make("button", n + "-fasl", "", function () { lane = n; drawStrip(); }); b.setAttribute("aria-current", String(n === CFG.items[cur].season)); s.appendChild(b);
     });
     else {
-      if (all.length > 1) s.appendChild(make("button", lane + "-fasl", "back", function () { lane = 0; drawStrip(); })).setAttribute("aria-label", "Boshqa fasl tanlash");
+      var name = s.appendChild(make("button", lane + "-fasl", "back", function () { lane = 0; drawStrip(); }));
+      if (all.length > 1) name.setAttribute("aria-label", lane + "-fasl. Boshqa fasl tanlash"); else name.disabled = true;      // fasl bitta: yozuvi turadi, tanlash yo'q
       CFG.items.forEach(function (x, i) {
         if (x.season !== lane) return;
         var b = make("button", x.episode + "-qism", "", function () { jump(i); }); b.title = x.title || "";
@@ -659,12 +673,12 @@
     s.querySelectorAll("button:not(.back)").forEach(function (b) { if (b.offsetLeft - left <= want) to = b.offsetLeft - left; });
     s.scrollLeft = Math.max(0, to);
   }
-  $("strip").addEventListener("wheel", function (e) { if (!e.deltaX && this.scrollWidth > this.clientWidth) { this.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  sideways($("strip"));
   $("strip").addEventListener("scroll", wake);
   function drawPicks() {                                     // "Tepada tanlov": fasl, qism va ovoz tepadagi ro'yxatlarda
     var on = skin("tanlov"), it = CFG.items[cur], many = on && !$("eps").hidden;
     if (on) $("picks").appendChild($("aud")); else $("cc").parentNode.insertBefore($("aud"), $("cc"));
-    $("pseason").hidden = !many || seasons().length < 2; $("pep").hidden = !many;
+    $("pseason").hidden = $("pep").hidden = !many; $("pseason").disabled = seasons().length < 2;
     if (many) { $("pseason").textContent = it.season + "-fasl"; $("pep").textContent = it.episode + "-qism"; }
   }
   function pickEpisode(s) {
@@ -683,7 +697,7 @@
   }
   $("eps").hidden = $("epsbig").hidden = !CFG.series || CFG.items.length < 2;
   $("eps").onclick = $("epsbig").onclick = $("other").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
-    var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); };
+    var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); if (!$("list").hidden) middle(); };
   $("listx").onclick = function () { $("list").hidden = true; };
   $("nextbig").onclick = $("next").onclick = $("cnext").onclick = function () { jump(cur + 1); };
   $("prev").onclick = $("cprev").onclick = function () { jump(cur - 1); };
