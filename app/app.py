@@ -155,6 +155,7 @@ def video_json(r, hours=6):
     d["fps"] = max([l.get("fps") or 0 for l in json.loads(r["levels"])], default=0)
     d["audio"] = [{k: a.get(k) for k in ("n", "name", "lang", "default", "hidden", "ch")} for a in json.loads(r["audio"])]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
+    d["redo"] = d["has_source"] or r["version"] > 0 and bool(r["local"]) and len(d["levels"]) > 1      # qayta tayyorlashga nimadir bormi
     if r["status"] == "ready" or r["version"]:
         d["poster"] = c.poster_path(r, hours)
     if r["url"]:
@@ -494,9 +495,14 @@ def video_retry(vid):
     if row["url"] and row["queued"] is None:              # havoladan oxirigacha yuklanmagan: qolgan joyidan
         g.db.execute("UPDATE videos SET status='fetching', error=NULL, eta=NULL WHERE id=?", (vid,))
         return jsonify(ok=True)
-    if not os.path.exists(c.source_path(vid)):
-        return bad("Asl fayl o‘chirilgan. Videoni qaytadan yuklang.")
-    if not row["qualities"] and row["version"] and row["partial"] != 1:      # hozirgi sifatlari saqlanib qoladi
+    if not os.path.exists(c.source_path(vid)):            # pastroq sifatlar tayyor nusxaning o'zidan yangilanadi (worker.process)
+        low = [l["q"] for l in json.loads(row["levels"])[1:]]
+        if not row["version"] or not low:
+            return bad("Asl fayl o‘chirilgan. Boshidan tayyorlash uchun videoni qaytadan yuklang.")
+        if not row["local"]:
+            return bad("Bu video faqat node serverda, asl fayli esa o‘chirilgan. Avval “Serverlar” bo‘limida panel serveriga ham nusxa qo‘ying.")
+        g.db.execute("UPDATE videos SET qualities=? WHERE id=?", (json.dumps(low), vid))
+    elif not row["qualities"] and row["version"] and row["partial"] != 1:      # hozirgi sifatlari saqlanib qoladi
         g.db.execute("UPDATE videos SET qualities=? WHERE id=?", (json.dumps([l["q"] for l in json.loads(row["levels"])[1:]]), vid))
     if row["keep"] < 0 and c.original(row["hevc"]):
         g.db.execute("UPDATE videos SET keep=1 WHERE id=?", (vid,))
@@ -547,6 +553,26 @@ def source_delete(vid):
     except FileNotFoundError:
         pass
     return jsonify(ok=True)
+
+
+@app.route("/api/sources/clean", methods=["POST"])
+@admin_api
+def sources_clean():
+    """Tayyor videolarning asl fayllarini birdaniga o'chiradi. Ishlanayotgan, xato va almashtirilayotganlarga tegilmaydi."""
+    n = freed = 0
+    for r in g.db.execute("SELECT id FROM videos WHERE status='ready' AND version>0 AND partial=0 AND replaces=''").fetchall():
+        src = c.source_path(r["id"])
+        if not os.path.isfile(src) or not os.path.isfile(os.path.join(c.HLS, r["id"], "master.m3u8")):
+            continue
+        g.db.execute("BEGIN IMMEDIATE")                   # shu orada navbatga qo'yilganiga tegilmaydi
+        try:
+            if g.db.execute("SELECT 1 FROM videos WHERE id=? AND status='ready'", (r["id"],)).fetchone():
+                size = os.path.getsize(src)
+                os.remove(src)
+                n, freed = n + 1, freed + size
+        finally:
+            g.db.execute("COMMIT")
+    return jsonify(ok=True, count=n, freed=freed)
 
 
 @app.route("/api/import", methods=["GET", "POST"])

@@ -90,7 +90,7 @@ DEFAULTS = {
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha
     "hevc": False,                       # HEVC (H.265) fayllar H.264 nusxadan tashqari asl holicha ham uzatilsinmi
     "link_hours": 6,
-    "keep_source": True,
+    "keep_source": False,                # tayyor bo'lgach yuklangan fayl diskda ikkinchi nusxa bo'lib turmaydi
     "channel_mbps": 0,                   # server kanali kengligi, 0 = noma'lum
     "update_check": None,
     "copies": 1,                         # doimiy nusxa nechta node'da turadi, 0 = hammasida, -1 = faqat kesh

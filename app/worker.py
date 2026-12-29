@@ -861,8 +861,7 @@ def quick(con, row):
         r = finish(tmp, info, levels[:1], audio, json.loads(row["audio"]))
         if publish(con, vid, tmp, final, r, "queued", more=len(levels) > 1):
             print("Asl sifatda ochildi, qolganlari navbatda" if levels[1:] else "Asl sifatda tayyor", vid, "%dp" % levels[0]["q"], flush=True)
-            if not levels[1:] and not settings["keep_source"]:
-                os.remove(src)
+            tidy(con, vid, src, settings)
     except Stopping:
         con.execute("UPDATE videos SET partial=0 WHERE id=? AND partial=-1", (vid,))
         raise
@@ -909,9 +908,10 @@ def put(con, vid, r, more):
          json.dumps(r["audio"], ensure_ascii=False), r["size"], r["hevc"], r["codec"], vid))
 
 
-def add_levels(con, row, src, tmp, final, settings, progress):
+def add_levels(con, row, src, tmp, final, settings, progress, again=False):
     """Ochiq turgan videoga tanlangan sifatlarni qo'shadi. Ko'rayotganlarga xalaqit bermaydi: eski fayllar joyida qoladi.
 
+    again: pastroq sifatlar bor bo'lsa ham yangidan tayyorlanadi (asl fayli o'chirilgan video qayta tayyorlanganda).
     Bo'lak chegaralarini bilib bo'lmasa, False: video boshidan tayyorlanadi.
     """
     vid, have = row["id"], json.loads(row["levels"])
@@ -929,6 +929,8 @@ def add_levels(con, row, src, tmp, final, settings, progress):
     cuts = grid(folder, top.get("first"), info["fps"])
     if cuts is False:
         return False
+    if again:
+        have = [top]
     ready = {l["q"] for l in have}
     todo = [l for l in plan_levels(info, settings["qualities"]) if l["q"] < top["q"] and l["q"] not in ready]
     fresh(tmp)
@@ -943,7 +945,7 @@ def add_levels(con, row, src, tmp, final, settings, progress):
     try:
         if not con.execute("SELECT 1 FROM videos WHERE id=? AND status='processing'", (vid,)).fetchone():
             raise Cancelled()
-        merge_levels(con, row, tmp, final, have, todo, kept, hevc, size)
+        merge_levels(con, row, tmp, final, have, todo, kept, hevc, size, again)
         con.execute("COMMIT")
     finally:
         if con.in_transaction:
@@ -951,8 +953,17 @@ def add_levels(con, row, src, tmp, final, settings, progress):
     return True
 
 
-def merge_levels(con, row, tmp, final, have, todo, kept, hevc, size):
+def merge_levels(con, row, tmp, final, have, todo, kept, hevc, size, again=False):
     vid = row["id"]
+    if again:                                         # o'rniga yangisi keladigan nusxalarning hajmi
+        old = {"v%d" % l["q"] for l in json.loads(row["levels"])[1:]}
+        try:
+            with open(os.path.join(final, "files.json")) as f:
+                size -= sum(b for n, b in json.load(f).items() if n.split("/")[0] in old and n.endswith(".ts"))
+        except (OSError, ValueError):
+            pass
+        for name in old - {"v%d" % l["q"] for l in todo}:
+            shutil.rmtree(os.path.join(final, name), ignore_errors=True)
     for name in ["v%d" % l["q"] for l in todo] + ([kept] if kept else []):
         shutil.rmtree(os.path.join(final, name), ignore_errors=True)
         os.rename(os.path.join(tmp, name), os.path.join(final, name))
@@ -960,9 +971,21 @@ def merge_levels(con, row, tmp, final, have, todo, kept, hevc, size):
     c.write_files(final)
     c.write_master(final, levels, json.loads(row["audio"]), hevc)
     # Node'dagi nusxalarda yangi sifat yo'q: versiya oshsa, ular qaytadan ko'chirib oladi
-    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hevc=?, hls_size=hls_size+?, tries=0, "
-                "version=version+(? AND EXISTS(SELECT 1 FROM copies WHERE video_id=videos.id)) WHERE id=? AND status='processing'",
-                (json.dumps(levels), hevc, size, bool(todo or kept), vid))
+    con.execute("UPDATE videos SET status='ready', partial=0, progress=1, eta=NULL, error=NULL, levels=?, hevc=?, hls_size=MAX(0,hls_size+?), tries=0, "
+                "version=version+(? OR ? AND EXISTS(SELECT 1 FROM copies WHERE video_id=videos.id)) WHERE id=? AND status='processing'",
+                (json.dumps(levels), hevc, size, again, bool(todo or kept), vid))
+
+
+def tidy(con, vid, src, settings):
+    """Tayyor bo'lgan videoning asl faylini o'chiradi. Shu lahzada qayta tayyorlash bosilgan bo'lsa, tegmaydi."""
+    if settings["keep_source"] or not os.path.exists(src):
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if con.execute("SELECT 1 FROM videos WHERE id=? AND status='ready'", (vid,)).fetchone():
+            os.remove(src)
+    finally:
+        con.execute("COMMIT")
 
 
 def process(con, row):
@@ -985,8 +1008,11 @@ def process(con, row):
     try:
         settings = c.get_settings(con)
         settings["qualities"], settings["hevc"] = wanted(row, settings), wants_hevc(row, settings)
-        opened = row["partial"] == 1 and row["local"] and os.path.exists(os.path.join(final, "v%d" % json.loads(row["levels"])[0]["q"], "index.m3u8"))
-        if not (opened and add_levels(con, row, src, tmp, final, settings, progress)):
+        whole = row["version"] and row["local"] and os.path.exists(os.path.join(final, "v%d" % json.loads(row["levels"])[0]["q"], "index.m3u8"))
+        again = bool(whole and row["partial"] != 1 and not os.path.exists(src))      # asl fayli o'chirilgan video qayta tayyorlanyapti
+        if again and not json.loads(row["levels"])[1:]:                              # qiladigan ish yo'q: video o'zi ko'rsatilaveradi
+            con.execute("UPDATE videos SET status='ready', progress=1, eta=NULL, error=NULL WHERE id=? AND status='processing'", (vid,))
+        elif not (whole and (again or row["partial"] == 1) and add_levels(con, row, src, tmp, final, settings, progress, again)):
             if not os.path.exists(src):
                 raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
             # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
@@ -997,8 +1023,7 @@ def process(con, row):
             if not publish(con, vid, tmp, final, r, "processing"):
                 raise Cancelled()
         shutil.rmtree(tmp, ignore_errors=True)
-        if not settings["keep_source"] and os.path.exists(src):
-            os.remove(src)
+        tidy(con, vid, src, settings)
     except Cancelled:
         shutil.rmtree(tmp, ignore_errors=True)
     except Stopping:                                  # bu urinish hisoblanmaydi

@@ -1,5 +1,11 @@
 # O'zgarishlar
 
+## 1.18.1
+
+- Video to'liq tayyor bo'lgach, yuklangan asl fayl o'zi o'chadi: tayyor nusxaning o'zi yetadi, disk ikki barobar band bo'lmaydi. Pastroq sifatlarni keyin ham qo'shsa bo'ladi. Asl faylni saqlab qolish uchun "Sozlamalar"da belgi qo'yiladi
+- Asl fayli o'chgan videoda ham "Qayta tayyorlash" ishlaydi: eng yuqori sifatga tegilmaydi, pastroq sifatlar tayyor nusxadan yangilanadi. Bitguncha eskilari ko'rsatiladi
+- Oldin yuklangan videolarning asl fayllari o'zidan o'chmaydi, ularni "Asl fayllarni tozalash" tugmasi bir martada o'chiradi va qancha joy bo'shashini aytadi
+
 ## 1.18.0
 
 - Tomoshabinlar serverlarga panelda yozilgan raqam bo'yicha emas, serverning haqiqiy tezligi bo'yicha taqsimlanadi. Alohida test o'tkazilmaydi: tomoshabinlarga ketayotgan bo'laklarning tezligi ko'pchilikda birdan pasaysa, shu payt chiqayotgan jami tezlik serverning real chegarasi deb olinadi va yangi tomoshabinlar darhol boshqa serverga yuboriladi. Bir muddatdan keyin chegara o'zi qayta tekshiriladi

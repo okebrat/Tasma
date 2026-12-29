@@ -343,7 +343,7 @@
       });
     }, "main");
   }
-  function canRedo(v) { return v.has_source && !v.refetch && (v.status === "ready" || v.status === "error") && !swapping(v); }
+  function canRedo(v) { return v.redo && !v.refetch && (v.status === "ready" || v.status === "error") && !swapping(v); }
   function redo(v) { return api("POST", "/api/videos/" + v.id + "/retry"); }
   // Navbatdagi yoki ketayotgan ishni to'xtatish
   function canStop(v) { return /queued|processing|fetching/.test(v.status) && !swapping(v); }
@@ -537,6 +537,19 @@
     return [rows.length > 8 || value ? seekBox("Qidirish", value, go) : null, many && rows.length > 1 ? el("div", { className: "btns" }, all) : null, none];
   }
 
+  // Tayyor videolarning diskda qolgan asl fayllari
+  function spare() { return S.videos.filter(function (v) { return v.has_source && v.status === "ready" && !v.partial && !v.swap; }); }
+  function spareNote(always) {
+    var list = spare(), sum = list.reduce(function (a, v) { return a + v.size; }, 0);
+    if (!list.length || !always && (S.settings.keep_source || sum < 1073741824)) return null;
+    return el("div", { className: "spare" }, el("p", { className: "small mute" }, list.length + " ta tayyor videoning asl fayli diskda turibdi: " + size(sum) + "."),
+      el("div", { className: "btns" }, btn("Asl fayllarni tozalash", function () {
+        var hd = list.filter(function (v) { return v.codec === "hevc" && !v.hevc; }).length;
+        if (!confirm(list.length + " ta asl fayl o‘chirilsinmi? " + size(sum) + " joy bo‘shaydi. Videolar ishlayveradi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Boshidan qayta tayyorlash uchun esa faylni qaytadan yuklash kerak bo‘ladi." + (hd ? " " + hd + " tasi H.265 formatida: ularni keyin asl holicha uzatib bo‘lmaydi." : ""))) return;
+        act(api("POST", "/api/sources/clean")).then(function (d) { toast(size(d.freed) + " joy bo‘shadi"); draw(true); }).catch(quiet);
+      })));
+  }
+
   function pageVideos() {
     var own = ups.filter(function (u) { return !u.series && !u.replace; }), parts = Object.keys(homes).length, list = singles();
     var stuck = list.filter(isStuck);
@@ -544,6 +557,7 @@
         el("div", {}, btn("Serverdan", openImport), btn("Havoladan", function () { linkSheet(null); }), btn("Video yuklash", function () { choose(); }, "main"))),
       parts ? el("p", { className: "small mute" }, "Serial qismlari ", el("a", { href: "#seriallar" }, "Seriallar"), " bo‘limida turadi: " + parts + " ta.") : null,
       stuck.length ? el("div", { className: "btns stuck" }, btn("Xato bilan to‘xtaganlarni o‘chirish (" + stuck.length + ")", function () { cleanSheet(stuck); }, "danger")) : null,
+      spareNote(false),
       !list.length && !own.length
         ? el("div", { className: "empty" }, el("h2", {}, parts ? "Alohida video yo‘q" : "Birinchi videoni yuklang"),
             el("p", { className: "mute" }, "MP4, MKV, AVI, MOV, TS va boshqa formatlar bo‘ladi. Sifatlar va ovoz tillari o‘zi ajratiladi."))
@@ -614,9 +628,9 @@
     function back() { home ? openSeries(home.id) : sheet.close(); }
     return [x ? null : btn("Faylni almashtirish", function () { replaceSheet(v); }),
           !x && v.refetch && btn("Qayta yuklash", function () { act(redo(v), "Yuklash davom etadi").then(back).catch(quiet); }, "main"),
-          canRedo(v) && btn("Qayta tayyorlash", function () { act(redo(v), "Navbatga qo‘yildi").then(back).catch(quiet); }),
+          canRedo(v) && btn("Qayta tayyorlash", function () { act(redo(v), v.has_source ? "Navbatga qo‘yildi" : "Pastroq sifatlar yangidan tayyorlanadi").then(back).catch(quiet); }),
           !x && v.has_source && v.status === "ready" && btn("Asl faylni o‘chirish", function () {
-            if (confirm("Asl fayl o‘chirilsinmi? Video ishlayveradi, lekin uni boshqa sifatlarda qayta tayyorlab bo‘lmaydi."))
+            if (confirm("Asl fayl o‘chirilsinmi? " + size(v.size) + " joy bo‘shaydi. Video ishlayveradi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi: ular tayyor nusxadan olinadi." + (v.codec === "hevc" && !v.hevc ? " Fayl H.265 formatida: uni keyin asl holicha uzatmoqchi bo‘lsangiz, qaytadan yuklash kerak bo‘ladi." : "")))
               act(api("DELETE", "/api/videos/" + id + "/source"), "Asl fayl o‘chirildi").then(function () { openVideo(id); }).catch(quiet);
           }, "danger"),
           btn("Videoni o‘chirish", function () {
@@ -888,7 +902,7 @@
       empty = el("p", { className: "mute" }, "Hali qism yo‘q. Fayllarni birdaniga tanlash mumkin: qism raqami fayl nomidan olinadi."),
       head = el("div", { className: "ep th" }, el("span", {}, "Fasl"), el("span", {}, "Qism"), el("span", {}, "Nomi (ixtiyoriy)")),
       save = el("div", { className: "btns" }, btn("Qismlarni saqlash", function () { store("Qismlar saqlandi").then(function () { openSeries(id); }).catch(quiet); }, "main"));
-    // Hammasini birdaniga: asl fayli yo'q yoki hozir band qismlar o'tkazib yuboriladi
+    // Hammasini birdaniga: hozir band yoki qayta tayyorlanadigan narsasi yo'q qismlar o'tkazib yuboriladi
     function mine() { return list.map(function (e) { return byId(S.videos, e.video_id); }).filter(Boolean); }
     var none = el("div", { className: "btns" }, btn("Hammasini to‘xtatish", async function () {
       var vs = mine().filter(canStop), n = 0;
@@ -900,7 +914,7 @@
     }, "danger"));
     var all = el("div", { className: "btns" }, btn("Hamma qismni qayta tayyorlash", async function () {
       var vs = mine(), can = vs.filter(canRedo), rest = vs.length - can.length;
-      if (!confirm(can.length + " ta qism navbatga qo‘yiladi. Tayyor bo‘lguncha eski nusxalari ko‘rsatiladi." + (rest ? " Qolgan " + rest + " tasi o‘tkazib yuboriladi: asl fayli serverda yo‘q yoki hozir band." : ""))) return;
+      if (!confirm(can.length + " ta qism navbatga qo‘yiladi. Tayyor bo‘lguncha eski nusxalari ko‘rsatiladi." + (rest ? " Qolgan " + rest + " tasi o‘tkazib yuboriladi: hozir band yoki qayta tayyorlanadigan sifati yo‘q." : ""))) return;
       this.disabled = true;
       var n = 0, wrong = "";
       for (var i = 0; i < can.length; i++) try { await redo(can[i]); n++; } catch (e) { wrong = e.message; }
@@ -1574,7 +1588,8 @@
         el("p", { className: "small mute" }, "Nusxalab olingan m3u8 manzil shu vaqtdan keyin o‘chadi. Tomoshabinga sezilmaydi: player o‘zi yangilaydi."),
         select("link_hours", [[2, "2 soat"], [6, "6 soat"], [12, "12 soat"], [24, "24 soat"]])),
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", checked: st.keep_source, on: { change: function () { save({ keep_source: this.checked }); } } }), el("h2", {}, "Asl faylni saqlab qolish")),
-        el("p", { className: "small mute" }, "O‘chirib qo‘ysangiz, video tayyor bo‘lgach yuklangan fayl o‘chadi va diskda joy tejaladi, lekin uni qayta tayyorlab bo‘lmaydi. Pastroq sifatlarni keyin ham qo‘shsa bo‘ladi.")),
+        el("p", { className: "small mute" }, "Odatda video tayyor bo‘lgach, yuklangan fayl o‘zi o‘chadi: tayyor nusxaning o‘zi yetadi, pastroq sifatlarni keyin ham qo‘shsa bo‘ladi. Saqlansa, har bir video diskda ikki barobar joy oladi, lekin uni boshidan qayta tayyorlash mumkin bo‘ladi. Asl fayl o‘chgan bo‘lsa, “Qayta tayyorlash” faqat pastroq sifatlarni yangilaydi."),
+        spareNote(true)),
       el("div", { className: "field" }, el("label", { htmlFor: "f-channel" }, el("h2", {}, "Server kanali kengligi, Mbit/s")),
         el("p", { className: "small mute" }, "Taxminiy raqam, hosting tarifida yozilgan bo‘ladi: 1 Gbit/s = 1000. Server amalda bundan kam bersa, buni o‘zi o‘lchab, tomoshabinlarni shunga qarab taqsimlaydi. Bilmasangiz, bo‘sh qoldiring."),
         el("input", { id: "f-channel", type: "number", min: 0, inputMode: "numeric", value: st.channel_mbps || "", placeholder: "1000", on: { change: function () { save({ channel_mbps: this.value || 0 }); } } })),
@@ -1591,7 +1606,7 @@
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
       : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
-    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
+    var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, U && U.newer] : page === "serverlar" ? [S.settings.copies, S.settings.main_role, U && U.newer] : page === "sozlamalar" ? [S.settings, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     // Qidiruvga yozilayotganda maydonga tegilmaydi, faqat ro'yxat yangilanadi
