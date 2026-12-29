@@ -94,6 +94,21 @@ class Whole(Base):
         c.set_setting(self.db, "main_role", "stream")
         self.assertFalse(play()["spare"])
 
+    def test_look(self):
+        v = self.ready()
+        self.db.execute("UPDATE videos SET version=1 WHERE id=?", (v,))
+        good = dict(c.LOOKS["lenta"], skin="lenta", title="full", arrows=False, next=True)
+        for wrong in (dict(skin="yoq"), dict(accent="red"), dict(bg="#fff;}</script>"), dict(alpha=101), dict(round="x"), dict(title="")):
+            self.api("PATCH", "settings", 400, look=dict(good, **wrong))
+        self.api("PATCH", "settings", 400, look=None)
+        self.assertEqual(c.get_settings(self.db)["look"]["skin"], "asosiy")
+        self.api("PATCH", "settings", look=good)
+        page = self.client.get("/v/" + v).get_data(as_text=True)
+        self.assertIn(good["accent"], page)
+        self.assertIn('"skin": "lenta"', page.replace('":"', '": "'))
+        self.assertEqual(self.client.get("/korinish/serial").status_code, 200)
+        self.assertEqual(app.app.test_client().get("/korinish/serial").status_code, 404)
+
     def test_edit_all_or_nothing(self):
         v = self.ready()
         (Path(c.HLS) / v).mkdir(exist_ok=True)

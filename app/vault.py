@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import tarfile
 import time
+import zlib
 
 import common as c
 
@@ -26,12 +27,15 @@ GONE = "Fayli bu serverda yo‘q (baza zaxiradan tiklangan). Faylni qayta yuklan
 
 def note():
     """Shu serverdagi zaxira haqida: {id, at, size, sha, videos}; yo'q bo'lsa, bo'sh."""
-    try:
-        with open(NOTE) as f:
-            d = json.load(f)
-        return d if os.path.getsize(FILE) == d["size"] else {}
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
+    for path in (NOTE, NOTE + ".new"):                         # .new: ikki faylni almashtirish orasida server o'chgan
+        try:
+            with open(path) as f:
+                d = json.load(f)
+            if os.path.getsize(FILE) == d["size"] and (path == NOTE or digest(FILE) == d["sha"]):
+                return d
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return {}
 
 
 def digest(path):
@@ -43,9 +47,33 @@ def digest(path):
 
 
 def keep(new, d):
-    """Tekshirilgan fayl eskisining o'rniga o'tadi."""
-    os.replace(new, FILE)
-    c.write_text(NOTE, json.dumps(d))
+    """Tekshirilgan fayl eskisining o'rniga o'tadi. Joy talab qiladigan hamma ish almashtirishdan oldin tugaydi."""
+    try:
+        c.write_text(NOTE + ".new", json.dumps(d))
+        os.replace(new, FILE)
+        os.replace(NOTE + ".new", NOTE)
+    except BaseException:
+        if os.path.exists(new) and os.path.exists(NOTE + ".new"):      # arxiv hali almashmagan
+            os.remove(NOTE + ".new")
+        raise
+
+
+def unpack(tar, to):
+    """Arxivdagi bazani ajratib, butunligini tekshiradi: Tasma bazasi bo'lmasa, qabul qilinmaydi."""
+    try:
+        with tar.extractfile("tasma.db") as src, open(to, "wb") as f:
+            shutil.copyfileobj(src, f, 1 << 20)
+        x = sqlite3.connect(to)
+        try:
+            if x.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise c.Broken("Zaxiradagi baza butun emas.")
+            return x.execute("SELECT COUNT(*) FROM videos").fetchone()[0]
+        finally:
+            x.close()
+    except (KeyError, AttributeError):
+        raise c.Broken("Bu faylda Tasma bazasi yo'q.")
+    except sqlite3.Error as e:
+        raise c.Broken("Zaxiradagi baza yaroqsiz: %s" % e)
 
 
 def extras():
@@ -123,8 +151,10 @@ def keeper(stop):
 def take(d, read):
     """Node'da: panel aytgan zaxirani olib, tekshirib, eskisi o'rniga qo'yadi. read – ochiq javob."""
     os.makedirs(DIR, mode=0o700, exist_ok=True)
-    new = FILE + ".new"
+    new, db = FILE + ".new", os.path.join(DIR, "sinov.db")
     try:
+        if not d.get("videos") and note().get("videos"):       # yangi, bo'sh panelga ulangan: eski ro'yxat aynan shunda kerak bo'ladi
+            raise c.Broken("yangisida video yo'q, bu yerdagisida %d ta: eskisi saqlanadi" % note()["videos"])
         if shutil.disk_usage(DIR).free < d["size"] + (200 << 20):
             raise c.Broken("diskda joy yetmaydi")
         with open(new, "wb") as f:
@@ -133,13 +163,13 @@ def take(d, read):
         if os.path.getsize(new) != d["size"] or digest(new) != d["sha"]:
             raise c.Broken("fayl to'liq kelmadi")
         with tarfile.open(new) as tar:
-            if "tasma.db" not in tar.getnames():
-                raise c.Broken("ichida baza yo'q")
+            unpack(tar, db)
         keep(new, d)
         print("Panel bazasining zaxirasi yangilandi: %.1f MB" % (d["size"] / 1e6), flush=True)
     finally:
-        if os.path.exists(new):
-            os.remove(new)
+        for x in (new, db):
+            if os.path.exists(x):
+                os.remove(x)
 
 
 def settle(con):
@@ -168,38 +198,45 @@ def restore(path):
     con = c.db()
     if con.execute("SELECT COUNT(*) FROM videos").fetchone()[0]:
         raise c.Broken("Bu panelda videolar bor. Tiklash ularning ro'yxatini o'chirib yuborardi, shuning uchun to'xtadim.")
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     con.close()
     tmp = os.path.join(c.DATA, "restore.tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, mode=0o700)
+    db, real = os.path.join(tmp, "tasma.db"), c.DB_PATH
     try:
         with tarfile.open(path) as tar:
+            unpack(tar, db)
             for m in tar.getmembers():
                 p = m.name.split("/")
-                if m.isfile() and (p == ["tasma.db"] or len(p) == 3 and p[0] in ("meta", "hls") and c.valid_name(p[1]) and p[2] == os.path.basename(p[2]) and not p[2].startswith(".")):
+                if m.isfile() and len(p) == 3 and p[0] in ("meta", "hls") and c.valid_name(p[1]) and p[2] == os.path.basename(p[2]) and not p[2].startswith("."):
                     to = os.path.join(tmp, *p)
                     os.makedirs(os.path.dirname(to), exist_ok=True)
                     with tar.extractfile(m) as src, open(to, "wb") as f:
                         shutil.copyfileobj(src, f)
-        db = os.path.join(tmp, "tasma.db")
-        x = sqlite3.connect(db)
-        try:
-            if x.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise c.Broken("Zaxiradagi baza butun emas.")
-        finally:
-            x.close()
-        for end in ("-wal", "-shm"):
-            if os.path.exists(c.DB_PATH + end):
-                os.remove(c.DB_PATH + end)
-        os.replace(db, c.DB_PATH)
         for top in ("meta", "hls"):
-            shutil.copytree(os.path.join(tmp, top), os.path.join(c.DATA, top), dirs_exist_ok=True) if os.path.isdir(os.path.join(tmp, top)) else None
+            if os.path.isdir(os.path.join(tmp, top)):
+                shutil.copytree(os.path.join(tmp, top), os.path.join(c.DATA, top), dirs_exist_ok=True)
+        # Baza alohida joyda yangilanib, moslanadi va eng oxirida bir harakat bilan o'rniga o'tadi: undan oldin nima bo'lsa ham, qayta tiklasa bo'ladi
+        c.DB_PATH = db
+        try:
+            c.init()                                           # zaxira eskiroq versiyada olingan bo'lishi mumkin
+            con = c.db()
+            lost = settle(con)
+            totals = tuple(con.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("videos", "series", "nodes"))
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            con.execute("PRAGMA journal_mode=DELETE")
+            con.close()
+        finally:
+            c.DB_PATH = real
+        for end in ("-wal", "-shm"):
+            if os.path.exists(real + end):
+                os.remove(real + end)
+        os.replace(db, real)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    c.init()                                                   # zaxira eskiroq versiyada olingan bo'lishi mumkin
-    con = c.db()
-    lost = settle(con)
-    print("Tiklandi: %d ta video, %d ta serial, %d ta node." % tuple(con.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("videos", "series", "nodes")))
+    c.init()
+    print("Tiklandi: %d ta video, %d ta serial, %d ta node." % totals)
     if lost:
         print("%d ta videoning fayli yo'q: panelda ochib, faylini qayta yuklang. Saytdagi havolalari o'zgarmaydi." % lost)
 
@@ -209,5 +246,5 @@ if __name__ == "__main__":
         if sys.argv[1:2] != ["restore"] or len(sys.argv) != 3:
             raise c.Broken("Namuna: vault.py restore FAYL")
         restore(sys.argv[2])
-    except (c.Broken, OSError, tarfile.TarError, sqlite3.Error) as e:
-        sys.exit("Tiklanmadi: %s" % e)
+    except (c.Broken, OSError, EOFError, zlib.error, tarfile.TarError, sqlite3.Error) as e:
+        sys.exit("Tiklanmadi: %s" % ("fayl chala yoki buzilgan" if isinstance(e, (EOFError, zlib.error)) else e))

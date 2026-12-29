@@ -15,6 +15,7 @@
 
   // Boshqa sayt ichida brauzer xotirasi yopiq bo'lishi mumkin
   function mem(key, val) {
+    if (CFG.demo) return null;                               // paneldagi namuna hech narsani eslab qolmaydi
     try {
       if (val === undefined) return JSON.parse(localStorage.getItem("tasma:" + key));
       localStorage.setItem("tasma:" + key, JSON.stringify(val));
@@ -238,10 +239,13 @@
   function open(i, at, autoplay) {
     cur = i;
     var it = CFG.items[i];
+    if (CFG.demo) return sample0(it);
     $("title").textContent = CFG.title;
-    $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
+    $("sub").textContent = $("sub").title = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
+    halfway(at > 60 && box.classList.contains("fresh"));      // film oldin yarmida qolgan
+    $("goon").textContent = "Davom etish " + clock(at);
     $("nextbig").hidden = $("leap").hidden = true; leapt = "";
-    if (i !== shown) { text.set(null); before = at || 0; }
+    if (i !== shown) { text.set(null); }
     drawEps();
     hideNote();
     resumeAt = lastT = at;
@@ -272,6 +276,18 @@
       note(e instanceof TypeError ? "Server javob bermadi. Internetni tekshirib, qayta urining." : e.message);
     });
   }
+
+  function halfway(on) { $("resume").hidden = !on; box.classList.toggle("halfway", on); }      // "Davom etish" chiqsa, kichik oynada katta tugma unga joy beradi
+  // Paneldagi namuna: tugmalar, menyular va qismlar haqiqiy, faqat video yo'q
+  function sample0(it) {
+    var name = function (n, on) { return { name: n, lang: "", on: on, id: n }; };
+    info = { levels: [{ q: 1080 }, { q: 720 }, { q: 480 }], audio: [], subs: [], more: 0 };
+    demo = demo || [name("O‘zbekcha", true), name("Ruscha", false)];
+    $("title").textContent = CFG.title; $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
+    resumeAt = it.duration * 0.36; halfway(box.classList.contains("fresh")); $("goon").textContent = "Davom etish " + clock(resumeAt); drawEps(); drawList(); drawButtons(); paint();
+    return Promise.resolve();
+  }
+  var demo = null;
 
   // ---- video hali asl sifatida: qolgan sifatlar tayyor bo'lgach, tanlovga o'zi qo'shiladi ---------
   var coming = null, askT;
@@ -356,7 +372,10 @@
       var retry = { default: { maxTimeToFirstByteMs: 8000, maxLoadTimeMs: 60000,
         timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 } } };
       hls = new Hls({ loader: Detour, fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
-      hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); go(); });
+      // Ijro buyrug'i ikkalasi ham tayyor bo'lgach beriladi. Ro'yxat keshdan tez kelib, video hali ulanmagan bo'lsa, brauzer buyruqni jimgina bekor qiladi
+      var parsed = false, joined = false, once = function () { if (parsed && joined && go) { go(); go = null; } };
+      hls.on(Hls.Events.MEDIA_ATTACHED, function () { joined = true; once(); });
+      hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); parsed = true; once(); });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { applyAudio(); drawButtons(); });
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, drawButtons);
       hls.on(Hls.Events.LEVEL_SWITCHED, drawButtons);
@@ -407,6 +426,7 @@
   // ---- ovoz va sifat ---------------------------------------------------------
   function tracks() {
     if (tv.on()) return tv.tracks();
+    if (demo) return demo;
     if (hls) return (hls.audioTracks || []).map(function (t) { return { name: t.name, lang: t.lang, on: t.id === hls.audioTrack, id: t.id }; });
     var out = [], at = video.audioTracks;
     for (var i = 0; at && i < at.length; i++)
@@ -415,6 +435,7 @@
   }
   function setTrack(id) {
     if (tv.on()) return tv.track(id);
+    if (demo) return demo.forEach(function (t) { t.on = t.id === id; });
     if (hls) { if (hls.audioTrack !== id) hls.audioTrack = id; return; }
     for (var i = 0; i < video.audioTracks.length; i++) video.audioTracks[i].enabled = i === id;
   }
@@ -494,7 +515,7 @@
     $("cc").setAttribute("aria-label", "Subtitr: " + (sub ? sub.name : "o‘chirilgan"));
     // Sifat bitta bo'lsa ham yozib qo'yiladi, faqat bosilmaydi. Eski iPhone'ning o'z playerida (hls.js'siz) bir nechtasidan tanlab bo'lmaydi
     var d = coming || info || {}, one = (d.levels || []).length === 1 && !(d.hevc && d.hevc.ok);
-    var set = tv.on() ? [] : hls ? hls.levels && hls.levels.length ? choices() : [] : one ? [{ name: shownAs(d.levels[0].q + "p") }] : [], many = set.length > 1;
+    var set = tv.on() ? [] : hls ? hls.levels && hls.levels.length ? choices() : [] : demo ? choices() : one ? [{ name: shownAs(d.levels[0].q + "p") }] : [], many = set.length > 1;
     $("qual").hidden = !set.length; $("qual").disabled = !many;
     if (many && menuFor === $("qual")) mark($("menu").firstChild, autoName());         // menyu ochiq turganda sifat almashsa
     if (set.length) {
@@ -518,6 +539,7 @@
     });
     var x = document.createElement("button");
     x.type = "button"; x.className = "x"; x.textContent = "Yopish"; x.onclick = closeMenu; m.appendChild(x);
+    m.classList.toggle("down", $("picks").contains(btn));     // tepadagi tugmaning menyusi uning ostida ochiladi
     m.hidden = false; menuFor = btn; wake();
     (m.querySelector("[aria-checked=true]") || m.firstChild).focus({ preventScroll: true });
   }
@@ -537,6 +559,7 @@
     menu(this, [{ id: null, name: autoName() }].concat(choices()).map(function (x) {
       return { name: x.name, on: x.id === (picked || null), pick: function () {
         picked = x.id; mem("quality", picked);
+        if (demo) return;
         if (coming) return swap(picked);
         if (!!wantOrig() !== !!orig) return again();
         if (orig) return;
@@ -562,6 +585,7 @@
     CFG.items.forEach(function (x) { if (all.indexOf(x.season) < 0) all.push(x.season); });
     if (season === null) season = CFG.items[cur].season;
     $("seasons").textContent = "";
+    if (skin("yon")) return drawTiles(all);
     all.forEach(function (s) {
       var b = document.createElement("button");
       b.type = "button"; b.textContent = s + "-fasl"; b.setAttribute("aria-pressed", String(s === season));
@@ -571,15 +595,100 @@
     $("items").textContent = "";
     CFG.items.forEach(function (x, i) {
       if (x.season !== season) return;
-      var li = document.createElement("li"), b = document.createElement("button"),
-          n = document.createElement("span"), t = document.createElement("small");
-      b.type = "button"; n.textContent = x.episode + "-qism" + (x.title ? ". " + x.title : ""); t.textContent = clock(x.duration);
-      b.setAttribute("aria-current", String(i === cur));
-      b.appendChild(n); b.appendChild(t);
-      b.onclick = function () { $("list").hidden = true; jump(i); };
-      li.appendChild(b); $("items").appendChild(li);
+      var li = document.createElement("li"); li.appendChild(row(x, i)); $("items").appendChild(li);
     });
   }
+  function row(x, i) {                                       // ro'yxatdagi bitta qism: rasmi, raqami, nomi va davomiyligi
+    var b = make("button", "", "", function () { $("list").hidden = true; jump(i); }), n = make("span", x.episode + "-qism");
+    if (x.poster) { b.appendChild(picture(x)); }
+    if (x.title) { n.appendChild(make("em", x.title)); b.title = x.title; }
+    b.setAttribute("aria-current", String(i === cur));
+    b.appendChild(n); b.appendChild(make("small", clock(x.duration)));
+    return b;
+  }
+  function picture(x) {                                      // havola eskirgan yoki rasm yo'q bo'lsa, joyi bo'sh qolmaydi
+    var m = document.createElement("img"); m.loading = "lazy"; m.alt = ""; m.onerror = function () { m.remove(); }; m.src = x.poster; return m;
+  }
+  function make(tag, text, cls, click) {
+    var b = document.createElement(tag); b.textContent = text; if (cls) b.className = cls;
+    if (tag === "button") { b.type = "button"; b.onclick = click; }
+    return b;
+  }
+  // ---- ko'rinishlar: tugmalar hammasida bitta, faqat joylashuvi va qism tanlash usuli har xil ------
+  function skin(name) { return box.classList.contains("skin-" + name); }
+  function seasons() { var all = []; CFG.items.forEach(function (x) { if (all.indexOf(x.season) < 0) all.push(x.season); }); return all; }
+  var tiles = null;
+  function middle() {                                        // hozirgi qism qatorning o'rtasida tursin
+    var on = tiles && tiles.querySelector("[aria-current=true]"), W = tiles ? tiles.clientWidth : 0, n = tiles ? tiles.childNodes.length : 0;
+    // Hammasi sig'sa, qatorga teng yoyiladi. Sig'masa, chetdagisi yarim ko'rinadi: davomi borligi bilinib turadi
+    if (W) tiles.style.setProperty("--tile", (n * 42 <= W ? Math.min(64, (W - 4 * (n - 1)) / n) : W / (Math.floor(W / 48 - 0.5) + 0.5) - 4) + "px");
+    if (on) tiles.scrollLeft = on.offsetLeft - (tiles.clientWidth - on.offsetWidth) / 2;
+  }
+  function sideways(s) {                                     // sichqoncha g'ildiragi ham yonga suradi, chetiga yetsa, ro'yxatning o'zi suriladi
+    s.addEventListener("wheel", function (e) {
+      var to = Math.max(0, Math.min(s.scrollWidth - s.clientWidth, s.scrollLeft + e.deltaY));
+      if (!e.deltaX && Math.abs(to - s.scrollLeft) >= 1) { s.scrollLeft = to; e.preventDefault(); }
+    }, { passive: false });
+  }
+  function drawTiles(all) {                                  // "Yon oyna": fasllar ustma-ust, ochilganida qismlar raqam bilan
+    $("seasons").appendChild(make("b", "Qismlar")); $("items").textContent = "";
+    all.forEach(function (s) {
+      var li = document.createElement("li"), open_ = s === season, b = make("button", s + "-fasl", "fold", function () { season = open_ ? -1 : s; drawList(); });
+      b.setAttribute("aria-expanded", String(open_)); li.appendChild(b);
+      if (open_) {
+        var grid = document.createElement("div"); grid.className = "tiles";      // bitta qator, sig'magani yonga suriladi
+        CFG.items.forEach(function (x, i) {
+          if (x.season !== s) return;
+          var t = make("button", x.episode, "", function () { $("list").hidden = true; jump(i); });
+          t.title = epName(x) + (x.title ? " – " + x.title : ""); t.setAttribute("aria-label", t.title); t.setAttribute("aria-current", String(i === cur)); grid.appendChild(t);
+        });
+        li.appendChild(grid); sideways(grid); tiles = grid;
+      }
+      $("items").appendChild(li);
+    });
+    middle();
+  }
+  var lane = null;                                           // "Lenta": qaysi fasl ko'rinib turibdi, 0 – fasllar ro'yxati
+  function drawStrip() {
+    var s = $("strip"), all = seasons(), on;
+    s.hidden = !skin("lenta") || $("eps").hidden;
+    if (s.hidden) return;
+    s.textContent = "";
+    if (lane === null) lane = CFG.items[cur].season;
+    if (!lane && lane !== CFG.items[cur].season) all.forEach(function (n) {
+      var b = make("button", n + "-fasl", "", function () { lane = n; drawStrip(); }); b.setAttribute("aria-current", String(n === CFG.items[cur].season)); s.appendChild(b);
+    });
+    else {
+      var name = s.appendChild(make("button", lane + "-fasl", "back", function () { lane = 0; drawStrip(); }));
+      if (all.length > 1) name.setAttribute("aria-label", lane + "-fasl. Boshqa fasl tanlash"); else name.disabled = true;      // fasl bitta: yozuvi turadi, tanlash yo'q
+      CFG.items.forEach(function (x, i) {
+        if (x.season !== lane) return;
+        var b = make("button", x.episode + "-qism", "", function () { jump(i); }); b.title = x.title || "";
+        b.appendChild(make("small", x.title || clock(x.duration))); b.setAttribute("aria-current", String(i === cur)); s.appendChild(b);
+      });
+    }
+    on = s.querySelector("[aria-current=true]");
+    // Fasl tugmasi chapda qotib turadi: qatorning boshi yarim yopilgan qism bilan emas, butunidan boshlansin
+    var fixed = s.querySelector(".back"), left = fixed ? fixed.offsetWidth + 16 : 10, want = on ? on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2 : 0, to = 0;
+    s.style.setProperty("--stay", left + "px");
+    s.querySelectorAll("button:not(.back)").forEach(function (b) { if (b.offsetLeft - left <= want) to = b.offsetLeft - left; });
+    s.scrollLeft = Math.max(0, to);
+  }
+  sideways($("strip"));
+  $("strip").addEventListener("scroll", wake);
+  function drawPicks() {                                     // "Tepada tanlov": fasl, qism va ovoz tepadagi ro'yxatlarda
+    var on = skin("tanlov"), it = CFG.items[cur], many = on && !$("eps").hidden;
+    if (on) $("picks").appendChild($("aud")); else $("cc").parentNode.insertBefore($("aud"), $("cc"));
+    $("pseason").hidden = $("pep").hidden = !many; $("pseason").disabled = seasons().length < 2;
+    if (many) { $("pseason").textContent = it.season + "-fasl"; $("pep").textContent = it.episode + "-qism"; }
+  }
+  function pickEpisode(s) {
+    menu($("pep"), CFG.items.map(function (x, i) { return { s: x.season, name: x.episode + "-qism" + (x.title ? ". " + x.title : ""), on: i === cur, pick: function () { jump(i); } }; }).filter(function (x) { return x.s === s; }));
+  }
+  $("pep").onclick = function () { pickEpisode(CFG.items[cur].season); };
+  $("pseason").onclick = function () {
+    menu(this, seasons().map(function (s) { return { name: s + "-fasl", on: s === CFG.items[cur].season, pick: function () { setTimeout(function () { pickEpisode(s); }); } }; }));   // fasldan keyin uning qismlari ochiladi
+  };
   function jump(i) {
     if (i < 0 || i >= CFG.items.length) return;
     savePos();
@@ -589,7 +698,7 @@
   }
   $("eps").hidden = $("epsbig").hidden = !CFG.series || CFG.items.length < 2;
   $("eps").onclick = $("epsbig").onclick = $("other").onclick = function () { closeMenu(); season = CFG.items[cur].season; drawList(); $("list").hidden = !$("list").hidden;
-    var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); };
+    var on = $("items").querySelector("[aria-current=true]"); if (on && !$("list").hidden) on.scrollIntoView({ block: "center" }); if (!$("list").hidden) middle(); };
   $("listx").onclick = function () { $("list").hidden = true; };
   $("nextbig").onclick = $("next").onclick = $("cnext").onclick = function () { jump(cur + 1); };
   $("prev").onclick = $("cprev").onclick = function () { jump(cur - 1); };
@@ -598,6 +707,12 @@
       var it = CFG.items[cur + (n < 2 ? -1 : 1)], b = $(id);
       b.hidden = $("eps").hidden; b.disabled = !it; b.title = it ? epName(it) : "";
     });
+    lane = null; drawStrip(); drawPicks();
+    var nx = CFG.items[cur + 1], im = $("nextbig").querySelector("img");
+    if (nx && CFG.series) {
+      im.hidden = !nx.poster; im.loading = "lazy"; im.onerror = function () { im.hidden = true; }; if (nx.poster) im.src = nx.poster;
+      $("nextbig").querySelector("small").textContent = (nx.season === CFG.items[cur].season ? nx.episode + "-qism" : epName(nx)) + (nx.title ? " – " + nx.title : "");
+    }
   }
   box.classList.toggle("series", !$("eps").hidden);
 
@@ -629,6 +744,7 @@
 
   // ---- boshqaruv -------------------------------------------------------------
   function toggle() {
+    if (demo) { played = !played && !box.classList.contains("fresh") || box.classList.contains("fresh"); box.classList.remove("fresh"); return state(); }
     if (tv.on()) return tv.toggle();
     if (ads && ads.on()) return ads.toggle();
     if (!info) return;
@@ -642,7 +758,8 @@
     var p = video.play(); if (p && p.catch) p.catch(function () {});
     adBreak(video.currentTime || resumeAt, fromStart); fromStart = false;
   }
-  function skip(d) { if (ads && ads.on()) return; if (tv.on()) return tv.seek(tv.time() + d); video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
+  var played = false;
+  function skip(d) { if (demo) return wake(); if (ads && ads.on()) return; if (tv.on()) return tv.seek(tv.time() + d); video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
   function mute() { if (ads && ads.on()) return ads.mute(); if (tv.on()) return tv.mute(); video.muted = !video.muted; if (!video.muted && !video.volume) video.volume = 0.5; }
   function full() {
     var el = document.fullscreenElement || document.webkitFullscreenElement;
@@ -653,7 +770,8 @@
       if (p && p.then) p.then(function () { return screen.orientation && screen.orientation.lock && video.videoWidth > video.videoHeight && screen.orientation.lock("landscape"); }).catch(function () {});
     } else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone
   }
-  $("play").onclick = $("big").onclick = toggle;
+  $("play").onclick = $("big").onclick = $("goon").onclick = toggle;
+  $("anew").onclick = function () { resumeAt = lastT = 0.01; mem("pos:" + CFG.items[cur].id, 0); if (video.currentTime) video.currentTime = 0; halfway(false); paint(); toggle(); };
   $("back").onclick = $("cback").onclick = function () { skip(-10); };
   $("fwd").onclick = $("cfwd").onclick = function () { skip(10); };
   $("mute").onclick = mute;
@@ -677,44 +795,29 @@
   }
 
   // ---- introni o'tkazish --------------------------------------------------------
-  // leapt: "" – hali emas, "seen" – tugma chiqqan, "done" – o'tkazildi, "back" – tomoshabin qaytardi, endi so'ralmaydi
-  var leapt = "", leapT, before = 0;
+  // leapt: "" – hali emas, "seen" – tugma chiqqan
+  var leapt = "", leapT;
   // Kichik oynada bu tugmalar o'rtadagi "+10" va "keyingi" o'rnida chiqadi, ustma-ust tushmasin
   var watch = new MutationObserver(function () { box.classList.toggle("leaping", !$("leap").hidden || !$("nextbig").hidden); });
   ["leap", "nextbig"].forEach(function (id) { watch.observe($(id), { attributes: true, attributeFilter: ["hidden"] }); });
   function marks(kind) { return info && info.skips && info.skips[kind]; }
   function leap(t) {
-    var s = marks("intro"), b = $("leap"), inside = s && !dragging && t >= s[0] && t < s[1] - 2, slid = Math.abs(t - before) > 1.5;
-    before = t;
-    if (leapt === "done" || leapt === "back" && inside) return;
-    if (!inside) { b.hidden = true; leapt = ""; return; }
+    var s = marks("intro"), b = $("leap");
+    if (!s || dragging || t < s[0] || t >= s[1] - 2) { b.hidden = true; leapt = ""; return; }
     if (leapt === "seen" || !(tv.on() ? !tv.paused() : !video.paused)) return;
-    if (mem("leap") && !slid && t - s[0] < 3) return jumpOver(s, true);
-    leapt = "seen"; tell("", "Introni o‘tkazish", "");
+    leapt = "seen"; b.hidden = false;
     b.classList.remove("old"); clearTimeout(leapT); leapT = setTimeout(function () { b.classList.add("old"); }, 8000);
   }
-  function tell(text, go, set) {
-    var b = $("leap"), t = b.querySelector("span");
-    b.classList.remove("old"); b.hidden = false; t.textContent = text; t.hidden = !text;
-    $("leapgo").textContent = go; $("leapgo").hidden = !go; $("leapset").textContent = set; $("leapset").hidden = !set;
-  }
-  function seekTo(t) { if (tv.on()) tv.seek(t); else video.currentTime = t; before = t; }
-  function jumpOver(s, self) {
-    leapt = "done"; seekTo(s[1]);
-    if (self) tell("Intro o‘tkazildi", "", "Qaytarish"); else if (CFG.series && !mem("leap")) tell("", "", "Har doim o‘zi o‘tkazsin"); else $("leap").hidden = true;
-    clearTimeout(leapT); leapT = setTimeout(function () { if (leapt === "done") { $("leap").hidden = true; leapt = ""; } }, 7000);
-  }
-  $("leapgo").onclick = function () { var s = marks("intro"); if (s) jumpOver(s, false); };
-  $("leapset").onclick = function () {
-    var s = marks("intro"), back = !$("leap").querySelector("span").hidden;
-    clearTimeout(leapT); $("leap").hidden = true; mem("leap", !back); leapt = back ? "back" : "";
-    if (back && s) seekTo(s[0]);
+  $("leapgo").onclick = function () {
+    var s = marks("intro"); if (!s) return;
+    if (tv.on()) tv.seek(s[1]); else video.currentTime = s[1];
+    $("leap").hidden = true;
   };
   seek.oninput = function () { dragging = true; paint(); wake(); };
-  seek.onchange = function () { dragging = false; if (tv.on()) return tv.seek(seek.value / 1000 * (tv.length() || CFG.items[cur].duration || 0)); resumeAt = 0; if (video.duration) video.currentTime = seek.value / 1000 * video.duration; paint(); };
+  seek.onchange = function () { dragging = false; if (demo) { resumeAt = seek.value / 1000 * CFG.items[cur].duration; return paint(); } if (tv.on()) return tv.seek(seek.value / 1000 * (tv.length() || CFG.items[cur].duration || 0)); resumeAt = 0; if (video.duration) video.currentTime = seek.value / 1000 * video.duration; paint(); };
 
   function state() {
-    var p = tv.on() ? tv.paused() : video.paused;
+    var p = tv.on() ? tv.paused() : demo ? !played : video.paused;
     box.classList.toggle("paused", p);
     $("play").innerHTML = p ? ICON.play : ICON.pause;
     $("play").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
@@ -722,6 +825,25 @@
     $("big").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
     wake();
   }
+  // Tugma ijro ketayotganini ko'rsatsa, film rostdan yurishi kerak. Yurmay qolsa, avval o'zi turtib ko'radi, bo'lmasa tugma haqiqiy holatga qaytadi
+  var still = { t: -1, at: 0, n: 0 };
+  function kick() {
+    var now = Date.now(), t = video.currentTime, idle, p;
+    if (!info || demo || tv.on() || ads && ads.on() || video.seeking || dragging || video.ended || document.hidden) { still.at = now; return; }
+    if (box.classList.contains("paused") !== video.paused && !(wantPlay && now - still.at < 2000)) state();      // manba almashganda "pause" xabari kelmaydi
+    if (video.paused ? !wantPlay : t !== still.t) { still = { t: t, at: now, n: 0 }; return; }
+    idle = now - still.at;
+    if (idle < 2000 || still.n > 2) return;
+    if (ahead() <= 0.5 && (!hls || !started || cargo || now - alive < 2500)) return;      // internet sekin, bo'lak kelyapti: kutiladi
+    still.at = now; still.n++;
+    if (hls && ahead() < 0.5) hls.startLoad(t || resumeAt || -1);
+    if (still.n === 2 && ahead() > 1) video.currentTime = t + 0.1;
+    if (still.n === 3) return again();
+    if (!video.paused) video.pause();
+    wantPlay = true; p = video.play();
+    if (p && p.catch) p.catch(function (e) { if (e && e.name === "NotAllowedError") { wantPlay = false; state(); } });      // brauzer bosishni talab qilyapti
+  }
+  setInterval(kick, 500);
   function sound() {
     var far = tv.on(), size = far ? tv.level() : video.volume, off = (far ? tv.muted() : video.muted) || !size;
     $("mute").innerHTML = off ? ICON.off : ICON.on;
@@ -756,7 +878,8 @@
     place();
   }
   addEventListener("resize", frame); ["resize", "loadedmetadata"].forEach(function (e) { video.addEventListener(e, frame); });
-  ["fullscreenchange", "webkitfullscreenchange"].forEach(function (e) { document.addEventListener(e, function () { setTimeout(frame, 60); }); });
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(function (e) { document.addEventListener(e, function () {
+    box.classList.toggle("fs", !!(document.fullscreenElement || document.webkitFullscreenElement)); setTimeout(frame, 60); }); });
   var stamp = $("mark"), corner = Math.floor(Math.random() * 4);
   function place() {                                         // qora hoshiyada emas, tasvirning o'zida tursin
     if (!stamp) return;
@@ -776,7 +899,7 @@
   });
   function over() {
     mem("pos:" + CFG.items[cur].id, 0);
-    if (CFG.series && cur < CFG.items.length - 1) jump(cur + 1);
+    if (CFG.series && cur < CFG.items.length - 1 && !(CFG.look && CFG.look.next === false)) jump(cur + 1);
   }
   video.addEventListener("ended", over);
 
@@ -828,6 +951,11 @@
     });
     if (asked >= 0) first = asked;
   }
+  if (CFG.demo) box.classList.add("demo");
+  if (CFG.demo) addEventListener("message", function (e) {   // paneldagi ranglar saqlanmasdan turib shu yerda ko'rinadi
+    if (e.origin !== location.origin || !e.data || !e.data.look) return;
+    CFG.look = e.data.look; window.dress(CFG.look); closeMenu(); $("list").hidden = true; season = CFG.items[cur].season; drawEps(); drawList(); wake();
+  });
   box.classList.add("fresh");
   box.classList.toggle("touch", touch);
   state(); sound();

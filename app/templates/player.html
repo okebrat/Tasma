@@ -5,6 +5,16 @@
 <link rel="stylesheet" href="{{ asset('player.css') }}"></head>
 <body>
 <div id="player" class="paused">
+<script>window.CFG={{ cfg|js|safe }};</script>
+<script>/* Ko'rinish player chizilishidan oldin qo'yiladi: sahifa ochilganda rangi almashib miltillamaydi */
+window.dress=function(l){
+  var p=document.getElementById("player"),n=function(h){return [1,3,5].map(function(i){return parseInt(h.substr(i,2),16)})},a=n(l.accent),b=n(l.bg);
+  p.className=p.className.replace(/\b(skin|name)-\w+|\bnoarrows\b/g,"").trim()+" skin-"+l.skin+" name-"+l.title+(l.arrows?"":" noarrows");
+  var v={accent:l.accent,on:a[0]*.299+a[1]*.587+a[2]*.114>110?"#0b1020":"#fff",btn:l.btn,text:l.text,sheet:"rgba("+b+","+l.alpha/100+")",solid:"rgba("+b+","+Math.max(l.alpha,88)/100+")",full:"rgb("+b+")",r:l.round+"px"};
+  for(var k in v)p.style.setProperty("--"+k,v[k]);
+};
+if(window.self===window.top)document.getElementById("player").className+=" alone";
+if(CFG.look)dress(CFG.look);</script>
   <video id="video" playsinline preload="metadata"></video>
   <div id="cover"></div>
   <div id="tvbox" role="status" hidden></div>
@@ -18,11 +28,14 @@
   <button id="cnext" class="jump ep" type="button" aria-label="Keyingi qism" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
   <div id="note" role="alert" hidden><p></p><div><button type="button">Qayta urinish</button><button id="other" type="button" hidden>Boshqa qismlar</button></div></div>
   <header id="top"><b id="title"></b><span id="sub"></span></header>
+  <div id="picks"><button id="pseason" type="button" aria-haspopup="true" hidden></button><button id="pep" type="button" aria-haspopup="true" hidden></button></div>
   <button id="tv" type="button" aria-label="Televizorda ko‘rish" title="Televizorda ko‘rish" hidden></button>
-  <button id="epsbig" type="button" hidden aria-haspopup="true"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg>Qismlar</button>
-  <button id="nextbig" type="button" hidden>Keyingi qism</button>
-  <div id="leap" hidden><button id="leapgo" type="button">Introni o‘tkazish</button><span hidden></span><button id="leapset" type="button" hidden></button></div>
+  <button id="epsbig" type="button" hidden aria-haspopup="true"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>Qismlar</span></button>
+  <button id="nextbig" type="button" hidden><img alt="" hidden><span><b>Keyingi qism</b><small></small></span></button>
+  <div id="resume" hidden><button id="goon" type="button"></button><button id="anew" type="button">Boshidan</button></div>
+  <div id="leap" hidden><button id="leapgo" type="button">Introni o‘tkazish</button></div>
   <div id="bar">
+    <div id="strip" aria-label="Qismlar" hidden></div>
     <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Vaqt">
     <div class="row">
       <button id="prev" class="ep" type="button" aria-label="Oldingi qism" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
@@ -47,7 +60,6 @@
     <button id="rollplay" type="button" aria-label="Reklamani davom ettirish" hidden><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
 {% endif %}  <aside id="list" hidden><div class="head"><div id="seasons"></div><button id="listx" type="button" aria-label="Yopish"><svg viewBox="0 0 24 24"><path class="l" d="M6 6l12 12M18 6L6 18"/></svg></button></div><ol id="items"></ol></aside>
 </div>
-<script>window.CFG={{ cfg|js|safe }};</script>
 <script src="{{ asset('hls.min.js') }}"></script>
 {% if cfg.roll %}<script src="{{ asset('roll.js') }}"></script>
 {% endif %}<script src="{{ asset('tv.js') }}"></script>

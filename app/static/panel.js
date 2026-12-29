@@ -1765,6 +1765,47 @@
       el("section", {}, el("h2", {}, "4. DNS"), el("p", { className: "small mute" }, names.length ? "Shu domenlarning A yozuvini yangi server IP manziliga o‘zgartiring: " + names.join(", ") + ". Ungacha shu server kelgan so‘rovlarni yangisiga uzatib turadi, sayt to‘xtamaydi." : "Domen ulanmagan: panel yangi serverning IP manzilida ochiladi.")),
       codeBox("5. Yakunlash", "sudo tasma move clean", "DNS yangilangach, bir kundan keyin. Shundan so‘ng eski serverni o‘chirsangiz bo‘ladi. Undagi ma’lumotga Tasma tegmaydi.")]);
   }
+  // ---- playerning ko'rinishi: ranglar saqlanmasdan turib namunada darhol ko'rinadi ------------
+  var lookEdit = null, lookKind = "serial", LOOK_NAMES = [["asosiy", "Asosiy", "Boshqaruv pastda, o‘rtada yumaloq tugma"], ["lenta", "Lenta", "Qismlar vaqt chizig‘i ustida yurgizma qatorda"],
+    ["tanlov", "Tepada tanlov", "Fasl, qism va ovoz tepada, ro‘yxatdan tanlanadi"], ["yon", "Yon oyna", "Ijro tugmasi chapda, qismlar o‘ngdagi oynada raqamlar bilan"], ["sokin", "Sokin", "Yumaloq suzuvchi panel, ortiqcha narsasiz"]];
+  function lookBlock() {
+    var now = Object.assign({}, lookEdit || S.settings.look), frame = el("iframe", { src: "/korinish/" + lookKind, title: "Player namunasi", className: "lookframe" }), inputs = {},
+        hint = el("p", { className: "small mute" }), keep = btn("Saqlash", function () { act(api("PATCH", "/api/settings", { look: now }), "Saqlandi").then(function () { lookEdit = null; draw(true); }).catch(quiet); }, "main"),
+        undo = btn("Bekor qilish", function () { lookEdit = null; draw(true); });
+    function show() { if (frame.contentWindow) frame.contentWindow.postMessage({ look: now }, location.origin); }
+    function same() { return Object.keys(now).every(function (k) { return now[k] === S.settings.look[k]; }); }
+    function sync() {
+      Object.keys(inputs).forEach(function (k) { var i = inputs[k]; if (i.type === "checkbox") i.checked = now[k]; else i.value = now[k]; if (i.out) i.out.textContent = now[k] + i.unit; });
+      hint.textContent = LOOK_NAMES.filter(function (n) { return n[0] === now.skin; })[0][2] + ".";
+      ways.childNodes.forEach(function (b) { b.setAttribute("aria-pressed", String(b.value === now.skin)); });
+      keep.disabled = same(); undo.hidden = same();
+    }
+    function set(d) { Object.assign(now, d); lookEdit = same() ? null : now; sync(); show(); }
+    function color(k, name) { inputs[k] = el("input", { type: "color", id: "l-" + k, on: { input: function () { var d = {}; d[k] = this.value; set(d); } } }); return el("label", { className: "lookrow", htmlFor: "l-" + k }, el("span", {}, name), inputs[k]); }
+    function slide(k, name, max, unit) {
+      var i = inputs[k] = el("input", { type: "range", id: "l-" + k, min: 0, max: max, on: { input: function () { var d = {}; d[k] = +this.value; set(d); } } });
+      i.out = el("output", { className: "small mute" }); i.unit = unit;
+      return el("label", { className: "lookrow", htmlFor: "l-" + k }, el("span", {}, name, " ", i.out), i);
+    }
+    function tick(k, name) { inputs[k] = el("input", { type: "checkbox", id: "l-" + k, on: { change: function () { var d = {}; d[k] = this.checked; set(d); } } }); return el("label", { className: "check" }, inputs[k], name); }
+    var ways = el("div", { className: "looks", role: "group", "aria-label": "Ko‘rinish" }, LOOK_NAMES.map(function (n) {
+      return btn(n[1], function () { set(Object.assign({ skin: n[0] }, n[0] === S.settings.look.skin ? S.settings.look : S.looks[n[0]], { title: now.title, arrows: now.arrows, next: now.next })); }, "", { value: n[0] });
+    }));
+    inputs.title = el("select", { id: "l-title", on: { change: function () { set({ title: this.value }); } } }, [["on", "Doim"], ["full", "Faqat to‘liq ekranda"], ["off", "Ko‘rinmasin"]].map(function (o) { return el("option", { value: o[0] }, o[1]); }));
+    frame.addEventListener("load", show);
+    sync();
+    return el("div", { className: "field", id: "look" }, el("h2", {}, "Playerning ko‘rinishi"),
+      el("p", { className: "small mute" }, "Hamma video va seriallarga birdan qo‘llanadi, saytdagi kodlar o‘zgarmaydi. iPhone’ning to‘liq ekranida Apple’ning o‘z playeri ochiladi, unga ta’sir qilmaydi."),
+      ways, hint,
+      el("div", { className: "seg", role: "group", "aria-label": "Namuna" }, [["serial", "Serial"], ["film", "Film"]].map(function (k) {
+        return btn(k[1], function () { lookKind = k[0]; frame.src = "/korinish/" + lookKind; this.parentNode.childNodes.forEach(function (b) { b.setAttribute("aria-pressed", String(b === this)); }, this); }, "", { "aria-pressed": String(lookKind === k[0]) }); })),
+      frame,
+      el("div", { className: "lookset" }, color("accent", "Faol rang"), color("btn", "Tugmalar"), color("text", "Yozuvlar"), color("bg", "Fon"), slide("alpha", "Fonning zichligi", 100, "%"), slide("round", "Burchaklar yumaloqligi", 24, " px")),
+      btn("Shu ko‘rinishning asl ranglari", function () { set(S.looks[now.skin]); }, "link"),
+      el("label", { className: "lookrow", htmlFor: "l-title" }, el("span", {}, "Film yoki serial nomi"), inputs.title),
+      tick("arrows", "Oldingi va keyingi qism tugmalari"), tick("next", "Qism tugagach, keyingisi o‘zi boshlansin"),
+      el("div", { className: "btns" }, keep, undo));
+  }
   function pageSettings() {
     var st = S.settings;
     function save(d) { return act(api("PATCH", "/api/settings", d), "Saqlandi").catch(quiet); }
@@ -1772,7 +1813,7 @@
       return el("select", { id: "f-" + key, on: { change: function () { var d = {}; d[key] = this.value; save(d); } } }, opts.map(function (o) { return el("option", { value: o[0], selected: String(st[key]) === String(o[0]) }, o[1]); }));
     }
     var o1 = el("input", { type: "password", autocomplete: "current-password" }), o2 = el("input", { type: "password", autocomplete: "new-password", minLength: 10 });
-    return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")), versionBlock(), adsBlock(),
+    return [el("div", { className: "top" }, el("h1", {}, "Sozlamalar")), versionBlock(), lookBlock(), adsBlock(),
       el("div", { className: "field", id: "geo" }, el("h2", {}, "Qaysi davlatlarda ko‘rsatiladi"),
         el("p", { className: "small mute" }, "Hamma videoga ta’sir qiladi. Alohida video uchun boshqacha qilish kerak bo‘lsa, videoning o‘zini ochib belgilang. Davlat IP manzil bo‘yicha aniqlanadi: VPN ishlatgan tomoshabin cheklovni aylanib o‘tishi mumkin."),
         geoEditor(st.geo, null, function (r) { act(api("PATCH", "/api/settings", { geo: r }), "Saqlandi").then(function () { geoEdit = null; draw(true); }).catch(quiet); })),
@@ -1830,6 +1871,7 @@
     var a = document.activeElement, typing = drawn.indexOf(page) === 0 && a && main.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox";
     // Qidiruvga yozilayotganda maydonga tegilmaydi, faqat ro'yxat yangilanadi
     if (force !== true && typing && a.id === "find") { if (key !== drawn) { drawn = page + "?"; relist(); } return; }
+    if (force !== true && drawn && page === "sozlamalar" && lookEdit && drawn.indexOf(page) === 0) return;      // saqlanmagan ranglar tanlanyapti
     if (force !== true && (key === drawn || (typing && (a.value || page === "sozlamalar")))) return;
     drawn = key;
     var y = scrollY;

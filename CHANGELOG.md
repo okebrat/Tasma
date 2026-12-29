@@ -1,5 +1,37 @@
 # O'zgarishlar
 
+## 1.21.4
+
+- "Lenta": kichik oynada ham "Davom etish" tugmasi chiqadi
+- Introda faqat "Introni o'tkazish" tugmasi qoldi: "Har doim o'zi o'tkazsin" va "Qaytarish" olib tashlandi
+
+## 1.21.3
+
+- "Yon oyna": qismlar doim faqat raqam bilan, bitta qatorda. Ko'p bo'lsa, yonga suriladi, hozirgisi o'rtada turadi
+- "Lenta" va "Tepada tanlov": serialda fasl bitta bo'lsa ham uning yozuvi ko'rinadi
+
+## 1.21.2
+
+- iPhone'da sayt ichidagi player pastida ortiqcha bo'sh joy qolmaydi, "Lenta"da qismlar qatori o'rtadagi tugmalar ustiga chiqmaydi va butun qismdan boshlanadi
+- Boshqa qismga o'tganda tugma "ijro ketyapti" deb tursa ham film yurmay qolishi tuzatildi: ijro buyrug'i video tayyor bo'lgach beriladi, baribir yurmasa player o'zi qayta urinadi
+
+## 1.21.1
+
+- Zaxiradan tiklash ishonchliroq: fayl yaroqsiz yoki disk to'lib qolsa, paneldagi ma'lumotga tegilmaydi va qayta urinsa bo'ladi
+- Node zaxirani qabul qilishdan oldin ichidagi bazani ham tekshiradi. Videosi yo'q yangi panel node'dagi videoli zaxirani o'chirib yubormaydi
+- Almashtirish tugagan lahzada server o'chsa, ortiqcha papka qolmaydi
+
+## 1.21.0
+
+- Player: qismlar ro'yxatida har bir qismning rasmi va nomi, "Keyingi qism" kartasida keyingisining rasmi va nomi chiqadi
+- Yarmida qolgan film yoki qismda "Davom etish 16:12" va "Boshidan" tugmalari
+- Film nomi yirikroq, fasl va qism uning ostida. Uzun nomlar hamma ko'rinishda "…" bilan qisqaradi va tasvirni to'smaydi
+
+## 1.20.0
+
+- Playerning ko'rinishini tanlash (Sozlamalar): Asosiy, Lenta, Tepada tanlov, Yon oyna, Sokin. Faol rang, tugmalar, yozuv, fon, uning zichligi va burchaklar o'zgartiriladi, hammasi saqlashdan oldin jonli namunada ko'rinadi. Saytdagi kodlar o'zgarmaydi, yangilagandan keyin ko'rinish avvalgidek qoladi
+- Nomini faqat to'liq ekranda ko'rsatish yoki yashirish, oldingi/keyingi qism tugmalarini olib tashlash va keyingi qismga o'zi o'tishni o'chirish mumkin
+
 ## 1.19.12
 
 - Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi. Eski faylning yarim qolgan ishi diskda qolib ketmaydi

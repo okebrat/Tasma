@@ -1531,7 +1531,8 @@ def main():
     for path in [os.path.join(c.UPLOADS, x) for x in os.listdir(c.UPLOADS) if x.endswith(".old")]:       # almashtirish yarmida server o'chgan
         os.remove(path) if os.path.exists(path[:-4]) else os.replace(path, path[:-4])
     for name in os.listdir(c.META):
-        if name.endswith(".tmp"):
+        # Egasiz papka: almashtirish bazaga yozilgach, tozalashga ulgurmay server o'chgan
+        if name.endswith(".tmp") or c.valid_name(name) and not con.execute("SELECT 1 FROM videos WHERE id=?", (name,)).fetchone():
             shutil.rmtree(c.meta_path(name), ignore_errors=True)
     while True:
         # Tasma yangilangan bo'lsa, ish orasida chiqadi va systemd yangi versiyani ishga tushiradi

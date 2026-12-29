@@ -94,7 +94,17 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("episodes", "auto", "INTEGER NOT NULL DEFAULT 0"),     # 1 = raqamini dastur o'zi bergan (fayl nomida yo'q yoki band edi)
            ("nodes", "cap", "INTEGER NOT NULL DEFAULT 0")]         # admin qo'ygan cheklov (Mbit/s), 0 = o'lchangan tezlikkacha. capacity: 1.19.7 gacha qo'lda yozilgan taxmin
 
+# Player ko'rinishlari va ularning o'z ranglari: faol rang, tugmalar, yozuv, fon, fonning zichligi (%), burchak (px)
+LOOKS = {
+    "asosiy": {"accent": "#6f8bff", "btn": "#ffffff", "text": "#ffffff", "bg": "#11181e", "alpha": 96, "round": 6},
+    "lenta": {"accent": "#ffb020", "btn": "#ffffff", "text": "#ffffff", "bg": "#1d232b", "alpha": 94, "round": 4},
+    "tanlov": {"accent": "#2fd4a7", "btn": "#ffffff", "text": "#ffffff", "bg": "#14181c", "alpha": 88, "round": 14},
+    "yon": {"accent": "#ff6b9d", "btn": "#ffffff", "text": "#ffffff", "bg": "#1c1826", "alpha": 95, "round": 2},
+    "sokin": {"accent": "#8fd3c8", "btn": "#ffffff", "text": "#ffffff", "bg": "#101416", "alpha": 62, "round": 20},
+}
 DEFAULTS = {
+    # title: film nomi doim (on), faqat to'liq ekranda (full) yoki umuman ko'rinmaydi (off); arrows: oldingi/keyingi qism tugmalari; next: keyingi qism o'zi boshlanadi
+    "look": dict(LOOKS["asosiy"], skin="asosiy", title="on", arrows=True, next=True),
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
     "qualities": [1080, 720, 480, 360],  # bo'linadigan bo'lsa, asl sifatdan pastdagi sifatlar
     "preset": "veryfast",

@@ -12,7 +12,7 @@ import subprocess
 import time
 import urllib.request
 from functools import wraps
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from flask import (Flask, abort, g, jsonify, make_response, redirect,
                    render_template, request, send_file, send_from_directory, session)
@@ -204,7 +204,7 @@ def state():
     st.pop("update_check")
     live = live_stats()
     disk = shutil.disk_usage(c.DATA)
-    return jsonify(videos=videos, series=series, domains=domains, settings=st, server=server_info(),
+    return jsonify(videos=videos, series=series, domains=domains, settings=st, looks=c.LOOKS, server=server_info(),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
                    disk={"free": disk.free, "total": disk.total}, vault=vault_state(), measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
@@ -1425,11 +1425,40 @@ def player_ads():
 
 def player_extra():
     """Reklama va burchakdagi yozuv: o'z matni bo'lmasa, player ochilgan saytning nomi."""
-    out, mark = player_ads(), c.get_settings(g.db)["mark"]
+    st = c.get_settings(g.db)
+    out, mark = player_ads(), st["mark"]
+    out["look"] = st["look"]
     if mark["on"]:
         first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # panelda yoki manzil kelmasa
         out["mark"] = mark["text"] or c.allowed_site(g.db, host_of(request.headers.get("Referer") or "")) or (first["domain"] if first else own_host())
     return out
+
+
+def check_look(d):
+    """Ranglar player sahifasiga yoziladi, shuning uchun faqat #rrggbb o'tadi."""
+    out = {k: str(d[k]).lower() for k in ("accent", "btn", "text", "bg")}
+    if d["skin"] not in c.LOOKS or d["title"] not in ("on", "full", "off") or not all(re.fullmatch(r"#[0-9a-f]{6}", x) for x in out.values()):
+        raise ValueError
+    out.update(skin=d["skin"], title=d["title"], arrows=bool(d["arrows"]), next=bool(d["next"]), alpha=int(d["alpha"]), round=int(d["round"]))
+    if not 0 <= out["alpha"] <= 100 or not 0 <= out["round"] <= 24:
+        raise ValueError
+    return out
+
+
+@app.route("/korinish/<kind>")
+def look_demo(kind):
+    """Paneldagi namuna: haqiqiy playerning o'zi, faqat videosiz."""
+    if not is_admin() or kind not in ("serial", "film"):
+        abort(404)
+    names = {2: "Yo‘l boshi", 3: "Tog‘ ortidagi qishloqda o‘tgan uzun qish va kutilmagan mehmonlar haqida", 5: "Qaytish"}      # uzun nom ham sig'ishi ko'rinib tursin
+    scene = lambda e: "data:image/svg+xml," + quote(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><path fill='hsl(%d 45%% 62%%)' d='M0 0h16v9H0z'/><circle cx='%d' cy='3' r='1.2' fill='#ffd9a0'/>"
+        "<path fill='#2f5361' d='M0 5l16 3v1H0z'/><path fill='#1d3340' d='M16 4L0 8v1h16z'/></svg>" % (e * 40, 3 + e % 11))
+    items = [{"id": "namuna%d%d" % (s, e), "season": s, "episode": e, "title": names.get(e, "") if s == 2 else "", "duration": 2520 + 60 * e,
+              "poster": scene(e)} for s in (1, 2, 3) for e in range(1, 25 if s == 1 else 9)]
+    cfg = {"title": "Serial nomi", "series": "namuna", "items": items, "start": {"season": 2, "episode": 3}} if kind == "serial" else \
+        {"title": "Film nomi", "items": [{"id": "namuna", "title": "", "duration": 6480}]}
+    return viewer_page("player.html", title="Namuna", cfg=dict(cfg, token="", demo=True, look=c.get_settings(g.db)["look"]))
 
 
 @app.route("/api/settings", methods=["PATCH"])
@@ -1498,6 +1527,11 @@ def settings_save():
     if "mark" in d:
         m = d["mark"] if isinstance(d["mark"], dict) else {}
         c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": " ".join(str(m.get("text") or "").split())[:40]})
+    if "look" in d:
+        try:
+            c.set_setting(g.db, "look", check_look(d["look"]))
+        except (KeyError, TypeError, ValueError):
+            return bad("Player ko‘rinishi noto‘g‘ri tanlangan.")
     if "keep_source" in d:
         c.set_setting(g.db, "keep_source", bool(d["keep_source"]))
     return jsonify(ok=True)
@@ -1608,12 +1642,13 @@ def watch_series(sid):
     s = g.db.execute("SELECT * FROM series WHERE id=?", (sid,)).fetchone()
     if not s:
         return viewer_page("message.html", 404, title="Serial topilmadi", text="U o‘chirilgan bo‘lishi mumkin.")
-    rows = g.db.execute("SELECT e.*, v.duration, v.geo FROM episodes e JOIN videos v ON v.id=e.video_id "
+    rows = g.db.execute("SELECT e.*, v.id, v.version, v.cover, v.duration, v.geo FROM episodes e JOIN videos v ON v.id=e.video_id "
                         "WHERE e.series_id=? AND v.version>0 ORDER BY e.season, e.episode", (sid,)).fetchall()
     if rows and all(away(e) for e in rows):       # bir qismi yopiq bo'lsa, player o'sha qismda aytadi
         return not_here()
+    hours = c.get_settings(g.db)["link_hours"]
     items = [{"id": e["video_id"], "season": e["season"], "episode": e["episode"], "title": e["title"],
-              "duration": e["duration"]} for e in rows]
+              "duration": e["duration"], "poster": c.poster_path(e, hours)} for e in rows]
     if not items:
         return viewer_page("message.html", 503, title="Qismlar tayyorlanyapti", text="Tayyor bo‘lishi bilan shu yerda o‘zi ochiladi.", again=10)
     return viewer_page("player.html", title=s["title"], cfg={
