@@ -33,6 +33,55 @@ HOLD, HOLD_MAX = 900, 6 * 3600      # tiklangan server chegarasi shuncha soniya 
 
 # ---- o'lchash ---------------------------------------------------------------------
 
+class Network:
+    """Serverning tashqi tarmoq kartasi: jami chiqish va kirish tezligi."""
+
+    def __init__(self):
+        self.last = None
+
+    @staticmethod
+    def card():
+        try:
+            with open("/proc/net/route") as f:
+                for line in f.readlines()[1:]:
+                    p = line.split()
+                    if p[1] == "00000000":
+                        return p[0]
+        except OSError:
+            pass
+        return None
+
+    def read(self):
+        name = self.card()
+        try:
+            with open("/proc/net/dev") as f:
+                for line in f:
+                    head, _, rest = line.partition(":")
+                    if name and head.strip() == name:
+                        v = rest.split()
+                        return time.time(), int(v[8]), int(v[0])
+        except (OSError, IndexError, ValueError):
+            pass
+        return None
+
+    def speed(self):
+        new, old = self.read(), self.last
+        self.last = new or old
+        if not new or not old or new[0] <= old[0]:
+            return None, None
+        dt = new[0] - old[0]
+        return max(0, int((new[1] - old[1]) * 8 / dt)), max(0, int((new[2] - old[2]) * 8 / dt))
+
+
+def receiving():
+    """Shu serverning o'zi hozir qancha tezlikda fayl qabul qilyapti (bit/s)."""
+    net = Network()
+    time.sleep(1)                                              # o'lchovning oxirgi baytlari kelib bo'lsin
+    net.speed()
+    time.sleep(1)
+    return net.speed()[1] or 0
+
+
 def _connect(u, timeout):
     if u.scheme == "https":
         return http.client.HTTPSConnection(u.netloc, timeout=timeout, context=ssl.create_default_context())
@@ -131,7 +180,10 @@ def measure(base, enough=0, few=None):
         if v is not None:
             best = max(best or 0, v)
         if enough and (best or 0) >= enough:
-            break
+            return best
+    # O'lchayotganning o'zi shu payt fayl qabul qilayotgan bo'lsa (masalan, film yuklanyapti), past natija hech narsani isbotlamaydi
+    if enough and best is not None and receiving() > max(best, 20e6):
+        return None
     return best
 
 
@@ -260,13 +312,13 @@ def look(con, stop, now=None):
                 v = measure(cluster.base_url(n, what[0], what[1], 1, WHO), enough, what[2])
         except (OSError, ValueError, http.client.HTTPException, c.Broken) as e:
             print("Tezlik o'lchanmadi:", sid, e, flush=True)
-    # Tekshirgan serverning o'zi shu payt fayl qabul qilayotgan bo'lsa (masalan, film yuklanyapti), past natija hech narsani isbotlamaydi
-    rx = (cluster.loads(other["live"], {}) if other else mine).get("rx") or 0
-    if v is not None and enough and v < enough and rx > max(v, 20e6):
-        v = None
     if stop.is_set():
         return None
-    m = settle(m, kind, v, tx, time.time(), live.get("pace") or 0, slow.get(sid, 0))
+    # Haftalik o'lchov birdan ikki barobar past chiqdi: tasodif bo'lishi mumkin, yarim soatdan keyin yana bir ko'riladi
+    if kind == "full" and "want:" + sid not in marks and v is not None and v + tx < 0.5 * m.get("v", 0) and not m.get("fell"):
+        m.update(fell=True, tried=time.time(), quiet=time.time() + 10)
+    else:
+        m = settle(dict(m, fell=False) if kind == "full" else m, kind, v, tx, time.time(), live.get("pace") or 0, slow.get(sid, 0))
     if kind == "full":
         m["missed"] = v is None
     put(con, sid, m)

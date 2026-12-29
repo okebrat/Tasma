@@ -179,7 +179,8 @@ def main():
             narrow(0)
             sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.execute('delete from checks'); c.commit()" """)
             sh(home, "systemctl stop tasma-node; rm -f /var/lib/tasma/limit.json; systemctl start tasma-node")
-            wait(lambda: node(home)["online"] and not node(home)["strain"] and not node(home)["limit"], 40)
+            # Xotira tozalangach, hamma server qaytadan bir marta o'lchanadi: keyingi sinov shundan keyin boshlansin
+            wait(lambda: node(home)["online"] and not node(home)["strain"] and not node(home)["limit"] and min(speeds().values()) > 100e6, 90)
         calm()
         q, fq = viewer()
         check("siqilishdan oldin: nusxasi bor serverdan", wait(lambda: fq.evaluate(TIME) > 4, 40) and hosts(q) == {NAMES[home]}, hosts(q))
@@ -193,7 +194,7 @@ def main():
         seen = lambda: "%s, doubt" % ids[home] in sh("panel", "journalctl -u tasma-stats -o cat --no-pager | tail -40").stdout
         check("asossiz shikoyat tekshirildi, server aybsiz", r.status == 204 and wait(seen, 30, 1) and not node(home)["strain"], (r.status, node(home)))
         check("tomoshabinlar o‘sha serverda qoldi", ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov2", "t": tok}).json()["node"] == ids[home])
-        sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.execute('delete from checks'); c.commit()" """)
+        sh("panel", """python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/tasma/tasma.db', timeout=20); c.execute('delete from slow'); c.execute('update checks set data=json_set(data, char(36, 46)||?, 0)', ('next',)); c.commit()" """)
         narrow(avg * 0.5)
         t0, at, t_ = time.time(), fq.evaluate(TIME), fq.evaluate("() => performance.now()")
         # Player ichidagi so'rovlar: [siqilgandan keyingi soniya, server, fayl, holat]

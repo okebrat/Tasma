@@ -367,7 +367,7 @@ class Check:
 
 def syncer(col, store, stop):
     check = Check()
-    net, load, tx, rx = stats.Network(), stats.Load(), None, None
+    net, load, tx, rx = probe.Network(), stats.Load(), None, None
     pending, minute, sent, refused, panels = [], int(time.time()) // 60, None, 0, None
     asked = {"update": 0, "ssl": time.time()}
     os.makedirs(c.RUN_STATS, exist_ok=True)

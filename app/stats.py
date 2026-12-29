@@ -242,46 +242,6 @@ def save(con, minute, hour, now):
     con.execute("COMMIT")
 
 
-class Network:
-    """Serverning tashqi tarmoq kartasi: jami chiqish va kirish tezligi."""
-
-    def __init__(self):
-        self.last = None
-
-    @staticmethod
-    def card():
-        try:
-            with open("/proc/net/route") as f:
-                for line in f.readlines()[1:]:
-                    p = line.split()
-                    if p[1] == "00000000":
-                        return p[0]
-        except OSError:
-            pass
-        return None
-
-    def read(self):
-        name = self.card()
-        try:
-            with open("/proc/net/dev") as f:
-                for line in f:
-                    head, _, rest = line.partition(":")
-                    if name and head.strip() == name:
-                        v = rest.split()
-                        return time.time(), int(v[8]), int(v[0])
-        except (OSError, IndexError, ValueError):
-            pass
-        return None
-
-    def speed(self):
-        new, old = self.read(), self.last
-        self.last = new or old
-        if not new or not old or new[0] <= old[0]:
-            return None, None
-        dt = new[0] - old[0]
-        return max(0, int((new[1] - old[1]) * 8 / dt)), max(0, int((new[2] - old[2]) * 8 / dt))
-
-
 class Load:
     """Server holati: protsessor necha foiz band, xotiraning qanchasi ishlatilyapti."""
 
@@ -327,7 +287,7 @@ def puller(stop):
 
 
 def writer(col, stop):
-    con, net, load, out, tx, rx = c.db(), Network(), Load(), None, None, None
+    con, net, load, out, tx, rx = c.db(), probe.Network(), Load(), None, None, None
     planned = 0
     flushed = int(time.time()) // 60
     os.makedirs(c.RUN_STATS, exist_ok=True)
