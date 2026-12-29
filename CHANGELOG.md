@@ -1,5 +1,12 @@
 # O'zgarishlar
 
+## 1.15.2
+
+- Fayl almashtirilayotganda yuklash foizi, tezligi va chizig'i "Videolar" ro'yxatining o'zida ko'rinadi. Seriallar ro'yxatida ham qaysi qism yuklanayotgani foizi bilan yoziladi
+- Yuklash foizi oyna ochib yopilganda qotib qolmaydi
+- Qurilmadan yuklash yarmida to'xtab qolsa, "Davom ettirish" tugmasi chiqadi: shu fayl yana tanlansa, qolgan joyidan ketadi. Almashtirishda "Boshqa fayl" tugmasi ham bor
+- Fayl almashtirilayotganda eski havoladan "Qayta yuklash" tugmasi ko'rinmaydi va eski havola qayta ishga tushmaydi
+
 ## 1.15.1
 
 - "Videolar"da xato bilan to'xtagan yozuvlarni birdaniga o'chirish tugmasi: ro'yxatdan keraklisini belgilaysiz, ochiq videolarga tegilmaydi

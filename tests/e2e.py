@@ -553,6 +553,17 @@ def main():
                 for (const u of [p.hevc.src, p.base + '/h360/index.m3u8', p.base + '/h360/init.mp4', p.base + '/h360/00001.m4s']) {
                     const r = await fetch(u); out.push(r.status + ' ' + r.headers.get('content-type') + ' ' + ((await r.arrayBuffer()).byteLength > 100)); } return out; }""", h["id"])
             check("HEVC fayllari nginx’dan to‘g‘ri beriladi", got == ["hvc1.2.4.L63.90"] + ["200 application/vnd.apple.mpegurl true"] * 2 + ["200 video/mp4 true"] * 2, got)
+            # ---- telefondan yuklash yarmida to'xtadi: fayl nomi boshqacha bo'lsa ham qolgan joyidan, eski fayl esa qayta ishga tushmaydi
+            got = panel.evaluate("""async id => {
+                const go = async (m, u, d) => { const r = await fetch(u, {method: m, headers: {'X-Panel': '1', 'Content-Type': d instanceof Blob ? 'application/octet-stream' : 'application/json'}, body: d instanceof Blob ? d : JSON.stringify(d || {})});
+                    return [r.status, await r.json()]; };
+                const [, a] = await go('POST', '/api/videos', {filename: 'telefon.mp4', size: 900000, replace: id});
+                await go('PUT', '/api/videos/' + a.id + '/data?offset=0', new Blob([new Uint8Array(400000)]));
+                const b = await go('POST', '/api/videos', {filename: 'IMG_1.mp4', size: 900000, replace: id, resume: a.id});
+                const wrong = await go('POST', '/api/videos', {filename: 'IMG_1.mp4', size: 900001, replace: id, resume: a.id});
+                const old = await go('POST', '/api/videos/' + id + '/retry');
+                return [b[1].id === a.id, b[1].received, wrong[0], old[0]]; }""", h["id"])
+            check("to‘xtagan yuklash davom etadi, almashtirishda eskisi qayta tayyorlanmaydi", got == [True, 400000, 404, 400], got)
             # ---- fayl almashtiriladi: tomoshabin ko'rib turibdi, havola o'sha
             full.click("#big")
             wait(lambda: full.evaluate(TIME) > 1, 30)

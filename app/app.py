@@ -251,7 +251,13 @@ def upload_start():
     old, wrong = swap_target(d)
     if wrong:
         return bad(wrong)
-    # Uzilib qolgan yuklash davom ettiriladi
+    # Uzilib qolgan yuklash davom ettiriladi. Telefon fayl nomini o'zgartirib berishi mumkin, shuning uchun
+    # panel qaysi yuklashligini o'zi aytsa, hajmi bir xilligi yetarli
+    if d.get("resume"):
+        row = g.db.execute("SELECT * FROM videos WHERE id=? AND size=?", (str(d["resume"]), size)).fetchone()
+        if not row or row["status"] not in ("uploading", "queued") or row["replaces"] != (old["id"] if old else ""):
+            return bad("Bu yuklash endi yo‘q. Faylni boshidan yuklang.", 404)
+        return jsonify(id=row["id"], received=row["received"])
     row = g.db.execute("SELECT * FROM videos WHERE status='uploading' AND filename=? AND size=? AND replaces=? "
                        "ORDER BY created DESC LIMIT 1", (name, size, old["id"] if old else "")).fetchone()
     if not row:
@@ -457,6 +463,8 @@ def video_retry(vid):
     row = video_row(vid)
     if row["status"] not in ("ready", "error"):
         return bad("Bu video hozir navbatda yoki yuklanyapti.")
+    if g.db.execute("SELECT 1 FROM videos WHERE replaces=?", (vid,)).fetchone():
+        return bad("Bu videoning fayli almashtirilyapti. Avval yangi faylni yuklab bo‘ling yoki almashtirishni bekor qiling.")
     if row["url"] and row["queued"] is None:              # havoladan oxirigacha yuklanmagan: qolgan joyidan
         g.db.execute("UPDATE videos SET status='fetching', error=NULL, eta=NULL WHERE id=?", (vid,))
         return jsonify(ok=True)
