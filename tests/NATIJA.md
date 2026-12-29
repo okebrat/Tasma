@@ -1,3 +1,111 @@
+# Tasma 1.19.12 — zaxira, tiklash, player va SIGKILL
+
+2026-12-30 · `codex/tests` · [main c657643](https://github.com/okebrat/Tasma/commit/c65764391c0cd9300b8f8928cc60272e7f3fc78b) → [sinovlar fb9e39f](https://github.com/okebrat/Tasma/commit/fb9e39fedde112ab8fcceee8e4cc514c3649a1be)
+
+**Birinchi navbatda tiklashni tekshiring.** Ichida tasma.db bo‘lmagan arxiv mavjud serial yozuvini yo‘qotdi. Qo‘shimcha fayllarni tiklashda joy tugasa, keyingi tiklash ham rad etildi.
+
+## Natijalar
+
+| Guruh | O‘tdi | O‘tmadi |
+|---|---:|---:|
+| Oldingi regressions.py | 54 | 0 |
+| Oldingi almashish.py | 4 | 0 |
+| A — Backup | 12 | 6 |
+| B — Restored | 6 | 0 |
+| C — Routing | 4 | 0 |
+| D — Restart | 6 | 1 |
+| Jami | 86 | 7 |
+
+35 ta yangi test alohida ikki marta lokal bajarildi. Har ikkala ishga tushirishda 28 tasi o‘tdi, ayni 7 tasi o‘tmadi. **7 ta qizil testning 6 tasi quyida bayon etilgan nuqsonlarga, bittasi mahsulot qoidasi bo‘yicha ochiq savolga tegishli.** Avvalgi 5 topilma takrorlanmadi.
+
+[GitHub Actions — Tez sinovlar](https://github.com/okebrat/Tasma/actions/runs/52616623331/job/162820214024) lokal natijani tasdiqladi. 54/54 va 32/39. [Uchta Ubuntu va ikki node bilan alohida ishlar](https://github.com/okebrat/Tasma/actions/runs/52616623331) ushbu hisobga kirmaydi.
+
+## Takrorlash
+
+Repo ildizida fb9e39f commitida Linux, Python 3.12, Flask, FFmpeg, ffprobe va Node.js bilan bajariladi. Testlar vaqtinchalik kataloglardan foydalanadi. SIGKILL faqat sinov uchun yaratilgan yordamchi jarayonning o‘ziga yuboriladi.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask==3.1.3
+.venv/bin/python tests/regressions.py
+.venv/bin/python tests/almashish.py -v
+# Faqat 35 ta yangi test
+.venv/bin/python tests/almashish.py Backup Restored Routing Restart -v
+# Bitta holat
+.venv/bin/python tests/almashish.py Backup.test_restore_no_db -v
+node tests/player12.js
+```
+
+[Test kodi](recovery12.py) · [Jarayonni uzish yordamchisi](swap_child.py) · [Player ssenariylari](player12.js)
+
+## Tasdiqlangan nuqsonlar
+
+### 1. Bazasiz arxiv paneldagi ma’lumotni o‘chiradi
+
+`Backup.test_restore_no_db` · [vault.restore](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L166-L204)
+
+- **Takrorlash.** Videosiz panelda Original nomli serial yarating. Faqat readme.txt saqlovchi tar.gz faylni tiklang.
+- **Kutilgani.** Arxiv rad etiladi, avvalgi serial joyida qoladi.
+- **Chiqqani.** Serial yo‘qoldi. Chiqarilgan tasma.db yo‘q bo‘lganda sqlite3.connect yangi bo‘sh baza yaratdi. Bu baza yaxlitlik tekshiruvidan o‘tdi. Ichida video bor panelga tiklashni rad etish esa alohida sinovda ishladi.
+
+### 2. Tiklashda disk to‘lsa, birinchi urinish yarim holatda qoladi
+
+`Backup.test_disk_full_restoring_extras` · [vault.restore](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L190-L205)
+
+- **Takrorlash.** Bir video va VTT bilan zaxira yarating. Bo‘sh panelda qo‘shimcha fayllarni ko‘chiruvchi copytree bosqichida ENOSPC qaytaring. Xatoni olib tashlab, yana tiklang.
+- **Kutilgani.** Dastlabki urinish orqaga qaytadi yoki xavfsiz davom ettirish mumkin bo‘ladi.
+- **Chiqqani.** Baza allaqachon almashtirilgan, VTT ko‘chmagan. Takroriy urinish panelda video borligi sababli rad etildi. Sinovda haqiqiy disk to‘ldirilmadi.
+
+### 3. Arxiv va tavsif bir vaqtda yangilanmaydi
+
+`Backup.test_disk_full_writing_note` · [vault.keep](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L45-L48)
+
+- **Takrorlash.** Node’da bir videoli nusxa bor. Tekshiruvdan o‘tgan ikki videoli yangisini qabul qilishda panel.json yozilayotgan vaqtda ENOSPC qaytaring.
+- **Kutilgani.** Muvaffaqiyatsiz yangilashdan keyin avvalgi arxiv va unga mos tavsif mavjud.
+- **Chiqqani.** panel.tar.gz yangisi bilan almashtirildi, tavsif eskicha qoldi. Hajmlar farq qilgani uchun note() bo‘sh lug‘at qaytardi. Yangi arxivning o‘zi buzilgani tasdiqlanmadi.
+
+### 4. SQLite sifatida yaroqsiz nusxa node’dagi sog‘lom nusxani almashtiradi
+
+`Backup.test_node_invalid_sqlite` · [vault.take](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L123-L143)
+
+- **Takrorlash.** Tar ichida tasma.db nomi bilan SQLite bo‘lmagan sinov ma’lumoti saqlansin. Arxiv hajmi va nazorat summasi aynan shu arxivga mos bo‘lsin. Uni node’ga qabul qildiring.
+- **Kutilgani.** Tiklab bo‘lmaydigan nusxa avvalgi sog‘lom nusxani almashtirmaydi.
+- **Chiqqani.** take arxivni qabul qildi. restore esa noto‘g‘ri SQLite faylini rad etadi. Oddiy uzatishdagi buzilishlar to‘g‘ri rad etildi. Paneldagi make bunday faylni tabiiy ravishda yaratishi isbotlanmadi.
+
+### 5. Chala gzip uchun CLI foydalanuvchiga traceback chiqaradi
+
+`Backup.test_truncated_restore` · [vault.py](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L208-L215)
+
+- **Takrorlash.** Haqiqiy zaxiraning faqat birinchi yarmini saqlab, vault.py restore orqali oching.
+- **Kutilgani.** Nol bo‘lmagan chiqish kodi, qisqa xabar, asl baza o‘zgarmaydi.
+- **Chiqqani.** Arxiv rad etildi, vaqtinchalik fayllar tozalandi, baza saqlandi. Lekin EOFError ushlanmay, to‘liq traceback chiqdi. Kamchilik faqat xatoni ko‘rsatishda.
+
+### 6. COMMIT dan keyingi SIGKILL ortiqcha meta katalogini qoldiradi
+
+`Restart.test_after_commit` · [worker.swap_one](https://github.com/okebrat/Tasma/blob/c657643/app/worker.py#L921-L982)
+
+- **Takrorlash.** old01 videosini new01 bilan almashtiring. SQLite COMMIT tugagach, tozalashdan oldin yordamchi jarayonga SIGKILL yuboring. Ikki marta yangi jarayonda worker.main ning boshlang‘ich tiklash qismini va birinchi open_new siklini bajaring.
+- **Kutilgani.** Yagona old01 yozuvi yangi kontentga mos, yordamchi kataloglar yo‘q.
+- **Chiqqani.** ID, versiya, manba, pleylist, rasm, subtitr va SQLite yaxlitligi ikkala restartda ham to‘g‘ri. Ammo meta/new01 katalogi qolgan. Video yo‘qolishi kuzatilmadi.
+
+## Kuzatilgan holat va ochiq savol
+
+`Backup.test_node_empty_against_nonempty` — yangi bo‘sh panelning birinchi to‘g‘ri zaxirasi node’dagi 1 videoli nusxani 0 videoli nusxaga almashtirdi. Test node ham paneldagi make kabi avvalgi videoli nusxani himoya qilishini kutadi. **Ochiq savol:** ongli ravishda bo‘shatilgan panel uchun ham bu taqiq amal qiladimi? Faqat take darajasidagi almashish tasdiqlandi. Ishlab turgan klasterda bunday yuborish albatta sodir bo‘lishi tasdiqlanmagan.
+
+## O‘tgan sinovlar va chegaralar
+
+- **A.** Vaqtni boshqarib sutkalik jadval tekshirildi. Panel bo‘shagach avvalgi zaxirasini saqladi. Node to‘liq nusxani almashtirdi, chala va baytlari buzilgan uzatishlarni rad etdi. Joy avvaldan kam yoki yozish o‘rtasida tugaganda eski nusxa qoldi. Oddiy VTT va rasm tiklandi, yuqoriga chiqadigan yo‘l va symlink yozuvlari chiqarilmadi.
+- **Eski baza.** Avtomatik test boshlang‘ich sxemadan ustunlar migratsiyasini tekshiradi. Qo‘shimcha lokal sinovda 1.19.8 dagi af35324 kodining common.init funksiyasi bilan baza yaratildi. Bitta video va bitta serial, 1-fasl 2-qism biriktirildi. Baza tasma.db nomida arxivlanib 1.19.12 CLI orqali tiklandi. ID, nom, fasl, qism saqlandi, fayli yo‘q video error bo‘ldi, integrity_check natijasi ok. Bu qo‘shimcha tajriba 93 ta hisobiga kirmaydi.
+- **B.** Faylsiz, yarim yuklangan, havoladan olinayotgan, tayyor lokal, joriy va eskirgan node nusxalari hamda tugallanmagan almashtirish tekshirildi. Qayta yuklash API va worker.swap orqali bajarildi. Konvertatsiyaning tayyor holati testda berildi. film1 ID si va show1 serialidagi 2-fasl 5-qism saqlandi.
+- **C.** /play javobi real Flask va SQLite bilan tekshirildi. Faol node o‘chganda main va spare=true, qaytganda node01 va spare=false bo‘ldi. Player JS kodi Node.js muhitida nazoratli soat, tezlik, HLS buferi va HTTP javoblari bilan bajarildi. 3 baravardan kichik farqda zaxiraga o‘tmadi, tezlik qayta solishtirildi. Bufer 12 soniyaga yetmaganda yoki node sekin bo‘lganda qaytmadi. Tiklanganda qaytdi. Barqaror holatda 600 soniyalik modelda ortiqcha almashish kuzatilmadi. Bu haqiqiy brauzer yoki barcha tarmoq sharoitlari haqida kafolat bermaydi.
+- **D.** Har bir nuqtada alohida jarayonning chiqish kodi −9 bo‘lishi tekshirildi. Eski va yangi HLS ko‘chishi, subtitr nusxalanishi, eski va yangi manba ko‘chishi, COMMIT oldi va orti sinaldi. 7/7 holatda kontent saqlandi, 6/7 holatda tozalash ham tugadi. Fon yuklashlari o‘chirildi. Mashinaning elektr ta’minoti uzilishi sinalmadi.
+
+---
+
+## Arxiv — 1.19.10 va undan oldingi sinovlar
+
+Quyidagi eski natijalar joriy topilmalar hisobiga qo‘shilmaydi.
+
 # Tasma 1.19.10 — 54 ta regressiya sinovi
 
 2026-12-30 · `codex/tests` · [Test commiti b23e280](https://github.com/okebrat/Tasma/commit/b23e28051380e2935f40506a82d57a8ab1aa21b8) · [Asos bb9737a](https://github.com/okebrat/Tasma/commit/bb9737aaf5375df658557690c3ead7af9c58b669)
