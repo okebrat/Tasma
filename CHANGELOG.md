@@ -3,6 +3,7 @@
 ## 1.19.8
 
 - Server qo'shishda kanal kengligi so'ralmaydi: server ulangach, tezligini boshqa server o'zi o'lchaydi. Eskidan yozilgan raqamlar hisobga olinmaydi. Kerak bo'lsa, server oynasida cheklov qo'ysa bo'ladi
+- `tasma move`: nusxa olinayotganda eski server qayta yonib ketsa ham, ko'chirish o'zi davom etadi
 
 ## 1.19.7
 

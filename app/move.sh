@@ -38,7 +38,7 @@ patient() { # tarmoq uzilsa, kutib davom etadi
     rc=0; pull "$@" || rc=$?
     case $rc in
       0|24) return 0 ;;                                  # 24: ko'chish paytida ba'zi fayllar o'chgan, keyingi o'tishda tenglashadi
-      20) [ ! -t 1 ] || return 20; sleep 20 ;;            # eski serverdagi rsync to'xtatilgan (masalan, u qayta yonyapti). Terminalda bo'lsa, Ctrl+C bosilgan
+      20) [ ! -t 1 ] || return 20; echo; echo "Aloqa uzildi, 20 soniyadan keyin davom etadi"; sleep 20 ;;      # eski serverdagi rsync to'xtatilgan (masalan, u qayta yonyapti). Terminalda bo'lsa, Ctrl+C bosilgan
       10|12|30|35|255) n=$((n + 1)); [ $n -lt 2000 ] || return 1; echo; echo "Aloqa uzildi, 20 soniyadan keyin davom etadi"; sleep 20 ;;
       *) return $rc ;;
     esac
