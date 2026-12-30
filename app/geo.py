@@ -39,7 +39,7 @@ def pack(lines, shift, top):
         a, b, name = line.strip().split(",")
         a, b, name = int(a) >> shift, int(b) >> shift, name.encode()
         if not re.fullmatch(rb"[A-Z]{2}", name) or b > top:
-            raise ValueError("davlatlar bazasi buzilgan")
+            raise ValueError("the country database is damaged")
         if b < following:
             continue
         a = max(a, following)
@@ -114,7 +114,7 @@ class Base:
             self.map = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         magic, a, b = HEAD.unpack_from(self.map)
         if magic != b"TASMAGEO" or len(self.map) != HEAD.size + a * 6 + b * 10:
-            raise ValueError("davlatlar bazasi buzilgan")
+            raise ValueError("the country database is damaged")
         view, p, q = memoryview(self.map), HEAD.size, HEAD.size + a * 4
         self.v4, self.v6 = view[p:q].cast("I"), view[q:q + b * 8].cast("Q")
         self.names = view[q + b * 8:]

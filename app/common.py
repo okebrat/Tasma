@@ -478,7 +478,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
                 r = conn.getresponse()
                 if r.status != 200:
                     r.read()
-                    raise Broken("%s: manba %d qaytardi" % (path, r.status))
+                    raise Broken("%s: the source returned %d" % (path, r.status))
                 if target is None:
                     return r.read()
                 with open(target + ".part", "wb") as f:

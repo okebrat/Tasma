@@ -929,7 +929,6 @@
   "The Google Drive link leads to a folder. Share the file itself.": "Google Drive сілтемесі қалтаға апарады. Файлдың өзін бөлісіңіз.",
   "The link leads to an internal network, which is not allowed.": "Сілтеме ішкі желіге апарады, бұған рұқсат жоқ.",
   "The link redirected to a wrong address.": "Сілтеме қате мекенжайға бағыттады.",
-  "Yandex Disk did not give this file: check that the link is public": "Yandex Disk бұл файлды бермеді: сілтеме ашық екенін тексеріңіз",
   "Not enough disk space: the file is %.1f GB, free space is %.1f GB.": "Дискіде орын жетпейді: файл %.1f ГБ, бос орын %.1f ГБ.",
   "No such site: %s": "Мұндай сайт табылмады: %s",
   "The download from the link failed: the connection keeps dropping.": "Сілтемеден жүктеу мүмкін болмады: байланыс қайта-қайта үзіледі.",
@@ -1015,6 +1014,14 @@
   "Installing the new files": "Жаңа файлдар орнатылуда",
   "Tasma is restarting": "Tasma қайта іске қосылуда",
   "Checking that everything works": "Бәрінің істеп тұрғаны тексерілуде",
-  "The return": "Оралу"
+  "The return": "Оралу",
+  "A VAST ad must play at least once, before or during the film.": "VAST жарнамасы фильм басында не барысында кемінде бір рет шықсын.",
+  "The site’s SSL certificate is not valid: %s": "Сайттың SSL сертификаты жарамсыз: %s",
+  "Yandex Disk did not give this file: check that the link is public.": "Yandex Disk бұл файлды бермеді: сілтеме ашық екенін тексеріңіз.",
+  "Yandex Disk did not give this file: check that the link is public (%s).": "Yandex Disk бұл файлды бермеді: сілтеме ашық екенін тексеріңіз (%s).",
+  "%s: the source returned %d": "%s: дереккөз %d қайтарды",
+  "%s: the size does not match": "%s: көлемі сәйкес келмеді",
+  "The list of files is wrong": "Файлдар тізімі қате",
+  "the list of pieces is incomplete": "бөліктер тізімі толық емес"
  }
 }

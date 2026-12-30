@@ -57,7 +57,8 @@ def direct(url):
             except ValueError:
                 d = {}
         if not d.get("href"):
-            raise Refused("Yandex Disk did not give this file: check that the link is public" + (" (%s)." % d["message"] if d.get("message") else "."))
+            raise Refused("Yandex Disk did not give this file: check that the link is public (%s)." % d["message"] if d.get("message") else
+                          "Yandex Disk did not give this file: check that the link is public.")
         return d["href"]
     if host in ("drive.google.com", "docs.google.com"):
         m = re.search(r"/d/([\w-]{10,})", u.path)
@@ -115,7 +116,7 @@ class Conn(http.client.HTTPConnection):
             try:
                 self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=self.host)
             except ssl.SSLCertVerificationError:
-                raise Refused("Saytning SSL sertifikati yaroqsiz: " + self.host)
+                raise Refused("The site’s SSL certificate is not valid: " + self.host)
 
     def __enter__(self):
         return self

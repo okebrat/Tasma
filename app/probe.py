@@ -324,7 +324,7 @@ def look(con, stop, now=None):
     put(con, sid, m)
     con.execute("DELETE FROM checks WHERE node=?", ("want:" + sid,))
     print("Speed checked: %s, %s, %s Mbit/s, traffic %d Mbit/s%s" % (
-        sid, kind, "?" if v is None else round(v / 1e6), tx / 1e6, ", yetishtira olmayapti" if m.get("bad") else ""), flush=True)
+        sid, kind, "?" if v is None else round(v / 1e6), tx / 1e6, ", cannot keep up" if m.get("bad") else ""), flush=True)
     return sid
 
 

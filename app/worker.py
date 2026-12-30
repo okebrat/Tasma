@@ -575,7 +575,7 @@ def run_ffmpeg(cmd, duration, on_progress):
             raise Full(NO_ROOM)
         if code in (-9, 137):
             raise Killed("The server ran out of memory. Reduce the number of qualities in the settings or get a more powerful server.")
-        raise Bad("Conversion stopped: " + (tail.splitlines()[-1][:300] if tail else "kod %s" % code))
+        raise Bad("Conversion stopped: " + (tail.splitlines()[-1][:300] if tail else "code %s" % code))
 
 
 def measure(folder):

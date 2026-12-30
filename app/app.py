@@ -1446,7 +1446,7 @@ def check_ads(new, old):
         if out["vast"]["on"] and not url:
             raise ValueError("Enter the link to turn on VAST ads.")
         if out["vast"]["on"] and not out["vast"]["pre"] + out["vast"]["mid"]:
-            raise ValueError("VAST film boshida yoki davomida kamida bir marta chiqsin.")
+            raise ValueError("A VAST ad must play at least once, before or during the film.")
     if "gap" in new:
         out["gap"] = number(new["gap"], "Time between ads, seconds", 5, 7200)
     return out

@@ -929,7 +929,6 @@
   "The Google Drive link leads to a folder. Share the file itself.": "Google Drive havolasi papkaga olib boradi. Faylning o‘zini ulashing.",
   "The link leads to an internal network, which is not allowed.": "Havola ichki tarmoqqa olib boradi, bunga ruxsat yo‘q.",
   "The link redirected to a wrong address.": "Havola noto‘g‘ri manzilga yo‘naltirdi.",
-  "Yandex Disk did not give this file: check that the link is public": "Yandex Disk bu faylni bermadi: havola ochiqligini tekshiring",
   "Not enough disk space: the file is %.1f GB, free space is %.1f GB.": "Diskda joy yetmaydi: fayl %.1f GB, bo‘sh joy %.1f GB.",
   "No such site: %s": "Bunday sayt topilmadi: %s",
   "The download from the link failed: the connection keeps dropping.": "Havoladan yuklab bo‘lmadi: aloqa qayta-qayta uzilyapti.",
@@ -1015,6 +1014,14 @@
   "Installing the new files": "Yangi fayllar joylanyapti",
   "Tasma is restarting": "Tasma qayta ishga tushyapti",
   "Checking that everything works": "Hammasi ishlayotgani tekshirilyapti",
-  "The return": "Qaytish"
+  "The return": "Qaytish",
+  "A VAST ad must play at least once, before or during the film.": "VAST film boshida yoki davomida kamida bir marta chiqsin.",
+  "The site’s SSL certificate is not valid: %s": "Saytning SSL sertifikati yaroqsiz: %s",
+  "Yandex Disk did not give this file: check that the link is public.": "Yandex Disk bu faylni bermadi: havola ochiqligini tekshiring.",
+  "Yandex Disk did not give this file: check that the link is public (%s).": "Yandex Disk bu faylni bermadi: havola ochiqligini tekshiring (%s).",
+  "%s: the source returned %d": "%s: manba %d qaytardi",
+  "%s: the size does not match": "%s: hajmi mos emas",
+  "The list of files is wrong": "Fayllar ro‘yxati noto‘g‘ri",
+  "the list of pieces is incomplete": "Bo‘laklar ro‘yxati to‘liq emas"
  }
 }

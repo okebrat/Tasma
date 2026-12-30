@@ -47,6 +47,16 @@ check(not base["ui"].keys() - used, "unused: %s" % sorted(base["ui"].keys() - us
 lost = [k for k in base["server"] if k not in strings and re.sub(r"%s$", "", k) not in strings and k not in shell]
 check(not lost, "unused on the server: %s" % sorted(lost))
 
+# whatever is raised or answered for the panel must be in the dictionary; what only the log and the terminal see is listed here
+QUIET = {"cluster.py", "vault.py", "probe.py", "stats.py", "geo.py", "selftest.py"}
+for f in glob.glob(APP + "/*.py"):
+    for n in ast.walk(ast.parse(read(f))):
+        if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) in ("bad", "Refused", "Bad", "Broken", "ValueError", "say") and os.path.basename(f) not in QUIET:
+            for x in ast.walk(n):
+                text = x.value if isinstance(x, ast.Constant) and isinstance(x.value, str) else ""
+                if re.search(r"[a-z]{3,} [a-z]{2,}", text):
+                    check(text in base["server"] or text + "%s" in base["server"], "%s: not translated: %r" % (os.path.basename(f), text))
+
 # messages are recognised with their values, including the Uzbek ones stored by older versions
 for text, code, want in (
         ("Yuklash to‘xtatildi.", "en", "The download was stopped."),

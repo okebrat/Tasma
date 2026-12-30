@@ -247,4 +247,4 @@ if __name__ == "__main__":
             raise c.Broken("Usage: vault.py restore FILE")
         restore(sys.argv[2])
     except (c.Broken, OSError, EOFError, zlib.error, tarfile.TarError, sqlite3.Error) as e:
-        sys.exit("Tiklanmadi: %s" % ("the file is incomplete or damaged" if isinstance(e, (EOFError, zlib.error)) else e))
+        sys.exit("Not restored: %s" % ("the file is incomplete or damaged" if isinstance(e, (EOFError, zlib.error)) else e))

@@ -929,7 +929,6 @@
   "The Google Drive link leads to a folder. Share the file itself.": "Ссылка Google Drive ведёт на папку. Откройте доступ к самому файлу.",
   "The link leads to an internal network, which is not allowed.": "Ссылка ведёт во внутреннюю сеть, это запрещено.",
   "The link redirected to a wrong address.": "Ссылка перенаправила на неверный адрес.",
-  "Yandex Disk did not give this file: check that the link is public": "Яндекс Диск не отдал этот файл: проверьте, что ссылка открыта",
   "Not enough disk space: the file is %.1f GB, free space is %.1f GB.": "На диске мало места: файл %.1f ГБ, свободно %.1f ГБ.",
   "No such site: %s": "Такого сайта нет: %s",
   "The download from the link failed: the connection keeps dropping.": "Скачать по ссылке не удалось: связь постоянно обрывается.",
@@ -1015,6 +1014,14 @@
   "Installing the new files": "Устанавливаются новые файлы",
   "Tasma is restarting": "Tasma перезапускается",
   "Checking that everything works": "Проверяется, что всё работает",
-  "The return": "Возвращение"
+  "The return": "Возвращение",
+  "A VAST ad must play at least once, before or during the film.": "Реклама VAST должна показываться хотя бы раз: перед фильмом или во время него.",
+  "The site’s SSL certificate is not valid: %s": "SSL-сертификат сайта недействителен: %s",
+  "Yandex Disk did not give this file: check that the link is public.": "Яндекс Диск не отдал этот файл: проверьте, что ссылка открыта.",
+  "Yandex Disk did not give this file: check that the link is public (%s).": "Яндекс Диск не отдал этот файл: проверьте, что ссылка открыта (%s).",
+  "%s: the source returned %d": "%s: источник вернул %d",
+  "%s: the size does not match": "%s: размер не совпадает",
+  "The list of files is wrong": "Неверный список файлов",
+  "the list of pieces is incomplete": "список фрагментов неполный"
  }
 }
