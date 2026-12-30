@@ -175,15 +175,15 @@ def main():
         state = lambda: api("GET", "/api/p2p")
         check("P2P: hamma videoning yig‘indisi tayyor", wait(lambda: state()["ready"] == state()["all"] >= 1, 120, 2), state())
 
-        def stun():                                            # tomoshabinga tashqi manzilini aytadigan port faqat P2P yoqilganda ochiq
+        def stun(host=BASE.split("/")[2]):                     # tomoshabinga tashqi manzilini aytadigan port faqat P2P yoqilganda ochiq
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.settimeout(1)
                 try:
-                    s.sendto(b"\x00\x01\x00\x00\x21\x12\xa4\x42" + b"a" * 12, (socket.gethostbyname(BASE.split("/")[2]), 3478))
+                    s.sendto(b"\x00\x01\x00\x00\x21\x12\xa4\x42" + b"a" * 12, (socket.gethostbyname(host), 3478))
                     return s.recv(100)[:2] == b"\x01\x01"
                 except OSError:
                     return False
-        check("STUN javob beradi", wait(stun, 40, 1))
+        check("STUN javob beradi: panel va ikkala node", all(wait(lambda: stun(h), 40, 1) for h in (BASE.split("/")[2], *NAMES.values())))
 
         def info(f):                                           # playerdagi "Texnik ma'lumot" oynasi: {nomi: qiymati}
             return f.evaluate("""() => { const t = document.getElementById('tech'); if (t.hidden) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'i'}));
@@ -217,7 +217,7 @@ def main():
         h1.context.close()
         h2.context.close()
         api("PATCH", "/api/settings", {"p2p": {"on": False}})
-        check("P2P o‘chirilgach, port yopildi", wait(lambda: not stun(), 40, 2))
+        check("P2P o‘chirilgach, port yopildi", wait(lambda: not stun() and not any(stun(h) for h in NAMES.values()), 60, 2))
 
         # ---- kanal panelda 1 Gbit/s deb yozilgan, amalda esa ancha tor: tomoshabin qotmaydi, yangilari boshqa serverga ketadi
         pid = subprocess.run(["docker", "inspect", "-f", "{{.State.Pid}}", home], capture_output=True, text=True).stdout.strip()

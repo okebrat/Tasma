@@ -9,6 +9,8 @@ UMask=0027
 WorkingDirectory=/opt/tasma
 EnvironmentFile=/etc/tasma/env
 Environment=PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/tasma
+# NVIDIA: ekransiz serverda kartaning /dev fayllarini root yaratib qo'yadi, konvertorning o'zida bunga huquq yo'q
+ExecStartPre=-+/bin/sh -c '[ ! -x /usr/bin/nvidia-modprobe ] || exec /usr/bin/nvidia-modprobe -u -c=0'
 ExecStart=/usr/bin/python3 worker.py
 Nice=10
 # Xotira tugasa, avval ffmpeg to'xtatiladi, xizmatning o'zi emas

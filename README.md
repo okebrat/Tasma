@@ -17,6 +17,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **HEVC and HDR:** if your file is H.265, it can also be served as is. Devices that cannot open it get an H.264 copy.
 - **Several qualities:** the original quality is always there. Choose lower ones (720p, 480p, 360p…) per video or automatically for all.
 - **Opens at once:** an H.264 (avc1) video can be watched in its original quality right after the upload. Other qualities join the player when they are ready.
+- **Graphics card (GPU):** if the server has an NVIDIA, Intel or AMD card, videos are processed on it several times faster. Tasma tests the card itself, and if it does not work, the processor does the job.
 - **Upload from a link:** paste a link to a file, Yandex Disk, Google Drive or Dropbox, and the server downloads it itself.
 - **Picture:** a frame from the video or your own picture is shown until playback starts.
 - **Subtitles:** text and image (Blu-ray, DVD) subtitles are taken from the file, and .srt, .ass, .vtt can be uploaded. Viewers choose them in the player.
@@ -118,7 +119,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Good to know
 
-- **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster.
+- **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster. A graphics card makes it several times faster.
 - **Memory:** 2 GB of RAM for 1080p, at least 4 GB for 4K.
 - **Network:** up to 5 Mbit/s per viewer at 1080p.
 - **Statistics:** no IP addresses or personal data of viewers are stored, each opened page is counted by a random mark.
@@ -126,7 +127,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server

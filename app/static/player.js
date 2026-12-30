@@ -153,7 +153,7 @@
   var peers = null;
   function piece(u) { var m = /\/(v\d+\/\d{5}\.(?:ts|m4s))(?:\?|$)/.exec(u); return m && m[1]; }
   function mingle() {                                        // shu filmning davrasiga qo'shiladi, avvalgisidan chiqadi
-    var p = info && info.peers, on = p && hls && !tv.on() && window.TasmaPeers && TasmaPeers.able() && mem("p2p") !== false;
+    var p = info && info.peers, on = p && hls && !tv.on() && window.TasmaPeers && TasmaPeers.able();
     if (peers && (!on || peers.room !== p.room)) { peers.close(); peers = null; }
     if (on && !peers) peers = TasmaPeers({ room: p.room, t: p.t, stun: p.stun, share: TasmaPeers.gives(), ahead: ahead,
       level: function () { var f = cargo || prior, m = f && piece(f.url); return m ? m.split("/")[0] : ""; },
@@ -652,8 +652,7 @@
         hls.nextLevel = -1;
         if (picked) applyQuality();
       } };
-    }), [!demo && info && info.peers && window.TasmaPeers && TasmaPeers.able() ? { name: tr("Exchange with other viewers"), on: mem("p2p") !== false, pick: function () { mem("p2p", mem("p2p") === false); mingle(); } } : null,
-      demo ? null : { name: tr("Technical information"), on: !$("tech").hidden, pick: techFlip }].filter(Boolean));
+    }), [demo ? null : { name: tr("Technical information"), on: !$("tech").hidden, pick: techFlip }].filter(Boolean));
   };
   // Menyudagi sifatlar, yuqorisidan boshlab: H.264 darajalari va (qurilma ocha olsa) asl HEVC
   function choices() {

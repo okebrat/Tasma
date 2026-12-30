@@ -17,6 +17,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **HEVC va HDR:** yuklagan faylingiz H.265 bo'lsa, istasangiz asl holicha ham uzatiladi. Ocholmaydigan qurilmalarga H.264 nusxa ko'rsatiladi.
 - **Bir nechta sifat:** videoning o'z sifati doim bor. Undan pastdagilarini (720p, 480p, 360p…) har bir videoga o'zingiz tanlaysiz yoki hammasiga avtomatik qilib qo'yasiz.
 - **Darhol ochiladi:** H.264 (avc1) video yuklangach, shu zahoti asl sifatida ko'riladi. Qo'shimcha sifatlar tayyor bo'lgach, playerga o'zi qo'shiladi.
+- **Videokarta (GPU):** serverda NVIDIA, Intel yoki AMD kartasi bo'lsa, videolar unda bir necha baravar tez tayyorlanadi. Kartani Tasma o'zi sinab ko'radi, ishlamasa, protsessorda tayyorlaydi.
 - **Havola orqali yuklash:** faylga, Yandex Disk, Google Drive yoki Dropbox'ga havola qo'yasiz, server uni o'zi yuklab oladi.
 - **Rasm:** player ishga tushguncha videodan olingan kadr yoki siz yuklagan rasm ko'rinib turadi.
 - **Subtitrlar:** fayl ichidagi matnli va rasmli (Blu-ray, DVD) subtitrlar o'zi olinadi, .srt, .ass, .vtt yuklash ham mumkin. Tomoshabin playerdan tanlaydi yoki o'chiradi.
@@ -117,7 +118,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 ## Bilib qo'ying
 
-- **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq.
+- **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq. Videokarta bo'lsa, bir necha baravar tezroq.
 - **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
 - **Tarmoq:** 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi.
 - **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
@@ -125,7 +126,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
 - `app/lang/` – tarjimalar, asosiy (inglizcha) matn kodning o'zida
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov

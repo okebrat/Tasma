@@ -116,6 +116,7 @@ DEFAULTS = {
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
     "qualities": [1080, 720, 480, 360],  # bo'linadigan bo'lsa, asl sifatdan pastdagi sifatlar
     "preset": "veryfast",
+    "encoder": "auto",                   # auto – videokarta (GPU) bo'lsa va tekshiruvdan o'tsa o'shanda, bo'lmasa protsessorda; cpu – faqat protsessorda
     "lang": "",                          # panel tili; bo'sh = hali tanlanmagan, brauzerniki
     "player_lang": "auto",               # auto = tomoshabinning brauzeri tilida
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha

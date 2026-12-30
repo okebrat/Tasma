@@ -12,6 +12,7 @@ import secrets
 import socket
 import sqlite3
 import struct
+import threading
 import time
 
 import cluster
@@ -160,12 +161,13 @@ def meet(room, d, now=None):
             con.execute("DELETE FROM peers WHERE seen<?", (now - 3 * FRESH,))
             con.execute("DELETE FROM shared WHERE minute<?", (int(now // 60) - 1500,))
         con.execute("COMMIT")
-        # Hozir kerak bo'lgan bo'lagi borlar: bittagina oldinda bo'lsa ham bo'ladi, keyingilarini ham u oldinroq oladi. Orqadagisi esa bizni o'zi topadi
+        # Avval hozir kerak bo'lgan bo'lagi borlar. Filmning deyarli shu joyidagilar ham bo'ladi: ma'lumot 10 soniyagacha eski, u orada oldinga o'tgan bo'lishi mumkin.
+        # Orqaroqdagisi esa bo'laklarni bizdan oladi, shuning uchun o'zi uzatmaydigan telefonga taklif qilinmaydi
         out, want, at = [], whole(d.get("want"), 4), whole(d.get("at"), 99999)
         if want and not d.get("bye"):
-            known = {str(x) for x in d["known"][:40]} if isinstance(d.get("known"), list) else set()
-            rows = con.execute("SELECT id FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? ORDER BY RANDOM() LIMIT 40",
-                               (room, level, me, now - FRESH / 2, at + 3, at)).fetchall()
+            known, near = {str(x) for x in d["known"][:40]} if isinstance(d.get("known"), list) else set(), 2 if whole(d.get("free"), 8) else 1
+            rows = con.execute("SELECT id FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? AND last>0 ORDER BY last<?, RANDOM() LIMIT 40",
+                               (room, level, me, now - FRESH / 2, at + 3, at - near, at)).fetchall()
             out = [r["id"] for r in rows if r["id"] not in known][:want]
         crowd = con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0]
         return {"mail": [[m["source"], m["body"]] for m in mail], "peers": out, "next": max(10, min(50, crowd // 20))}      # ming kishida ham soniyasiga 20 tadan oshmaydi
@@ -187,6 +189,16 @@ def state(now=None):
         con.close()
 
 
+def helpers(con, server, own):
+    """Tomoshabinga tashqi manzilini aytadigan serverlar: video kelayotgan node, u panel serveri bo'lsa, ishlab turgan boshqa node, keyin panelning o'zi.
+
+    Node birinchi: tomoshabin unga to'g'ridan-to'g'ri ulanadi. Panel domeni esa proksi ortida bo'lishi mumkin, UDP undan o'tmaydi.
+    """
+    near = server or next((n for n in con.execute("SELECT * FROM nodes WHERE state='active' ORDER BY RANDOM()").fetchall() if cluster.online(n)), None)
+    host = near["url"].split("//")[-1].split("/")[0].split(":")[0] if near else ""
+    return ["stun:%s:%d" % (h, STUN) for h in dict.fromkeys([host, own]) if h]
+
+
 # ---- STUN (RFC 8489): "tashqaridan qaraganda manziling mana bu" ------------------------
 
 COOKIE = 0x2112A442
@@ -204,10 +216,13 @@ def answer(data, addr):
     return struct.pack("!HHI", 0x0101, len(body), COOKIE) + data[8:20] + body
 
 
-def listener(stop):
-    """tasma-stats ichidagi oqim: port faqat P2P yoqilgan paytda ochiq turadi."""
-    con = c.db()
-    on = lambda: c.get_settings(con)["p2p"]["on"]
+wanted_here = threading.Event()                    # node'da: panel P2P yoqilganini aytgan
+
+
+def listener(stop, node=False):
+    """Alohida oqim (panelda tasma-stats, node'da tasma-node ichida): port faqat P2P yoqilgan paytda ochiq turadi."""
+    con = None if node else c.db()
+    on = wanted_here.is_set if node else lambda: c.get_settings(con)["p2p"]["on"]
     while not stop.wait(5):
         if on():
             listen(stop, STUN, on)

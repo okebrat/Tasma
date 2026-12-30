@@ -25,6 +25,7 @@ import vault
 import common as c
 import fetch as links
 import geo
+import gpu
 import i18n
 import seo
 import subs
@@ -1337,7 +1338,7 @@ def node_sync(n):
     panels = [main_url()] + ["https://" + d for d in [s["video"] if s["video_https"] else ""] + s["old"] if d]
     # Panel serverini tekshirish topshirig'i: node undan bo'laklar olib ko'rib, tezligini keyingi muloqotda aytadi
     check = {"id": job["id"], "enough": job["enough"], "base": main_url() + c.hls_base(job["vid"], job["ver"], 1, probe.WHO)} if job and main_url() else None
-    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p], probe=check, vault=vault.note() or None)
+    return jsonify(want=want, seq=seq, app=c.app_version(), panels=[p for p in panels if p], probe=check, vault=vault.note() or None, p2p=c.get_settings(g.db)["p2p"]["on"])
 
 
 @app.route("/api/node/vault")
@@ -1559,6 +1560,8 @@ def settings_save():
         if d["preset"] not in PRESETS:
             return bad("Wrong speed selected.")
         c.set_setting(g.db, "preset", d["preset"])
+    if "encoder" in d:
+        c.set_setting(g.db, "encoder", "cpu" if d["encoder"] == "cpu" else "auto")
     for k in ("lang", "player_lang"):
         if k in d:
             if d[k] not in i18n.LANGS and not (k == "player_lang" and d[k] == "auto"):
@@ -1812,8 +1815,8 @@ def play(kind, ident, vid):
     peers = None
     if c.get_settings(g.db)["p2p"]["on"] and not robot() and not guest() and p2p.able(r):
         room = "%s.%s" % (vid, p2p.mark(r))
-        # Tashqi manzilni shu player ochilgan domendagi server aytadi. IP yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
-        peers = {"room": room, "t": c.page_token("p", room, hours), "stun": "stun:%s:%d" % (host_of(public_base()).split(":")[0], p2p.STUN)}
+        # Panel IP'si yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
+        peers = {"room": room, "t": c.page_token("p", room, hours), "stun": p2p.helpers(g.db, server, host_of(public_base()))}
     resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
                    node=server["id"] if server else "main", more=more,
                    # Zaxiradagi panel serveri: asosiysi tiklangach player qaytadi. Hozir hamma node o'chiq bo'lsa ham shunday
@@ -1851,6 +1854,15 @@ def peers_sums(room, level):
     resp = Response(text, mimetype="text/plain")
     resp.headers["Cache-Control"] = "private, max-age=86400"
     return resp
+
+
+@app.route("/api/gpu", methods=["GET", "POST"])
+@admin_api
+def gpu_state():
+    if request.method == "POST":
+        c.write_text(gpu.ASK, "")                 # konvertor tekshiradi: bu xizmatga karta ochiq emas
+    d = gpu.state()
+    return jsonify(card=d.get("card", ""), kind=d.get("kind", ""), error=say(d.get("error", "")), busy=os.path.exists(gpu.ASK))
 
 
 @app.route("/api/p2p")

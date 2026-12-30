@@ -1761,6 +1761,23 @@
         el("p", { className: "small mute" }, tr("Without this Yandex may not show the video. The viewer watches there and may not come to your site. In Yandex the next episode does not start by itself, and at most one ad is shown before the film and one in the middle."))));
   }
 
+  // ---- videokarta: tanlov faqat karta tekshiruvdan o'tgan bo'lsa ko'rinadi, bo'lmasa sababi ------
+  function gpuBlock(st, select) {
+    var box = el("div", { className: "field", id: "gpu" });
+    function draw(d) {
+      box.replaceChildren(d.kind ? el("label", { htmlFor: "f-encoder" }, el("h2", {}, tr("Where videos are processed"))) : el("h2", {}, tr("Where videos are processed")),
+        d.kind ? select("encoder", [["auto", tr("Graphics card (GPU): {0}", d.card)], ["cpu", tr("Processor (CPU)")]]) : "",
+        el("p", { className: "small mute" }, d.kind ? tr("The graphics card is several times faster and leaves the processor free. If it fails during the work, the video is finished on the processor.")
+          : d.card ? tr("On the processor. A graphics card was found ({0}), but it cannot be used yet: {1}", d.card, d.error) : tr("On the processor: this server has no graphics card for video.")),
+        d.card && !d.kind && /NVIDIA/.test(d.card) ? el("p", { className: "small mute" }, tr("Install the driver on the server with this command and restart the server: {0}", "sudo ubuntu-drivers install")) : "",
+        d.card && !d.kind ? el("div", { className: "btns" }, btn(d.busy ? tr("Checking…") : tr("Check again"), check, "", { disabled: d.busy })) : "");
+      if (d.busy && box.isConnected) setTimeout(function () { api("GET", "/api/gpu").then(draw).catch(quiet); }, 3000);
+    }
+    function check() { api("POST", "/api/gpu").then(draw).catch(quiet); }
+    api("GET", "/api/gpu").then(draw).catch(quiet);
+    return box;
+  }
+
   // ---- P2P: tomoshabinlar bo'laklarni bir-biriga uzatadi ------------------------------------
   function peersBlock(st, save) {
     var now = el("div", { id: "peers-now" });
@@ -1772,8 +1789,8 @@
     return el("div", { className: "field", id: "peers" },
       el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-p2p", checked: st.p2p.on, on: { change: function () { save({ p2p: { on: this.checked } }); } } }), el("h2", {}, tr("Viewers pass the video to each other (P2P)"))),
       el("p", { className: "small mute" }, tr("Those who watch the same film at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one film at once. If a piece does not come in time, it is taken from the server as usual, the film does not stop.")),
-      el("p", { className: "small mute" }, tr("The IP addresses of viewers who exchange become visible to each other. Phones and tablets only receive and send nothing, so mobile traffic is not spent on others. The viewer can turn the exchange off in the quality menu of the player.")),
-      el("p", { className: "small mute" }, tr("Works on sites that open over https://: on others browsers do not allow it. If your hosting company has its own firewall in front of the server, open UDP port 3478 there: through it viewers find each other.")), now);
+      el("p", { className: "small mute" }, tr("The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. Phones and tablets only receive and send nothing, so mobile traffic is not spent on others.")),
+      el("p", { className: "small mute" }, tr("Works on sites that open over https://: on others browsers do not allow it. Viewers find each other through UDP port 3478 of your servers: if the hosting has its own firewall, open the port there. If the video domain is behind a proxy (Cloudflare, Niqob), the port is needed on the other servers: a proxy does not pass it.")), now);
   }
 
   // ---- reklama ---------------------------------------------------------------------------
@@ -1921,6 +1938,7 @@
         el("p", { className: "small mute" }, tr("Works only if your file is already HEVC; HDR is kept too. An H.264 copy is still made for devices that cannot open it, so more disk is used. It applies to new videos; for old ones turn it on in the video itself."))),
       el("div", { className: "field" }, el("label", { htmlFor: "f-preset" }, el("h2", {}, tr("Processing speed"))),
         select("preset", [["ultrafast", tr("Fastest, lower quality")], ["veryfast", tr("Fast (recommended)")], ["faster", tr("Medium")], ["medium", tr("Slow, better quality")]])),
+      gpuBlock(st, select),
       el("div", { className: "field" }, el("label", { htmlFor: "f-default_lang" }, el("h2", {}, tr("Audio that is on at the start"))),
         select("default_lang", [["", tr("The file’s main audio")], ["uz", tr("Uzbek, if present")], ["ru", tr("Russian, if present")], ["en", tr("English, if present")], ["tr", tr("Turkish, if present")]])),
       el("div", { className: "field" }, el("label", { htmlFor: "f-link_hours" }, el("h2", {}, tr("How long video links live"))),

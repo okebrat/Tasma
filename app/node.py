@@ -21,6 +21,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 import common as c
+import p2p
 import probe
 import stats
 import vault
@@ -435,6 +436,7 @@ def syncer(col, store, stop):
             if isinstance(r.get("probe"), dict):
                 check.start(r["probe"])
             safe.look(r.get("vault"))
+            (p2p.wanted_here.set if r.get("p2p") else p2p.wanted_here.clear)()
             if r.get("panels") and r["panels"] != panels:
                 panels = r["panels"]
                 c.write_text(PANELS, json.dumps(panels))
@@ -462,6 +464,7 @@ def main():
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     threading.Thread(target=downloader, args=(store, stop), daemon=True).start()
     threading.Thread(target=Origin().serve, daemon=True).start()
+    threading.Thread(target=p2p.listener, args=(stop, True), daemon=True).start()
     t = threading.Thread(target=syncer, args=(col, store, stop))
     t.start()
     stats.listen(col, stop, t)

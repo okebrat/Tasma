@@ -144,6 +144,14 @@ main() {
     curl -fsSL --retry 3 "https://github.com/$REPO/archive/$REF.tar.gz" | tar -xz --strip-components=1 -C "$tmp"
   fi
   id tasma >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin tasma
+  if [ "$role" = main ]; then       # videokarta bo'lsa, konvertor uni ishlata oladi. NVIDIA drayveri yadroga bog'liq: uni egasi o'rnatadi, buyrug'i panelda
+    local g d va
+    for g in render video; do if getent group "$g" >/dev/null; then usermod -aG "$g" tasma; fi; done
+    for d in /sys/bus/pci/devices/*; do
+      case "$(cat "$d/class" 2>/dev/null) $(cat "$d/vendor" 2>/dev/null)" in 0x03*0x8086) va=intel-media-va-driver ;; 0x03*0x1002) va=mesa-va-drivers ;; *) continue ;; esac
+      if ! dpkg-query -W "$va" >/dev/null 2>&1; then "${apt[@]}" install "$va" || echo "$va was not installed: videos will be converted by the processor."; fi
+    done
+  fi
   install -d -m 700 "$ETC"
   install -d -m 750 -o tasma -g www-data "$DATA" "$DATA/hls"
   if [ "$role" = main ]; then install -d -m 750 -o tasma -g www-data "$DATA/uploads" "$DATA/import"
@@ -197,7 +205,7 @@ main() {
   for u in "${units[@]}"; do
     if [ "$u" = tasma-worker.service ]; then tasma restart-worker; else systemctl restart "$u"; fi
   done
-  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; [ "$role" != main ] || ufw allow 3478/udp; fi
+  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; ufw allow 3478/udp; fi
   tasma nginx
 
   say "4/5 SSL certificate"

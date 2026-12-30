@@ -41,7 +41,13 @@ class Meet(unittest.TestCase):
         self.assertEqual(ask(B, at=12)["peers"], [A])
         self.assertEqual(ask(B, at=12, known=[A])["peers"], [])
         self.assertEqual(ask(B, at=30)["peers"], [A], "only one piece ahead: it is enough")
-        for wrong in (dict(at=31), dict(at=1), dict(at=12, level="v480"), dict(at=12, room="film.2-y"), dict(at=12, want=0)):
+        self.assertEqual(ask(B, at=32, free=8)["peers"], [A], "nearly the same place: one of the two will be ahead")
+        self.assertEqual(ask(B, at=32)["peers"], [], "a phone cannot help the one behind it")
+        ask(C, first=20, last=28, free=8, at=29)
+        for _ in range(9):
+            self.assertEqual(ask(B, at=30, free=8, want=1)["peers"], [A], "the one who has the piece now comes first")
+        ask(C, bye=1)
+        for wrong in (dict(at=33, free=8), dict(at=1), dict(at=12, level="v480"), dict(at=12, room="film.2-y"), dict(at=12, want=0)):
             room = wrong.pop("room", "film.1-x")
             self.assertEqual(ask(B, room, **wrong)["peers"], [], wrong)
         ask(A, first=5, last=30, free=0, at=31)                     # a phone or a busy one
@@ -155,7 +161,7 @@ class Sums(search.Search):
         self.assertIsNone(play()["peers"], "no sums yet: pieces could not be checked")
         self.finish()
         d = play()["peers"]
-        self.assertTrue(d["room"].startswith("filmaaaa11.") and d["stun"].startswith("stun:") and d["stun"].endswith(":3478"))
+        self.assertTrue(d["room"].startswith("filmaaaa11.") and d["stun"] and all(x.startswith("stun:") and x.endswith(":3478") for x in d["stun"]))
         url = "/play/peers/%s?t=%s" % (d["room"], d["t"])
         self.assertEqual(self.guest.post(url, json={"id": A, "secret": A * 2, "level": "v720"}).json, {"mail": [], "peers": [], "next": 10})
         self.assertEqual(self.guest.post(url, data=json.dumps({"id": A, "secret": A * 2, "level": "v720", "bye": 1}), content_type="text/plain").status_code, 200)
@@ -174,6 +180,22 @@ class Sums(search.Search):
 
 for name in [x for x in dir(search.Search) if x.startswith("test_")]:        # the inherited tests run in search.py
     setattr(Sums, name, None)
+
+
+class Helpers(Sums):
+    def test_nodes_come_first(self):
+        """A proxy in front of the panel passes no UDP: the address is told by the node, and the panel itself stays as the second one."""
+        self.assertEqual(p2p.helpers(self.db, None, "cdn.film.test"), ["stun:cdn.film.test:3478"])
+        self.assertEqual(p2p.helpers(self.db, {"url": "https://n1.film.test"}, "cdn.film.test"), ["stun:n1.film.test:3478", "stun:cdn.film.test:3478"])
+        self.assertEqual(p2p.helpers(self.db, {"url": "http://cdn.film.test:8080"}, "cdn.film.test"), ["stun:cdn.film.test:3478"])
+
+    def test_node_opens_when_told(self):
+        stop, calls = threading.Event(), []
+        with patch.object(p2p, "listen", lambda s, port, on: (calls.append(on()), stop.set())), patch.object(stop, "wait", lambda t: stop.is_set()):
+            p2p.wanted_here.set()
+            p2p.listener(stop, True)
+        p2p.wanted_here.clear()
+        self.assertEqual(calls, [True])
 
 
 class Stun(unittest.TestCase):

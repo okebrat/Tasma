@@ -44,6 +44,8 @@ jobs:
           docker exec server bash -c 'nginx -v; ffmpeg -version | head -1; gunicorn --version; echo "hls.js $(openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)"'
           WANT=$(sed -n 's/.*HLSJS_SHA=//p' install.sh)
           [ "$(docker exec server openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)" = "$WANT" ] || { echo "hls.js nazorat yig'indisi mos emas"; exit 1; }
+      - name: Videokarta - kalitlar shu tizimning ffmpeg'iga mos, xato bersa protsessorda tugaydi
+        run: docker cp . server:/root/gpu && docker exec server python3 /root/gpu/tests/gpu.py
       - name: Chrome orqali to'liq sinov (domen paneldan ulanadi)
         run: |
           IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' server)

@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.0
+
+- Videolarni videokartada (GPU) tayyorlash mumkin: NVIDIA, Intel yoki AMD. Tasma kartani o'zi topadi va qisqa namunada sinab ko'radi: hammasi joyida bo'lsa, ish kartaga o'tadi, bo'lmasa avvalgidek protsessorda qoladi. Sozlamalarda faqat protsessorni tanlash ham mumkin. Hozircha haqiqiy kartada emas, faqat uning o'rnini bosadigan sinovda tekshirilgan: sizda qanday ishlagani haqida GitHub Issues'da yozsangiz, foydasi katta bo'ladi
+- Karta ish paytida ishlamay qolsa, video protsessorda tugatiladi, hech narsani qaytadan boshlash shart emas
+- Karta bor-u, drayveri yo'q bo'lsa, panel uni o'rnatadigan buyruqni ko'rsatadi
+- P2P: filmning deyarli bir joyini ko'rayotganlar endi bir-birini odatda 20 soniya ichida topadi, ilgari bir daqiqagacha cho'zilishi mumkin edi
+- P2P: tomoshabinlar endi bir-birini node serverlar orqali ham topadi, shuning uchun panel proksi (Cloudflare, Niqob) ortida bo'lsa ham ishlaydi
+- Playerning sifat menyusidan almashinuvni o'chirish bandi olib tashlandi: u paneldan yoqiladi va o'chiriladi
+
 ## 1.24.0
 
 - P2P: bir filmni bir paytda ko'rayotgan tomoshabinlar tayyor bo'laklarni bir-biriga uzatishi mumkin, serverlaringizdan kamroq trafik chiqadi. Har bir bo'lak tekshiriladi, vaqtida kelmasa odatdagidek serverdan olinadi. Telefonlar faqat oladi. Boshida o'chiq, panel sozlamalaridan yoqiladi

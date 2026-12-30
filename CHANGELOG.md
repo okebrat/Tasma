@@ -2,6 +2,15 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.0
+
+- Videos can be processed on a graphics card (GPU): NVIDIA, Intel or AMD. Tasma finds the card and tries it on a short sample itself; if everything is right, the work moves to the card, otherwise the processor does it as before. In the settings you can choose the processor only. This has not been tried on a real card yet, only on a simulated one: please write how it works on yours in GitHub Issues
+- If the card fails during the work, the video is finished on the processor, nothing has to be restarted
+- If a card is found but its driver is missing, the panel shows the command that installs it
+- P2P: viewers who are at nearly the same place in the film now find each other usually within 20 seconds, earlier it could take a minute
+- P2P: viewers find each other through the nodes too, so it also works when the panel is behind a proxy (Cloudflare, Niqob)
+- The switch of the exchange was removed from the quality menu of the player: it is turned on and off in the panel
+
 ## 1.24.0
 
 - P2P: viewers who watch the same film at the same time can pass ready pieces to each other, so less traffic leaves your servers. Every piece is checked, and if it does not come in time, it is taken from the server as usual. Phones only receive. Off by default, turned on in the settings of the panel
