@@ -1,3 +1,34 @@
+# Tasma 1.25.4 — mustaqil tekshiruv
+
+Asos [78e46f6](https://github.com/okebrat/Tasma/commit/78e46f6), codex/tests [fe1a093](https://github.com/okebrat/Tasma/commit/fe1a093). [Qo'shimcha CI](https://github.com/okebrat/Tasma/actions/runs/52837298440). Dastur kodi o'zgartirilmadi.
+
+## Yangi tasdiqlangan muammo — o'rta daraja
+
+**Chiqib ketgan tomoshabinning chaqiruvi yetkaziladi.** Ikkita takrorlash usuli, bitta topilma. [GitHub logi](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769498). Joylar — [app/p2p.py:148–172](https://github.com/okebrat/Tasma/blob/78e46f6/app/p2p.py#L148-L172), app/static/p2p.js:107,200. Sinov — tests/calls254.py:44–55.
+
+1. `python3 tests/calls254.py Calls.test_source_bye_after_offer`. A 1000-soniyada bitta joy beradi. B 1001 da uni oladi, 1002 da taklif yuboradi, 1003 da bye bilan chiqadi. A 1010 da bo'sh joyini qayta bildiradi. C 1011 da joy so'raydi.
+2. `python3 tests/calls254.py Calls.test_source_bye_with_queued_offer`. B taklifni bye bilan bitta hisobotda yuboradi. Player yopilganda report navbatdagi xatlarni ham oladi.
+
+Kutilgan — B ketgach A ga uning taklifi kelmaydi va yangi hisobotdan keyin C joy oladi. Olingan — calls bo'sh, mail da B dan bitta taklif. A ga eski taklif yetkaziladi va bo'sh joy ayiriladi. Birinchi sinovda C hech kimni olmadi. Mahalliy qo'shimcha o'lchovda ikkinchi usulda ham C joy olmadi. B xat yubormay chiqsa A ning yangi hisobotidan so'ng C joy oldi.
+
+Sabab — bye faqat qabul qiluvchiga kelgan xatlarni o'chiradi. Chiqayotgan odam yuborgan taklif qoladi, hatto bye bilan birga yangi taklif ham yoziladi. **Taxmin** — bu javobsiz chaqiruvlarni ko'paytirishi mumkin. Jonli trafikdagi ulushi va aniq kutish muddati o'lchanmagan.
+
+## Nazoratlar
+
+- `python3 tests/calls254.py` — 4/6. Qabul qiluvchi chiqishi, jo'natuvchi taklifdan oldin chiqishi, 720p dan 360p ga o'tib HOLD chegarasida joy qaytishi va bir vaqt belgisi bilan o'zaro chaqiruv o'tdi. Ikki chaqiruvdan keyin har tomonda 7 joy, calls bo'sh. Bular meet() sinovlari, WebRTC ulanishi emas.
+- [meet252](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769119) — 7/7. Avval test_warm bir xil vaqtni qayta ishlatib yiqildi. Endi beshta davr 20 s farq bilan, har safar 96 parallel so'rovdan aynan 8 tasi joy oladi. Kechikkan xatlar testi o'zgarmadi. [wait252](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769012) — 5/5. Mahalliy Meet va Crowd 16/16, p2p24.js o'tdi.
+- [Versiyalar almashishi](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769290) — `python3 tests/rollback254.py`. Python va Node, git tarixida e5c369b kerak. 1.25.4 → 1.25.1 → 1.25.4. Ikkala versiyadagi p2p.js alohida sinovlarda ochiq turdi. Taklif yangi panelda boshlanib, eski panel wait bermasdan javob qaytardi. Bitta SQLite faylida integrity_check muvaffaqiyatli, statistika 123, ulanish 1, calls va mail bo'sh. Har bosqichda tegishli versiyaning meet() kodi ishladi. Soat va RTC taqlid qilindi. To'liq server o'rnatilishi, haqiqiy media va GPU sinalmadi.
+- [Tech](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769188) — `CHROME=$(command -v google-chrome) python3 tests/tech254.py`. Playwright, Flask, Chrome, Firefox va WebKit. Har birida bitta va ikkita sifat bilan, tech o'chiq va yoqilgan, jami 12 holat. Har safar yangi tomoshabin sahifasi ochildi. O'chiqda i tugmasi oynani ochmadi, menyuda band yo'q. Yoqilganda ikkala yo'l ishladi, Escape yopdi. Media taqlid qilingan. Bu interfeys sozlamasi, brauzerning o'z diagnostikasiga taqiq emas. Admin uchun istisno app/app.py:1514 da belgilangan.
+
+## Avvalgi topilmalar ham 1.25.4 da takrorlandi
+
+Qo'shimcha CI 5/8. Yuqoridagi calls254 dan tashqari quyidagi ikkita job yiqildi. Batafsil qadamlar pastdagi 1.23.4 hisobotida.
+
+- **Yuqori.** [restart234](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769191) — `python3 tests/restart234.py`. Tiklashni qayta uzib, xizmat tekshiruvi yana xato bersa, ikkala nuqtada ham 1 tiklash va 42 o'rniga 2 tiklash va yo'qolgan yozuv. deploy/tasma:300–309,317–324.
+- **O'rta.** [body234](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769284) — `CHROME=$(command -v google-chrome) python3 tests/body234.py`. 503 dan so'ng body almashib, o'sha video qaytsa, uch brauzerda ham 2 so'rov va 1 tavsif o'rniga 1 so'rov va 0 tavsif. app/templates/page.js:32–38,45–50,64–65.
+
+[Asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52837298428) qo'shimcha sinovlardan alohida ishlaydi.
+
 # Tasma 1.25.2 — GitHub Actions natijalari
 
 Asos `594a914`, sinov branchi `codex/tests`, tekshirilgan commit `110ad96`. [Mustaqil sinovlar](https://github.com/okebrat/Tasma/actions/runs/52830830889) Ubuntu 24.04 da yakunlandi. Eski regressiya sinovi o'tdi. To'rtta yangi job ham mahalliy kuzatuvlarni takrorladi. Testlar yumshatilmadi.
