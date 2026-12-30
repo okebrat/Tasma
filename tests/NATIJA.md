@@ -1,0 +1,490 @@
+# Tasma 1.23.1 · Mustaqil sinov
+
+2026-12-30 · Linux x86-64 · Python 3.12 · mahalliy `codex/tests`
+
+Tekshirilgan [main 3303f49](https://github.com/okebrat/Tasma/commit/3303f495580c74de0d4424561695bc1d00017d90). Tozalangan `82a5a97` ustiga `main` qo‘shildi (`3d60aab`). Testlar `55e746b`. Yangi testlar o‘tmagan holatlarda xato bilan tugaydi. Bir muammoning bir necha muhitdagi takrorlari alohida muammo sifatida sanalmadi.
+
+**Eng jiddiy natija** — papkalar almashayotgan paytda yangilovchi jarayon ham o‘chsa, faol dastur yo‘li bo‘sh qoldi. Oddiy xato qaytganida tiklash ishladi. Bundan tashqari sitemap sig‘imi, kech qo‘shilgan iframe va tor oynadagi matn bo‘yicha uchta holat takrorlandi.
+
+## Qayta ishlatish
+
+To‘liq Git kloni, Bash, tar, util-linux, Flask, Playwright hamda uch brauzer kerak. Eski manbalar Git obyektlaridan o‘qiladi. CHROME o‘zgaruvchisini Chrome yoki Chrome for Testing Headless Shell bajariluvchi fayliga yo‘naltiring. Quyidagi buyruqlarni repo ildizidan alohida ishlating.
+
+```bash
+python3 tests/upgrade23.py -v
+python3 tests/seo23.py -v
+python3 tests/web23.py -v
+python3 tests/search.py -v
+python3 tests/lang.py
+```
+
+Bu GitHub Actions hisoboti emas. HTTP javoblarini Flask test klienti va Playwright marshrutlari beradi. DNS, joylashuv, media hamda reklama SDK sinov ma’lumotlari bilan almashtirildi. Brauzer so‘rovlari mahalliy javob oladi yoki bekor qilinadi. Haqiqiy sayt, reklama tarmog‘i va qidiruv robotiga murojaat qilinmadi.
+
+## Sinovda tasdiqlangan holatlar
+
+### 1. Yuqori · Yangilovchi jarayon ikki ko‘chirish orasida o‘chsa, faol papka yo‘q
+
+- **Joy:** `install.sh:153–154`, `deploy/tasma:296–315`, `deploy/tasma-update.service:4–6`. Sinov — `tests/upgrade23.py:113–162`, `mode=kill`.
+- **Takrorlash.** 1.21.4 yoki 1.22.6 ning vaqtinchalik nusxasida zaxira oling. Sinov birinchi ko‘chirishdan so‘ng, ikkinchisidan oldin faqat sinov uchun ochilgan yangilovchi jarayonni SIGKILL bilan to‘xtatadi. O‘rnatuvchi ham shu yerda tugaydi. Ishlayotgan serverda takrorlamang.
+- **Kutilgani.** Uzilishdan so‘ng faol yo‘lda eski yoki yangi ishlaydigan versiya mavjud.
+- **Olingani.** Ikkala versiyada ham jarayon kodi −9. Zaxira bazasi mavjud, faol `app/VERSION` yo‘q. Eski papka ko‘chirilgan, yangisi hali o‘tmagan. Yangilovchi o‘zi tugagani uchun odatdagi qaytarish qadamiga yetib bormaydi.
+- **Chegara.** Vaqtinchalik kataloglarda oldingi versiyalarning haqiqiy make_backup, run_update, restore_backup funksiyalari va 1.23.1 dagi ikki ko‘chirish buyrug‘i ishlatildi. Tizim yo‘llari almashtirildi, nginx, systemd, servis tekshiruvi va o‘rnatishning boshqa qadamlari taqlid qilindi. To‘liq Ubuntu qayta yuklanishi, diskdagi ma’lumot yo‘qolishi yoki xizmat qancha vaqt ishlamasligi isbotlanmadi.
+
+### 2. O‘rta · 50 001-videoga sitemap’da joy qolmadi
+
+- **Joy:** `app/seo.py:190–196`, `app/app.py:1849–1858`. Sinov — `tests/seo23.py:186–210`, `Checks.test_large`.
+- **Takrorlash.** Bir ruxsatli domen uchun 50 001 ta tayyor video va har biriga alohida sahifa yarating. XML ni o‘qib noyob player manzillarini sanang.
+- **Kutilgani.** Har bir xarita 50 000 URL chegarasida qoladi, barcha videolar xaritalar to‘plami orqali topiladi.
+- **Olingani.** HTTP 200, XML to‘g‘ri. 22 366 842 bayt, 50 000 ta noyob video, qolgan bittasiga indeks yoki navbatdagi xarita yo‘q. Hosil qilish va XML ni o‘qish bir yugurishda 4,16 s. LIMIT saralashsiz ishlaydi, aynan qaysi video tushib qolishi kafolatlanmagan.
+
+### 3. O‘rta · Kech paydo bo‘lgan iframe tavsifsiz qoladi
+
+- **Joy:** `app/templates/page.js:34–43`. Sinov — `tests/web23.py:59–116`, `Web.test_frames`.
+- **Takrorlash.** Sahifaga skript va bir nechta player qo‘ying. Yuklanishdan keyin avval darhol, keyin taxminan 5,8 soniyadan so‘ng boshqa ID bilan iframe qo‘shing. Yana 5 soniya kuzating.
+- **Kutilgani.** Har ikki yangi player uchun bir martadan JSON olinadi va sahifaga video tavsifi qo‘shiladi.
+- **Olingani.** Chrome, Firefox va WebKit’da birinchisi topildi. Ikkinchisi uchun JSON so‘rovi bo‘lmadi. Skript load dan keyin 0, 1 va 4 soniyada qayta qaraydi. Natija videoning ijrosiga emas, qidiruv tavsifiga tegishli.
+
+### 4. Past · 320 px da ruscha va belaruscha ko‘rinish sozlamalari chetdan chiqadi
+
+- **Joy:** `app/static/panel.js:1863,1873`, `app/static/panel.css:86,203`. Sinov — `tests/web23.py:191–258`, `Web.test_mobile` va `Web.test_panel`.
+- **Takrorlash.** Tilni ru yoki be qiling. 320 × 820 oynada sozlamalardagi film yoki serial nomini ko‘rsatish ro‘yxatini ochmasdan uning o‘ng chetini o‘lchang.
+- **Kutilgani.** Tanlash maydoni ko‘rinadigan sohaga sig‘adi, yonlama surish talab etilmaydi.
+- **Olingani.** Chrome’dagi telefon rejimida #l-title o‘ng chegarasi ru uchun 341,375 px, be uchun 327,156 px. 320 px dan yuqoriga yaxlitlab 22 va 8 px chiqdi. Tor kompyuter oynasida yonlama siljish 36 va 22 px. 390 va 1366 px da qaytarilmadi. Bu natija sinovdagi tizim shriftiga tegishli.
+
+## Tekshirilgan va muammo qaytarilmagan bandlar
+
+1. **Yangilash.** `16e296f` va `ea72552` dagi common.init bilan alohida bazalar yaratildi. 1.23.1 da ikki marta ochildi. Video qatori, fayl baytlari, domen, link_hours, keep_source, til, stats_total, stats_video va stats_past solishtirildi. SQLite integrity_check muvaffaqiyatli. Yangi about bo‘sh, asked=0. 1.21.4 uchun ikkala til uz, 1.22.6 uchun kk/ru saqlandi. O‘rnatuvchi 1 qaytarganda ikkala eski versiya va nazorat ma’lumotlari qaytdi.
+2. **Qidiruv o‘chiq.** Har eski versiya va yangi versiyada video, poster, yo‘q serial × o‘z, begona, bo‘sh Referer bo‘yicha HTTP holati, CSP, noindex va VideoObject ko‘rsatkichlari solishtirildi. Alohida o‘chiq → yoqilgan → o‘chiq sinovida film va serial, ikki hudud, oddiy tomoshabin hamda uch robot nomi tekshirildi. O‘chiq holatda DNS chaqirilmadi, pages yozuvlari o‘zgarmadi, skript bo‘sh, XML va JSON 404, poster 302. Bu tekshirilgan xulqni qamraydi, barcha javob baytlari tengligini emas.
+3. **Robot va DNS.** Googlebot, YandexBot, Bingbot uchun IPv4 va IPv6, mahalliy teskari va to‘g‘ri DNS mosligi tekshirildi. Nomi yoki manzili mos kelmagan 12 holatda geoblok 451 bo‘lib qoldi. Mos 6 holat robot deb tanildi. Sakkiz oqimda bir DNS javobi ushlab turilganda yana 32 ta so‘rov 451 qaytardi, qo‘shimcha DNS ishlamadi. Birinchi so‘rov TimeoutError dan keyin 451, qulf bo‘shadi. Besh juft panel va /api/state javobi oddiy holatda 26 ms, faqat DNS kutishida 20 ms, qo‘shimcha 32 so‘rov bilan 216 ms. Panel to‘xtamadi, yuk ostida vaqt oshdi. Bu bir jarayonli Flask o‘lchovi.
+4. **XML.** Bitta sahifadagi film va serial, ampersand, qo‘shtirnoq, burchak qavslar, Unicode va yaroqsiz boshqaruv belgisi ElementTree orqali tekshirildi. Allow UZ/KZ va deny US/DE to‘g‘ri. Qismsiz serial, keyin API orqali o‘chirilgan video xaritadan chiqdi.
+5. **page.js.** Chrome for Testing Headless Shell 159.0.8154.112, Firefox 153.0 va WebKit 26.5. Begona host, o‘xshash host, qo‘shimcha segmentli yo‘l, takroriy iframe, film va serial aralashtirildi. Skript begona playerlar bo‘yicha qo‘shimcha so‘rov yubormadi. O‘z ID si uchun bitta so‘rov. Sahifa, asosiy blok, iframe va pastki qism geometriyasi o‘zgarmadi.
+6. **Yandex.** Chrome’dagi haqiqiy parent va iframe orasida play, seek va mute yuborildi. Begona ota sahifaning uch xabari yetib keldi, player holati o‘zgarmadi. Ruxsatli nazorat sahifasida buyruqlar bajarildi. ended dan keyin keyingi qism so‘ralmadi. Bir soatlik rolik, 5 daqiqalik oraliq va mahalliy SDK bilan 0 va 1800 soniyada bittadan namoyish qayd etildi. Haqiqiy reklama tarmog‘i ishlatilmadi.
+7. **Tillar.** Mavjud lang.py 819 interfeys va 221 server matnini olti tilda tekshirdi. Mavjud search.py 11/11 o‘tdi. Yangi brauzer sinovi uz, en, ru, uk, be, kk uchun sozlamalar sahifasini telefon rejimida 320/390, kompyuter rejimida 320/390/1366 px da ochdi. Sarlavha lug‘at bilan solishtirildi. Tarjimasi bor, 12 belgidan uzun, alohida qatorda inglizcha qolgan kalit aniqlanmadi. 30 o‘lchovdan 26 tasi sig‘di. Barcha oynalar yoki tarjimalarning mazmuni to‘liq baholanmadi.
+
+## Taxmin va ochiq savollar
+
+- `app/seo.py:46–59` da birinchi DNS chaqiruvi tugaguncha qulf band. Shu vaqtda haqiqiy robot ham vaqtincha oddiy tashrifchi deb qaralishi mumkin. Haqiqiy resolver va ko‘p jarayonli serverda ta’sir davomiyligi o‘lchanmadi.
+- Yangilash paytida to‘liq mashina qayta ishga tushishi, jonli SDK ichida bir nechta rolik berilishi va haqiqiy mobil qurilmadagi shrift farqlari alohida tekshiruv talab qiladi. Ular tasdiqlangan xato sifatida sanalmadi.
+
+---
+
+# Tasma 1.21.4 · player, ko‘rinish va zaxira
+
+2026-12-30 · [main 16e296f](https://github.com/okebrat/Tasma/commit/16e296f211da8ee081e6d12b1f278d98100caa86) → [codex/tests 58e92e3](https://github.com/okebrat/Tasma/commit/58e92e3afd4c5dc310f518aa7a3d95e3d3b59aa6) → [testlar 0d80113](https://github.com/okebrat/Tasma/commit/0d80113a76bb039843267bb9ccd014a2c7507d65).
+
+Mahalliy Linux, Python 3.12, Chromium 138. Jami 142 ta holatdan 136 tasi o‘tdi. Avvalgi 94 ta test o‘tdi. Yangi 48 ta holatdan 42 tasi o‘tdi, 6 tasi quyidagi 4 muammoni ko‘rsatdi. Bir xil xatoni qayta tekshirish jami songa kirmaydi. Testlar kutilgan to‘g‘ri xulqni talab qiladi, xatolar yashirilmagan.
+
+## Takrorlash
+
+Linux, Python venv, FFmpeg (libvpx) va Chromium kerak. Reponing ildizida 0d80113 uchun quyidagilarni bajaring. Chrome boshqa joyda bo‘lsa CHROME ga o‘sha yo‘lni bering.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install Flask playwright
+.venv/bin/python tests/regressions.py
+.venv/bin/python tests/almashish.py
+CHROME="$(command -v chromium)" .venv/bin/python tests/player21.py
+```
+
+Faqat yangi Python holatlari uchun `.venv/bin/python tests/almashish.py Appearance Interrupted`. Brauzer holatlari [player21.py](player21.py) va [media21.js](media21.js) orqali ishlaydi. [state21.py](state21.py) bazani vaqtinchalik papkada yaratadi va faqat o‘zi ochgan yordamchi jarayonni to‘xtatadi.
+
+## Takrorlangan holatlar
+
+### A1. Manifest kechiksa kick muddatidan oldin ijro so‘raydi
+
+- `delayed-manifest`. 2-qismga o‘ting. Faqat MEDIA_ATTACHED ni bering, MANIFEST_PARSED ni kutishda soatni ikki marta 3 soniyaga surib kick ni chaqiring.
+- Kutilgani — ikkala hodisa kelguncha play va qayta startLoad chaqirilmaydi.
+- Kuzatilgani — play bir marta va startLoad(-1) bir marta chaqirildi. [start](../app/static/player.js#L353) ichidagi once ikkala hodisani kutadi, [kick](../app/static/player.js#L830) bu shartni tekshirmaydi. Alohida FRAG_LOADING boshlangan sinovda kutish ishladi.
+
+### A2. Eski so‘rovning 503 javobi yangi qism ustida ko‘rinadi
+
+- `late-503`. 1 → 2 → 3. Avval 3-qismga 200 qaytaring va ijroni boshlang. So‘ng 2-qismga 503 qaytaring.
+- Kutilgani — 3-qism ochiq, xato oynasi yopiq qoladi.
+- Kuzatilgani — manba /v3.m3u8, play bir marta chaqirilgan, lekin «Video turgan server vaqtincha ishlamayapti» oynasi chiqdi. Eski 200 javobida oyna chiqmadi. [open](../app/static/player.js#L258) muvaffaqiyatli javobda cur ni tekshiradi, catch da esa xabarni chiqaradi.
+
+### B. Hali ochilmagan qismning vaqti buziladi
+
+- `leave-pending`, `skip-pending`, `native-skip`. 1-qismda 183 s, 2-qism xotirasida 96 s. 2-qismni tanlang. Uning /play javobidan oldin sahifani yoping (pagehide) yoki 3-qismga o‘ting.
+- Kutilgani — ikki qism uchun [183, 96]. Kuzatilgani — uchala holatda ham [183, 183]. Uchinchi sinovda Chromium haqiqiy 300 soniyalik WebM faylni ijro etdi. Tarmoq javobini test kechiktirdi.
+- [jump](../app/static/player.js#L692) va [savePos](../app/static/player.js#L736) bilan bog‘liq. cur allaqachon 2-qismni bildiradi, video.currentTime esa hali 1-qismniki.
+
+### E. Bir xil hajmli arxivlarda eski tavsif qaytadi
+
+- `.venv/bin/python tests/almashish.py Interrupted.test_same_size`. Bitta videoning nomini film1 dan film2 ga o‘zgartirib ikki haqiqiy SQLite zaxirasini yarating. Bir xil hajm olish uchun ikkisini ham gzip level 0 bilan qayta o‘rang, har birining SHA va ID sini yangilang. vault.take ikkala arxivni tekshiradi. Ikkinchisida arxiv os.replace bilan o‘tgach, tavsif almashmasidan oldin yordamchi jarayonga SIGKILL yuboriladi.
+- Kutilgani — qayta o‘qishda note() diskdagi arxivga mos yangi ID va SHA ni beradi.
+- Kuzatilgani — jarayon kodi −9, arxiv yangi, panel.json eski, panel.json.new yangi. [note()](../app/vault.py#L28) birinchi tavsifdagi hajm mos kelgani uchun eski ID va SHA ni qaytardi. Hajm farqli bo‘lganda yangi tavsif topildi. Arxivning o‘zi buzilgani kuzatilmadi.
+
+## O‘tgan sinovlar va chegaralar
+
+- A va B. Hodisalarning ikkala tartibi, takroriy hodisa, yuklanayotgan sekin bo‘lak, qo‘lda pauza, NotAllowedError dan keyin qo‘lda davom ettirish, kechikkan 200, 120 s dan davom etish va boshidan boshlash o‘tdi.
+- C. Mehmon uchun /korinish/film va /korinish/serial 404, admin uchun 200, noma’lum tur 404. 15 ta to‘g‘ri kombinatsiya qabul qilindi. 64 ta noto‘g‘ri qiymat check_look va PATCH /api/settings da rad etildi, look yozuvi o‘zgarmadi. To‘rtta rang maydonida oddiy formatlar va literal bo‘lmagan CSS qiymatlari tekshirildi. Kod kiritish sinovi o‘tkazilmadi.
+- D. asosiy, lenta, tanlov, yon, sokin × 320, 360, 480, 640, 768, 1000 px (16:9). Bitta fasl, 120 qism, 410 belgili sarlavhalar. 30/30 holatda sahifa enidan chiqish kuzatilmadi, ikkala davom tugmasi bosishga yaroqli, 120-qism tanlandi. Bu funksional tekshiruv, har bir matnning to‘liq ko‘rinishi baholanmadi.
+- E. Turli hajmdagi arxivlarda uzilishdan keyin yangi tavsif qaytdi.
+
+## Taxminlar va cheklovlar
+
+HLS hodisalari, /play javoblari va kick vaqti boshqarilgan. A1 da chaqiruvlar tartibi tasdiqlandi. Haqiqiy HLS tarmog‘ida buning oqibatida video to‘xtab qolishi isbotlanmadi. E da kundalik siqilgan nusxalar bir xil hajmga qanchalik tez-tez tushishi o‘lchanmadi. Bu natijalardan video yoki arxiv yo‘qoldi degan xulosa chiqmaydi.
+
+## GitHub Actions
+
+[Sinov #52640145971](https://github.com/okebrat/Tasma/actions/runs/52640145971) · 0d80113. Mahalliy natijalar bilan qo‘shib sanalmadi.
+
+| Ish | Natija |
+|---|---|
+| [Regressiya](https://github.com/okebrat/Tasma/actions/runs/52640145965) | O‘tdi |
+| [Tez sinovlar](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649358) | 54/54 va 44/45. Faqat Interrupted.test_same_size yiqildi |
+| [Ubuntu 22.04](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649386) | Chrome 237/242 |
+| [Ubuntu 24.04](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649327) | Chrome 237/242 |
+| [Ubuntu 26.04](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649590) | Chrome 237/242 |
+| [Panel va ikkita node](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649025) | O‘tdi, panelni yangi serverga ko‘chirish ham muvaffaqiyatli yakunlandi |
+
+Uchala Chrome logida bir xil beshta xato qayd etildi — delayed-manifest, late-503, leave-pending, skip-pending, native-skip. Har birida 43 ta yangi brauzer holatidan 38 tasi o‘tdi. Chrome bosqichi xato bilan yakunlangani sababli undan keyingi WebKit/Firefox va yangilash bosqichlari o‘tkazib yuborildi.
+
+---
+
+
+# Tasma 1.19.12 — zaxira, tiklash, player va SIGKILL
+
+2026-12-30 · `codex/tests` · [main c657643](https://github.com/okebrat/Tasma/commit/c65764391c0cd9300b8f8928cc60272e7f3fc78b) → [sinovlar fb9e39f](https://github.com/okebrat/Tasma/commit/fb9e39fedde112ab8fcceee8e4cc514c3649a1be)
+
+**Birinchi navbatda tiklashni tekshiring.** Ichida tasma.db bo‘lmagan arxiv mavjud serial yozuvini yo‘qotdi. Qo‘shimcha fayllarni tiklashda joy tugasa, keyingi tiklash ham rad etildi.
+
+## Natijalar
+
+| Guruh | O‘tdi | O‘tmadi |
+|---|---:|---:|
+| Oldingi regressions.py | 54 | 0 |
+| Oldingi almashish.py | 4 | 0 |
+| A — Backup | 12 | 6 |
+| B — Restored | 6 | 0 |
+| C — Routing | 4 | 0 |
+| D — Restart | 6 | 1 |
+| Jami | 86 | 7 |
+
+35 ta yangi test alohida ikki marta lokal bajarildi. Har ikkala ishga tushirishda 28 tasi o‘tdi, ayni 7 tasi o‘tmadi. **7 ta qizil testning 6 tasi quyida bayon etilgan nuqsonlarga, bittasi mahsulot qoidasi bo‘yicha ochiq savolga tegishli.** Avvalgi 5 topilma takrorlanmadi.
+
+[GitHub Actions — Tez sinovlar](https://github.com/okebrat/Tasma/actions/runs/52616623331/job/162820214024) lokal natijani tasdiqladi. 54/54 va 32/39. [Uchta Ubuntu va ikki node bilan alohida ishlar](https://github.com/okebrat/Tasma/actions/runs/52616623331) ushbu hisobga kirmaydi.
+
+## Takrorlash
+
+Repo ildizida fb9e39f commitida Linux, Python 3.12, Flask, FFmpeg, ffprobe va Node.js bilan bajariladi. Testlar vaqtinchalik kataloglardan foydalanadi. SIGKILL faqat sinov uchun yaratilgan yordamchi jarayonning o‘ziga yuboriladi.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask==3.1.3
+.venv/bin/python tests/regressions.py
+.venv/bin/python tests/almashish.py -v
+# Faqat 35 ta yangi test
+.venv/bin/python tests/almashish.py Backup Restored Routing Restart -v
+# Bitta holat
+.venv/bin/python tests/almashish.py Backup.test_restore_no_db -v
+node tests/player12.js
+```
+
+[Test kodi](recovery12.py) · [Jarayonni uzish yordamchisi](swap_child.py) · [Player ssenariylari](player12.js)
+
+## Tasdiqlangan nuqsonlar
+
+### 1. Bazasiz arxiv paneldagi ma’lumotni o‘chiradi
+
+`Backup.test_restore_no_db` · [vault.restore](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L166-L204)
+
+- **Takrorlash.** Videosiz panelda Original nomli serial yarating. Faqat readme.txt saqlovchi tar.gz faylni tiklang.
+- **Kutilgani.** Arxiv rad etiladi, avvalgi serial joyida qoladi.
+- **Chiqqani.** Serial yo‘qoldi. Chiqarilgan tasma.db yo‘q bo‘lganda sqlite3.connect yangi bo‘sh baza yaratdi. Bu baza yaxlitlik tekshiruvidan o‘tdi. Ichida video bor panelga tiklashni rad etish esa alohida sinovda ishladi.
+
+### 2. Tiklashda disk to‘lsa, birinchi urinish yarim holatda qoladi
+
+`Backup.test_disk_full_restoring_extras` · [vault.restore](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L190-L205)
+
+- **Takrorlash.** Bir video va VTT bilan zaxira yarating. Bo‘sh panelda qo‘shimcha fayllarni ko‘chiruvchi copytree bosqichida ENOSPC qaytaring. Xatoni olib tashlab, yana tiklang.
+- **Kutilgani.** Dastlabki urinish orqaga qaytadi yoki xavfsiz davom ettirish mumkin bo‘ladi.
+- **Chiqqani.** Baza allaqachon almashtirilgan, VTT ko‘chmagan. Takroriy urinish panelda video borligi sababli rad etildi. Sinovda haqiqiy disk to‘ldirilmadi.
+
+### 3. Arxiv va tavsif bir vaqtda yangilanmaydi
+
+`Backup.test_disk_full_writing_note` · [vault.keep](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L45-L48)
+
+- **Takrorlash.** Node’da bir videoli nusxa bor. Tekshiruvdan o‘tgan ikki videoli yangisini qabul qilishda panel.json yozilayotgan vaqtda ENOSPC qaytaring.
+- **Kutilgani.** Muvaffaqiyatsiz yangilashdan keyin avvalgi arxiv va unga mos tavsif mavjud.
+- **Chiqqani.** panel.tar.gz yangisi bilan almashtirildi, tavsif eskicha qoldi. Hajmlar farq qilgani uchun note() bo‘sh lug‘at qaytardi. Yangi arxivning o‘zi buzilgani tasdiqlanmadi.
+
+### 4. SQLite sifatida yaroqsiz nusxa node’dagi sog‘lom nusxani almashtiradi
+
+`Backup.test_node_invalid_sqlite` · [vault.take](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L123-L143)
+
+- **Takrorlash.** Tar ichida tasma.db nomi bilan SQLite bo‘lmagan sinov ma’lumoti saqlansin. Arxiv hajmi va nazorat summasi aynan shu arxivga mos bo‘lsin. Uni node’ga qabul qildiring.
+- **Kutilgani.** Tiklab bo‘lmaydigan nusxa avvalgi sog‘lom nusxani almashtirmaydi.
+- **Chiqqani.** take arxivni qabul qildi. restore esa noto‘g‘ri SQLite faylini rad etadi. Oddiy uzatishdagi buzilishlar to‘g‘ri rad etildi. Paneldagi make bunday faylni tabiiy ravishda yaratishi isbotlanmadi.
+
+### 5. Chala gzip uchun CLI foydalanuvchiga traceback chiqaradi
+
+`Backup.test_truncated_restore` · [vault.py](https://github.com/okebrat/Tasma/blob/c657643/app/vault.py#L208-L215)
+
+- **Takrorlash.** Haqiqiy zaxiraning faqat birinchi yarmini saqlab, vault.py restore orqali oching.
+- **Kutilgani.** Nol bo‘lmagan chiqish kodi, qisqa xabar, asl baza o‘zgarmaydi.
+- **Chiqqani.** Arxiv rad etildi, vaqtinchalik fayllar tozalandi, baza saqlandi. Lekin EOFError ushlanmay, to‘liq traceback chiqdi. Kamchilik faqat xatoni ko‘rsatishda.
+
+### 6. COMMIT dan keyingi SIGKILL ortiqcha meta katalogini qoldiradi
+
+`Restart.test_after_commit` · [worker.swap_one](https://github.com/okebrat/Tasma/blob/c657643/app/worker.py#L921-L982)
+
+- **Takrorlash.** old01 videosini new01 bilan almashtiring. SQLite COMMIT tugagach, tozalashdan oldin yordamchi jarayonga SIGKILL yuboring. Ikki marta yangi jarayonda worker.main ning boshlang‘ich tiklash qismini va birinchi open_new siklini bajaring.
+- **Kutilgani.** Yagona old01 yozuvi yangi kontentga mos, yordamchi kataloglar yo‘q.
+- **Chiqqani.** ID, versiya, manba, pleylist, rasm, subtitr va SQLite yaxlitligi ikkala restartda ham to‘g‘ri. Ammo meta/new01 katalogi qolgan. Video yo‘qolishi kuzatilmadi.
+
+## Kuzatilgan holat va ochiq savol
+
+`Backup.test_node_empty_against_nonempty` — yangi bo‘sh panelning birinchi to‘g‘ri zaxirasi node’dagi 1 videoli nusxani 0 videoli nusxaga almashtirdi. Test node ham paneldagi make kabi avvalgi videoli nusxani himoya qilishini kutadi. **Ochiq savol:** ongli ravishda bo‘shatilgan panel uchun ham bu taqiq amal qiladimi? Faqat take darajasidagi almashish tasdiqlandi. Ishlab turgan klasterda bunday yuborish albatta sodir bo‘lishi tasdiqlanmagan.
+
+## O‘tgan sinovlar va chegaralar
+
+- **A.** Vaqtni boshqarib sutkalik jadval tekshirildi. Panel bo‘shagach avvalgi zaxirasini saqladi. Node to‘liq nusxani almashtirdi, chala va baytlari buzilgan uzatishlarni rad etdi. Joy avvaldan kam yoki yozish o‘rtasida tugaganda eski nusxa qoldi. Oddiy VTT va rasm tiklandi, yuqoriga chiqadigan yo‘l va symlink yozuvlari chiqarilmadi.
+- **Eski baza.** Avtomatik test boshlang‘ich sxemadan ustunlar migratsiyasini tekshiradi. Qo‘shimcha lokal sinovda 1.19.8 dagi af35324 kodining common.init funksiyasi bilan baza yaratildi. Bitta video va bitta serial, 1-fasl 2-qism biriktirildi. Baza tasma.db nomida arxivlanib 1.19.12 CLI orqali tiklandi. ID, nom, fasl, qism saqlandi, fayli yo‘q video error bo‘ldi, integrity_check natijasi ok. Bu qo‘shimcha tajriba 93 ta hisobiga kirmaydi.
+- **B.** Faylsiz, yarim yuklangan, havoladan olinayotgan, tayyor lokal, joriy va eskirgan node nusxalari hamda tugallanmagan almashtirish tekshirildi. Qayta yuklash API va worker.swap orqali bajarildi. Konvertatsiyaning tayyor holati testda berildi. film1 ID si va show1 serialidagi 2-fasl 5-qism saqlandi.
+- **C.** /play javobi real Flask va SQLite bilan tekshirildi. Faol node o‘chganda main va spare=true, qaytganda node01 va spare=false bo‘ldi. Player JS kodi Node.js muhitida nazoratli soat, tezlik, HLS buferi va HTTP javoblari bilan bajarildi. 3 baravardan kichik farqda zaxiraga o‘tmadi, tezlik qayta solishtirildi. Bufer 12 soniyaga yetmaganda yoki node sekin bo‘lganda qaytmadi. Tiklanganda qaytdi. Barqaror holatda 600 soniyalik modelda ortiqcha almashish kuzatilmadi. Bu haqiqiy brauzer yoki barcha tarmoq sharoitlari haqida kafolat bermaydi.
+- **D.** Har bir nuqtada alohida jarayonning chiqish kodi −9 bo‘lishi tekshirildi. Eski va yangi HLS ko‘chishi, subtitr nusxalanishi, eski va yangi manba ko‘chishi, COMMIT oldi va orti sinaldi. 7/7 holatda kontent saqlandi, 6/7 holatda tozalash ham tugadi. Fon yuklashlari o‘chirildi. Mashinaning elektr ta’minoti uzilishi sinalmadi.
+
+---
+
+## Arxiv — 1.19.10 va undan oldingi sinovlar
+
+Quyidagi eski natijalar joriy topilmalar hisobiga qo‘shilmaydi.
+
+# Tasma 1.19.10 — 54 ta regressiya sinovi
+
+2026-12-30 · `codex/tests` · [Test commiti b23e280](https://github.com/okebrat/Tasma/commit/b23e28051380e2935f40506a82d57a8ab1aa21b8) · [Asos bb9737a](https://github.com/okebrat/Tasma/commit/bb9737aaf5375df658557690c3ead7af9c58b669)
+
+**Avvalgi 21 ta sinov o‘tdi. 33 ta yangi sinovdan 28 tasi o‘tdi, 5 tasi o‘tmadi.** Avvalgi olti topilma 1.19.10 da qayta kuzatilmadi. Quyidagi natijalar bir xil testlarning turli muhitlardagi takroridir.
+
+| Muhit | O‘tdi | O‘tmadi | O‘tkazib yuborildi |
+|---|---:|---:|---:|
+| Lokal, Python 3.12, Flask 3.1.3, FFmpeg | 49 | 5 | 0 |
+| [GitHub Actions — Tez sinovlar](https://github.com/okebrat/Tasma/actions/runs/52596075046/job/162749621340) | 49 | 5 | 0 |
+| [GitHub Actions — regressions](https://github.com/okebrat/Tasma/actions/runs/52596075044/job/162749621552) | 48 | 5 | 1 |
+
+Ikkinchi Actions muhitida ffmpeg yoki ffprobe topilmadi, shu sababli test_media_pipeline o‘tkazib yuborildi. [Ubuntu, Chrome va ikki node bilan alohida sinovlar](https://github.com/okebrat/Tasma/actions/runs/52596075046) bu jadvalga kirmaydi.
+
+## Takrorlash
+
+Repo ildizida Python 3, Flask, ffmpeg va ffprobe bilan bajaring. Har bir test vaqtinchalik fayllar va SQLite bazasidan foydalanadi.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask==3.1.3
+.venv/bin/python tests/regressions.py
+.venv/bin/python tests/regressions.py RegressionTests.test_swap_publish_failure
+```
+
+Oxirgi buyruqda istalgan test nomini ko‘rsatish mumkin. [Test fayli](https://github.com/okebrat/Tasma/blob/b23e28051380e2935f40506a82d57a8ab1aa21b8/tests/regressions.py)
+
+## Yangi xatolar
+
+### 1. Almashtirish uzilganda eski pleylist yo‘qoladi
+
+`test_swap_publish_failure` · [worker.swap](https://github.com/okebrat/Tasma/blob/bb9737a/app/worker.py#L902)
+
+- **Takrorlash.** Tayyor video va uning o‘rniga yangi versiya yarating. Ikkalasiga alohida master.m3u8 yozing. worker.swap ichida katalog nomini almashtiruvchi os.rename chaqirig‘ida sun’iy OSError hosil qiling.
+- **Kutilgani.** Yangisi to‘liq joylashtirilguncha eski versiya, manba va pleylist birga saqlanadi.
+- **Chiqqani.** Bazada eski version=1 qoldi, lekin eski master.m3u8 topilmadi va manba oldvideo o‘rniga newvideo bo‘ldi. Sinov uzilishdan darhol keyingi holatni o‘lchaydi. Qayta ishga tushgandan keyingi tiklanish bu testga kirmaydi.
+
+### 2. Noto‘g‘ri HTTP oralig‘idan buzilgan fayl yig‘iladi
+
+`test_url_wrong_range` · [fetch.attempt](https://github.com/okebrat/Tasma/blob/bb9737a/app/fetch.py#L183)
+
+- **Takrorlash.** 8 baytdan 4 tasi (abcd) yuklangan. Davom ettirishda 4–7 o‘rniga HTTP 206, Content-Range: bytes 0-3/8 va abcd qaytaring.
+- **Kutilgani.** Noto‘g‘ri bo‘lak qo‘shilmasin. Qayta urinish yoki boshidan yuklash mumkin.
+- **Chiqqani.** abcdabcd yozildi va status queued bo‘ldi. Umumiy hajm to‘g‘ri bo‘lgani bilan boshlang‘ich pozitsiya mos kelmaydi.
+
+### 3. Rad etilgan tahrir subtitr nomini o‘zgartiradi
+
+`test_sub_rejected_combined_edit` · [video_edit](https://github.com/okebrat/Tasma/blob/bb9737a/app/app.py#L421)
+
+- **Takrorlash.** SRT yuklang. Bitta PATCH so‘rovida subtitr nomini Changed ga, intro oralig‘ini [10, 9] ga o‘zgartiring.
+- **Kutilgani.** HTTP 400 qaytganda subtitr avvalgi holatida qoladi.
+- **Chiqqani.** HTTP 400 qaytdi, ammo bazada subtitr nomi Changed bo‘lib qoldi. Oldingi video sarlavhasi testi hanuz o‘tadi.
+
+### 4. Import ro‘yxatida bir nom ikki marta kelsa natija chalkash
+
+`test_bulk_import_duplicate` · [import_folder](https://github.com/okebrat/Tasma/blob/bb9737a/app/app.py#L808)
+
+- **Takrorlash.** Import katalogiga one.mp4 yozing. /api/import ga names ro‘yxatida one.mp4 ni ikki marta yuboring.
+- **Kutilgani.** Takrorni tashlab bittasini muvaffaqiyatli qo‘shish yoki hech narsa ko‘chirmay ro‘yxatni rad etish.
+- **Chiqqani.** Bitta yozuv yaratildi, ammo so‘rov xato bilan tugadi. Birinchi ko‘chirishdan so‘ng ikkinchi urinish faylni topmaydi va o‘qish ruxsati haqida chalg‘ituvchi xabar qaytaradi.
+
+### 5. Avtomatik raqam qo‘lda tahrirlash chegarasidan oshadi
+
+`test_episode_upper_boundary` · [common.place](https://github.com/okebrat/Tasma/blob/bb9737a/app/common.py#L219)
+
+- **Takrorlash.** Bir serialga S01E9999.mp4 va so‘ng raqamsiz next.mp4 qo‘shing.
+- **Kutilgani.** Avtomatik raqam ham qo‘lda tahrir qilinadigan 0–9999 oralig‘ida qoladi yoki foydalanuvchi ogohlantiriladi.
+- **Chiqqani.** 1-faslga 9999 va 10000 raqamlari yozildi. Shu ro‘yxatni 10000 bilan qo‘lda saqlash qoidaga sig‘maydi.
+
+## Yangi testlar qamrovi
+
+| Yo‘nalish | O‘tdi / jami | Tekshirilgan holatlar |
+|---|---:|---|
+| Subtitr | 6/7 | SRT, ASS, VTT, yuklash, ijro va vaqt siljishi, yashirish, tartib, nom, o‘chirish, faslni ajratish, hajm va rad etilgan tahrir |
+| Ommaviy qo‘shish | 5/6 | 25 video ikki serialga, takrorlar, aralash fasllar, 20 faylli import, bekor qilingan tahrir, 100 va 101 havola |
+| Havola orqali yuklash | 7/8 | Uzilish, 206, to‘liq 200 javobi, hajm almashishi, 503 dan tiklanish, HTML va m3u8, Drive va Dropbox manzilini tayyorlash, 4000 belgidan uzun URL |
+| Almashtirish | 3/4 | Konvertatsiya xatosi, qayta urinish, 404, ikkita havolani rad etish, katalogni ko‘chirish xatosi |
+| Chegaraviy qiymatlar | 2/3 | Uzun Unicode nomlar, bo‘sh va yaroqsiz qiymatlar, fasl/qism chegaralari |
+| Kirish va parol | 5/5 | Kirish va chiqish, noto‘g‘ri parol, yangi parolning eng kam uzunligi, noto‘g‘ri joriy parol, almashtirishda ikkinchi sessiyaning bekor bo‘lishi |
+
+HTTP javoblari mahalliy model bilan berildi. Haqiqiy bulut hisoblari ishlatilmadi. Kirish sinovlari vaqtinchalik hisobdagi funksional tekshiruvlardir. Almashtirishdagi nosozliklar ataylab hosil qilindi.
+
+---
+
+## Arxiv — 1.19.8 dagi natijalar
+
+Quyidagi eski olti xato yuqoridagi yangi beshta holatga qo‘shilmaydi.
+
+# Tasma — kengaytirilgan sinov natijalari
+
+**2026-12-29 · `codex/tests` · [`dbe4b49138d8d50b1e4393a1092eeb02eac7053c`](https://github.com/okebrat/Tasma/commit/dbe4b49138d8d50b1e4393a1092eeb02eac7053c)**
+
+[Actions logi](https://github.com/okebrat/Tasma/actions/runs/52588182790/job/162722440089) · [Testlar](https://github.com/okebrat/Tasma/blob/dbe4b49138d8d50b1e4393a1092eeb02eac7053c/tests/regressions.py) · [Alohida server sinovlari](https://github.com/okebrat/Tasma/actions/runs/52588182756)
+
+| Muhit | Jami | O‘tdi | O‘tmadi | O‘tkazib yuborildi |
+|---|---:|---:|---:|---:|
+| GitHub Actions, Ubuntu 24.04 | 21 | 14 | 6 | 1 |
+| Lokal, Debian 13 | 21 | 15 | 6 | 0 |
+
+Har ikki muhitda aynan bir xil 6 ta test o‘tmadi. Avvalgi 4 ta test shu 21 taga kiradi. Alohida server sinovlari jadvalga kirmaydi.
+
+## Takrorlash
+
+Repo ildizida yuqoridagi commitda ishlating. Media testi uchun PATH ichida ffmpeg va ffprobe bo‘lishi kerak. Har bir test alohida vaqtinchalik SQLite bazasidan foydalanadi.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask==3.1.3
+.venv/bin/python tests/regressions.py
+```
+
+Bitta testni ajratish uchun oxirgi buyruqqa `RegressionTests.test_series_rejected_patch` kabi to‘liq nomni qo‘shing.
+
+## Yangi topilmalar
+
+### 1. Bir faslda takroriy qism raqami — FAIL
+
+`test_series_duplicate_on_import` · `app/app.py` → `attach`, `series_edit`
+
+- **Takrorlash.** Bo‘sh serial yarating. Uning ID si bilan A.S01E01.mp4 va B.S01E01.mp4 ni ketma-ket yuklang. Bazadan fasl va qism juftliklarini o‘qing.
+- **Kutilgani.** Qo‘lda tahrirlashdagi takroriy raqamni taqiqlash qoidasi avtomatik biriktirishda ham saqlanadi. To‘qnashuvda yangi raqam beriladi yoki foydalanuvchiga xabar chiqadi.
+- **Chiqqani.** Ikki alohida video uchun ham (1, 1) yozildi. Qo‘lda saqlash esa shunday takrorni rad etadi.
+
+### 2. Rad etilgan serial tahriridan keyin nom o‘zgaradi — FAIL
+
+`test_series_rejected_patch` · `app/app.py` → `series_edit`
+
+- **Takrorlash.** “Tog‘lar” serialiga bir qism qo‘shing. Bitta PATCH da title=Changed va mavjud bo‘lmagan video_id=missing bilan qismlar ro‘yxatini yuboring.
+- **Kutilgani.** HTTP 400 qaytganda eski nom va qism saqlanadi.
+- **Chiqqani.** HTTP 400 qaytdi. Qism saqlandi, nom “Changed” bo‘lib qoldi. Nom UPDATE amali qismlar tranzaksiyasidan oldin bajariladi.
+
+### 3. Rad etilgan video tahriridan keyin nom o‘zgaradi — FAIL
+
+`test_video_rejected_patch` · `app/app.py` → `video_edit`
+
+- **Takrorlash.** film.mp4 uchun bitta PATCH da title=Changed va qualities=[123] yuboring.
+- **Kutilgani.** Yaroqsiz sifat rad etilib, nom “film” bo‘lib qoladi.
+- **Chiqqani.** HTTP 400 qaytdi, lekin nom “Changed” bo‘lib qoldi. Ikkala PATCH testida ham so‘rov butunlay rad etilishini mezon sifatida oldik.
+
+## Avvalgi uchta xato yana takrorlandi
+
+- `test_last_chunk_atomic` — SQLite xatosidan keyin (4, uploading) o‘rniga (8, uploading).
+- `test_resume_without_content_proof` — turli fayllardan yig‘ilgan AAAAbbbb navbatga tushdi.
+- `test_total_views_survive_cleanup` — jami 20 o‘rniga 3. Bu mezon “jami” butun davrni anglatadi degan talqinga asoslangan.
+
+Ularning bosqichma-bosqich takrorlanishi quyidagi dastlabki hisobotda.
+
+## Muvaffaqiyatli sinovlar
+
+Quyidagi 14 holatda kutilgan va olingan natijalar mos tushdi.
+
+| Harakat | Tekshirilgan natija |
+|---|---|
+| Asl faylni davom ettirish, eskirgan yoki oldinga o‘tgan pozitsiya, ortiqcha bo‘lak, oxirgi so‘rovni takrorlash, ikkita turli faylni parallel yuklash | To‘g‘ri baytlar saqlandi, noto‘g‘ri pozitsiya 409 va ortiqcha bo‘lak 400 qaytardi, qayta yuborish hajmni oshirmadi |
+| S02E05 dan keyingi raqamsiz fayl, serialni o‘chirish, videoni o‘chirish | S02E06, manba fayli saqlanishi, video o‘chirilganda qism va uning statistikasi tozalanishi |
+| Almashtirishni bekor qilish va worker.swap ni ikki marta chaqirish | Bekor qilishda eski fayl saqlandi. Almashtirishda ID, nom, rasm, qism va ko‘rishlar saqlandi |
+| 4 davr bo‘yicha tarix, bir odamning ikki qismga o‘tishi va chiqishi, eski node hisobotini qo‘shish | Trafik va maksimum mos, serialda bitta tomoshabin, chiqishda nol, eskirgan node hisobga olinmadi |
+| Takroriy SRT satri va vaqtni 2 soniya oldinga surish | Bitta WebVTT satri 0–1 soniyada, o‘zbekcha matn saqlandi |
+
+API sinovlarida kichik sun’iy baytlar ishlatildi. Ayrimlarida video tayyor holati bazada belgilandi. Node sinovida sun’iy hisobotlar ishlatildi.
+
+## FFmpeg — lokal PASS, Actions SKIP
+
+`test_media_pipeline` GitHub runnerida ffmpeg yoki ffprobe topilmagani uchun o‘tkazib yuborildi. Lokal sinov 8 soniyali 720p H.264/AAC fayl yaratdi. worker.convert orqali 720p, 480p, 360p va audio pleylistlari tayyorlandi. FFmpeg master hamda barcha ichki pleylistlarni xatosiz o‘qidi.
+
+**Qo‘shimcha kuzatuv.** Quyidagi buyruq bilan qayta tekshirganda ham test o‘tdi, lekin Python yopilmagan stdout oqimi uchun ResourceWarning berdi. Manba `app/worker.py:552` dagi subprocess.Popen. Uzoq ishlaganda resurslar to‘planishi tekshirilmagan.
+
+```bash
+.venv/bin/python -X tracemalloc=6 tests/regressions.py RegressionTests.test_media_pipeline
+```
+
+---
+
+# Dastlabki 4 ta sinov tarixi
+
+**2026-12-29 · `codex/tests` · 4 ta testdan 1 tasi o‘tdi, 3 tasi o‘tmadi.**
+
+- Tekshirilgan commit — [`a7c742c2695a1520f7b3f29038b5903c38ce70af`](https://github.com/okebrat/Tasma/commit/a7c742c2695a1520f7b3f29038b5903c38ce70af)
+- Ilova kodi — [`af35324`](https://github.com/okebrat/Tasma/commit/af35324c96a427688d62fef80f0134c6327ffba2), v1.19.8
+- [GitHub Actions logi](https://github.com/okebrat/Tasma/actions/runs/52585849122/job/162714405649) · [Test kodi](https://github.com/okebrat/Tasma/blob/a7c742c2695a1520f7b3f29038b5903c38ce70af/tests/regressions.py)
+- [Ubuntu va ikki node bilan alohida sinovlar](https://github.com/okebrat/Tasma/actions/runs/52585849259) yuqoridagi hisobga kirmaydi.
+
+## Qayta ishga tushirish
+
+Ubuntu 24.04 da repo ildizidan, tekshirilgan commitdagi fayllar bilan bajaring. Har bir test Flask test klienti va alohida vaqtinchalik SQLite bazasidan foydalanadi. Worker talab qilinmaydi.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install Flask==3.1.3
+.venv/bin/python tests/regressions.py
+```
+
+Bitta sinovni bajarish uchun oxirgi buyruqqa `RegressionTests.test_last_chunk_atomic` kabi to‘liq test nomini qo‘shing.
+
+## 1. Faqat oxirgi bo‘lak yozilganda navbatga o‘tish — FAIL
+
+`test_last_chunk_atomic` · `app/app.py` → `upload_chunk`
+
+1. 8 baytli faylning birinchi 4 baytini yuboring.
+2. Test bazasida holatni `queued` ga o‘tkazuvchi UPDATE ni bekor qiladigan SQLite trigger yarating.
+3. Qolgan 4 baytni yuboring. Triggerni olib tashlab, `received` va `status` ni o‘qing.
+
+**Kutilgani.** Xatodan keyin `(4, uploading)` saqlanadi. Oxirgi bo‘lakni qayta yuborish `(8, queued)` holatini beradi.
+
+**Chiqqani.** `(8, uploading)`. Hisoblagich 100% ga yetdi, video navbatga tushmadi. Test shu tekshiruvda to‘xtadi, qayta yuborish bosqichiga yetmadi. Xato SQL trigger bilan sun’iy hosil qilindi.
+
+## 2. Teng hajmli boshqa fayldan davom ettirish — FAIL
+
+`test_resume_without_content_proof` · `app/app.py` → `upload_start`, `upload_chunk`
+
+1. `A.mp4` uchun 8 baytli yuklashni boshlab, `AAAA` yuboring.
+2. O‘sha yuklash ID si bilan `B.mp4` nomi va 8 bayt hajmini ko‘rsatib, davom ettirishni so‘rang.
+3. Server 4-pozitsiyani qaytargach, ikkinchi faylning qolgan `bbbb` baytlarini yuboring. Fayl va bazadagi holatni tekshiring.
+
+**Kutilgani.** Aralash fayl tayyorlash navbatiga tushmasligi kerak. Asl fayl telefonda qayta nomlangan bo‘lsa, uni davom ettirish imkoniyati saqlanishi kerak.
+
+**Chiqqani.** Diskda `AAAAbbbb`, bazada `(8, queued)`. Test API orqali klient harakatini takrorlaydi. Ikkinchi faylning bosh qismi serverga uzatilmaydi. Faqat nomlarni solishtirish mazmun bir xilligini tasdiqlamaydi.
+
+## 3. Tarix tozalangach jami ko‘rishlar — FAIL
+
+`test_total_views_survive_cleanup` · `app/stats.py` → `save`, `app/app.py` → `stats`
+
+1. Bitta video uchun `stats.save` orqali 401 kun oldingi 17 ta ko‘rishni yozing.
+2. Joriy vaqt uchun yana 3 ta ko‘rish yozing. Bu 400 kundan eski tarixni tozalaydi.
+3. `GET /api/stats` javobidagi `views[vid]` ni o‘qing.
+
+**Kutilgani.** “Jami” butun davrni anglatganda 17 + 3 = 20 saqlanadi.
+
+**Chiqqani.** 3 qaytdi. Eski 17 ta ko‘rish tarix bilan birga hisobdan chiqdi. Agar mahsulot talabi faqat oxirgi 400 kunni ko‘rsatish bo‘lsa, paneldagi nom va test mezonini shunga moslashtirish kerak.
+
+## 4. Asl faylni davom ettirish — PASS
+
+`test_resume_original`
+
+**Takrorlash.** 8 baytli `A.mp4` uchun `AAAA` yuboring. Shu nom va ID bilan davom ettiring. 4-pozitsiyadan `aaaa` yuboring.
+
+**Kutilgani va chiqqani bir xil.** HTTP 200, diskda `AAAAaaaa`, bazada `(8, queued)`. Bu nazorat sinovi fayl nomi almashgan holatni qamramaydi.
