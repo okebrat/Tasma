@@ -2,6 +2,10 @@
 
 [O‘zbekcha](CHANGELOG.uz.md)
 
+## 1.22.2
+
+- Fixed in English: an extra dot in the numbers of charts and speeds ("6. Gbit/s"). Processing stages are short in every language
+
 ## 1.22.1
 
 - Tasma has its own icon: in the panel, on the browser tab and on GitHub

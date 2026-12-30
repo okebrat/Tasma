@@ -77,7 +77,7 @@
 
   function num(x, d) { return x.toFixed(d).replace(".", COMMA); }
   function speed(b) {
-    return b >= 1e9 ? tr("{0} Gbit/s", num(b / 1e9, 2).replace(/,?0+$/, "")) : b >= 1e7 ? tr("{0} Mbit/s", Math.round(b / 1e6)) : b >= 1e5 ? tr("{0} Mbit/s", num(b / 1e6, 1)) : tr("{0} Kbit/s", Math.round(b / 1e3));
+    return b >= 1e9 ? tr("{0} Gbit/s", num(b / 1e9, 2).replace(/[.,]?0+$/, "")) : b >= 1e7 ? tr("{0} Mbit/s", Math.round(b / 1e6)) : b >= 1e5 ? tr("{0} Mbit/s", num(b / 1e6, 1)) : tr("{0} Kbit/s", Math.round(b / 1e3));
   }
   function size(b) { return b >= 1099511627776 ? tr("{0} TB", num(b / 1099511627776, 2)) : b >= 1073741824 ? tr("{0} GB", (b / 1073741824).toFixed(1).replace(".", COMMA)) : tr("{0} MB", Math.max(1, Math.round(b / 1048576))); }
   function percent(p) { return p < 0.1 ? num(Math.floor(p * 1000) / 10, 1) + "%" : Math.floor(p * 100) + "%"; }       // uzoq ishda 1% ham ancha vaqt: boshida o'ndan biri ham ko'rinadi
@@ -333,7 +333,9 @@
   function steps(n, u, swap) {
     var lost = n && n.status === "error" && !n.has_source, first = !!u || lost || /uploading|fetching/.test(n.status), bad = !first && n.status === "error", run = !first && n.status === "processing";
     function step(kind) { return el("li", { className: kind, "aria-current": kind === "now" ? "step" : null }, [].concat.apply([], [].slice.call(arguments, 1))); }
-    function short() { var s = status(n); s.textContent = s.textContent.replace(/^Yuklandi, t/, "T"); return s; }
+    function short() { var s = status(n); t = s.textContent, up = tr("Uploaded, processing").split(", ")[0] + ", ";      // "Yuklandi" tepadagi bosqichda aytilgan
+      if (!t.indexOf(up)) s.textContent = t.charAt(up.length).toUpperCase() + t.slice(up.length + 1);
+      return s; }
     return el("ol", { className: "steps" },
       first ? step(lost || n && n.status === "uploading" && !u || u && u.state === "fail" ? "bad" : "now", u ? upBits(u) : [status(n), laneOf(n)])
         : step("done", el("span", { className: "small" }, tr("The file is fully uploaded, {0}", size(n.size)))),
@@ -588,7 +590,7 @@
     var stuck = list.filter(isStuck);
     return [el("div", { className: "top" }, el("h1", {}, tr("Videos")),
         el("div", {}, btn(tr("From the server"), openImport), btn(tr("From a link"), function () { linkSheet(null); }), btn(tr("Upload video"), function () { choose(); }, "main"))),
-      parts ? el("p", { className: "small mute" }, tr("Episodes are kept in "), el("a", { href: "#seriallar" }, tr("Series")), tr(" : {0}.", parts)) : null,
+      parts ? el("p", { className: "small mute" }, tr("Episodes are kept in "), el("a", { href: "#seriallar" }, tr("Series")), tr(": {0}.", parts)) : null,
       stuck.length ? el("div", { className: "btns stuck" }, btn(tr("Delete failed ones ({0})", stuck.length), function () { cleanSheet(stuck); }, "danger")) : null,
       spareNote(false),
       !list.length && !own.length

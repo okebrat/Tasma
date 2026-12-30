@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md)
 
+## 1.22.2
+
+- Inglizchada grafik va tezlik raqamlaridagi ortiqcha nuqta ("6. Gbit/s") tuzatildi. Tayyorlash bosqichlari hamma tilda qisqa yoziladi
+
 ## 1.22.1
 
 - Tasma'ning o'z belgisi: panelda, brauzer yorlig'ida va GitHub'da

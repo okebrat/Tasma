@@ -6,6 +6,8 @@
 
 O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni m3u8 (HLS) formatda uzatadi, istasangiz bir nechta sifatga ham ajratadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
 
+![Panel kompyuter, planshet va telefonda](.github/images/panel.jpg)
+
 ## Imkoniyatlar
 
 - **Har qanday format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM va ffmpeg taniydigan boshqa formatlar.
@@ -30,6 +32,8 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Qidiruv:** video, serial va qismlar nomi yoki fayl nomi bo'yicha topiladi, kirill va lotin farq qilmaydi. Saralash va "Jarayonda", "Xato" bo'yicha ajratish ham bor.
 - **Tillar:** panel va player ingliz, o'zbek, qozoq, rus, belarus va ukrain tillarida. Yorug' va qorong'i mavzu.
 - **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
+
+![Player ko'rinishlari: lenta, asosiy, tepada tanlash, yon oyna, sokin](.github/images/player.jpg)
 
 ## O'rnatish
 

@@ -6,6 +6,8 @@
 
 Video hosting that runs on your own server. Upload a film or a series and Tasma streams it as m3u8 (HLS), in several qualities if you want. Videos open only on the sites you allow.
 
+![The panel on a computer, tablet and phone](.github/images/panel.jpg)
+
 ## Features
 
 - **Any format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM and everything else ffmpeg can read.
@@ -30,6 +32,8 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Search:** by title, episode or file name, Cyrillic and Latin alike, with sorting and filters.
 - **Languages:** the panel and the player speak English, Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Light and dark themes.
 - **Large files:** an interrupted upload continues where it stopped. SFTP works too.
+
+![Player styles: strip, standard, top menus, side panel, calm](.github/images/player.jpg)
 
 ## Installation
 
