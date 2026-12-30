@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: statistika
+Description=Tasma: statistics
 After=network.target
 
 [Service]

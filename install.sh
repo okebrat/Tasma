@@ -20,17 +20,17 @@ sha() { openssl dgst -sha256 -binary "$1" | base64; }
 ask_domain() {
   # "curl | bash" da ham savol berish uchun terminaldan o'qiladi
   { : </dev/tty; } 2>/dev/null || return 0
-  echo "Domenlarning DNS A yozuvi shu server IP manziliga yo‘naltirilgan bo‘lsin."
-  read -rp "Panel uchun domen, masalan panel.sayt.uz (bo‘sh qoldirsangiz, keyin panelda ulaysiz): " DOMAIN </dev/tty
-  if [ -n "$DOMAIN" ]; then read -rp "Video havolalari uchun domen, masalan video.sayt.uz (ixtiyoriy): " VIDEO </dev/tty; fi
-  if [ -n "$DOMAIN" ]; then read -rp "SSL sertifikat xabarlari uchun email (ixtiyoriy): " EMAIL </dev/tty; fi
+  echo "Point the DNS A records of your domains to this server’s IP address first."
+  read -rp "Domain for the panel, for example panel.example.com (leave empty to connect it later in the panel): " DOMAIN </dev/tty
+  if [ -n "$DOMAIN" ]; then read -rp "Domain for video links, for example video.example.com (optional): " VIDEO </dev/tty; fi
+  if [ -n "$DOMAIN" ]; then read -rp "Email for SSL certificate notices (optional): " EMAIL </dev/tty; fi
 }
 
 # Repo ochilishidan oldingi "videoserver" nomli o'rnatishni Tasma'ga ko'chiradi
 migrate_old() {
   [ -f /etc/videoserver/env ] && [ ! -f "$ETC/env" ] || return 0
-  [ ! -e "$DATA" ] || die "$DATA papkasi allaqachon bor, eski o‘rnatishni ko‘chirib bo‘lmadi."
-  say "Eski o‘rnatish topildi, Tasma’ga ko‘chirilmoqda"
+  [ ! -e "$DATA" ] || die "The folder $DATA already exists, the old installation could not be moved."
+  say "An old installation was found, moving it to Tasma"
   systemctl disable --now videoserver-web videoserver-worker
   id tasma >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin tasma
   mv /var/lib/videoserver "$DATA"
@@ -56,25 +56,25 @@ get_hlsjs() { # get_hlsjs PAPKA : player kutubxonasi
     # Nazorat yig'indisi mos kelmasa, faqat ikki manbadagi nusxa bir xil bo'lsa qabul qilinadi
     if [ -s "$b" ] && [ "$(sha "$b")" = "$HLSJS_SHA" ]; then a="$b"
     elif [ -s "$a" ] && [ -s "$b" ] && cmp -s "$a" "$b"; then :
-    else rm -rf "$t"; die "hls.js kutubxonasini yuklab bo‘lmadi. Serverda internet borligini tekshirib, qayta ishga tushiring."; fi
+    else rm -rf "$t"; die "Could not download the hls.js library. Check the server’s internet connection and run again."; fi
   fi
   install -m 644 "$a" "$to"; rm -rf "$t"
 }
 
 main() {
-  trap 'echo; echo "O‘rnatish $LINENO-qatorda to‘xtadi. Yuqoridagi xatoni tuzatib, qayta ishga tushiring."' ERR
-  [ "$(id -u)" = 0 ] || die "root sifatida ishga tushiring (sudo bilan)."
+  trap 'echo; echo "The installation stopped at line $LINENO. Fix the error above and run again."' ERR
+  [ "$(id -u)" = 0 ] || die "Run it as root (with sudo)."
   . /etc/os-release
-  [ "${ID:-}" = ubuntu ] || die "Bu o‘rnatuvchi Ubuntu uchun. Sizda: ${PRETTY_NAME:-noma’lum}"
-  case "$VERSION_ID" in 22.04|24.04|26.04) ;; *) echo "Diqqat: 22.04, 24.04 yoki 26.04 tavsiya etiladi, sizda $VERSION_ID." ;; esac
+  [ "${ID:-}" = ubuntu ] || die "This installer is for Ubuntu. You have: ${PRETTY_NAME:-unknown}"
+  case "$VERSION_ID" in 22.04|24.04|26.04) ;; *) echo "Note: 22.04, 24.04 or 26.04 is recommended, you have $VERSION_ID." ;; esac
 
   local role=main panel="" token=""
   if [ -f "$ETC/env" ]; then role=$(sed -n 's/^TASMA_ROLE=//p' "$ETC/env"); role="${role:-main}"; fi
   if [ "${1:-}" = node ]; then
-    [ $# -ge 4 ] || die "Buyruq to‘liq emas. Uni paneldagi “Serverlar” bo‘limidan to‘liq nusxalang."
-    [ ! -f "$ETC/env" ] || [ "$role" = node ] || die "Bu serverda Tasma paneli o‘rnatilgan. Node uchun boshqa, toza server oling."
+    [ $# -ge 4 ] || die "The command is incomplete. Copy it in full from “Servers” in the panel."
+    [ ! -f "$ETC/env" ] || [ "$role" = node ] || die "The Tasma panel is installed on this server. Use another, clean server for a node."
     role=node; panel="${2%/}"; token="$3"; shift 3
-    [[ "$panel" =~ ^https?://[A-Za-z0-9.:-]+$ && "$token" =~ ^[a-z0-9]+\.[a-f0-9]+$ ]] || die "Buyruqdagi panel manzili yoki kalit noto‘g‘ri."
+    [[ "$panel" =~ ^https?://[A-Za-z0-9.:-]+$ && "$token" =~ ^[a-z0-9]+\.[a-f0-9]+$ ]] || die "The panel address or the key in the command is wrong."
   fi
   DOMAIN=""; VIDEO=""; EMAIL=""
   local x
@@ -93,18 +93,18 @@ main() {
   DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##')
   VIDEO=$(printf '%s' "$VIDEO" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##')
   for x in "$DOMAIN" "$VIDEO"; do
-    [ -z "$x" ] || [[ "$x" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$ ]] || die "Domen noto‘g‘ri yozilgan: $x"
+    [ -z "$x" ] || [[ "$x" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$ ]] || die "The domain is written incorrectly: $x"
   done
   if [ "$VIDEO" = "$DOMAIN" ]; then VIDEO=""; fi
-  [ -z "$EMAIL" ] || [[ "$EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || die "Email noto‘g‘ri yozilgan: $EMAIL"
+  [ -z "$EMAIL" ] || [[ "$EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || die "The email is written incorrectly: $EMAIL"
 
   if [ -n "$first" ] && ss -ltnpH 2>/dev/null | grep -v nginx | awk '{print $4}' | grep -qE ':(80|443)$'; then
     ss -ltnpH | grep -E ':(80|443) ' || true
-    die "80 yoki 443-port band. Tasma toza server uchun: portni band qilgan dasturni o‘chiring yoki boshqa server oling."
+    die "Port 80 or 443 is taken. Tasma needs a clean server: remove the program that uses the port or take another server."
   fi
 
-  say "1/5 Kerakli dasturlar o‘rnatilmoqda"
-  step 32 45 "Kerakli dasturlar tekshirilyapti"
+  say "1/5 Installing the required programs"
+  step 32 45 "Checking the required programs"
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   local apt=(apt-get -y -o DPkg::Lock::Timeout=600)
   local p need=() pkgs=(nginx python3 certbot curl ca-certificates iproute2 openssl)
@@ -119,14 +119,14 @@ main() {
     fi
     "${apt[@]}" install "${need[@]}"
   else
-    echo "Hammasi o‘rnatilgan."
+    echo "Everything is installed."
   fi
   local mods; mods=$(nginx -V 2>&1)
   if [[ "$mods" != *http_secure_link_module* ]]; then "${apt[@]}" install nginx-extras; mods=$(nginx -V 2>&1); fi
-  [[ "$mods" == *http_secure_link_module* ]] || die "nginx’da secure_link moduli topilmadi."
+  [[ "$mods" == *http_secure_link_module* ]] || die "nginx has no secure_link module."
 
-  say "2/5 Dastur fayllari joylanmoqda"
-  step 45 58 "Yangi fayllar joylanyapti"
+  say "2/5 Installing the files"
+  step 45 58 "Installing the new files"
   local here="" tmp=""
   if [ -n "${BASH_SOURCE[0]:-}" ]; then here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); fi
   if [ -z "$here" ] || [ ! -f "$here/app/app.py" ]; then
@@ -160,7 +160,7 @@ main() {
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
   if [ -n "$token" ]; then
-    say "Panelga ulanmoqda: $panel"
+    say "Connecting to the panel: $panel"
     local keys; keys=$(cd "$APP" && PYTHONDONTWRITEBYTECODE=1 python3 node.py join "$panel" "$token" "$DOMAIN") || die "$keys"
     ( umask 077; printf 'TASMA_ROLE=node\nTASMA_DATA=%s\nTASMA_PANEL=%s\n%s\nTASMA_HTTPS=0\n' "$DATA" "$panel" "$keys" > "$ETC/env" )
   elif [ ! -f "$ETC/env" ]; then
@@ -179,8 +179,8 @@ main() {
   install -d /etc/needrestart/conf.d
   echo '$nrconf{override_rc}{qr(^tasma-(worker|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
 
-  say "3/5 Xizmatlar yoqilmoqda"
-  step 58 80 "Tasma qayta ishga tushyapti"
+  say "3/5 Starting the services"
+  step 58 80 "Tasma is restarting"
   local pass=""
   if [ "$role" = main ] && { [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; }; then pass=$(tasma password | sed 's/.*: //'); fi
   systemctl daemon-reload
@@ -191,41 +191,41 @@ main() {
   if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; fi
   tasma nginx
 
-  say "4/5 SSL sertifikat"
+  say "4/5 SSL certificate"
   if [ -n "$DOMAIN" ] && [ -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ] &&
      { [ -z "$VIDEO" ] || [ -s "/etc/letsencrypt/live/$VIDEO/fullchain.pem" ]; }; then
-    echo "Sertifikat bor, muddati tugashidan oldin o‘zi yangilanadi."
+    echo "The certificate is in place and renews by itself before it expires."
   elif [ -n "$DOMAIN" ]; then
     tasma ssl || true
   else
-    echo "Domen kiritilmadi. Uni panelda ulaysiz: “Domenlar” bo‘limi, SSL sertifikat o‘zi olinadi."
+    echo "No domain was entered. Connect it in the panel under “Domains”, the SSL certificate is issued automatically."
   fi
 
-  say "5/5 Tekshirilmoqda"
-  step 80 98 "Hammasi ishlayotgani tekshirilyapti"
+  say "5/5 Checking"
+  step 80 98 "Checking that everything works"
   local good=1 ip url
   if [ "$role" = main ]; then for _ in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done; fi
   tasma test || good=""
-  if [ -z "$good" ] && [ -n "${TASMA_STRICT:-}" ]; then die "Tekshiruv o‘tmadi."; fi
+  if [ -z "$good" ] && [ -n "${TASMA_STRICT:-}" ]; then die "The check did not pass."; fi
 
   ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
   if grep -qx TASMA_HTTPS=1 "$ETC/env"; then url="https://$DOMAIN"; elif [ -n "$DOMAIN" ]; then url="http://$DOMAIN"; else url="http://${ip:-server-ip}"; fi
   echo
   echo "------------------------------------------------------------"
-  if [ -n "$good" ]; then echo "Tayyor."; else echo "O‘rnatildi, lekin yuqoridagi ✗ belgili tekshiruv o‘tmadi. Batafsil: tasma logs"; fi
+  if [ -n "$good" ]; then echo "Done."; else echo "Installed, but the checks marked ✗ above did not pass. Details: tasma logs"; fi
   if [ "$role" = node ]; then
-    if grep -qx TASMA_HTTPS=1 "$ETC/env"; then echo "Server panelga ulandi: $url. Videolar o‘zi ko‘chiriladi, borishini panelda ko‘rasiz."
-    else echo "Server panelga ulandi, lekin SSL olinmadi. $DOMAIN uchun A yozuvini shu server IP manziliga (${ip:-?}) yo‘naltiring: Tasma har 20 daqiqada o‘zi qayta urinadi yoki darhol: sudo tasma ssl"; fi
-    echo "Boshqa buyruqlar:  tasma"
+    if grep -qx TASMA_HTTPS=1 "$ETC/env"; then echo "The server is connected to the panel: $url. Videos are copied by themselves, the progress is in the panel."
+    else echo "The server is connected to the panel, but there is no SSL certificate. Point the A record of $DOMAIN to this server’s IP address (${ip:-?}): Tasma retries every 20 minutes, or run now: sudo tasma ssl"; fi
+    echo "Other commands:  tasma"
     echo "------------------------------------------------------------"
     return 0
   fi
   echo "Panel:  $url"
-  if [ -n "$VIDEO" ]; then echo "Video havolalari:  https://$VIDEO"; fi
-  if [ -n "$pass" ]; then echo "Parol:  $pass   (saqlab qo‘ying)"; else echo "Parol:  avvalgisi (almashtirish: tasma password)"; fi
-  echo "Katta fayllar uchun papka (SFTP):  $DATA/import"
-  echo "Yangilash:  tasma update"
-  echo "Boshqa buyruqlar:  tasma"
+  if [ -n "$VIDEO" ]; then echo "Video links:  https://$VIDEO"; fi
+  if [ -n "$pass" ]; then echo "Password:  $pass   (keep it safe)"; else echo "Password:  unchanged (to change it: tasma password)"; fi
+  echo "Folder for large files (SFTP):  $DATA/import"
+  echo "Update:  tasma update"
+  echo "Other commands:  tasma"
   echo "------------------------------------------------------------"
 }
 

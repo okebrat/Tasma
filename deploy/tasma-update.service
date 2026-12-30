@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: yangi versiyaga o'tish
+Description=Tasma: switch to the new version
 
 [Service]
 Type=oneshot

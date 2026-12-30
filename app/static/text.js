@@ -29,7 +29,7 @@ window.TasmaText = function (o) {
   function lump(k) {                                         // k-guruhdagi rasmlar bitta so'rovda olinadi
     var p = pics, L = p.data.list, first = L[k * GROUP], last = L[Math.min(L.length, (k + 1) * GROUP) - 1];
     if (!first || p.got[k]) return;
-    p.got[k] = "yo'lda";
+    p.got[k] = tr("on the way");
     fetch(p.url, { headers: { Range: "bytes=" + first[6] + "-" + (last[6] + last[7] - 1) } }).then(function (r) { if (!r.ok) throw r; return r.arrayBuffer().then(function (b) { return { b: b, from: r.status === 206 ? first[6] : 0 }; }); })
       .then(function (x) {
         if (pics !== p) return;
@@ -88,7 +88,7 @@ window.TasmaText = function (o) {
     var on = away() && cues;
     if (!on && !own) return;
     try {
-      own = own || video.addTextTrack("subtitles", "Subtitr");
+      own = own || video.addTextTrack("subtitles", tr("Subtitles::2"));
       own.mode = "hidden";
       while (own.cues && own.cues.length) own.removeCue(own.cues[0]);
       if (on) cues.forEach(function (c) { var q = new VTTCue(c.a, c.b, c.text); if (c.top) q.line = 0; own.addCue(q); });

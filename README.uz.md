@@ -1,0 +1,122 @@
+# Tasma
+
+[English](README.md)
+
+O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni m3u8 (HLS) formatda uzatadi, istasangiz bir nechta sifatga ham ajratadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
+
+## Imkoniyatlar
+
+- **Har qanday format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM va ffmpeg taniydigan boshqa formatlar.
+- **5.1 va 7.1 ovoz:** faylda bo'lsa, shu holicha uzatiladi.
+- **HEVC va HDR:** yuklagan faylingiz H.265 bo'lsa, istasangiz asl holicha ham uzatiladi. Ocholmaydigan qurilmalarga H.264 nusxa ko'rsatiladi.
+- **Bir nechta sifat:** videoning o'z sifati doim bor. Undan pastdagilarini (720p, 480p, 360p…) har bir videoga o'zingiz tanlaysiz yoki hammasiga avtomatik qilib qo'yasiz.
+- **Darhol ochiladi:** H.264 (avc1) video yuklangach, shu zahoti asl sifatida ko'riladi. Qo'shimcha sifatlar tayyor bo'lgach, playerga o'zi qo'shiladi.
+- **Havola orqali yuklash:** faylga, Yandex Disk, Google Drive yoki Dropbox'ga havola qo'yasiz, server uni o'zi yuklab oladi.
+- **Rasm:** player ishga tushguncha videodan olingan kadr yoki siz yuklagan rasm ko'rinib turadi.
+- **Subtitrlar:** fayl ichidagi matnli va rasmli (Blu-ray, DVD) subtitrlar o'zi olinadi, .srt, .ass, .vtt yuklash ham mumkin. Tomoshabin playerdan tanlaydi yoki o'chiradi.
+- **Introni o'tkazish:** serial introsi qismlar ovozini solishtirib o'zi topiladi, playerda tugma chiqadi.
+- **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
+- **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
+- **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
+- **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
+- **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
+- **Reklama:** Yandex (РСЯ) video reklamasi va VAST havolasi paneldan ulanadi. Film boshida ketma-ket ("Reklama 1/3"), davomida bittadan chiqadi.
+- **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
+- **Bir nechta server:** videolar paneldan alohida serverlarda turadi. Kanal to'lib borsa, yuklama boshqa serverlarga taqsimlanadi, server o'chsa, player boshqasiga o'tadi.
+- **Statistika:** hozir nechta tomoshabin borligi va qancha kanal band bo'lgani jonli ko'rinadi: jami, har bir video va serial bo'yicha. Tarix 30 kunlik grafiklarda.
+- **Qidiruv:** video, serial va qismlar nomi yoki fayl nomi bo'yicha topiladi, kirill va lotin farq qilmaydi. Saralash va "Jarayonda", "Xato" bo'yicha ajratish ham bor.
+- **Tillar:** panel va player ingliz, o'zbek, qozoq, rus, belarus va ukrain tillarida. Yorug' va qorong'i mavzu.
+- **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
+
+## O'rnatish
+
+Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va ikkita subdomen, ikkalasining DNS A yozuvi shu server IP manziliga yo'naltirilgan bo'lsin:
+
+- `panel.sayt.uz` – panel, tomoshabinlar bu manzilni ko'rmaydi
+- `video.sayt.uz` yoki `cdn.sayt.uz` – saytlarga qo'yiladigan havolalar (ixtiyoriy: bo'lmasa, havolalar ham panel domenida bo'ladi)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
+```
+
+O'rnatuvchi domenni so'raydi. Domen tayyor bo'lmasa, bo'sh qoldiring: panel `http://SERVER_IP` manzilida ochiladi va domenni o'sha yerda ulaysiz. SSL sertifikatni (Let's Encrypt) Tasma o'zi oladi. Oxirida panel manzili va paroli chiqadi.
+
+Keyin panelda:
+
+1. **Domenlar** bo'limida panel domenini, keyin video havolalari domenini ulang (o'rnatishda kiritmagan bo'lsangiz) va video qo'yiladigan saytlarni qo'shing.
+2. **Videolar** bo'limida faylni yuklang va tayyor bo'lishini kuting.
+3. Videoni ochib, "Saytga qo'yish kodi"ni nusxalang va saytingizga joylang.
+
+Domensiz paytda panel HTTP orqali ishlaydi, parol himoyasiz uzatiladi. Domenni ulagach, sozlamalarda parolni almashtiring.
+
+## Bir nechta server
+
+Bitta server kanali yetmay qolsa, node serverlar qo'shasiz. Panelda **Serverlar** bo'limida "Server qo'shish"ni bosing, yangi serverning domenini yozing (masalan `n1.sayt.uz`, A yozuvi yangi serverga yo'naltirilgan bo'lsin) va chiqqan buyruqni o'sha toza Ubuntu serverda ishga tushiring.
+
+- Fayllar panel serveriga yuklanadi va o'sha yerda tayyorlanadi, keyin node'ga o'zi ko'chadi.
+- Saytga qo'yilgan havola o'zgarmaydi. Tomoshabin qaysi serverdan olishini panel tanlaydi.
+- Doimiy nusxa bitta (yoki tanlaganingizcha) serverda turadi. Uning kanali 60% dan oshsa, qolgan node'lar ko'rilayotgan bo'laklarni keshlab uzatadi: har bir bo'lak nusxa turgan serverdan bir marta olinadi.
+- Node'da panel, ffmpeg yoki baza yo'q, faqat nginx va kichik xizmat. Panel yangilansa, node'lar ham o'zi yangilanadi.
+
+## Yangilash
+
+Panelda "Yangi versiya bor" yozuvi chiqadi, **Sozlamalar** bo'limida "Yangilash"ni bosasiz. Yoki serverda:
+
+```bash
+sudo tasma update
+```
+
+Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa, avvalgisi o'zi qaytadi.
+
+## Yangi serverga ko'chirish
+
+Hamma buyruq yangi serverda beriladi. Avval unga Tasma odatdagidek o'rnatiladi, domen so'ralganda bo'sh qoldiriladi.
+
+```bash
+sudo tasma move ESKI_SERVER_IP   # nusxa orqa fonda olinadi, eski sayt ishlayveradi
+sudo tasma move                  # borishi
+sudo tasma move finish           # oxirgi o'zgarishlar olinadi va ish shu serverga o'tadi
+```
+
+Shundan keyin domenlarning A yozuvi yangi server IP manziliga o'zgartiriladi. DNS yangilanguncha eski server kelgan so'rovlarni yangisiga uzatib turadi. O'tishda xato chiqsa, eski server o'z holicha ishlayveradi. Oxirida: `sudo tasma move clean`.
+
+## Panel serveri yo'qolsa
+
+Bazaning kunlik zaxirasi har bir node'da turadi (`/var/lib/tasma/backup`, bitta nusxa, videolarsiz). Yangi serverga Tasma o'rnatiladi va o'sha yerda:
+
+```bash
+sudo tasma restore NODE_IP
+```
+
+Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochiladi, qolganlarining faylini qayta yuklash kerak bo'ladi, saytdagi havolalar o'zgarmaydi.
+
+## Buyruqlar
+
+| Buyruq | Vazifasi |
+| --- | --- |
+| `sudo tasma password` | panel parolini almashtirish |
+| `sudo tasma move ESKI_IP` | panelni eski serverdan shu yangi serverga ko'chirish |
+| `sudo tasma domain panel.sayt.uz` | panel domenini almashtirish va SSL olish (panelda ham bor) |
+| `sudo tasma video-domain video.sayt.uz` | video havolalari domenini almashtirish (panelda ham bor) |
+| `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
+| `sudo tasma rollback` | oxirgi yangilashdan oldingi versiyaga qaytish |
+| `sudo tasma test` | hammasi ishlayotganini tekshirish |
+| `sudo tasma status` | xizmatlar holati va disk |
+| `sudo tasma logs` | oxirgi yozuvlar |
+
+## Bilib qo'ying
+
+- **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq.
+- **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
+- **Tarmoq:** 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi.
+- **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
+- **Himoya:** bu DRM emas. Oddiy ko'chirishning oldini oladi, lekin ekrandan yoki maxsus dastur bilan yozib olishni to'liq to'smaydi.
+
+## Tuzilishi
+
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`)
+- `app/lang/` – tarjimalar, asosiy (inglizcha) matn kodning o'zida
+- `deploy/` – `tasma` buyrug'i va systemd xizmatlari
+- `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov
+
+Player [hls.js](https://github.com/video-dev/hls.js) kutubxonasidan foydalanadi, u o'rnatish paytida yuklab olinadi.

@@ -137,7 +137,20 @@ def main():
         # ---- panel: server domenini ulash (IP orqali kirib)
         if os.environ.get("FIRST_URL"):
             page.goto(os.environ["FIRST_URL"])
+            first = page.inner_text("form")
+            page.click(".langs >> text=Русский")
+            second = page.inner_text("form")
+            page.click(".langs >> text=O‘zbekcha")
+            check("birinchi kirish: inglizcha ochildi, til tanlanadi", "Password" in first and "Пароль" in second and "Parol" in page.inner_text("form"), (first, second))
             login()
+            check("tanlangan til panelda qoldi", "Sozlamalar" in page.text_content("#nav") and page.get_attribute("html", "lang") == "uz", page.text_content("#nav"))
+            dark = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
+            page.click("#theme")
+            light = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
+            page.reload()
+            page.wait_for_selector("#nav")
+            check("mavzu almashdi va eslab qolindi", dark != light and page.evaluate("() => getComputedStyle(document.body).backgroundColor") == light, (dark, light))
+            page.click("#theme")
             page.click("#nav >> text=Domenlar")
 
             def connect(domain):
@@ -165,8 +178,9 @@ def main():
                     "async () => { try { return (await (await fetch('/api/server')).json()).server.video_https } catch (e) { return false } }"), 60, 1))
                 check("panel eski manzilida qoldi", wait(lambda: page.inner_text("main").count("HTTPS ishlayapti") == 2, 20) and page.url.startswith(BASE), page.url)
         else:
-            page.goto(BASE)
+            page.goto(BASE + "/?lang=uz")
             login()
+        page.evaluate("async () => { await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({player_lang: 'uz'})}) }")
 
         # ---- panel: ruxsat beriladigan sayt, yuklash
         page.click("#nav >> text=Domenlar")

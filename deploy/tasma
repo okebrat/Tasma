@@ -4,7 +4,7 @@ set -euo pipefail
 APP=/opt/tasma; ENVF=/etc/tasma/env; DATA=/var/lib/tasma
 SITE=/etc/nginx/sites-available/tasma; ACME=/var/www/letsencrypt
 
-[ "$(id -u)" = 0 ] || { echo "root sifatida ishga tushiring: sudo tasma $*"; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "Run it as root: sudo tasma $*"; exit 1; }
 set -a; . "$ENVF"; set +a
 ROLE="${TASMA_ROLE:-main}"; : "${TASMA_OLD_DOMAINS:=}"
 if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats); fi
@@ -63,7 +63,7 @@ wait_page() { # panel qayta ishga tushayotganda quruq "502" o'rniga o'zi yangila
     location @tasma_wait {
         default_type "text/html; charset=utf-8";
         add_header Cache-Control no-store always;
-        return 503 '<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="4"><title>Tasma</title></head><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#10161b;color:#e8eef2;font:16px/1.5 system-ui,sans-serif"><p>Tasma qayta ishga tushyapti.<br>Sahifa bir necha soniyada o‘zi ochiladi.</p></body></html>';
+        return 503 '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="4"><title>Tasma</title></head><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#10161b;color:#e8eef2;font:16px/1.5 system-ui,sans-serif"><p>Tasma is restarting.<br>The page opens by itself in a few seconds.</p></body></html>';
     }
 CONF
 }
@@ -129,7 +129,7 @@ write_nginx() {
     done
   fi
   {
-    echo "# tasma tomonidan yozilgan, qo'lda o'zgartirilmasin"
+    echo "# written by tasma, do not edit by hand"
     echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; }'
     if [ "$ROLE" = node ]; then
       # Kesh diskning 40 foizigacha: qolgani doimiy nusxalar uchun
@@ -161,7 +161,7 @@ write_nginx() {
   if ! nginx -t 2>/tmp/tasma-nginx.err; then
     cat /tmp/tasma-nginx.err
     if [ -f "$SITE.old" ]; then mv "$SITE.old" "$SITE"; fi
-    echo "nginx sozlamasi qabul qilinmadi."; exit 1
+    echo "The nginx configuration was not accepted."; exit 1
   fi
   systemctl reload-or-restart nginx
   systemctl restart "${SERVICES[0]}"
@@ -179,10 +179,10 @@ get_cert() { # get_cert DOMEN EMAIL : xato bo'lsa, sababi WHY ga yoziladi
       --non-interactive --keep-until-expiring --deploy-hook "systemctl reload nginx" 2>&1 | tee "$log"; then
     rm -f "$log"; return 0
   fi
-  if grep -qiE 'too many|rateLimited' "$log"; then WHY="Let’s Encrypt vaqtincha cheklov qo‘ydi. Bir soatdan keyin qayta urining."
-  elif grep -qiE 'NXDOMAIN|DNS problem|no valid A' "$log"; then WHY="$1 uchun DNS yozuvi topilmadi. A yozuvini qo‘shgan bo‘lsangiz, 10–30 daqiqa kutib qayta urining."
-  elif grep -qiE 'unauthorized|Invalid response|Timeout|refused|connection' "$log"; then WHY="$1 bu serverga yetib kelmayapti. DNS A yozuvi shu server IP manziliga yo‘naltirilganini va 80-port ochiqligini tekshiring."
-  else WHY="Sertifikat olinmadi. Batafsil: serverda tail -50 /var/log/letsencrypt/letsencrypt.log"; fi
+  if grep -qiE 'too many|rateLimited' "$log"; then WHY="Let’s Encrypt set a temporary limit. Try again in an hour."
+  elif grep -qiE 'NXDOMAIN|DNS problem|no valid A' "$log"; then WHY="No DNS record found for $1. If you have added the A record, wait 10–30 minutes and try again."
+  elif grep -qiE 'unauthorized|Invalid response|Timeout|refused|connection' "$log"; then WHY="$1 does not reach this server. Check that its DNS A record points to this server’s IP address and that port 80 is open."
+  else WHY="The certificate was not issued. Details on the server: tail -50 /var/log/letsencrypt/letsencrypt.log"; fi
   rm -f "$log"; return 1
 }
 
@@ -203,13 +203,13 @@ change_domain() { # change_domain panel|video DOMEN EMAIL : avval sertifikat, xa
 }
 
 get_ssl() {
-  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Avval domenni kiriting: tasma domain nom.sayt.uz"; return 1; }
+  [ -n "${TASMA_DOMAIN:-}" ] || { echo "Enter the domain first: tasma domain name.example.com"; return 1; }
   if get_cert "$TASMA_DOMAIN" "${TASMA_EMAIL:-}" && { [ -z "${TASMA_VIDEO_DOMAIN:-}" ] || get_cert "$TASMA_VIDEO_DOMAIN" "${TASMA_EMAIL:-}"; }; then
     write_nginx
-    echo "HTTPS yoqildi: https://$TASMA_DOMAIN${TASMA_VIDEO_DOMAIN:+ va https://$TASMA_VIDEO_DOMAIN}"
+    echo "HTTPS is on: https://$TASMA_DOMAIN${TASMA_VIDEO_DOMAIN:+ and https://$TASMA_VIDEO_DOMAIN}"
   else
     if has_cert "$TASMA_DOMAIN"; then write_nginx; fi
-    echo; echo "$WHY"; echo "To'g'rilagach, paneldagi “Domenlar” bo'limidan ulang yoki shu buyruqni bering: tasma ssl"
+    echo; echo "$WHY"; echo "After fixing it, connect the domain under “Domains” in the panel or run: tasma ssl"
     return 1
   fi
 }
@@ -228,9 +228,9 @@ domain_request() {
   data=$(head -c 600 "$DATA/domain.request" 2>/dev/null | tr -d '\0' || true); rm -f "$DATA/domain.request"
   dom=$(sed -n 1p <<<"$data"); mail=$(sed -n 2p <<<"$data"); kind=$(sed -n 3p <<<"$data")
   if [ "$kind" != video ] || [ "$ROLE" = node ]; then kind=panel; fi
-  [[ "$dom" =~ $DOMAIN_RE ]] || { domain_status error "" "Domen noto‘g‘ri yozilgan."; return 0; }
+  [[ "$dom" =~ $DOMAIN_RE ]] || { domain_status error "" "The domain is written incorrectly."; return 0; }
   [[ -z "$mail" || "$mail" =~ $EMAIL_RE ]] || mail=""
-  REQ="$dom"; trap 'domain_status error "$REQ" "Domen ulanmadi. Batafsil: serverda journalctl -u tasma-domain"' EXIT
+  REQ="$dom"; trap 'domain_status error "$REQ" "The domain was not connected. Details on the server: journalctl -u tasma-domain"' EXIT
   domain_status running "$dom"
   if change_domain "$kind" "$dom" "$mail"; then domain_status ok "$dom"; else domain_status error "$dom" "$WHY"; fi
   trap - EXIT
@@ -257,7 +257,7 @@ restart_worker() {
   # (worker.main). "Bandmi?" deb so'rab, javobiga qarab to'xtatish xavfli edi: javob kelmasa, soatlab ketgan ish uzilardi.
   systemctl stop tasma-refresh 2>/dev/null || true
   if systemctl is-active -q tasma-worker; then
-    echo "Konvertor ishlayapti. Tayyorlanayotgan video bo'lsa, uni tugatib yangi versiyaga o'zi o'tadi."
+    echo "The converter is running. If a video is being processed, it finishes it and then switches to the new version by itself."
   else
     systemctl restart tasma-worker
   fi
@@ -296,96 +296,96 @@ step() { [ -z "${TASMA_JOB:-}" ] || job_status update running "" "$3" "$1" "$2" 
 run_update() { # run_update [PAPKA] : papka berilmasa, GitHub'dan
   local from="${1:-}" ref="${TASMA_REF:-main}" tmp=""
   exec 9>/run/lock/tasma-update.lock
-  flock -n 9 || { WHY="Yangilash allaqachon ketyapti."; return 1; }
+  flock -n 9 || { WHY="An update is already running."; return 1; }
   if [ -z "$from" ]; then
-    step 3 20 "Yangi versiya yuklab olinyapti"
+    step 3 20 "Downloading the new version"
     tmp=$(mktemp -d); from="$tmp"
     if ! curl -fsSL --retry 3 "https://github.com/okebrat/Tasma/archive/$ref.tar.gz" | tar -xz --strip-components=1 -C "$tmp"; then
-      rm -rf "$tmp"; WHY="Yangi versiyani GitHub’dan yuklab bo‘lmadi. Hech narsa o‘zgarmadi."; return 1
+      rm -rf "$tmp"; WHY="Could not download the new version from GitHub. Nothing has changed."; return 1
     fi
   fi
-  step 20 32 "Zaxira nusxa olinyapti"
-  if ! make_backup; then rm -rf "$tmp"; WHY="Zaxira nusxa olinmadi (diskda joy bormi?). Hech narsa o‘zgarmadi."; return 1; fi
+  step 20 32 "Making a backup"
+  if ! make_backup; then rm -rf "$tmp"; WHY="The backup was not made (is there free disk space?). Nothing has changed."; return 1; fi
   if TASMA_STRICT=1 bash "$from/install.sh" </dev/null 9>&-; then rm -rf "$tmp"; return 0; fi
   rm -rf "$tmp"
-  echo; echo "Yangi versiya ishlamadi, avvalgisi qaytarilmoqda: $BK"
-  step 50 98 "Yangi versiya ishlamadi, avvalgisi qaytarilyapti" true
-  if restore_backup "$BK" 9>&-; then WHY="Yangi versiya tekshiruvdan o‘tmadi, avvalgisi qaytarildi. Videolar va sozlamalar joyida."
-  else WHY="Yangi versiya ishlamadi, avvalgisi ham to‘liq tiklanmadi. Zaxira nusxa: $BK"; fi
+  echo; echo "The new version did not work, going back to the previous one: $BK"
+  step 50 98 "The new version did not work, going back to the previous one" true
+  if restore_backup "$BK" 9>&-; then WHY="The new version did not pass the check, so the previous one is back. Videos and settings are in place."
+  else WHY="The new version did not work and the previous one was not fully restored. Backup: $BK"; fi
   return 1
 }
 
 update_request() {
   mkdir -p /run/tasma; rm -f "$DATA/update.request"
-  trap 'job_status update error "" "Yangilash uzilib qoldi. Batafsil: serverda sudo tasma logs"' EXIT
+  trap 'job_status update error "" "The update was interrupted. Details on the server: sudo tasma logs"' EXIT
   export TASMA_JOB=1
-  step 1 3 "Yangilash boshlandi"
+  step 1 3 "The update has started"
   if run_update; then job_status update ok "$(cat "$APP/VERSION")"; else job_status update error "" "$WHY"; fi
   trap - EXIT
 }
 
 case "${1:-}" in
   password)
-    [ "$ROLE" = main ] || { echo "Bu node server. Parol panel serverida almashtiriladi."; exit 1; }
+    [ "$ROLE" = main ] || { echo "This is a node. The password is changed on the panel server."; exit 1; }
     new="${2:-}"
     [ -n "$new" ] || new=$(python3 -c 'import secrets;print("-".join(secrets.token_hex(3) for _ in range(3)))')
-    [ "${#new}" -ge 10 ] || { echo "Parol kamida 10 belgidan iborat bo'lsin."; exit 1; }
+    [ "${#new}" -ge 10 ] || { echo "The password must have at least 10 characters."; exit 1; }
     as_app env NEWPASS="$new" python3 -c '
 import os, common as c
 from werkzeug.security import generate_password_hash as h
 c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], method="pbkdf2:sha256")); con.execute("DELETE FROM login_fails")'
-    echo "Panel paroli: $new" ;;
+    echo "Panel password: $new" ;;
   domain|video-domain)
-    [ "$1" = domain ] || [ "$ROLE" = main ] || { echo "Bu node server. Tomoshabinlar domeni panel serverida ulanadi."; exit 1; }
-    [[ "${2:-}" =~ $DOMAIN_RE ]] && [[ -z "${3:-}" || "$3" =~ $EMAIL_RE ]] || { echo "Namuna: tasma $1 nom.sayt.uz email@sayt.uz"; exit 1; }
+    [ "$1" = domain ] || [ "$ROLE" = main ] || { echo "This is a node. The viewers’ domain is connected on the panel server."; exit 1; }
+    [[ "${2:-}" =~ $DOMAIN_RE ]] && [[ -z "${3:-}" || "$3" =~ $EMAIL_RE ]] || { echo "Example: tasma $1 name.example.com email@example.com"; exit 1; }
     kind=panel; if [ "$1" = video-domain ] && [ "$ROLE" = main ]; then kind=video; fi
-    if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Tayyor: https://$2"; else echo; echo "$WHY"; echo "Hech narsa o'zgarmadi, server avvalgi manzilda ishlayapti."; exit 1; fi ;;
+    if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Done: https://$2"; else echo; echo "$WHY"; echo "Nothing has changed, the server works at the previous address."; exit 1; fi ;;
   domain-request) domain_request ;;
   restart-worker) restart_worker ;;
   ssl) get_ssl ;;
   nginx) write_nginx ;;
   update)
-    if run_update "${2:-}"; then echo "Yangilandi: $(cat "$APP/VERSION")"; else echo; echo "$WHY"; exit 1; fi ;;
+    if run_update "${2:-}"; then echo "Updated: $(cat "$APP/VERSION")"; else echo; echo "$WHY"; exit 1; fi ;;
   update-request) update_request ;;
   update-step) step "${2:-0}" "${3:-0}" "${4:-}" ;;
   restore) exec bash "$APP/move.sh" restore "${2:-}" ;;
   move) shift; exec bash "$APP/move.sh" "$@" ;;
   rollback)
     last=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort | tail -1)
-    [ -n "$last" ] || { echo "Zaxira nusxa yo'q."; exit 1; }
-    if restore_backup "$last"; then echo "Qaytarildi: $(cat "$APP/VERSION" 2>/dev/null || echo eski) ($last)"; else echo "Tiklashda xato. Zaxira nusxa: $last"; exit 1; fi ;;
+    [ -n "$last" ] || { echo "There is no backup."; exit 1; }
+    if restore_backup "$last"; then echo "Restored: $(cat "$APP/VERSION" 2>/dev/null || echo old) ($last)"; else echo "The restore failed. Backup: $last"; exit 1; fi ;;
   test) if [ "$ROLE" = node ]; then as_app python3 node.py test; else as_app python3 selftest.py; fi ;;
-  restart) systemctl restart "${SERVICES[@]}"; systemctl reload-or-restart nginx; echo "Qayta ishga tushdi." ;;
+  restart) systemctl restart "${SERVICES[@]}"; systemctl reload-or-restart nginx; echo "Restarted." ;;
   status)
     systemctl --no-pager --lines=0 status "${SERVICES[@]}" nginx || true
     df -h "$DATA" ;;
   logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
   *)
     if [ "$ROLE" = node ]; then cat <<'H'
-Bu node server: videolarni saqlaydi va uzatadi. Sozlamalari panelda, "Serverlar" bo'limida.
+This is a node: it stores and serves videos. Its settings are in the panel, under "Servers".
 
-tasma domain n1.sayt.uz          shu server domenini almashtirish va SSL olish
-tasma ssl                        SSL sertifikatni qayta so'rash
-tasma update                     yangilash (paneldan keyin o'zi ham yangilanadi)
-tasma rollback                   oxirgi yangilashdan oldingi versiyaga qaytish
-tasma test                       hammasi ishlayotganini tekshirish
-tasma status                     xizmat holati va disk
-tasma logs                       oxirgi yozuvlar
-tasma restart                    qayta ishga tushirish
+tasma domain n1.example.com      change the domain of this server and get SSL
+tasma ssl                        request the SSL certificate again
+tasma update                     update (it also updates by itself after the panel)
+tasma rollback                   go back to the version before the last update
+tasma test                       check that everything works
+tasma status                     service state and disk
+tasma logs                       latest log lines
+tasma restart                    restart
 H
     else cat <<'H'
-tasma password [yangi]           panel parolini almashtirish
-tasma domain panel.sayt.uz       panel domenini almashtirish va SSL olish
-tasma video-domain video.sayt.uz tomoshabinlar uchun alohida domen
-tasma move ESKI_IP               panelni eski serverdan shu yangi serverga ko'chirish
-tasma restore NODE_IP            panel serveri yo'qolgan bo'lsa: node'dagi kunlik zaxiradan tiklash
-tasma ssl                        SSL sertifikatni qayta so'rash
-tasma update                     eng yangi versiyaga yangilash (avval zaxira nusxa olinadi)
-tasma rollback                   oxirgi yangilashdan oldingi versiyaga qaytish
-tasma test                       hammasi ishlayotganini tekshirish
-tasma status                     xizmatlar holati va disk
-tasma logs                       oxirgi yozuvlar
-tasma restart                    qayta ishga tushirish
+tasma password [new]             change the panel password
+tasma domain panel.example.com   change the panel domain and get SSL
+tasma video-domain video.example.com   separate domain for viewers
+tasma move OLD_IP                move the panel from the old server to this new one
+tasma restore NODE_IP            if the panel server is lost: restore from the daily backup on a node
+tasma ssl                        request the SSL certificate again
+tasma update                     update to the latest version (a backup is made first)
+tasma rollback                   go back to the version before the last update
+tasma test                       check that everything works
+tasma status                     state of the services and disk
+tasma logs                       latest log lines
+tasma restart                    restart
 H
     fi ;;
 esac

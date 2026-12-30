@@ -1,6 +1,12 @@
 (function () {
   "use strict";
-  var CFG = window.CFG, $ = function (id) { return document.getElementById(id); };
+  var CFG = window.CFG, L = CFG.t || {}, $ = function (id) { return document.getElementById(id); };
+  // Tarjima: kalit – inglizcha matnning o'zi, {0} o'rniga qiymat qo'yiladi. "::2" bir xil yozilib, boshqa ma'noli matnlarni ajratadi
+  function tr(s) {
+    var a = arguments;
+    return (L[s] || s).replace(/::\d$/, "").replace(/\{(\d)\}/g, function (_, n) { return a[+n + 1]; });
+  }
+  window.tr = tr;
   var box = $("player"), video = $("video"), seek = $("seek"), vol = $("vol");
   var ICON = {
     play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
@@ -26,7 +32,7 @@
     var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
     return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x;
   }
-  function epName(it) { return it.season + "-fasl, " + it.episode + "-qism"; }
+  function epName(it) { return tr("Season {0}, episode {1}", it.season, it.episode); }
 
   // ---- televizor (tv.js): AirPlay va Chromecast. Uzatilayotganda pastdagi tugmalar televizorni boshqaradi ----
   var lastT = 0, tv = window.TasmaTv ? TasmaTv({
@@ -44,12 +50,12 @@
       if (i < 0) return false;
       box.classList.remove("fresh", "cover"); open(i, at, false); tvDraw(); return true;
     },
-    fail: function (at) { $("tvbox").hidden = true; resumeAt = at; note("Televizor bu videoni ocha olmadi. Shu yerda davom ettirish mumkin."); },
+    fail: function (at) { $("tvbox").hidden = true; resumeAt = at; note(tr("The TV could not open this video. You can continue here.")); },
     changed: function () { tvDraw(); state(); paint(); sound(); drawButtons(); }, ended: over
   }) : { on: function () { return false; }, plain: function () {}, renew: function () {}, look: function () {} };
   function tvDraw() {
     $("tvbox").hidden = !tv.on();
-    if (tv.on()) $("tvbox").textContent = "“" + tv.name() + "” " + (tv.busy() ? "ulanyapti…" : "ekranida ko‘rsatilyapti");
+    if (tv.on()) $("tvbox").textContent = "“" + tv.name() + "” " + (tv.busy() ? tr("connecting…") : tr("is showing the video"));
   }
 
   // ---- reklama (roll.js faqat paneldan yoqilganda yuklanadi) --------------------
@@ -88,7 +94,7 @@
       start(d.src, again);
     }).catch(function () {                                   // o'z interneti uzilgan bo'lishi mumkin: bufer tugaguncha kutiladi
       hopping = false; trouble = 0; bad.pop();
-      if (fatal) note("Internet uzildi. Ulanishni tekshirib, qayta urining.");
+      if (fatal) note(tr("Internet connection lost. Check it and try again."));
     });
   }
 
@@ -243,7 +249,7 @@
     $("title").textContent = CFG.title;
     $("sub").textContent = $("sub").title = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
     halfway(at > 60 && box.classList.contains("fresh"));      // film oldin yarmida qolgan
-    $("goon").textContent = "Davom etish " + clock(at);
+    $("goon").textContent = tr("Continue {0}", clock(at));
     $("nextbig").hidden = $("leap").hidden = true; leapt = "";
     if (i !== shown) { text.set(null); }
     drawEps();
@@ -256,11 +262,11 @@
     if (box.classList.contains("fresh") || i !== shown) { $("cover").style.backgroundImage = ""; box.classList.add("cover"); }
     shown = i;
     return fetch(address(i)).then(function (r) {
-      if (r.status === 403) throw new Error("Sahifa eskirdi. Uni yangilang.");
-      if (r.status === 404) throw new Error("Bu video o‘chirilgan.");
-      if (r.status === 451) throw new Error((CFG.series ? "Bu qism" : "Bu video") + " sizning hududingizda ko‘rsatilmaydi. VPN yoqilgan bo‘lsa, uni o‘chirib ko‘ring.");
-      if (r.status === 503) throw new Error("Video turgan server vaqtincha ishlamayapti. Birozdan keyin qayta urining.");
-      if (!r.ok) throw new Error("Server javob bermadi. Internetni tekshirib, qayta urining.");
+      if (r.status === 403) throw new Error(tr("This page is out of date. Refresh it."));
+      if (r.status === 404) throw new Error(tr("This video has been deleted."));
+      if (r.status === 451) throw new Error(tr("{0} is not available in your region. If a VPN is on, try turning it off.", CFG.series ? tr("This episode") : tr("This video")));
+      if (r.status === 503) throw new Error(tr("The server with this video is temporarily down. Try again a little later."));
+      if (!r.ok) throw new Error(tr("The server did not respond. Check your internet and try again."));
       return r.json();
     }).then(probe).then(function (d) {
       if (cur !== i) return;
@@ -273,7 +279,7 @@
       drawList();
       if (CFG.series) mem("last:" + CFG.series, it.id);
     }).catch(function (e) {
-      note(e instanceof TypeError ? "Server javob bermadi. Internetni tekshirib, qayta urining." : e.message);
+      note(e instanceof TypeError ? tr("The server did not respond. Check your internet and try again.") : e.message);
     });
   }
 
@@ -282,9 +288,9 @@
   function sample0(it) {
     var name = function (n, on) { return { name: n, lang: "", on: on, id: n }; };
     info = { levels: [{ q: 1080 }, { q: 720 }, { q: 480 }], audio: [], subs: [], more: 0 };
-    demo = demo || [name("O‘zbekcha", true), name("Ruscha", false)];
+    demo = demo || [name(tr("Uzbek"), true), name(tr("Russian"), false)];
     $("title").textContent = CFG.title; $("sub").textContent = CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "";
-    resumeAt = it.duration * 0.36; halfway(box.classList.contains("fresh")); $("goon").textContent = "Davom etish " + clock(resumeAt); drawEps(); drawList(); drawButtons(); paint();
+    resumeAt = it.duration * 0.36; halfway(box.classList.contains("fresh")); $("goon").textContent = tr("Continue {0}", clock(resumeAt)); drawEps(); drawList(); drawButtons(); paint();
     return Promise.resolve();
   }
   var demo = null;
@@ -401,7 +407,7 @@
       if (video.audioTracks && video.audioTracks.addEventListener)
         video.audioTracks.addEventListener("addtrack", function () { applyAudio(); drawButtons(); });
     } else {
-      note("Bu brauzer videoni ocha olmaydi. Uni yangilang yoki boshqa brauzerdan kiring.");
+      note(tr("This browser cannot open the video. Update it or use another browser."));
     }
   }
 
@@ -418,8 +424,8 @@
     if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaFix < 3) {
       mediaFix++; return hls.recoverMediaError();
     }
-    note(d.type === Hls.ErrorTypes.NETWORK_ERROR ? "Internet uzildi. Ulanishni tekshirib, qayta urining."
-      : "Video ijro etilmadi. Qayta urinib ko‘ring.");
+    note(d.type === Hls.ErrorTypes.NETWORK_ERROR ? tr("Internet connection lost. Check it and try again.")
+      : tr("The video did not play. Try again."));
   }
   function refresh(play) { return open(cur, video.currentTime || resumeAt, play); }
 
@@ -430,7 +436,7 @@
     if (hls) return (hls.audioTracks || []).map(function (t) { return { name: t.name, lang: t.lang, on: t.id === hls.audioTrack, id: t.id }; });
     var out = [], at = video.audioTracks;
     for (var i = 0; at && i < at.length; i++)
-      out.push({ name: at[i].label || (info.audio[i] || {}).name || (i + 1) + "-ovoz", lang: at[i].language, on: at[i].enabled, id: i });
+      out.push({ name: at[i].label || (info.audio[i] || {}).name || tr("Audio {0}", i + 1), lang: at[i].language, on: at[i].enabled, id: i });
     return out;
   }
   function setTrack(id) {
@@ -454,7 +460,7 @@
   function named(q, fps) { return q + (fps >= 59 ? Math.round(fps) : ""); }          // 50 kadr yozilmaydi, faqat 60 va undan yuqorisi
   function shownAs(name) {
     var d = coming || info || {}, l;
-    if (name === ORIG) return d.hevc ? origName(d.hevc) : "Avto";
+    if (name === ORIG) return d.hevc ? origName(d.hevc) : tr("Auto");
     l = (d.levels || []).filter(function (x) { return x.q + "p" === name; })[0];
     return named(name, l && l.fps);
   }
@@ -466,7 +472,7 @@
   }
 
   function level() { return hls && hls.levels && hls.levels[hls.currentLevel < 0 ? hls.loadLevel : hls.currentLevel]; }
-  function autoName() { var l = level(); if (orig && !picked) return "Avto (" + origName(orig) + ")"; return "Avto" + (!picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
+  function autoName() { var l = level(); if (orig && !picked) return tr("Auto ({0})", origName(orig)); return tr("Auto{0}", !picked && l ? " (" + shownAs(label(l)) + ")" : ""); }   // qavsda hozirgi sifat
 
   // Ko'p kanalli ovoz yonida "5.1" yoki "7.1" belgisi turadi
   function surround(name) {
@@ -508,11 +514,11 @@
     var full = on && surround(on.name);                       // bitta ovoz bo'lsa ham, 5.1 ekani ko'rinib tursin
     $("aud").hidden = list.length < 2 && !full;
     $("aud").disabled = list.length < 2;
-    voice($("aud"), list.length < 2 ? "" : on ? on.name : "Ovoz", full);
-    $("aud").setAttribute("aria-label", "Ovoz tili: " + (on ? on.name : "") + (full ? ", " + full + " ovoz" : ""));
+    voice($("aud"), list.length < 2 ? "" : on ? on.name : tr("Audio"), full);
+    $("aud").setAttribute("aria-label", tr("Audio language: {0}{1}", on ? on.name : "", full ? tr(", {0} sound", full) : ""));
     $("cc").hidden = !texts().length || !!tv.air;
     $("cc").classList.toggle("on", !!sub);
-    $("cc").setAttribute("aria-label", "Subtitr: " + (sub ? sub.name : "o‘chirilgan"));
+    $("cc").setAttribute("aria-label", tr("Subtitles: {0}", sub ? sub.name : tr("off")));
     // Sifat bitta bo'lsa ham yozib qo'yiladi, faqat bosilmaydi. Eski iPhone'ning o'z playerida (hls.js'siz) bir nechtasidan tanlab bo'lmaydi
     var d = coming || info || {}, one = (d.levels || []).length === 1 && !(d.hevc && d.hevc.ok);
     var set = tv.on() ? [] : hls ? hls.levels && hls.levels.length ? choices() : [] : demo ? choices() : one ? [{ name: shownAs(d.levels[0].q + "p") }] : [], many = set.length > 1;
@@ -520,7 +526,7 @@
     if (many && menuFor === $("qual")) mark($("menu").firstChild, autoName());         // menyu ochiq turganda sifat almashsa
     if (set.length) {
       mark($("qual"), !many ? set[0].name : picked ? shownAs(picked) : autoName());
-      $("qual").setAttribute("aria-label", "Sifat: " + $("qual").textContent);
+      $("qual").setAttribute("aria-label", tr("Quality: {0}", $("qual").textContent));
     }
   }
 
@@ -538,7 +544,7 @@
       m.appendChild(b);
     });
     var x = document.createElement("button");
-    x.type = "button"; x.className = "x"; x.textContent = "Yopish"; x.onclick = closeMenu; m.appendChild(x);
+    x.type = "button"; x.className = "x"; x.textContent = tr("Close"); x.onclick = closeMenu; m.appendChild(x);
     m.classList.toggle("down", $("picks").contains(btn));     // tepadagi tugmaning menyusi uning ostida ochiladi
     m.hidden = false; menuFor = btn; wake();
     (m.querySelector("[aria-checked=true]") || m.firstChild).focus({ preventScroll: true });
@@ -551,7 +557,7 @@
     }));
   };
   $("cc").onclick = function () {
-    menu(this, [{ name: "Subtitrsiz", on: !sub, pick: function () { setSub(null); } }].concat(texts().map(function (s) {
+    menu(this, [{ name: tr("No subtitles"), on: !sub, pick: function () { setSub(null); } }].concat(texts().map(function (s) {
       return { name: s.name, on: s === sub, pick: function () { setSub(s); } };
     })));
   };
@@ -588,7 +594,7 @@
     if (skin("yon")) return drawTiles(all);
     all.forEach(function (s) {
       var b = document.createElement("button");
-      b.type = "button"; b.textContent = s + "-fasl"; b.setAttribute("aria-pressed", String(s === season));
+      b.type = "button"; b.textContent = tr("Season {0}", s); b.setAttribute("aria-pressed", String(s === season));
       b.onclick = function () { season = s; drawList(); };
       $("seasons").appendChild(b);
     });
@@ -599,7 +605,7 @@
     });
   }
   function row(x, i) {                                       // ro'yxatdagi bitta qism: rasmi, raqami, nomi va davomiyligi
-    var b = make("button", "", "", function () { $("list").hidden = true; jump(i); }), n = make("span", x.episode + "-qism");
+    var b = make("button", "", "", function () { $("list").hidden = true; jump(i); }), n = make("span", tr("Episode {0}", x.episode));
     if (x.poster) { b.appendChild(picture(x)); }
     if (x.title) { n.appendChild(make("em", x.title)); b.title = x.title; }
     b.setAttribute("aria-current", String(i === cur));
@@ -631,9 +637,9 @@
     }, { passive: false });
   }
   function drawTiles(all) {                                  // "Yon oyna": fasllar ustma-ust, ochilganida qismlar raqam bilan
-    $("seasons").appendChild(make("b", "Qismlar")); $("items").textContent = "";
+    $("seasons").appendChild(make("b", tr("Episodes"))); $("items").textContent = "";
     all.forEach(function (s) {
-      var li = document.createElement("li"), open_ = s === season, b = make("button", s + "-fasl", "fold", function () { season = open_ ? -1 : s; drawList(); });
+      var li = document.createElement("li"), open_ = s === season, b = make("button", tr("Season {0}", s), "fold", function () { season = open_ ? -1 : s; drawList(); });
       b.setAttribute("aria-expanded", String(open_)); li.appendChild(b);
       if (open_) {
         var grid = document.createElement("div"); grid.className = "tiles";      // bitta qator, sig'magani yonga suriladi
@@ -656,14 +662,14 @@
     s.textContent = "";
     if (lane === null) lane = CFG.items[cur].season;
     if (!lane && lane !== CFG.items[cur].season) all.forEach(function (n) {
-      var b = make("button", n + "-fasl", "", function () { lane = n; drawStrip(); }); b.setAttribute("aria-current", String(n === CFG.items[cur].season)); s.appendChild(b);
+      var b = make("button", tr("Season {0}", n), "", function () { lane = n; drawStrip(); }); b.setAttribute("aria-current", String(n === CFG.items[cur].season)); s.appendChild(b);
     });
     else {
-      var name = s.appendChild(make("button", lane + "-fasl", "back", function () { lane = 0; drawStrip(); }));
-      if (all.length > 1) name.setAttribute("aria-label", lane + "-fasl. Boshqa fasl tanlash"); else name.disabled = true;      // fasl bitta: yozuvi turadi, tanlash yo'q
+      var name = s.appendChild(make("button", tr("Season {0}", lane), "back", function () { lane = 0; drawStrip(); }));
+      if (all.length > 1) name.setAttribute("aria-label", tr("Season {0}. Choose another season", lane)); else name.disabled = true;      // fasl bitta: yozuvi turadi, tanlash yo'q
       CFG.items.forEach(function (x, i) {
         if (x.season !== lane) return;
-        var b = make("button", x.episode + "-qism", "", function () { jump(i); }); b.title = x.title || "";
+        var b = make("button", tr("Episode {0}", x.episode), "", function () { jump(i); }); b.title = x.title || "";
         b.appendChild(make("small", x.title || clock(x.duration))); b.setAttribute("aria-current", String(i === cur)); s.appendChild(b);
       });
     }
@@ -680,14 +686,14 @@
     var on = skin("tanlov"), it = CFG.items[cur], many = on && !$("eps").hidden;
     if (on) $("picks").appendChild($("aud")); else $("cc").parentNode.insertBefore($("aud"), $("cc"));
     $("pseason").hidden = $("pep").hidden = !many; $("pseason").disabled = seasons().length < 2;
-    if (many) { $("pseason").textContent = it.season + "-fasl"; $("pep").textContent = it.episode + "-qism"; }
+    if (many) { $("pseason").textContent = tr("Season {0}", it.season); $("pep").textContent = tr("Episode {0}", it.episode); }
   }
   function pickEpisode(s) {
-    menu($("pep"), CFG.items.map(function (x, i) { return { s: x.season, name: x.episode + "-qism" + (x.title ? ". " + x.title : ""), on: i === cur, pick: function () { jump(i); } }; }).filter(function (x) { return x.s === s; }));
+    menu($("pep"), CFG.items.map(function (x, i) { return { s: x.season, name: tr("Episode {0}{1}", x.episode, x.title ? ". " + x.title : ""), on: i === cur, pick: function () { jump(i); } }; }).filter(function (x) { return x.s === s; }));
   }
   $("pep").onclick = function () { pickEpisode(CFG.items[cur].season); };
   $("pseason").onclick = function () {
-    menu(this, seasons().map(function (s) { return { name: s + "-fasl", on: s === CFG.items[cur].season, pick: function () { setTimeout(function () { pickEpisode(s); }); } }; }));   // fasldan keyin uning qismlari ochiladi
+    menu(this, seasons().map(function (s) { return { name: tr("Season {0}", s), on: s === CFG.items[cur].season, pick: function () { setTimeout(function () { pickEpisode(s); }); } }; }));   // fasldan keyin uning qismlari ochiladi
   };
   function jump(i) {
     if (i < 0 || i >= CFG.items.length) return;
@@ -711,7 +717,7 @@
     var nx = CFG.items[cur + 1], im = $("nextbig").querySelector("img");
     if (nx && CFG.series) {
       im.hidden = !nx.poster; im.loading = "lazy"; im.onerror = function () { im.hidden = true; }; if (nx.poster) im.src = nx.poster;
-      $("nextbig").querySelector("small").textContent = (nx.season === CFG.items[cur].season ? nx.episode + "-qism" : epName(nx)) + (nx.title ? " – " + nx.title : "");
+      $("nextbig").querySelector("small").textContent = (nx.season === CFG.items[cur].season ? tr("Episode {0}", nx.episode) : epName(nx)) + (nx.title ? " – " + nx.title : "");
     }
   }
   box.classList.toggle("series", !$("eps").hidden);
@@ -820,9 +826,9 @@
     var p = tv.on() ? tv.paused() : demo ? !played : video.paused;
     box.classList.toggle("paused", p);
     $("play").innerHTML = p ? ICON.play : ICON.pause;
-    $("play").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
+    $("play").setAttribute("aria-label", p ? tr("Play") : tr("Pause::2"));
     $("big").innerHTML = $("play").innerHTML;             // telefonda o'rtadagi katta tugma ham pauza qiladi
-    $("big").setAttribute("aria-label", p ? "Ko‘rish" : "Pauza");
+    $("big").setAttribute("aria-label", p ? tr("Play") : tr("Pause::2"));
     wake();
   }
   // Tugma ijro ketayotganini ko'rsatsa, film rostdan yurishi kerak. Yurmay qolsa, avval o'zi turtib ko'radi, bo'lmasa tugma haqiqiy holatga qaytadi
@@ -847,7 +853,7 @@
   function sound() {
     var far = tv.on(), size = far ? tv.level() : video.volume, off = (far ? tv.muted() : video.muted) || !size;
     $("mute").innerHTML = off ? ICON.off : ICON.on;
-    $("mute").setAttribute("aria-label", off ? "Ovozni yoqish" : "Ovozni o‘chirish");
+    $("mute").setAttribute("aria-label", off ? tr("Turn sound on") : tr("Turn sound off"));
     vol.value = off ? 0 : size; vol.style.setProperty("--p", vol.value * 100 + "%"); vol.style.setProperty("--b", "0%");
   }
   ["play", "pause"].forEach(function (e) { video.addEventListener(e, state); });
@@ -895,7 +901,7 @@
     }, 120000);
   }
   video.addEventListener("error", function () {
-    if (!hls && info && refreshes < 3) { refreshes++; if (info.more > 0) bad.push({ id: info.node, at: Date.now() }); refresh(true); } else if (!hls) note("Video ijro etilmadi. Qayta urinib ko‘ring.");
+    if (!hls && info && refreshes < 3) { refreshes++; if (info.more > 0) bad.push({ id: info.node, at: Date.now() }); refresh(true); } else if (!hls) note(tr("The video did not play. Try again."));
   });
   function over() {
     mem("pos:" + CFG.items[cur].id, 0);

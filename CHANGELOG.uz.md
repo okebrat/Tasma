@@ -1,0 +1,345 @@
+# O'zgarishlar
+
+[English](CHANGELOG.md)
+
+## 1.22.0
+
+- Tillar: ingliz (asosiy), o'zbek, qozoq, rus, belarus va ukrain. Til birinchi kirishda tanlanadi, keyin Sozlamalarda almashtiriladi. Yangilangan panel o'zbekcha qoladi
+- Playerning tili alohida: tomoshabinning brauzeri tilida yoki siz tanlagan bitta tilda
+- Yorug' va qorong'i mavzu: tepadagi tugma bilan almashadi, Sozlamalarda "Qurilmadagidek" ham bor
+- Playerning ko'rinishini tanlashda ranglar va belgilar bo'sh ko'rinib turishi tuzatildi
+- O'rnatuvchi va `tasma` buyrug'i xabarlari inglizcha
+
+## 1.21.4
+
+- "Lenta": kichik oynada ham "Davom etish" tugmasi chiqadi
+- Introda faqat "Introni o'tkazish" tugmasi qoldi: "Har doim o'zi o'tkazsin" va "Qaytarish" olib tashlandi
+
+## 1.21.3
+
+- "Yon oyna": qismlar doim faqat raqam bilan, bitta qatorda. Ko'p bo'lsa, yonga suriladi, hozirgisi o'rtada turadi
+- "Lenta" va "Tepada tanlov": serialda fasl bitta bo'lsa ham uning yozuvi ko'rinadi
+
+## 1.21.2
+
+- iPhone'da sayt ichidagi player pastida ortiqcha bo'sh joy qolmaydi, "Lenta"da qismlar qatori o'rtadagi tugmalar ustiga chiqmaydi va butun qismdan boshlanadi
+- Boshqa qismga o'tganda tugma "ijro ketyapti" deb tursa ham film yurmay qolishi tuzatildi: ijro buyrug'i video tayyor bo'lgach beriladi, baribir yurmasa player o'zi qayta urinadi
+
+## 1.21.1
+
+- Zaxiradan tiklash ishonchliroq: fayl yaroqsiz yoki disk to'lib qolsa, paneldagi ma'lumotga tegilmaydi va qayta urinsa bo'ladi
+- Node zaxirani qabul qilishdan oldin ichidagi bazani ham tekshiradi. Videosi yo'q yangi panel node'dagi videoli zaxirani o'chirib yubormaydi
+- Almashtirish tugagan lahzada server o'chsa, ortiqcha papka qolmaydi
+
+## 1.21.0
+
+- Player: qismlar ro'yxatida har bir qismning rasmi va nomi, "Keyingi qism" kartasida keyingisining rasmi va nomi chiqadi
+- Yarmida qolgan film yoki qismda "Davom etish 16:12" va "Boshidan" tugmalari
+- Film nomi yirikroq, fasl va qism uning ostida. Uzun nomlar hamma ko'rinishda "…" bilan qisqaradi va tasvirni to'smaydi
+
+## 1.20.0
+
+- Playerning ko'rinishini tanlash (Sozlamalar): Asosiy, Lenta, Tepada tanlov, Yon oyna, Sokin. Faol rang, tugmalar, yozuv, fon, uning zichligi va burchaklar o'zgartiriladi, hammasi saqlashdan oldin jonli namunada ko'rinadi. Saytdagi kodlar o'zgarmaydi, yangilagandan keyin ko'rinish avvalgidek qoladi
+- Nomini faqat to'liq ekranda ko'rsatish yoki yashirish, oldingi/keyingi qism tugmalarini olib tashlash va keyingi qismga o'zi o'tishni o'chirish mumkin
+
+## 1.19.12
+
+- Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi. Eski faylning yarim qolgan ishi diskda qolib ketmaydi
+- Havoladan yuklashda sayt so'ralgan joydan boshqa bo'lakni bersa, u qo'shilmaydi, fayl boshidan olinadi
+- Video oynasida bir nechta narsa birga saqlanganda bittasi noto'g'ri bo'lsa, hech biri o'zgarmaydi (subtitr, intro, ovoz, sifatlar)
+- Import ro'yxatida takror kelgan fayl bir marta olinadi. Qism raqami avtomatik qo'yilganda 9999 dan oshmaydi
+- Zaxiradagi panel serveriga keraksiz tomoshabin yig'ilib qolmaydi: interneti bir zum sustlashgan tomoshabin boshqa serverga ketmaydi (ikkala server bir vaqtda solishtiriladi), zaxiraga faqat farq juda katta bo'lsa o'tiladi, asosiy server tiklangach player o'zi qaytadi
+
+## 1.19.11
+
+- Bazaning kunlik zaxirasi node'larda saqlanadi: nomlar, seriallar, subtitrlar, rasmlar, sozlamalar, statistika. Videolarning o'zi kirmaydi. Har serverda bitta nusxa turadi: yangisi to'liq kelib tekshirilgach, eskisini almashtiradi. Holati va "Hozir olish" tugmasi Sozlamalarda
+- Panel serveri butunlay yo'qolsa: yangi serverda `tasma restore NODE_IP`. Fayli yo'qolgan video qayta yuklansa, saytdagi havolasi o'zgarmaydi
+
+## 1.19.10
+
+- Uzilgan yuklashni davom ettirishda faylning ichi ham solishtiriladi: hajmi bir xil boshqa fayl tanlansa, ikkisi aralashib ketmaydi. Telefon nomini almashtirgan o'sha fayl avvalgidek davom etadi
+- Oxirgi bo'lak kelgan lahzada server o'chsa, yuklash 100% da qotib qolmaydi. Oldin qotib qolganlari ham o'zi tayyorlashga o'tadi
+- Diskdagi joy oldindan hisoblanadi: boshqa yuklashlarning qolgani va tayyor nusxaga ketadigan joy bilan. Fayl sig'sa-yu, tayyorlashga yetmasa, yuklashdan oldin so'raladi
+- Tayyorlash paytida disk to'lsa, ish darhol to'xtaydi va sababi yoziladi. Ilgari bunda soatlab qayta kodlashga o'tib ketardi
+- Serialda bitta raqamga ikki qism tushib qolmaydi: raqami band bo'lsa, yangisi fasl oxiriga qo'yiladi va bu aytiladi
+- Tahrir rad etilsa, nomning o'zi o'zgarib qolmaydi: yo hammasi saqlanadi, yo hech narsa
+- Jami ko'rishlar 400 kundan keyin ham kamaymaydi, baza band bo'lgan daqiqadagi statistika ham yo'qolmaydi
+
+## 1.19.9
+
+- Playerda videoning sifati bitta bo'lsa ham ko'rinadi (masalan, 720p HD)
+- "Qayta o'lchash" tugmasi hamma serverda bir xil joyda: ro'yxatning o'zida, har birining ostida
+
+## 1.19.8
+
+- Server qo'shishda kanal kengligi so'ralmaydi: server ulangach, tezligini boshqa server o'zi o'lchaydi. Eskidan yozilgan raqamlar hisobga olinmaydi. Kerak bo'lsa, server oynasida cheklov qo'ysa bo'ladi
+- `tasma move`: nusxa olinayotganda eski server qayta yonib ketsa ham, ko'chirish o'zi davom etadi
+
+## 1.19.7
+
+- "Serverlar" bo'limida videolar qayerda turishi bitta savol bilan tanlanadi: panel serverida, panelda ham boshqa serverlarda ham, yoki faqat boshqa serverlarda. Bir-biriga zid tanlov qilib bo'lmaydi. Tanlashdan oldin necha GB ko'chishi yoki bo'shashi aytiladi, diskda joy yetmasa, sababi yoziladi
+- Videolar panelga qaytarilayotganda qaysi biri ketayotgani, foizi va qanchasi qolgani ko'rinadi. Diskka sig'maydigan video ko'chirilmaydi
+- Panel qayta ishga tushganda yoki ko'chganda node'lar unga tezroq qayta ulanadi
+
+## 1.19.6
+
+- "Server yetishtira olmayapti" degan yolg'on ogohlantirishlar tuzatildi. Ilgari bitta tomoshabinning shikoyati yoki kechqurun mobil internetning ko'pchilikda birga sekinlashishi yetarli edi. Endi bu faqat gumon: boshqa server shu serverdan bir-ikki soniya fayl olib ko'radi va faqat haqiqatan sekin chiqsa, ogohlantirish chiqadi. Gumon asossiz chiqsa, tekshiruvlar siyraklashadi
+- Kanal shkalasida sotuvchi va'da qilgan raqam emas, o'lchangan tezlik turadi. Serverlar bir-birini haftada bir marta, bo'sh paytida o'lchaydi, panelda "Qayta o'lchash" tugmasi ham bor
+- Panelni ko'chirishda (`tasma move`) eski serverning paroli o'tmasa yoki u yerda parol bilan kirish yopilgan bo'lsa, parolsiz yo'li ko'rsatiladi: bitta tayyor qator eski serverda beriladi, xolos
+- Serverning o'zi joyida bo'lib, tomoshabinlarning katta qismiga yo'l yomon bo'lsa, bu alohida aytiladi
+
+## 1.19.5
+
+- Rasmli subtitrlar (Blu-ray PGS va DVD VobSub) ham playerda chiqadi, tanlash va o'chirish matnlilari bilan bir xil. Asl fayli shu sababli saqlanib turgan videolardan ham o'zi olinadi, shundan keyin asl faylni bemalol o'chirsa bo'ladi
+
+## 1.19.4
+
+- Panelni yangi serverga ko'chirish: yangi serverda `tasma move ESKI_IP`. Nusxa sayt ishlab turganda olinadi, uzilsa davom etadi, oxirida fayllar solishtiriladi. O'tilgach, DNS yangilanguncha eski server so'rovlarni yangisiga uzatib turadi. Yarmida qolgan tayyorlash ham yangi serverda davom etadi. Qadamlari "Sozlamalar"da yozilgan
+
+## 1.19.3
+
+- Tayyorlash yarmida uzilsa (server o'chib yonsa, xizmat to'xtasa yoki xotira yetmay qolsa), qolgan joyidan davom etadi: tayyor bo'laklar saqlanadi, kodlash aynan keyingi kadrdan boshlanadi. Hali ochilmagan videoni to'xtatib, keyin "Qayta urinish" bosilsa ham shunday
+- Tayyorlanayotgan paytda sifatlar tanlovi o'zgarsa, kerakli sifatning tayyor qismi qayta kodlanmaydi
+
+## 1.19.2
+
+- Panelda qism oynasining tepasida "‹ Orqaga" tugmasi: serialga, ro'yxatda turgan joyingizga qaytaradi. Telefon yoki brauzerning orqaga tugmasi ham endi panelni yopib yubormaydi, bitta oldingi oynaga qaytaradi
+- Qism oynasida oldingi va keyingi qismga o'tish tugmalari
+
+## 1.19.1
+
+- Telefonda "Introni o'tkazish" bosilganda film boshqa joyga sakrab ketishi tuzatildi: tugmaning ustini vaqt chizig'i yopib qo'ygan edi. "Keyingi qism" tugmasi ham endi butunligicha bosiladi
+
+## 1.19.0
+
+- Introni o'tkazish: bir fasldagi qismlarning ovozi solishtiriladi, hammasida takrorlanadigan joy intro bo'ladi. O'sha payt playerda "Introni o'tkazish" tugmasi chiqadi, tomoshabin xohlasa, keyingi qismlarda o'zi o'tkazib yuboradi. Oldin yuklangan seriallarda ham ishlaydi, asl fayl kerak emas. Vaqtini panelda tuzatish, butun faslga qo'yish yoki o'chirish mumkin. Oxirgi titrlar ham topiladi: "Keyingi qism" tugmasi titrlar boshlanganda chiqadi
+- Subtitrlar: MKV va MP4 ichidagi matnli subtitrlar (SRT, ASS, MP4 subtitri) tili bilan o'zi olinadi. Playerda tanlash va o'chirish mumkin, tanlov eslab qolinadi (kompyuterda C tugmasi). Panelda .srt, .ass, .vtt yuklash, nomini o'zgartirish, vaqtini surish, boshidan yoqib qo'yish bor. Serialga bir necha qismning subtitrini birdaniga yuklasa bo'ladi
+- Qora hoshiya: faylning o'ziga yozib yuborilgan qora chiziqlar o'zi aniqlanadi va oynadan chiqariladi, tasvir kattaroq ko'rinadi, afisha ham usiz bo'ladi. Video qayta kodlanmaydi, har bir videoda o'chirib qo'yish mumkin
+- 7.1 ovoz: fayldagi 7.1 yo'lak 5.1 bilan birga tayyorlanadi va 8 kanalli tizim ulangan qurilmaga beriladi
+- Video to'liq tayyor bo'lgach, yuklangan asl fayl o'zi o'chadi: disk ikki barobar band bo'lmaydi. Undan oldin subtitrlar va bo'limlar olinadi. Tayyor nusxaga o'tmagan narsa bo'lsa (rasmli subtitr, H.265 asl tasvir), fayl qoladi va panel sababini yozadi. Doim saqlab qolish uchun "Sozlamalar"da belgi qo'yiladi
+- Asl fayli o'chgan videoda ham "Qayta tayyorlash" ishlaydi: eng yuqori sifatga tegilmaydi, pastroq sifatlar tayyor nusxadan yangilanadi. Bitguncha eskilari ko'rsatiladi
+- Oldin yuklangan videolarning asl fayllari o'zidan o'chmaydi, ularni "Asl fayllarni tozalash" tugmasi bir martada o'chiradi va qancha joy bo'shashini aytadi
+
+## 1.18.0
+
+- Tomoshabinlar serverlarga panelda yozilgan raqam bo'yicha emas, serverning haqiqiy tezligi bo'yicha taqsimlanadi. Alohida test o'tkazilmaydi: tomoshabinlarga ketayotgan bo'laklarning tezligi ko'pchilikda birdan pasaysa, shu payt chiqayotgan jami tezlik serverning real chegarasi deb olinadi va yangi tomoshabinlar darhol boshqa serverga yuboriladi. Bir muddatdan keyin chegara o'zi qayta tekshiriladi
+- Ko'rayotgan tomoshabin ham qotib qolmaydi: bo'laklar sekin kela boshlasa, player boshqa serverdan keyingi bo'lakni olib solishtiradi va u ancha tez bo'lsa, filmni to'xtatmasdan o'shanga o'tadi. Tomoshabinning o'z interneti sekin bo'lsa, server almashmaydi, sifat moslashadi
+- Server o'chib qolganda ham player filmni qayta ochmaydi, yuklangan qismi saqlanadi
+- Ko'p odam birdan kirsa, hammasi bitta serverga tushib qolmaydi
+- "Serverlar" bo'limida o'lchangan chegara va server yetishtirolmayotgani ko'rinadi
+
+## 1.17.3
+
+- Serialga umumiy rasm yuklash: playerda serialning hamma qismida shu ko'rinadi. Alohida rasm yuklangan qismda o'ziniki qoladi, umumiy rasm yuklanmasa, har bir qismning o'z rasmi chiqaveradi
+- Serial rasmining doimiy havolasi: `/s/<serial>.jpg`
+
+## 1.17.2
+
+- Yangilash tayyorlanayotgan videoni uzib qo'yishi mumkin bo'lgan ikki holat yopildi. Ishlab turgan konvertorga endi umuman tegilmaydi: u ishini tugatib, yangi versiyaga o'zi o'tadi. Yangilash oxiridagi tekshiruv ham bu paytda ffmpeg ishga tushirmaydi, xotirani talashmaydi
+- Fayl nega uzoq tayyorlanayotgani video oynasida aniq yoziladi: masalan "kalit kadrlar juda siyrak" yoki "H.265 formatida"
+- 50/60 kadrli 4K fayllar (H.264) endi bekorga qayta kodlanmaydi, bir necha daqiqada tayyor bo'ladi
+- Almashtirilayotgan faylni tayyorlashni ham to'xtatib, keyin qayta boshlasa bo'ladi: yuklangan fayl saqlanadi
+- Kadr tezligi sifat yonida faqat 60 va undan yuqorida yoziladi (2160p60), 50 kadrli video shunchaki 2160p bo'lib chiqadi
+- Boshida foizning o'ndan biri ham ko'rinadi (0,3%), qolgan vaqt ertaroq chiqadi
+
+## 1.17.1
+
+- Internet uzilsa yoki server javob bermasa, panel buni darhol aytadi va ekrandagi raqamlar soat nechadagi holat ekanini yozadi. Ilgari eski foiz va "taxminan 6 soat qoldi" yozuvi hech narsa bo'lmagandek turaverardi
+- Video oynasida uch bosqich ko'rinadi: fayl yuklandi, tayyorlanyapti, eskisining o'rniga o'tadi. Ro'yxatda ham "Yangi fayl yuklandi, tayyorlanyapti: 42%" deb aniq yoziladi
+- Aloqa qaytishi bilan raqamlar o'zi yangilanadi, boshqa ilovadan panelga qaytilganda ham kutib qolmaydi
+- Panel internet yo'q paytda ochilsa, keyin internet qaytganda yarmida qolgan yuklash ham o'zi davom etadi
+
+## 1.17.0
+
+- Qurilmadan yuklash sahifa yopilsa yoki yangilansa ham faylni qayta so'ramaydi: panel qayta ochilganda qolgan joyidan o'zi davom etadi. Buning uchun yuklanayotgan faylning vaqtinchalik nusxasi shu qurilma brauzerida turadi va yuklab bo'lingach o'chiriladi. Fayl 4 GB dan katta yoki qurilmada joy kam bo'lsa, avvalgidek faylni qayta ko'rsatish kerak
+- Uzoq uzilishdan keyin internet qaytsa yoki panelga qaytilsa, yuklash tugma bosilmasdan davom etadi. Ilgari bunday paytda navbat qotib qolishi mumkin edi
+- Sekin va uziladigan internetda ham oxiriga yetadi: bo'laklar hajmi tezlikka moslanadi, osilib qolgan so'rov 3 daqiqa kutilmaydi
+- Boshqa ilovaga o'tib qaytilganda ham yuklash tugaguncha telefon ekrani o'chmaydi
+- Bitta fayl panelning ikki oynasida birdaniga yuklanmaydi
+- Telefon tanlangan faylni o'chirib yuborgan bo'lsa, "internet uzildi" deb kutib turmaydi, faylni qayta tanlashni so'raydi
+
+## 1.16.0
+
+- "Videolar" va "Seriallar"da qidiruv: nomi va fayl nomi bo'yicha. Kirill va lotin, "o‘" va "o", katta-kichik harf farq qilmaydi, so'zlar tartibi ham
+- Seriallarda qismning o'zi ham topiladi: "bo'ri 5", "2-fasl 3-qism", "s01e05". Natijadagi qism bosilsa, oynasi darhol ochiladi
+- Saralash: yangilari, nomi, ko'p ko'rilgani, hajmi. Tanlov brauzerda eslab qolinadi
+- "Jarayonda" va "Xato" tugmalari: faqat tayyorlanayotgan yoki to'xtab qolganlarini ko'rsatadi
+- Uzun ro'yxat 40 tadan ochiladi, mingta videoda ham panel sekinlashmaydi
+- Qismi ko'p serial ichida ham qidiruv va fasl tugmalari bor. Qismni ochib qaytganda ro'yxat turgan joyida qoladi
+- "Yuklanganlardan tanlash" va "Serverdan" oynalarida qidiruv va "Hammasini belgilash"; statistika va node oynasidagi ro'yxatlarda ham qidiruv
+
+## 1.15.2
+
+- Fayl almashtirilayotganda yuklash foizi, tezligi va chizig'i "Videolar" ro'yxatining o'zida ko'rinadi. Seriallar ro'yxatida ham qaysi qism yuklanayotgani foizi bilan yoziladi
+- Yuklash foizi oyna ochib yopilganda qotib qolmaydi
+- Qurilmadan yuklash yarmida to'xtab qolsa, "Davom ettirish" tugmasi chiqadi: shu fayl yana tanlansa, qolgan joyidan ketadi. Almashtirishda "Boshqa fayl" tugmasi ham bor
+- Fayl almashtirilayotganda eski havoladan "Qayta yuklash" tugmasi ko'rinmaydi va eski havola qayta ishga tushmaydi
+
+## 1.15.1
+
+- "Videolar"da xato bilan to'xtagan yozuvlarni birdaniga o'chirish tugmasi: ro'yxatdan keraklisini belgilaysiz, ochiq videolarga tegilmaydi
+- Havoladan yuklashda 400 va 410 xatolari tushunarli yoziladi
+
+## 1.15.0
+
+- "Serverlar"da server ustiga bossangiz, undagi hamma video ko'rinadi: ko'chirilayotgani foizi bilan, navbatdagisi, xatosi, to'xtatilgani va tayyori. Shu yerda bittasini yoki hammasini to'xtatib, qayta yoqsa bo'ladi
+- Boshqa serverga ko'chirish foizi "Videolar" ro'yxatida va serial qismlari yonida ham ko'rinadi
+
+## 1.14.1
+
+- Serial ro'yxatida, serial oynasida va qismning o'zida tayyorlanish foizi yurib turadigan chiziq bilan ko'rinadi. Tugma bosilgach holat 3 soniyada yangilanadi (oldin 10 soniyagacha kutardi)
+- "Serverlar"da har bir serverning bo'sh joyi yonida diskning umumiy hajmi ham yozilgan
+
+## 1.14.0
+
+- "To'xtatish" tugmasi: qayta tayyorlash, sifat qo'shish yoki havoladan yuklash istalgan payt to'xtatiladi, ochiq video hozirgi holicha ko'rsatilaveradi. Serial oynasida hammasini birdaniga to'xtatsa ham bo'ladi
+- Videoning to'liq nusxasini boshqa serverga ko'chirishni to'xtatish va qayta yoqish: videoning oynasida, "Qaysi serverlarda" bo'limida. Kesh orqali uzatish davom etaveradi
+
+## 1.13.3
+
+- Node serverda `tasma` faqat o'ziga tegishli buyruqlarni ko'rsatadi, panel dasturining fayllari esa unga ko'chirilmaydi
+
+## 1.13.2
+
+- "Qayta tayyorlash" serial oynasida har bir qismning yonida turadi, "Hamma qismni qayta tayyorlash" esa hammasini birdaniga navbatga qo'yadi. Tayyor bo'lguncha eski nusxalar ko'rsatiladi
+- Past bitreytli filmda pastki sifatlar bir-biridan aniq farq qiladi: har biri asl bitreytning o'z o'lchamiga mos ulushini oladi. Masalan, asli 1,4 Mbit/s bo'lsa, 720p taxminan 0,8, 480p esa 0,4 Mbit/s
+
+## 1.13.1
+
+- Pastroq sifatlar bitreyti asl fayl bitreytidan kelib chiqib cheklanadi: past bitreytli filmning 720p nusxasi asl 1080p'dan og'ir bo'lib qolmaydi. Disk va kanal tejaladi
+
+## 1.13.0
+
+- Serial qismlari serialning o'z oynasida yuklanadi va faqat o'sha yerda ko'rinadi, umumiy "Videolar" ro'yxatida chiqmaydi. Yuklanish va tayyorlanish holati har bir qismning yonida
+- Video yoki qism fayli xato bo'lsa, "Faylni almashtirish" bilan to'g'risi yuklanadi: qurilmadan, havoladan yoki serverdagi papkadan. Havola, nom, rasm, statistika va serialdagi o'rni o'zgarmaydi, yangisi tayyor bo'lguncha eskisi ko'rsatiladi
+- Oldin yuklangan videoni uning o'z oynasidan ham serialga qo'shsa bo'ladi. "Yuklanganlardan tanlash"da nomi serialga mos kelganlari boshida turadi
+
+## 1.12.1
+
+- Yangi video oynasida faqat faylning o'z sifatidan past sifatlar ko'rinadi. Asl sifati fayl yuklanayotgan paytdayoq aniqlanadi
+
+## 1.12.0
+
+- Player burchagida sayt nomi: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Player qaysi ruxsat etilgan saytda ochilsa, o'shaning nomi chiqadi, o'rniga o'z matningizni ham yozsa bo'ladi. Yozuv kichik va xira, ikki daqiqada bir boshqa burchakka o'tadi, reklama paytida ko'rinmaydi. Sozlamalarda yoqiladi
+
+## 1.11.0
+
+- Yuklagan faylingizning o'zi HEVC (H.265) bo'lsa, uni qayta kodlamasdan asl holicha ham uzatish mumkin, HDR10 va HLG ham saqlanadi. Har bir videoda uning o'z oynasida yoqiladi, hamma yangi video uchun Sozlamalarda. Boshqa kodekdagi fayldan HEVC yasalmaydi
+- H.264 nusxa ham doim tayyorlanadi: player qurilma ocha olsa HEVC'ni, ocholmasa yoki internet yetmasa H.264'ni o'zi tanlaydi. Sifat menyusida "1080p HEVC" yoki "2160p HDR" ko'rinadi
+
+## 1.10.0
+
+- 5.1 ovoz endi stereoga aylantirilmaydi, 5.1 holicha uzatiladi va playerda "5.1" belgisi bilan ko'rinadi. Avval yuklangan video uchun uni ochib, "Qayta tayyorlash"ni bosing
+
+## 1.9.0
+
+- Sifatlarga bo'lish endi majburiy emas: yangi video faqat asl sifatida tayyor bo'ladi. Pastroq sifatlar har bir videoning o'z oynasida tanlanadi, istalgan paytda qo'shiladi yoki o'chiriladi
+- Hamma yangi video avvalgidek o'zi bo'linishi uchun Sozlamalarda "Yangi videolar o'zi sifatlarga bo'linsin" belgisi bor
+- Tayyorlash ketayotganda tanlov o'zgarsa, ish to'xtab, yangi tanlov bilan davom etadi
+- Asl fayl o'chirilgan bo'lsa ham sifat qo'shsa bo'ladi
+
+## 1.8.0
+
+- Hudud bo'yicha cheklash: videolar faqat tanlangan davlatlarda ochiladi yoki tanlangan davlatlarda yopiladi. Hamma video uchun "Sozlamalar"da, bitta video uchun uning o'z oynasida
+- Yopiq hududdagi tomoshabin player o'rnida "Kontent sizning hududingizda ko'rsatilmaydi" degan yozuvni ko'radi
+- Davlatlar bazasi serverning o'zida turadi va haftada bir yangilanadi, tomoshabin manzili hech qayerga yuborilmaydi
+
+## 1.7.1
+
+- "Serverlar" bo'limida har bir server, panel serverining o'zi ham, CPU va RAM holatini ko'rsatadi. 3 soniyada bir yangilanadi
+
+## 1.7.0
+
+- Televizorga uzatish: Safari'da AirPlay, Chrome'da (kompyuter va Android) Chromecast. Televizor videoni serverdan o'zi oladi, telefon pult bo'lib qoladi: pauza, vaqt, ovoz, til, keyingi qism
+- Telefonda xato oynasidagi "Qayta urinish" tugmasini pastki panel to'sib turmaydi
+
+## 1.6.3
+
+- Playerdagi sifat tugmasida ham hozirgi sifat ko'rinadi: "Avto (720p)"
+- Sifatlar yonida rangli belgilar: HD (720p), FHD (1080p), 2K (1440p), 4K (2160p)
+- Seriallarda oldingi va keyingi qism tugmalari: kompyuterda pastda, telefonda o'rtadagi pauzaning ikki chetida
+
+## 1.6.2
+
+- Ketma-ket reklamalar playerning to'liq o'lchamida chiqadi. "Reklama 2/3" soni VAST'da burchakdagi yozuvda, Yandex'da esa reklama yuklanayotganda ko'rinadi
+- VAST reklamada ovozni o'chirish va yoqish tugmasi (kompyuterda M tugmasi ham). Tanlov ketma-ket kelgan keyingi reklamaga o'tadi, film esa o'z ovozida boshlanadi
+
+## 1.6.1
+
+- Film boshida reklamalar ketma-ket chiqadi: avval Yandex, keyin bir nechta VAST. Tepasida "Reklama 1/3", "2/3" deb sanab turadi
+- VAST uchun ikkita alohida son: film boshida nechta va film davomida yana necha marta
+- "Ketma-ketlikni ko'rish" tugmasi: panelda hammasini birga sinab, har birining natijasini ko'rsatadi
+- Birinchi bosishda saytdagi boshqa skript yangi oyna ochsa, boshidagi reklama yo'qolmaydi: tomoshabin qaytguncha kutadi
+- Bir xil VAST reklama ikkinchi marta chiqqanda ham ko'rishlar tarmoqqa yuboriladi
+
+## 1.6.0
+
+- Havola orqali yuklash: faylni server o'zi yuklab oladi, sahifani yopsangiz ham davom etadi. Bir nechta havolani birdaniga qo'yish mumkin, seriallarga ham ishlaydi
+- Aloqa uzilsa yoki server qayta yoqilsa, yuklash qolgan joyidan davom etadi
+- Yandex Disk, Google Drive va Dropbox'ning ochiq ulashish havolalari ham qabul qilinadi
+- VAST reklama har bir tanaffusda faqat bir marta so'raladi: ikkinchi so'rovga ba'zi tarmoqlar "reklama yo'q" deb javob berardi
+- "Tekshirib ko'rish" qaysi server nima javob qaytarganini ham ko'rsatadi
+
+## 1.5.0
+
+- Playerda reklama: Yandex (РСЯ) video reklamasi va istalgan tarmoqning VAST havolasi, ikkalasi ham paneldan yoqiladi va o'chiriladi
+- Yandex uchun Page ID (partnerId), kategoriya va blok ID (impId) yoziladi yoki tayyor kod joylanadi
+- VAST uchun havola va bir videoda necha marta chiqishi tanlanadi
+- "Tekshirib ko'rish" tugmasi reklama nega chiqmaganini aytadi. Reklama yuklanmasa, film kutdirmasdan davom etadi
+
+## 1.4.3
+
+- Sekundiga 50 yoki 60 kadrli videolarda sifat yonida kadr tezligi ham ko'rinadi, masalan 1080p60
+
+## 1.4.2
+
+- Sifat menyusida "Avto" yonida hozirgi sifat ko'rinadi, masalan "Avto (480p)"
+- Telefonda pauza tugmasining ikki yonida 10 soniya orqaga va oldinga tugmalari chiqadi
+
+## 1.4.1
+
+- Yangilash paytida panelda rangli chiziq, foiz va hozirgi bosqich ko'rinib turadi
+- Telefonda video ijro paytida ekranga tegilsa, o'rtada katta pauza tugmasi chiqadi
+
+## 1.4.0
+
+- Yuklangan video darhol asl sifatida ochiladi, navbat kutmaydi. Qolgan sifatlar tayyor bo'lgach, playerdagi tanlovga o'zi qo'shiladi
+- Bir nechta sifat tanlangan bo'lsa ham asl sifat qayta kodlanmaydi, faqat undan pastlari tayyorlanadi
+- Player ishga tushguncha videodan olingan kadr ko'rinadi, uni paneldan o'z rasmingizga almashtirish mumkin
+- Har bir videoning doimiy rasm havolasi bor: /v/ID.jpg
+- Avtomatik kadr videoning besh joyidan tanlanadi, qorong'i kadr kamroq chiqadi
+
+## 1.3.2
+
+- Piksel nisbati sal farq qiladigan videolar (masalan 852x480) ham qayta kodlanmaydi
+
+## 1.3.1
+
+- Ubuntu yoki Tasma yangilanganda tayyorlanayotgan video endi boshidan boshlanmaydi
+- Bitta sifatli H.264 videolar qayta kodlanmaydi, faqat bo'laklanadi: tezroq tayyor bo'ladi va sifati o'zgarmaydi
+- Xotira kam bo'lsa, konvertor tejamli usulga o'zi o'tadi va cheksiz qaytadan boshlanmaydi
+- Panel qayta ishga tushayotganda "502" o'rniga o'zi yangilanadigan sahifa chiqadi
+
+## 1.3.0
+
+- Node serverlar: videolar paneldan alohida serverlarda turadi va uzatiladi, yangi server bitta buyruq bilan ulanadi
+- Yuklama taqsimlanadi: server kanali to'lib borsa, boshqa node'lar ko'rilayotgan bo'laklarni keshlab uzatadi
+- Server o'chib qolsa, player ko'rishni boshqa serverdan davom ettiradi
+- Panel va video havolalari alohida domenlarda: masalan panel.sayt.uz va video.sayt.uz. Video domenida panel ko'rinmaydi
+- Domen almashsa, eski domendagi player kodlari ham ishlayveradi
+- Statistikada har bir serverning kanali, tomoshabinlari va diski
+
+## 1.2.0
+
+- Statistika sahifasi: hozir nechta tomoshabin borligi va qancha kanal band bo'lgani ko'rinadi
+- Har bir video va serial bo'yicha tomoshabinlar, kanal, trafik va ko'rishlar soni
+- Panelda "Yangilash" tugmasi: avval zaxira nusxa olinadi, yangi versiya ishlamasa, avvalgisi qaytadi
+
+## 1.1.0
+
+- Serverning o'z domeni va SSL paneldan ulanadi
+- Playerda qismlar video boshlanmasdan oldin ham tanlanadi
+
+## 1.0.0
+
+- Birinchi versiya

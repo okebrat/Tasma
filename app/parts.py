@@ -121,7 +121,7 @@ def close(folder):
     """Hamma bo'laklar tayyor: umumiy ro'yxat yoziladi."""
     have, end = gather(folder)
     if not end:
-        raise OSError("bo'laklar ro'yxati to'liq emas")
+        raise OSError("the list of pieces is incomplete")
     lines = ["#EXTM3U", "#EXT-X-VERSION:6", "#EXT-X-TARGETDURATION:%d" % max(math.ceil(float(x[0])) for x in have), "#EXT-X-MEDIA-SEQUENCE:0",
              "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-INDEPENDENT-SEGMENTS"]
     for secs, name in have:

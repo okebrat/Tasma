@@ -1,118 +1,124 @@
 # Tasma
 
-O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni m3u8 (HLS) formatda uzatadi, istasangiz bir nechta sifatga ham ajratadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
+[O‘zbekcha](README.uz.md)
 
-## Imkoniyatlar
+Video hosting that runs on your own server. Upload a film or a series and Tasma streams it as m3u8 (HLS), in several qualities if you want. Videos open only on the sites you allow.
 
-- **Har qanday format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM va ffmpeg taniydigan boshqa formatlar.
-- **5.1 va 7.1 ovoz:** faylda bo'lsa, shu holicha uzatiladi.
-- **HEVC va HDR:** yuklagan faylingiz H.265 bo'lsa, istasangiz asl holicha ham uzatiladi. Ocholmaydigan qurilmalarga H.264 nusxa ko'rsatiladi.
-- **Bir nechta sifat:** videoning o'z sifati doim bor. Undan pastdagilarini (720p, 480p, 360p…) har bir videoga o'zingiz tanlaysiz yoki hammasiga avtomatik qilib qo'yasiz.
-- **Darhol ochiladi:** H.264 (avc1) video yuklangach, shu zahoti asl sifatida ko'riladi. Qo'shimcha sifatlar tayyor bo'lgach, playerga o'zi qo'shiladi.
-- **Havola orqali yuklash:** faylga, Yandex Disk, Google Drive yoki Dropbox'ga havola qo'yasiz, server uni o'zi yuklab oladi.
-- **Rasm:** player ishga tushguncha videodan olingan kadr yoki siz yuklagan rasm ko'rinib turadi.
-- **Subtitrlar:** fayl ichidagi matnli va rasmli (Blu-ray, DVD) subtitrlar o'zi olinadi, .srt, .ass, .vtt yuklash ham mumkin. Tomoshabin playerdan tanlaydi yoki o'chiradi.
-- **Introni o'tkazish:** serial introsi qismlar ovozini solishtirib o'zi topiladi, playerda tugma chiqadi.
-- **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
-- **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
-- **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
-- **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
-- **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
-- **Reklama:** Yandex (РСЯ) video reklamasi va VAST havolasi paneldan ulanadi. Film boshida ketma-ket ("Reklama 1/3"), davomida bittadan chiqadi.
-- **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
-- **Bir nechta server:** videolar paneldan alohida serverlarda turadi. Kanal to'lib borsa, yuklama boshqa serverlarga taqsimlanadi, server o'chsa, player boshqasiga o'tadi.
-- **Statistika:** hozir nechta tomoshabin borligi va qancha kanal band bo'lgani jonli ko'rinadi: jami, har bir video va serial bo'yicha. Tarix 30 kunlik grafiklarda.
-- **Qidiruv:** video, serial va qismlar nomi yoki fayl nomi bo'yicha topiladi, kirill va lotin farq qilmaydi. Saralash va "Jarayonda", "Xato" bo'yicha ajratish ham bor.
-- **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
+## Features
 
-## O'rnatish
+- **Any format:** MP4, MKV, AVI, MOV, TS, VOB, FLV, WebM and everything else ffmpeg can read.
+- **5.1 and 7.1 audio:** served as it is in the file.
+- **HEVC and HDR:** if your file is H.265, it can also be served as is. Devices that cannot open it get an H.264 copy.
+- **Several qualities:** the original quality is always there. Choose lower ones (720p, 480p, 360p…) per video or automatically for all.
+- **Opens at once:** an H.264 (avc1) video can be watched in its original quality right after the upload. Other qualities join the player when they are ready.
+- **Upload from a link:** paste a link to a file, Yandex Disk, Google Drive or Dropbox, and the server downloads it itself.
+- **Picture:** a frame from the video or your own picture is shown until playback starts.
+- **Subtitles:** text and image (Blu-ray, DVD) subtitles are taken from the file, and .srt, .ass, .vtt can be uploaded. Viewers choose them in the player.
+- **Skip intro:** the intro of a series is found by comparing the sound of its episodes, and a button appears in the player.
+- **Black bars:** bars burned into the file are detected and hidden without re-encoding.
+- **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
+- **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
+- **Player styles:** five looks, with your own colours and rounding, previewed live.
+- **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
+- **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.
+- **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
+- **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.
+- **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one.
+- **Statistics:** live viewers and bandwidth in total, per video and per series, with 30 days of history.
+- **Search:** by title, episode or file name, Cyrillic and Latin alike, with sorting and filters.
+- **Languages:** the panel and the player speak English, Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Light and dark themes.
+- **Large files:** an interrupted upload continues where it stopped. SFTP works too.
 
-Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va ikkita subdomen, ikkalasining DNS A yozuvi shu server IP manziliga yo'naltirilgan bo'lsin:
+## Installation
 
-- `panel.sayt.uz` – panel, tomoshabinlar bu manzilni ko'rmaydi
-- `video.sayt.uz` yoki `cdn.sayt.uz` – saytlarga qo'yiladigan havolalar (ixtiyoriy: bo'lmasa, havolalar ham panel domenida bo'ladi)
+You need a clean Ubuntu 22.04, 24.04 or 26.04 server and two subdomains whose DNS A records point to its IP address:
+
+- `panel.example.com` – the panel, viewers never see this address
+- `video.example.com` or `cdn.example.com` – links placed on sites (optional: without it, links use the panel domain)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
 ```
 
-O'rnatuvchi domenni so'raydi. Domen tayyor bo'lmasa, bo'sh qoldiring: panel `http://SERVER_IP` manzilida ochiladi va domenni o'sha yerda ulaysiz. SSL sertifikatni (Let's Encrypt) Tasma o'zi oladi. Oxirida panel manzili va paroli chiqadi.
+The installer asks for the domain. If it is not ready, leave it empty: the panel opens at `http://SERVER_IP` and you connect the domain there. Tasma gets the SSL certificate (Let's Encrypt) by itself. At the end you see the panel address and password.
 
-Keyin panelda:
+Then in the panel:
 
-1. **Domenlar** bo'limida panel domenini, keyin video havolalari domenini ulang (o'rnatishda kiritmagan bo'lsangiz) va video qo'yiladigan saytlarni qo'shing.
-2. **Videolar** bo'limida faylni yuklang va tayyor bo'lishini kuting.
-3. Videoni ochib, "Saytga qo'yish kodi"ni nusxalang va saytingizga joylang.
+1. Choose the language and sign in.
+2. Under **Domains**, connect the panel domain and the video links domain (if you did not enter them during installation) and add the sites where videos will be placed.
+3. Under **Videos**, upload a file and wait until it is ready.
+4. Open the video, copy its embed code and paste it into your site.
 
-Domensiz paytda panel HTTP orqali ishlaydi, parol himoyasiz uzatiladi. Domenni ulagach, sozlamalarda parolni almashtiring.
+Without a domain the panel works over HTTP and the password is sent unprotected. Change the password in the settings after connecting the domain.
 
-## Bir nechta server
+## Several servers
 
-Bitta server kanali yetmay qolsa, node serverlar qo'shasiz. Panelda **Serverlar** bo'limida "Server qo'shish"ni bosing, yangi serverning domenini yozing (masalan `n1.sayt.uz`, A yozuvi yangi serverga yo'naltirilgan bo'lsin) va chiqqan buyruqni o'sha toza Ubuntu serverda ishga tushiring.
+When one server's channel is not enough, add nodes. In the panel open **Servers**, press "Add server", enter the new server's domain (for example `n1.example.com`, with its A record pointing to the new server) and run the given command on that clean Ubuntu server.
 
-- Fayllar panel serveriga yuklanadi va o'sha yerda tayyorlanadi, keyin node'ga o'zi ko'chadi.
-- Saytga qo'yilgan havola o'zgarmaydi. Tomoshabin qaysi serverdan olishini panel tanlaydi.
-- Doimiy nusxa bitta (yoki tanlaganingizcha) serverda turadi. Uning kanali 60% dan oshsa, qolgan node'lar ko'rilayotgan bo'laklarni keshlab uzatadi: har bir bo'lak nusxa turgan serverdan bir marta olinadi.
-- Node'da panel, ffmpeg yoki baza yo'q, faqat nginx va kichik xizmat. Panel yangilansa, node'lar ham o'zi yangilanadi.
+- Files are uploaded to the panel server, processed there and then copied to the node by themselves.
+- Links on your site do not change. The panel decides which server each viewer gets.
+- A permanent copy is kept on one server (or as many as you choose). When its channel is over 60% full, the other nodes serve the pieces being watched from their cache: each piece is taken from the server with the copy only once.
+- A node has no panel, ffmpeg or database, only nginx and a small service. When the panel is updated, nodes update themselves too.
 
-## Yangilash
+## Updating
 
-Panelda "Yangi versiya bor" yozuvi chiqadi, **Sozlamalar** bo'limida "Yangilash"ni bosasiz. Yoki serverda:
+When the panel says there is a new version, press "Update" under **Settings**. Or on the server:
 
 ```bash
 sudo tasma update
 ```
 
-Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa, avvalgisi o'zi qaytadi.
+Videos, series, domains, settings and the password stay in place. The program and the database are backed up first (`/var/backups/tasma`, the last 5 are kept). The new version checks itself, and if it does not work, the previous one comes back.
 
-## Yangi serverga ko'chirish
+## Moving to a new server
 
-Hamma buyruq yangi serverda beriladi. Avval unga Tasma odatdagidek o'rnatiladi, domen so'ralganda bo'sh qoldiriladi.
+All commands are run on the new server. First install Tasma there as usual and leave the domain empty.
 
 ```bash
-sudo tasma move ESKI_SERVER_IP   # nusxa orqa fonda olinadi, eski sayt ishlayveradi
-sudo tasma move                  # borishi
-sudo tasma move finish           # oxirgi o'zgarishlar olinadi va ish shu serverga o'tadi
+sudo tasma move OLD_SERVER_IP    # copies in the background, the old site keeps working
+sudo tasma move                  # progress
+sudo tasma move finish           # takes the latest changes and switches to this server
 ```
 
-Shundan keyin domenlarning A yozuvi yangi server IP manziliga o'zgartiriladi. DNS yangilanguncha eski server kelgan so'rovlarni yangisiga uzatib turadi. O'tishda xato chiqsa, eski server o'z holicha ishlayveradi. Oxirida: `sudo tasma move clean`.
+Then point the domains' A records to the new server's IP address. Until DNS is updated, the old server passes requests on to the new one. If anything fails during the switch, the old server keeps working as before. At the end: `sudo tasma move clean`.
 
-## Panel serveri yo'qolsa
+## If the panel server is lost
 
-Bazaning kunlik zaxirasi har bir node'da turadi (`/var/lib/tasma/backup`, bitta nusxa, videolarsiz). Yangi serverga Tasma o'rnatiladi va o'sha yerda:
+A daily backup of the database is kept on every node (`/var/lib/tasma/backup`, one copy, without the videos). Install Tasma on a new server and run there:
 
 ```bash
 sudo tasma restore NODE_IP
 ```
 
-Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochiladi, qolganlarining faylini qayta yuklash kerak bo'ladi, saytdagi havolalar o'zgarmaydi.
+Then connect the domains to this server. Videos that have a copy on a node open at once. For the others the file has to be uploaded again, and links on your site do not change.
 
-## Buyruqlar
+## Commands
 
-| Buyruq | Vazifasi |
+| Command | What it does |
 | --- | --- |
-| `sudo tasma password` | panel parolini almashtirish |
-| `sudo tasma move ESKI_IP` | panelni eski serverdan shu yangi serverga ko'chirish |
-| `sudo tasma domain panel.sayt.uz` | panel domenini almashtirish va SSL olish (panelda ham bor) |
-| `sudo tasma video-domain video.sayt.uz` | video havolalari domenini almashtirish (panelda ham bor) |
-| `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
-| `sudo tasma rollback` | oxirgi yangilashdan oldingi versiyaga qaytish |
-| `sudo tasma test` | hammasi ishlayotganini tekshirish |
-| `sudo tasma status` | xizmatlar holati va disk |
-| `sudo tasma logs` | oxirgi yozuvlar |
+| `sudo tasma password` | change the panel password |
+| `sudo tasma move OLD_IP` | move the panel from the old server to this new one |
+| `sudo tasma domain panel.example.com` | change the panel domain and get SSL (also in the panel) |
+| `sudo tasma video-domain video.example.com` | change the video links domain (also in the panel) |
+| `sudo tasma ssl` | request the SSL certificate again |
+| `sudo tasma rollback` | go back to the version before the last update |
+| `sudo tasma test` | check that everything works |
+| `sudo tasma status` | state of the services and disk |
+| `sudo tasma logs` | latest log lines |
 
-## Bilib qo'ying
+## Good to know
 
-- **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq.
-- **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
-- **Tarmoq:** 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi.
-- **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
-- **Himoya:** bu DRM emas. Oddiy ko'chirishning oldini oladi, lekin ekrandan yoki maxsus dastur bilan yozib olishni to'liq to'smaydi.
+- **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster.
+- **Memory:** 2 GB of RAM for 1080p, at least 4 GB for 4K.
+- **Network:** up to 5 Mbit/s per viewer at 1080p.
+- **Statistics:** no IP addresses or personal data of viewers are stored, each opened page is counted by a random mark.
+- **Protection:** this is not DRM. It stops simple copying, but not screen recording or special software.
 
-## Tuzilishi
+## Structure
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`)
-- `deploy/` – `tasma` buyrug'i va systemd xizmatlari
-- `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov
+- `app/` – panel and player (`app.py`), converter (`worker.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`)
+- `app/lang/` – translations; the source text (English) is in the code itself
+- `deploy/` – the `tasma` command and systemd services
+- `tests/` – tests, including a real Chrome against an installed server
 
-Player [hls.js](https://github.com/video-dev/hls.js) kutubxonasidan foydalanadi, u o'rnatish paytida yuklab olinadi.
+The player uses [hls.js](https://github.com/video-dev/hls.js), which is downloaded during installation.

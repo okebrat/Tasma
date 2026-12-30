@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uz"><head><meta charset="utf-8">
+<html lang="{{ lang }}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><title>{{ title }}</title>
 <link rel="stylesheet" href="{{ asset('player.css') }}"></head>
@@ -21,44 +21,44 @@ if(CFG.look)dress(CFG.look);</script>
 {% if cfg.mark %}  <div id="mark" aria-hidden="true">{{ cfg.mark }}</div>
 {% endif %}  <div id="subs"></div>
   <div id="spin" hidden></div>
-  <button id="big" type="button" aria-label="Ko‘rish"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
-  <button id="cback" class="jump" type="button" aria-label="10 soniya orqaga"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
-  <button id="cfwd" class="jump" type="button" aria-label="10 soniya oldinga"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
-  <button id="cprev" class="jump ep" type="button" aria-label="Oldingi qism" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
-  <button id="cnext" class="jump ep" type="button" aria-label="Keyingi qism" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
-  <div id="note" role="alert" hidden><p></p><div><button type="button">Qayta urinish</button><button id="other" type="button" hidden>Boshqa qismlar</button></div></div>
+  <button id="big" type="button" aria-label="{{ t("Play") }}"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
+  <button id="cback" class="jump" type="button" aria-label="{{ t("Back 10 seconds") }}"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
+  <button id="cfwd" class="jump" type="button" aria-label="{{ t("Forward 10 seconds") }}"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
+  <button id="cprev" class="jump ep" type="button" aria-label="{{ t("Previous episode") }}" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
+  <button id="cnext" class="jump ep" type="button" aria-label="{{ t("Next episode") }}" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
+  <div id="note" role="alert" hidden><p></p><div><button type="button">{{ t("Try again") }}</button><button id="other" type="button" hidden>{{ t("Other episodes") }}</button></div></div>
   <header id="top"><b id="title"></b><span id="sub"></span></header>
   <div id="picks"><button id="pseason" type="button" aria-haspopup="true" hidden></button><button id="pep" type="button" aria-haspopup="true" hidden></button></div>
-  <button id="tv" type="button" aria-label="Televizorda ko‘rish" title="Televizorda ko‘rish" hidden></button>
-  <button id="epsbig" type="button" hidden aria-haspopup="true"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>Qismlar</span></button>
-  <button id="nextbig" type="button" hidden><img alt="" hidden><span><b>Keyingi qism</b><small></small></span></button>
-  <div id="resume" hidden><button id="goon" type="button"></button><button id="anew" type="button">Boshidan</button></div>
-  <div id="leap" hidden><button id="leapgo" type="button">Introni o‘tkazish</button></div>
+  <button id="tv" type="button" aria-label="{{ t("Watch on TV") }}" title="{{ t("Watch on TV") }}" hidden></button>
+  <button id="epsbig" type="button" hidden aria-haspopup="true"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>{{ t("Episodes") }}</span></button>
+  <button id="nextbig" type="button" hidden><img alt="" hidden><span><b>{{ t("Next episode") }}</b><small></small></span></button>
+  <div id="resume" hidden><button id="goon" type="button"></button><button id="anew" type="button">{{ t("From the start") }}</button></div>
+  <div id="leap" hidden><button id="leapgo" type="button">{{ t("Skip intro") }}</button></div>
   <div id="bar">
-    <div id="strip" aria-label="Qismlar" hidden></div>
-    <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Vaqt">
+    <div id="strip" aria-label="{{ t("Episodes") }}" hidden></div>
+    <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="{{ t("Time") }}">
     <div class="row">
-      <button id="prev" class="ep" type="button" aria-label="Oldingi qism" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
-      <button id="play" type="button" aria-label="Ko‘rish"></button>
-      <button id="next" class="ep" type="button" aria-label="Keyingi qism" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
-      <button id="back" type="button" aria-label="10 soniya orqaga"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
-      <button id="fwd" type="button" aria-label="10 soniya oldinga"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
-      <button id="mute" type="button" aria-label="Ovozni o‘chirish"></button>
-      <input id="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Ovoz balandligi">
+      <button id="prev" class="ep" type="button" aria-label="{{ t("Previous episode") }}" hidden><svg viewBox="0 0 24 24"><path d="M19 5v14L8.5 12zM5 5h2.6v14H5z"/></svg></button>
+      <button id="play" type="button" aria-label="{{ t("Play") }}"></button>
+      <button id="next" class="ep" type="button" aria-label="{{ t("Next episode") }}" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14l10.5-7zM16.4 5H19v14h-2.6z"/></svg></button>
+      <button id="back" type="button" aria-label="{{ t("Back 10 seconds") }}"><svg viewBox="0 0 24 24"><path class="l" d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5"/><text x="12.4" y="15.6">10</text></svg></button>
+      <button id="fwd" type="button" aria-label="{{ t("Forward 10 seconds") }}"><svg viewBox="0 0 24 24"><path class="l" d="M20 5v5h-5M19.4 10a8 8 0 1 0 .4 4.5"/><text x="11.6" y="15.6">10</text></svg></button>
+      <button id="mute" type="button" aria-label="{{ t("Turn sound off") }}"></button>
+      <input id="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="{{ t("Volume") }}">
       <span id="time">0:00</span>
       <span class="gap"></span>
-      <button id="eps" type="button" class="txt" hidden aria-haspopup="true" aria-label="Qismlar"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>Qismlar</span></button>
+      <button id="eps" type="button" class="txt" hidden aria-haspopup="true" aria-label="{{ t("Episodes") }}"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>{{ t("Episodes") }}</span></button>
       <button id="aud" type="button" class="txt" hidden aria-haspopup="true"></button>
-      <button id="cc" type="button" hidden aria-haspopup="true" aria-label="Subtitr" title="Subtitr (C)"><svg viewBox="0 0 24 24"><path class="l" d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path class="l" d="M6.5 11.5h4M13.5 11.5h4M6.5 15h7M16.5 15h1"/></svg></button>
+      <button id="cc" type="button" hidden aria-haspopup="true" aria-label="{{ t("Subtitles::2") }}" title="{{ t("Subtitles (C)") }}"><svg viewBox="0 0 24 24"><path class="l" d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path class="l" d="M6.5 11.5h4M13.5 11.5h4M6.5 15h7M16.5 15h1"/></svg></button>
       <button id="qual" type="button" class="txt" hidden aria-haspopup="true"></button>
-      <button id="full" type="button" aria-label="To‘liq ekran"><svg viewBox="0 0 24 24"><path class="l" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button id="full" type="button" aria-label="{{ t("Full screen") }}"><svg viewBox="0 0 24 24"><path class="l" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
   </div>
   <div id="menu" role="menu" hidden></div>
-{% if cfg.roll %}  <div id="roll" hidden><video id="rollv" playsinline webkit-playsinline preload="auto"></video><a id="rolllink" target="_blank" rel="noopener" aria-label="Reklama beruvchi saytiga o‘tish" hidden></a>
-    <div id="rollslot"></div><i></i><span id="rollcount" hidden></span><span id="rolltext" hidden></span><button id="rollsound" type="button" hidden>Ovozni yoqish</button><button id="rollskip" type="button" hidden></button>
-    <button id="rollplay" type="button" aria-label="Reklamani davom ettirish" hidden><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
-{% endif %}  <aside id="list" hidden><div class="head"><div id="seasons"></div><button id="listx" type="button" aria-label="Yopish"><svg viewBox="0 0 24 24"><path class="l" d="M6 6l12 12M18 6L6 18"/></svg></button></div><ol id="items"></ol></aside>
+{% if cfg.roll %}  <div id="roll" hidden><video id="rollv" playsinline webkit-playsinline preload="auto"></video><a id="rolllink" target="_blank" rel="noopener" aria-label="{{ t("Go to the advertiser’s site") }}" hidden></a>
+    <div id="rollslot"></div><i></i><span id="rollcount" hidden></span><span id="rolltext" hidden></span><button id="rollsound" type="button" hidden>{{ t("Turn sound on") }}</button><button id="rollskip" type="button" hidden></button>
+    <button id="rollplay" type="button" aria-label="{{ t("Resume the ad") }}" hidden><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
+{% endif %}  <aside id="list" hidden><div class="head"><div id="seasons"></div><button id="listx" type="button" aria-label="{{ t("Close") }}"><svg viewBox="0 0 24 24"><path class="l" d="M6 6l12 12M18 6L6 18"/></svg></button></div><ol id="items"></ol></aside>
 </div>
 <script src="{{ asset('hls.min.js') }}"></script>
 {% if cfg.roll %}<script src="{{ asset('roll.js') }}"></script>

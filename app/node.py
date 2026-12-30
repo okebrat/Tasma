@@ -49,7 +49,7 @@ def call(path, data=None, timeout=20, key=None):
                 out = ask(p, path, data, timeout, key)
             except (OSError, ValueError):
                 continue
-            print("Panel manzili almashdi:", p, flush=True)
+            print("The panel address has changed:", p, flush=True)
             PANEL = p
             return out
         raise
@@ -115,7 +115,7 @@ class Store:
                 del self.have[v], self.gone[v]
         for v in dead:
             shutil.rmtree(os.path.join(c.HLS, v), ignore_errors=True)
-            print("O'chirildi:", v, flush=True)
+            print("Deleted:", v, flush=True)
 
 
     def sweep(self):
@@ -155,7 +155,7 @@ def fetch_one(store, vid, stop):
     if not src["base"]:
         return
     if shutil.disk_usage(c.HLS).free < src["size"] * 1.02 + 1024 ** 3:
-        raise c.Broken("Diskda joy yetmaydi.")
+        raise c.Broken("Not enough disk space.")
 
     def progress(p):
         with store.lock:
@@ -178,7 +178,7 @@ def fetch_one(store, vid, stop):
     os.rename(tmp, folder)
     shutil.rmtree(folder + ".old.tmp", ignore_errors=True)
     store.mark(vid, src["version"], src["rev"])
-    print("Nusxa tayyor:", vid, flush=True)
+    print("Copy ready:", vid, flush=True)
 
 
 class Origin:
@@ -253,7 +253,7 @@ class Origin:
                     continue
             conn.close()
             avoid, fresh = s["from"], False
-        raise c.Broken("Bo'lak olinmadi: %s/%s: %s" % (vid, name, error))
+        raise c.Broken("Could not get a piece: %s/%s: %s" % (vid, name, error))
 
     def give_back(self, base, conn):
         with self.lock:
@@ -339,7 +339,7 @@ def downloader(store, stop):
             if stop.is_set():
                 return
             text = str(e) if isinstance(e, c.Broken) else "%s: %s" % (type(e).__name__, e)
-            print("Nusxa olinmadi:", vid, text, flush=True)
+            print("Copy failed:", vid, text, flush=True)
             with store.lock:
                 if vid in store.want and text != "bekor":
                     store.jobs[vid] = (0, text)
@@ -362,7 +362,7 @@ class Check:
         try:
             v = probe.measure(job["base"], job["enough"])
         except (OSError, ValueError, KeyError, http.client.HTTPException, c.Broken) as e:
-            print("Panel serverining tezligi o'lchanmadi:", e, flush=True)
+            print("The panel server's speed was not measured:", e, flush=True)
         self.result = {"id": job["id"], "v": v}
 
 
@@ -384,7 +384,7 @@ class Vault:
                 vault.take(d, r)
             self.id = d["id"]
         except Exception as e:
-            print("Panel zaxirasi olinmadi:", e, flush=True)
+            print("The panel backup was not received:", e, flush=True)
             self.after = time.time() + 600
         self.busy = False
 
@@ -444,10 +444,10 @@ def syncer(col, store, stop):
         except urllib.error.HTTPError as e:
             refused += 1
             if refused % 15 == 1:
-                print("Panel rad etdi (%s). Server paneldan olib tashlangan bo'lishi mumkin." % e.code, flush=True)
+                print("The panel refused (%s). The server may have been removed from the panel." % e.code, flush=True)
             stop.wait(0 if last else 10 if e.code < 500 else 1)     # 5xx: panel qayta ishga tushyapti yoki ko'chyapti, tez qaytadi
         except (OSError, ValueError, KeyError) as e:
-            print("Panel javob bermadi:", e, flush=True)
+            print("The panel did not respond:", e, flush=True)
         if not HTTPS and DOMAIN and now - asked["ssl"] > 1200:  # DNS keyin to'g'rilangan bo'lishi mumkin
             asked["ssl"] = now
             c.write_text(os.path.join(c.DATA, "domain.request"), "%s\n%s\n" % (DOMAIN, os.environ.get("TASMA_EMAIL", "")))
@@ -473,9 +473,9 @@ def join(panel, token, domain):
     try:
         r = call("/api/node/join", {"token": token, "domain": domain}, key="-")
     except urllib.error.HTTPError as e:
-        sys.exit("Panel ulanishni rad etdi: %s" % (json.loads(e.read() or b"{}").get("error") or e.code))
+        sys.exit("The panel refused the connection: %s" % (json.loads(e.read() or b"{}").get("error") or e.code))
     except (OSError, ValueError) as e:
-        sys.exit("Panelga ulanib bo'lmadi (%s): %s" % (PANEL, e))
+        sys.exit("Could not connect to the panel (%s): %s" % (PANEL, e))
     print("TASMA_NODE_KEY=%s\nTASMA_LINK_SECRET=%s" % (r["key"], r["link_secret"]))
 
 

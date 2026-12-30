@@ -443,7 +443,7 @@ def pull(con, stop):
         pulling.clear()
     c.write_master(folder, json.loads(v["levels"]), json.loads(v["audio"]), v["hevc"])
     con.execute("UPDATE videos SET local=1 WHERE id=? AND version=?", (v["id"], v["version"]))
-    print("Panel serveriga qaytarildi:", v["id"], flush=True)
+    print("Copied back to the panel server:", v["id"], flush=True)
     return True
 
 

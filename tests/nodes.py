@@ -40,7 +40,7 @@ def main():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("dialog", lambda d: d.accept())
-        page.goto(BASE)
+        page.goto(BASE + "/?lang=uz")
         page.fill("input[type=password]", e2e.PASSWORD)
         page.click("button")
         page.wait_for_selector("#nav")
@@ -49,6 +49,7 @@ def main():
             return page.evaluate("""async ([m, u, d]) => { const r = await fetch(u, {method: m,
                 headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: d ? JSON.stringify(d) : undefined});
                 return r.json(); }""", [method, path, data])
+        api("PATCH", "/api/settings", {"player_lang": "uz"})
         api("POST", "/api/domains", {"domain": "film.test"})
         page.click("#nav >> text=Videolar")
         with page.expect_file_chooser() as fc:
@@ -69,7 +70,7 @@ def main():
             command = page.input_value("#command textarea")
             ids[k] = next(n["id"] for n in nodes() if n["domain"] == domain)
             r = sh(k, "set -o pipefail; " + command)
-            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "Server panelga ulandi: https://" + domain in r.stdout and "✗" not in r.stdout,
+            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "The server is connected to the panel: https://" + domain in r.stdout and "✗" not in r.stdout,
                   [x for x in r.stdout.splitlines() if "✗" in x] or r.stdout[-200:])
             check("%s: panelda “Ishlayapti”" % k, wait(lambda: "Ishlayapti" in page.inner_text("#nodestate"), 30), page.inner_text("#nodestate"))
             page.click("text=Yopish >> nth=0")
@@ -80,7 +81,7 @@ def main():
         check("ishlatilgan buyruq ikkinchi marta o‘tmaydi", sh("n2", command, False).returncode != 0)
         check("node’da panel va ffmpeg yo‘q", sh("n1", "command -v ffmpeg gunicorn; ls -d /etc/systemd/system/tasma-web.service /opt/tasma/{app.py,worker.py,static,templates} /var/lib/tasma/uploads", False).stdout.strip() == "")
         text = sh("n1", "tasma").stdout
-        check("node’da faqat o‘ziga tegishli buyruqlar", "tasma domain n1.sayt.uz" in text and "password" not in text and "video-domain" not in text, text)
+        check("node’da faqat o‘ziga tegishli buyruqlar", "tasma domain n1.example.com" in text and "password" not in text and "video-domain" not in text, text)
         check("panel buyruqlari node’da rad etiladi", all(sh("n1", "tasma " + x, False).returncode == 1 for x in ("password", "video-domain video.sayt.uz")))
         check("panel serverida ro‘yxat to‘liq", "tasma password" in sh("panel", "tasma").stdout and "video-domain" in sh("panel", "tasma").stdout)
 

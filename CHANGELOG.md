@@ -1,335 +1,345 @@
-# O'zgarishlar
+# Changelog
+
+[O‘zbekcha](CHANGELOG.uz.md)
+
+## 1.22.0
+
+- Languages: English (the main one), Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Chosen at the first sign-in and changed later in Settings. An updated panel stays in Uzbek
+- The player has its own language: the viewer's browser language or one you choose
+- Light and dark themes: switched with the button at the top, Settings also has "As on the device"
+- Fixed: colours and checkboxes looked empty when choosing the player style
+- Messages of the installer and the `tasma` command are in English
 
 ## 1.21.4
 
-- "Lenta": kichik oynada ham "Davom etish" tugmasi chiqadi
-- Introda faqat "Introni o'tkazish" tugmasi qoldi: "Har doim o'zi o'tkazsin" va "Qaytarish" olib tashlandi
+- "Strip": the "Continue" button is shown in a small window too
+- During the intro only the "Skip intro" button is left: "Always skip" and "Go back" are removed
 
 ## 1.21.3
 
-- "Yon oyna": qismlar doim faqat raqam bilan, bitta qatorda. Ko'p bo'lsa, yonga suriladi, hozirgisi o'rtada turadi
-- "Lenta" va "Tepada tanlov": serialda fasl bitta bo'lsa ham uning yozuvi ko'rinadi
+- "Side panel": episodes are always just numbers in one row. If there are many, the row slides and the current one stays in the middle
+- "Strip" and "Top menus": the season is shown even if a series has only one
 
 ## 1.21.2
 
-- iPhone'da sayt ichidagi player pastida ortiqcha bo'sh joy qolmaydi, "Lenta"da qismlar qatori o'rtadagi tugmalar ustiga chiqmaydi va butun qismdan boshlanadi
-- Boshqa qismga o'tganda tugma "ijro ketyapti" deb tursa ham film yurmay qolishi tuzatildi: ijro buyrug'i video tayyor bo'lgach beriladi, baribir yurmasa player o'zi qayta urinadi
+- No extra empty space under the player inside a site on iPhone; in "Strip" the row of episodes does not cover the middle buttons and starts from a whole episode
+- Fixed: after switching to another episode the button said "playing" but the film did not move. Playback now starts once the video is ready, and the player retries by itself if it still does not move
 
 ## 1.21.1
 
-- Zaxiradan tiklash ishonchliroq: fayl yaroqsiz yoki disk to'lib qolsa, paneldagi ma'lumotga tegilmaydi va qayta urinsa bo'ladi
-- Node zaxirani qabul qilishdan oldin ichidagi bazani ham tekshiradi. Videosi yo'q yangi panel node'dagi videoli zaxirani o'chirib yubormaydi
-- Almashtirish tugagan lahzada server o'chsa, ortiqcha papka qolmaydi
+- Restoring from a backup is more reliable: if the file is invalid or the disk is full, the panel data is not touched and you can try again
+- A node checks the database inside a backup before accepting it. A new panel without videos does not overwrite a backup that has them
+- If the server goes down at the moment a replacement finishes, no extra folder is left
 
 ## 1.21.0
 
-- Player: qismlar ro'yxatida har bir qismning rasmi va nomi, "Keyingi qism" kartasida keyingisining rasmi va nomi chiqadi
-- Yarmida qolgan film yoki qismda "Davom etish 16:12" va "Boshidan" tugmalari
-- Film nomi yirikroq, fasl va qism uning ostida. Uzun nomlar hamma ko'rinishda "…" bilan qisqaradi va tasvirni to'smaydi
+- Player: the list shows the picture and title of every episode, the "Next episode" card shows those of the next one
+- "Continue 16:12" and "From the start" buttons for a film or episode left halfway
+- The film title is larger, with the season and episode under it. Long titles are shortened with "…" in every style and do not cover the picture
 
 ## 1.20.0
 
-- Playerning ko'rinishini tanlash (Sozlamalar): Asosiy, Lenta, Tepada tanlov, Yon oyna, Sokin. Faol rang, tugmalar, yozuv, fon, uning zichligi va burchaklar o'zgartiriladi, hammasi saqlashdan oldin jonli namunada ko'rinadi. Saytdagi kodlar o'zgarmaydi, yangilagandan keyin ko'rinish avvalgidek qoladi
-- Nomini faqat to'liq ekranda ko'rsatish yoki yashirish, oldingi/keyingi qism tugmalarini olib tashlash va keyingi qismga o'zi o'tishni o'chirish mumkin
+- Choosing the player style (Settings): Standard, Strip, Top menus, Side panel, Calm. The accent, buttons, text, background, its opacity and the corners can be changed, all previewed live before saving. Codes on your site do not change, and the look stays the same after the update
+- The title can be shown only in full screen or hidden, the previous/next episode buttons removed and starting the next episode automatically turned off
 
 ## 1.19.12
 
-- Faylni almashtirish yarmida uzilsa, eski video butunligicha joyiga qaytadi va almashtirish keyinroq o'zi takrorlanadi. Eski faylning yarim qolgan ishi diskda qolib ketmaydi
-- Havoladan yuklashda sayt so'ralgan joydan boshqa bo'lakni bersa, u qo'shilmaydi, fayl boshidan olinadi
-- Video oynasida bir nechta narsa birga saqlanganda bittasi noto'g'ri bo'lsa, hech biri o'zgarmaydi (subtitr, intro, ovoz, sifatlar)
-- Import ro'yxatida takror kelgan fayl bir marta olinadi. Qism raqami avtomatik qo'yilganda 9999 dan oshmaydi
-- Zaxiradagi panel serveriga keraksiz tomoshabin yig'ilib qolmaydi: interneti bir zum sustlashgan tomoshabin boshqa serverga ketmaydi (ikkala server bir vaqtda solishtiriladi), zaxiraga faqat farq juda katta bo'lsa o'tiladi, asosiy server tiklangach player o'zi qaytadi
+- If replacing a file is interrupted halfway, the old video returns whole and the replacement is repeated later by itself. Unfinished work of the old file does not stay on disk
+- If a site returns a different part than requested while downloading from a link, it is not added and the file is taken from the beginning
+- When several things are saved together in the video window and one is wrong, none of them changes (subtitles, intro, audio, qualities)
+- A file repeated in the import list is taken once. Automatic episode numbers do not go above 9999
+- Viewers no longer gather on the spare panel server for no reason: a viewer whose internet slowed for a moment is not moved (both servers are compared at the same time), the spare is used only if the difference is very large, and the player returns when the main server recovers
 
 ## 1.19.11
 
-- Bazaning kunlik zaxirasi node'larda saqlanadi: nomlar, seriallar, subtitrlar, rasmlar, sozlamalar, statistika. Videolarning o'zi kirmaydi. Har serverda bitta nusxa turadi: yangisi to'liq kelib tekshirilgach, eskisini almashtiradi. Holati va "Hozir olish" tugmasi Sozlamalarda
-- Panel serveri butunlay yo'qolsa: yangi serverda `tasma restore NODE_IP`. Fayli yo'qolgan video qayta yuklansa, saytdagi havolasi o'zgarmaydi
+- A daily backup of the database is kept on the nodes: titles, series, subtitles, pictures, settings, statistics. The videos themselves are not included. Each server keeps one copy: a new one replaces the old after it arrives in full and is checked. Its state and the "Make one now" button are in Settings
+- If the panel server is lost completely: `tasma restore NODE_IP` on a new server. When a video whose file is lost is uploaded again, its link on your site does not change
 
 ## 1.19.10
 
-- Uzilgan yuklashni davom ettirishda faylning ichi ham solishtiriladi: hajmi bir xil boshqa fayl tanlansa, ikkisi aralashib ketmaydi. Telefon nomini almashtirgan o'sha fayl avvalgidek davom etadi
-- Oxirgi bo'lak kelgan lahzada server o'chsa, yuklash 100% da qotib qolmaydi. Oldin qotib qolganlari ham o'zi tayyorlashga o'tadi
-- Diskdagi joy oldindan hisoblanadi: boshqa yuklashlarning qolgani va tayyor nusxaga ketadigan joy bilan. Fayl sig'sa-yu, tayyorlashga yetmasa, yuklashdan oldin so'raladi
-- Tayyorlash paytida disk to'lsa, ish darhol to'xtaydi va sababi yoziladi. Ilgari bunda soatlab qayta kodlashga o'tib ketardi
-- Serialda bitta raqamga ikki qism tushib qolmaydi: raqami band bo'lsa, yangisi fasl oxiriga qo'yiladi va bu aytiladi
-- Tahrir rad etilsa, nomning o'zi o'zgarib qolmaydi: yo hammasi saqlanadi, yo hech narsa
-- Jami ko'rishlar 400 kundan keyin ham kamaymaydi, baza band bo'lgan daqiqadagi statistika ham yo'qolmaydi
+- When resuming an upload, the contents of the file are compared too: another file of the same size does not get mixed in. The same file renamed by the phone resumes as before
+- If the server goes down when the last piece arrives, the upload does not get stuck at 100%. Those stuck earlier also move on to processing
+- Disk space is calculated ahead, including the rest of other uploads and the finished copy. If the file fits but processing would not, you are asked before the upload
+- If the disk fills up during processing, the work stops at once and the reason is shown. Earlier it went on to hours of re-encoding
+- Two episodes no longer get the same number in a series: if it is taken, the new one goes to the end of the season and you are told
+- If an edit is rejected, the title does not change alone: either everything is saved or nothing
+- Total views do not shrink after 400 days, and statistics are not lost in minutes when the database is busy
 
 ## 1.19.9
 
-- Playerda videoning sifati bitta bo'lsa ham ko'rinadi (masalan, 720p HD)
-- "Qayta o'lchash" tugmasi hamma serverda bir xil joyda: ro'yxatning o'zida, har birining ostida
+- The player shows the quality even if there is only one (for example, 720p HD)
+- "Measure again" is in the same place for every server: in the list itself, under each one
 
 ## 1.19.8
 
-- Server qo'shishda kanal kengligi so'ralmaydi: server ulangach, tezligini boshqa server o'zi o'lchaydi. Eskidan yozilgan raqamlar hisobga olinmaydi. Kerak bo'lsa, server oynasida cheklov qo'ysa bo'ladi
-- `tasma move`: nusxa olinayotganda eski server qayta yonib ketsa ham, ko'chirish o'zi davom etadi
+- The channel width is no longer asked when adding a server: once connected, another server measures its speed. Numbers entered earlier are ignored. A limit can be set in the server window if needed
+- `tasma move`: the move continues by itself even if the old server restarts while copying
 
 ## 1.19.7
 
-- "Serverlar" bo'limida videolar qayerda turishi bitta savol bilan tanlanadi: panel serverida, panelda ham boshqa serverlarda ham, yoki faqat boshqa serverlarda. Bir-biriga zid tanlov qilib bo'lmaydi. Tanlashdan oldin necha GB ko'chishi yoki bo'shashi aytiladi, diskda joy yetmasa, sababi yoziladi
-- Videolar panelga qaytarilayotganda qaysi biri ketayotgani, foizi va qanchasi qolgani ko'rinadi. Diskka sig'maydigan video ko'chirilmaydi
-- Panel qayta ishga tushganda yoki ko'chganda node'lar unga tezroq qayta ulanadi
+- Under "Servers", where videos are kept is one question: on the panel server, on both, or only on other servers. Contradictory choices are not possible. You see how many GB will move or be freed before choosing, and the reason if there is not enough space
+- While videos return to the panel, you see which one is on its way, its percentage and how much is left. A video that does not fit on disk is not moved
+- Nodes reconnect faster after the panel restarts or moves
 
 ## 1.19.6
 
-- "Server yetishtira olmayapti" degan yolg'on ogohlantirishlar tuzatildi. Ilgari bitta tomoshabinning shikoyati yoki kechqurun mobil internetning ko'pchilikda birga sekinlashishi yetarli edi. Endi bu faqat gumon: boshqa server shu serverdan bir-ikki soniya fayl olib ko'radi va faqat haqiqatan sekin chiqsa, ogohlantirish chiqadi. Gumon asossiz chiqsa, tekshiruvlar siyraklashadi
-- Kanal shkalasida sotuvchi va'da qilgan raqam emas, o'lchangan tezlik turadi. Serverlar bir-birini haftada bir marta, bo'sh paytida o'lchaydi, panelda "Qayta o'lchash" tugmasi ham bor
-- Panelni ko'chirishda (`tasma move`) eski serverning paroli o'tmasa yoki u yerda parol bilan kirish yopilgan bo'lsa, parolsiz yo'li ko'rsatiladi: bitta tayyor qator eski serverda beriladi, xolos
-- Serverning o'zi joyida bo'lib, tomoshabinlarning katta qismiga yo'l yomon bo'lsa, bu alohida aytiladi
+- Fixed false "the server cannot keep up" warnings. One viewer's complaint or mobile internet slowing for many in the evening used to be enough. Now it is only a suspicion: another server takes a file from it for a second or two, and the warning appears only if it is really slow. If the suspicion is wrong, checks become rarer
+- The channel scale shows the measured speed, not the one promised by the seller. Servers measure each other once a week at a quiet time, and there is a "Measure again" button
+- When moving the panel (`tasma move`), if the old server's password is not accepted or password sign-in is closed there, a way without a password is shown: one ready line to run on the old server
+- If the server itself is fine but the route to most viewers is bad, this is said separately
 
 ## 1.19.5
 
-- Rasmli subtitrlar (Blu-ray PGS va DVD VobSub) ham playerda chiqadi, tanlash va o'chirish matnlilari bilan bir xil. Asl fayli shu sababli saqlanib turgan videolardan ham o'zi olinadi, shundan keyin asl faylni bemalol o'chirsa bo'ladi
+- Image subtitles (Blu-ray PGS and DVD VobSub) are shown in the player too, chosen and turned off like text ones. They are also taken from videos whose original file was kept for this reason, after which it can be deleted
 
 ## 1.19.4
 
-- Panelni yangi serverga ko'chirish: yangi serverda `tasma move ESKI_IP`. Nusxa sayt ishlab turganda olinadi, uzilsa davom etadi, oxirida fayllar solishtiriladi. O'tilgach, DNS yangilanguncha eski server so'rovlarni yangisiga uzatib turadi. Yarmida qolgan tayyorlash ham yangi serverda davom etadi. Qadamlari "Sozlamalar"da yozilgan
+- Moving the panel to a new server: `tasma move OLD_IP` on the new one. Copying runs while the site works, continues after interruptions, and the files are compared at the end. After the switch the old server passes requests on until DNS is updated. Unfinished processing also continues on the new server. The steps are in "Settings"
 
 ## 1.19.3
 
-- Tayyorlash yarmida uzilsa (server o'chib yonsa, xizmat to'xtasa yoki xotira yetmay qolsa), qolgan joyidan davom etadi: tayyor bo'laklar saqlanadi, kodlash aynan keyingi kadrdan boshlanadi. Hali ochilmagan videoni to'xtatib, keyin "Qayta urinish" bosilsa ham shunday
-- Tayyorlanayotgan paytda sifatlar tanlovi o'zgarsa, kerakli sifatning tayyor qismi qayta kodlanmaydi
+- If processing is interrupted (the server restarts, the service stops or memory runs out), it continues where it stopped: finished pieces are kept and encoding starts exactly from the next frame. The same when you stop a video that is not open yet and press "Try again"
+- If the choice of qualities changes during processing, the finished part of a needed quality is not re-encoded
 
 ## 1.19.2
 
-- Panelda qism oynasining tepasida "‹ Orqaga" tugmasi: serialga, ro'yxatda turgan joyingizga qaytaradi. Telefon yoki brauzerning orqaga tugmasi ham endi panelni yopib yubormaydi, bitta oldingi oynaga qaytaradi
-- Qism oynasida oldingi va keyingi qismga o'tish tugmalari
+- A "‹ Back" button at the top of the episode window returns to the series, to the same place in the list. The back button of the phone or browser no longer closes the panel, it returns one window back
+- Buttons for the previous and next episode in the episode window
 
 ## 1.19.1
 
-- Telefonda "Introni o'tkazish" bosilganda film boshqa joyga sakrab ketishi tuzatildi: tugmaning ustini vaqt chizig'i yopib qo'ygan edi. "Keyingi qism" tugmasi ham endi butunligicha bosiladi
+- Fixed: pressing "Skip intro" on a phone jumped to another place because the timeline covered the button. "Next episode" is now fully pressable too
 
 ## 1.19.0
 
-- Introni o'tkazish: bir fasldagi qismlarning ovozi solishtiriladi, hammasida takrorlanadigan joy intro bo'ladi. O'sha payt playerda "Introni o'tkazish" tugmasi chiqadi, tomoshabin xohlasa, keyingi qismlarda o'zi o'tkazib yuboradi. Oldin yuklangan seriallarda ham ishlaydi, asl fayl kerak emas. Vaqtini panelda tuzatish, butun faslga qo'yish yoki o'chirish mumkin. Oxirgi titrlar ham topiladi: "Keyingi qism" tugmasi titrlar boshlanganda chiqadi
-- Subtitrlar: MKV va MP4 ichidagi matnli subtitrlar (SRT, ASS, MP4 subtitri) tili bilan o'zi olinadi. Playerda tanlash va o'chirish mumkin, tanlov eslab qolinadi (kompyuterda C tugmasi). Panelda .srt, .ass, .vtt yuklash, nomini o'zgartirish, vaqtini surish, boshidan yoqib qo'yish bor. Serialga bir necha qismning subtitrini birdaniga yuklasa bo'ladi
-- Qora hoshiya: faylning o'ziga yozib yuborilgan qora chiziqlar o'zi aniqlanadi va oynadan chiqariladi, tasvir kattaroq ko'rinadi, afisha ham usiz bo'ladi. Video qayta kodlanmaydi, har bir videoda o'chirib qo'yish mumkin
-- 7.1 ovoz: fayldagi 7.1 yo'lak 5.1 bilan birga tayyorlanadi va 8 kanalli tizim ulangan qurilmaga beriladi
-- Video to'liq tayyor bo'lgach, yuklangan asl fayl o'zi o'chadi: disk ikki barobar band bo'lmaydi. Undan oldin subtitrlar va bo'limlar olinadi. Tayyor nusxaga o'tmagan narsa bo'lsa (rasmli subtitr, H.265 asl tasvir), fayl qoladi va panel sababini yozadi. Doim saqlab qolish uchun "Sozlamalar"da belgi qo'yiladi
-- Asl fayli o'chgan videoda ham "Qayta tayyorlash" ishlaydi: eng yuqori sifatga tegilmaydi, pastroq sifatlar tayyor nusxadan yangilanadi. Bitguncha eskilari ko'rsatiladi
-- Oldin yuklangan videolarning asl fayllari o'zidan o'chmaydi, ularni "Asl fayllarni tozalash" tugmasi bir martada o'chiradi va qancha joy bo'shashini aytadi
+- Skip intro: the sound of the episodes of a season is compared, and the part repeated in all of them is the intro. The player then shows a "Skip intro" button. It also works for series uploaded earlier, without the original file. The time can be corrected in the panel, applied to the whole season or turned off. End credits are found too: "Next episode" appears when they start
+- Subtitles: text subtitles inside MKV and MP4 (SRT, ASS, MP4) are taken with their language. Viewers choose or turn them off and the choice is remembered (the C key on a computer). In the panel you can upload .srt, .ass, .vtt, rename them, shift the time and turn them on by default. Subtitles for several episodes can be uploaded to a series at once
+- Black bars: bars burned into the file are detected and moved out of the window, the picture is larger and the poster has none either. The video is not re-encoded, and this can be turned off per video
+- 7.1 audio: a 7.1 track is prepared together with 5.1 and given to devices with an 8-channel system
+- The uploaded original file is deleted once the video is fully ready, so disk use is not doubled. Subtitles and chapters are taken first. If something is not carried over (image subtitles, the original H.265 picture), the file stays and the panel says why. To always keep it, tick the box in "Settings"
+- "Reprocess" works for a video without its original file too: the top quality is not touched, lower ones are renewed from the finished copy. The old ones are shown until it is done
+- Original files of videos uploaded earlier are not deleted by themselves, the "Clean up original files" button deletes them at once and says how much space is freed
 
 ## 1.18.0
 
-- Tomoshabinlar serverlarga panelda yozilgan raqam bo'yicha emas, serverning haqiqiy tezligi bo'yicha taqsimlanadi. Alohida test o'tkazilmaydi: tomoshabinlarga ketayotgan bo'laklarning tezligi ko'pchilikda birdan pasaysa, shu payt chiqayotgan jami tezlik serverning real chegarasi deb olinadi va yangi tomoshabinlar darhol boshqa serverga yuboriladi. Bir muddatdan keyin chegara o'zi qayta tekshiriladi
-- Ko'rayotgan tomoshabin ham qotib qolmaydi: bo'laklar sekin kela boshlasa, player boshqa serverdan keyingi bo'lakni olib solishtiradi va u ancha tez bo'lsa, filmni to'xtatmasdan o'shanga o'tadi. Tomoshabinning o'z interneti sekin bo'lsa, server almashmaydi, sifat moslashadi
-- Server o'chib qolganda ham player filmni qayta ochmaydi, yuklangan qismi saqlanadi
-- Ko'p odam birdan kirsa, hammasi bitta serverga tushib qolmaydi
-- "Serverlar" bo'limida o'lchangan chegara va server yetishtirolmayotgani ko'rinadi
+- Viewers are shared between servers by the real speed of each server, not by the number entered in the panel. No separate test is run: if the speed of pieces drops for most viewers at once, the total output at that moment is taken as the real limit and new viewers go to another server. After a while the limit is checked again
+- A viewer who is already watching does not freeze either: if pieces come slowly, the player takes the next one from another server to compare, and if that is much faster, switches without stopping the film. If the viewer's own internet is slow, the server stays and the quality adapts
+- When a server goes down, the player does not reopen the film and keeps what is already loaded
+- If many people arrive at once, they do not all land on one server
+- "Servers" shows the measured limit and whether a server cannot keep up
 
 ## 1.17.3
 
-- Serialga umumiy rasm yuklash: playerda serialning hamma qismida shu ko'rinadi. Alohida rasm yuklangan qismda o'ziniki qoladi, umumiy rasm yuklanmasa, har bir qismning o'z rasmi chiqaveradi
-- Serial rasmining doimiy havolasi: `/s/<serial>.jpg`
+- A common picture for a series: shown for every episode in the player. An episode with its own uploaded picture keeps it, and without a common picture each episode shows its own
+- A permanent link to the series picture: `/s/<series>.jpg`
 
 ## 1.17.2
 
-- Yangilash tayyorlanayotgan videoni uzib qo'yishi mumkin bo'lgan ikki holat yopildi. Ishlab turgan konvertorga endi umuman tegilmaydi: u ishini tugatib, yangi versiyaga o'zi o'tadi. Yangilash oxiridagi tekshiruv ham bu paytda ffmpeg ishga tushirmaydi, xotirani talashmaydi
-- Fayl nega uzoq tayyorlanayotgani video oynasida aniq yoziladi: masalan "kalit kadrlar juda siyrak" yoki "H.265 formatida"
-- 50/60 kadrli 4K fayllar (H.264) endi bekorga qayta kodlanmaydi, bir necha daqiqada tayyor bo'ladi
-- Almashtirilayotgan faylni tayyorlashni ham to'xtatib, keyin qayta boshlasa bo'ladi: yuklangan fayl saqlanadi
-- Kadr tezligi sifat yonida faqat 60 va undan yuqorida yoziladi (2160p60), 50 kadrli video shunchaki 2160p bo'lib chiqadi
-- Boshida foizning o'ndan biri ham ko'rinadi (0,3%), qolgan vaqt ertaroq chiqadi
+- Closed two cases where an update could interrupt a video being processed. The running converter is no longer touched at all: it finishes its work and switches to the new version by itself. The check at the end of an update does not run ffmpeg at that time either and does not compete for memory
+- The video window says exactly why a file takes long: for example, "key frames are too rare" or "in H.265 format"
+- 4K files with 50/60 frames (H.264) are no longer re-encoded needlessly and are ready in minutes
+- Processing of a replacement file can also be stopped and started again: the uploaded file is kept
+- The frame rate is shown beside the quality only from 60 up (2160p60), a 50-frame video is just 2160p
+- Tenths of a percent are shown at the start (0.3%), and the time left appears earlier
 
 ## 1.17.1
 
-- Internet uzilsa yoki server javob bermasa, panel buni darhol aytadi va ekrandagi raqamlar soat nechadagi holat ekanini yozadi. Ilgari eski foiz va "taxminan 6 soat qoldi" yozuvi hech narsa bo'lmagandek turaverardi
-- Video oynasida uch bosqich ko'rinadi: fayl yuklandi, tayyorlanyapti, eskisining o'rniga o'tadi. Ro'yxatda ham "Yangi fayl yuklandi, tayyorlanyapti: 42%" deb aniq yoziladi
-- Aloqa qaytishi bilan raqamlar o'zi yangilanadi, boshqa ilovadan panelga qaytilganda ham kutib qolmaydi
-- Panel internet yo'q paytda ochilsa, keyin internet qaytganda yarmida qolgan yuklash ham o'zi davom etadi
+- If the internet drops or the server does not respond, the panel says so at once and shows what time the numbers on screen are from. Earlier the old percentage and "about 6 hours left" stayed as if nothing had happened
+- The video window shows three stages: the file is uploaded, being processed, takes the old one's place. The list also says "New file uploaded, processing: 42%"
+- Numbers refresh as soon as the connection returns, and when you come back to the panel from another app
+- If the panel is opened without internet, a half-finished upload also continues when it returns
 
 ## 1.17.0
 
-- Qurilmadan yuklash sahifa yopilsa yoki yangilansa ham faylni qayta so'ramaydi: panel qayta ochilganda qolgan joyidan o'zi davom etadi. Buning uchun yuklanayotgan faylning vaqtinchalik nusxasi shu qurilma brauzerida turadi va yuklab bo'lingach o'chiriladi. Fayl 4 GB dan katta yoki qurilmada joy kam bo'lsa, avvalgidek faylni qayta ko'rsatish kerak
-- Uzoq uzilishdan keyin internet qaytsa yoki panelga qaytilsa, yuklash tugma bosilmasdan davom etadi. Ilgari bunday paytda navbat qotib qolishi mumkin edi
-- Sekin va uziladigan internetda ham oxiriga yetadi: bo'laklar hajmi tezlikka moslanadi, osilib qolgan so'rov 3 daqiqa kutilmaydi
-- Boshqa ilovaga o'tib qaytilganda ham yuklash tugaguncha telefon ekrani o'chmaydi
-- Bitta fayl panelning ikki oynasida birdaniga yuklanmaydi
-- Telefon tanlangan faylni o'chirib yuborgan bo'lsa, "internet uzildi" deb kutib turmaydi, faylni qayta tanlashni so'raydi
+- An upload from the device does not ask for the file again after the page is closed or refreshed: it continues where it stopped when the panel is opened. A temporary copy of the file is kept in this browser and deleted after the upload. If the file is over 4 GB or the device is short of space, the file has to be chosen again as before
+- After a long break the upload continues without pressing a button when the internet returns or you come back to the panel. Earlier the queue could get stuck
+- It also reaches the end on slow and unstable internet: the size of the pieces follows the speed, and a hung request is not waited on for 3 minutes
+- The phone screen stays on until the upload ends, also after switching to another app and back
+- One file is not uploaded in two panel windows at once
+- If the phone has removed the chosen file, the panel asks to choose it again instead of waiting as if the internet were down
 
 ## 1.16.0
 
-- "Videolar" va "Seriallar"da qidiruv: nomi va fayl nomi bo'yicha. Kirill va lotin, "o‘" va "o", katta-kichik harf farq qilmaydi, so'zlar tartibi ham
-- Seriallarda qismning o'zi ham topiladi: "bo'ri 5", "2-fasl 3-qism", "s01e05". Natijadagi qism bosilsa, oynasi darhol ochiladi
-- Saralash: yangilari, nomi, ko'p ko'rilgani, hajmi. Tanlov brauzerda eslab qolinadi
-- "Jarayonda" va "Xato" tugmalari: faqat tayyorlanayotgan yoki to'xtab qolganlarini ko'rsatadi
-- Uzun ro'yxat 40 tadan ochiladi, mingta videoda ham panel sekinlashmaydi
-- Qismi ko'p serial ichida ham qidiruv va fasl tugmalari bor. Qismni ochib qaytganda ro'yxat turgan joyida qoladi
-- "Yuklanganlardan tanlash" va "Serverdan" oynalarida qidiruv va "Hammasini belgilash"; statistika va node oynasidagi ro'yxatlarda ham qidiruv
+- Search in "Videos" and "Series": by title and file name. Cyrillic and Latin, "o‘" and "o", case and word order make no difference
+- Episodes are found too: "bo'ri 5", "2-fasl 3-qism", "s01e05". Pressing one in the results opens its window
+- Sorting: newest, title, most watched, size. The choice is remembered in the browser
+- "In progress" and "Error" buttons show only those being processed or stopped
+- A long list opens 40 at a time, the panel does not slow down even with a thousand videos
+- Search and season buttons inside a series with many episodes. The list keeps its place after opening an episode and returning
+- Search and "Select all" in the windows for choosing uploaded videos and files on the server; search in the lists of the statistics and node windows
 
 ## 1.15.2
 
-- Fayl almashtirilayotganda yuklash foizi, tezligi va chizig'i "Videolar" ro'yxatining o'zida ko'rinadi. Seriallar ro'yxatida ham qaysi qism yuklanayotgani foizi bilan yoziladi
-- Yuklash foizi oyna ochib yopilganda qotib qolmaydi
-- Qurilmadan yuklash yarmida to'xtab qolsa, "Davom ettirish" tugmasi chiqadi: shu fayl yana tanlansa, qolgan joyidan ketadi. Almashtirishda "Boshqa fayl" tugmasi ham bor
-- Fayl almashtirilayotganda eski havoladan "Qayta yuklash" tugmasi ko'rinmaydi va eski havola qayta ishga tushmaydi
+- While a file is being replaced, the percentage, speed and bar are in the "Videos" list itself. The list of series also says which episode is uploading and its percentage
+- The upload percentage does not freeze after opening and closing a window
+- If an upload from the device stops halfway, a "Resume" button appears: choose the same file and it continues. When replacing there is also "Another file"
+- While a file is being replaced, the button to download again from the old link is hidden and the old link is not restarted
 
 ## 1.15.1
 
-- "Videolar"da xato bilan to'xtagan yozuvlarni birdaniga o'chirish tugmasi: ro'yxatdan keraklisini belgilaysiz, ochiq videolarga tegilmaydi
-- Havoladan yuklashda 400 va 410 xatolari tushunarli yoziladi
+- A button in "Videos" deletes entries stopped with an error at once: tick the ones you want, open videos are not touched
+- Errors 400 and 410 when downloading from a link are explained
 
 ## 1.15.0
 
-- "Serverlar"da server ustiga bossangiz, undagi hamma video ko'rinadi: ko'chirilayotgani foizi bilan, navbatdagisi, xatosi, to'xtatilgani va tayyori. Shu yerda bittasini yoki hammasini to'xtatib, qayta yoqsa bo'ladi
-- Boshqa serverga ko'chirish foizi "Videolar" ro'yxatida va serial qismlari yonida ham ko'rinadi
+- Press a server under "Servers" to see all its videos: being copied with a percentage, queued, failed, stopped and ready. One or all can be stopped and started again there
+- The percentage of copying to another server is also shown in the "Videos" list and beside episodes
 
 ## 1.14.1
 
-- Serial ro'yxatida, serial oynasida va qismning o'zida tayyorlanish foizi yurib turadigan chiziq bilan ko'rinadi. Tugma bosilgach holat 3 soniyada yangilanadi (oldin 10 soniyagacha kutardi)
-- "Serverlar"da har bir serverning bo'sh joyi yonida diskning umumiy hajmi ham yozilgan
+- The processing percentage is shown with a moving bar in the list of series, in the series window and in the episode itself. After a button is pressed the state refreshes in 3 seconds (it took up to 10)
+- Under "Servers" the total disk size is shown beside the free space of each server
 
 ## 1.14.0
 
-- "To'xtatish" tugmasi: qayta tayyorlash, sifat qo'shish yoki havoladan yuklash istalgan payt to'xtatiladi, ochiq video hozirgi holicha ko'rsatilaveradi. Serial oynasida hammasini birdaniga to'xtatsa ham bo'ladi
-- Videoning to'liq nusxasini boshqa serverga ko'chirishni to'xtatish va qayta yoqish: videoning oynasida, "Qaysi serverlarda" bo'limida. Kesh orqali uzatish davom etaveradi
+- "Stop" button: reprocessing, adding a quality or downloading from a link can be stopped at any time, and an open video stays as it is. In the series window everything can be stopped at once
+- Copying a video in full to another server can be stopped and started again: in the video window, under the list of its servers. Serving through the cache continues
 
 ## 1.13.3
 
-- Node serverda `tasma` faqat o'ziga tegishli buyruqlarni ko'rsatadi, panel dasturining fayllari esa unga ko'chirilmaydi
+- On a node, `tasma` shows only its own commands, and the panel's files are not copied to it
 
 ## 1.13.2
 
-- "Qayta tayyorlash" serial oynasida har bir qismning yonida turadi, "Hamma qismni qayta tayyorlash" esa hammasini birdaniga navbatga qo'yadi. Tayyor bo'lguncha eski nusxalar ko'rsatiladi
-- Past bitreytli filmda pastki sifatlar bir-biridan aniq farq qiladi: har biri asl bitreytning o'z o'lchamiga mos ulushini oladi. Masalan, asli 1,4 Mbit/s bo'lsa, 720p taxminan 0,8, 480p esa 0,4 Mbit/s
+- "Reprocess" is beside each episode in the series window, and all episodes can be queued at once. The old copies are shown until it is done
+- In low-bitrate films the lower qualities differ clearly: each gets a share of the original bitrate that fits its size. For example, if the original is 1.4 Mbit/s, 720p is about 0.8 and 480p about 0.4 Mbit/s
 
 ## 1.13.1
 
-- Pastroq sifatlar bitreyti asl fayl bitreytidan kelib chiqib cheklanadi: past bitreytli filmning 720p nusxasi asl 1080p'dan og'ir bo'lib qolmaydi. Disk va kanal tejaladi
+- The bitrate of lower qualities is limited by that of the original file: the 720p copy of a low-bitrate film is not heavier than the original 1080p. Disk and bandwidth are saved
 
 ## 1.13.0
 
-- Serial qismlari serialning o'z oynasida yuklanadi va faqat o'sha yerda ko'rinadi, umumiy "Videolar" ro'yxatida chiqmaydi. Yuklanish va tayyorlanish holati har bir qismning yonida
-- Video yoki qism fayli xato bo'lsa, "Faylni almashtirish" bilan to'g'risi yuklanadi: qurilmadan, havoladan yoki serverdagi papkadan. Havola, nom, rasm, statistika va serialdagi o'rni o'zgarmaydi, yangisi tayyor bo'lguncha eskisi ko'rsatiladi
-- Oldin yuklangan videoni uning o'z oynasidan ham serialga qo'shsa bo'ladi. "Yuklanganlardan tanlash"da nomi serialga mos kelganlari boshida turadi
+- Episodes are uploaded in the window of the series and are shown only there, not in the common "Videos" list. The upload and processing state is beside each episode
+- If the file of a video or episode is wrong, "Replace the file" uploads the right one: from the device, a link or the folder on the server. The link, title, picture, statistics and place in the series do not change, and the old one is shown until the new one is ready
+- A video uploaded earlier can be added to a series from its own window too. When choosing from uploaded videos, those whose titles match the series come first
 
 ## 1.12.1
 
-- Yangi video oynasida faqat faylning o'z sifatidan past sifatlar ko'rinadi. Asl sifati fayl yuklanayotgan paytdayoq aniqlanadi
+- The window of a new video shows only qualities below its own. The original quality is determined while the file is still uploading
 
 ## 1.12.0
 
-- Player burchagida sayt nomi: ekrandan yozib olingan nusxa qaysi saytdan ekani bilinib turadi. Player qaysi ruxsat etilgan saytda ochilsa, o'shaning nomi chiqadi, o'rniga o'z matningizni ham yozsa bo'ladi. Yozuv kichik va xira, ikki daqiqada bir boshqa burchakka o'tadi, reklama paytida ko'rinmaydi. Sozlamalarda yoqiladi
+- The site name in the corner of the player: a screen recording shows where it came from. It is the name of the allowed site where the player is opened, or your own text. The text is small and faint, moves to another corner every two minutes and is hidden during ads. Turned on in Settings
 
 ## 1.11.0
 
-- Yuklagan faylingizning o'zi HEVC (H.265) bo'lsa, uni qayta kodlamasdan asl holicha ham uzatish mumkin, HDR10 va HLG ham saqlanadi. Har bir videoda uning o'z oynasida yoqiladi, hamma yangi video uchun Sozlamalarda. Boshqa kodekdagi fayldan HEVC yasalmaydi
-- H.264 nusxa ham doim tayyorlanadi: player qurilma ocha olsa HEVC'ni, ocholmasa yoki internet yetmasa H.264'ni o'zi tanlaydi. Sifat menyusida "1080p HEVC" yoki "2160p HDR" ko'rinadi
+- If the uploaded file itself is HEVC (H.265), it can also be served as is, without re-encoding, with HDR10 and HLG kept. Turned on in the window of each video, or in Settings for all new ones. HEVC is not made from files in other codecs
+- An H.264 copy is always made too: the player chooses HEVC if the device can open it, and H.264 if it cannot or the internet is slow. The quality menu shows "1080p HEVC" or "2160p HDR"
 
 ## 1.10.0
 
-- 5.1 ovoz endi stereoga aylantirilmaydi, 5.1 holicha uzatiladi va playerda "5.1" belgisi bilan ko'rinadi. Avval yuklangan video uchun uni ochib, "Qayta tayyorlash"ni bosing
+- 5.1 audio is no longer turned into stereo, it is served as 5.1 and marked "5.1" in the player. For a video uploaded earlier, open it and press "Reprocess"
 
 ## 1.9.0
 
-- Sifatlarga bo'lish endi majburiy emas: yangi video faqat asl sifatida tayyor bo'ladi. Pastroq sifatlar har bir videoning o'z oynasida tanlanadi, istalgan paytda qo'shiladi yoki o'chiriladi
-- Hamma yangi video avvalgidek o'zi bo'linishi uchun Sozlamalarda "Yangi videolar o'zi sifatlarga bo'linsin" belgisi bor
-- Tayyorlash ketayotganda tanlov o'zgarsa, ish to'xtab, yangi tanlov bilan davom etadi
-- Asl fayl o'chirilgan bo'lsa ham sifat qo'shsa bo'ladi
+- Splitting into qualities is optional: a new video is made only in its original quality. Lower ones are chosen in the window of each video and can be added or removed at any time
+- For all new videos to be split as before, there is a checkbox in Settings
+- If the choice changes during processing, the work stops and continues with the new choice
+- A quality can be added even if the original file is deleted
 
 ## 1.8.0
 
-- Hudud bo'yicha cheklash: videolar faqat tanlangan davlatlarda ochiladi yoki tanlangan davlatlarda yopiladi. Hamma video uchun "Sozlamalar"da, bitta video uchun uning o'z oynasida
-- Yopiq hududdagi tomoshabin player o'rnida "Kontent sizning hududingizda ko'rsatilmaydi" degan yozuvni ko'radi
-- Davlatlar bazasi serverning o'zida turadi va haftada bir yangilanadi, tomoshabin manzili hech qayerga yuborilmaydi
+- Limits by region: videos open only in the chosen countries or are closed in them. For all videos in "Settings", for one video in its own window
+- A viewer in a closed region sees a message instead of the player
+- The country database is on the server itself and is updated weekly, the viewer's address is not sent anywhere
 
 ## 1.7.1
 
-- "Serverlar" bo'limida har bir server, panel serverining o'zi ham, CPU va RAM holatini ko'rsatadi. 3 soniyada bir yangilanadi
+- Every server under "Servers", the panel server included, shows its CPU and RAM. Updated every 3 seconds
 
 ## 1.7.0
 
-- Televizorga uzatish: Safari'da AirPlay, Chrome'da (kompyuter va Android) Chromecast. Televizor videoni serverdan o'zi oladi, telefon pult bo'lib qoladi: pauza, vaqt, ovoz, til, keyingi qism
-- Telefonda xato oynasidagi "Qayta urinish" tugmasini pastki panel to'sib turmaydi
+- Casting to a TV: AirPlay in Safari, Chromecast in Chrome (computer and Android). The TV takes the video from the server itself and the phone becomes a remote: pause, time, volume, language, next episode
+- On a phone the bottom bar no longer covers "Try again" in the error window
 
 ## 1.6.3
 
-- Playerdagi sifat tugmasida ham hozirgi sifat ko'rinadi: "Avto (720p)"
-- Sifatlar yonida rangli belgilar: HD (720p), FHD (1080p), 2K (1440p), 4K (2160p)
-- Seriallarda oldingi va keyingi qism tugmalari: kompyuterda pastda, telefonda o'rtadagi pauzaning ikki chetida
+- The quality button in the player also shows the current quality: "Auto (720p)"
+- Coloured marks beside the qualities: HD (720p), FHD (1080p), 2K (1440p), 4K (2160p)
+- Previous and next episode buttons for series: at the bottom on a computer, on both sides of the pause button on a phone
 
 ## 1.6.2
 
-- Ketma-ket reklamalar playerning to'liq o'lchamida chiqadi. "Reklama 2/3" soni VAST'da burchakdagi yozuvda, Yandex'da esa reklama yuklanayotganda ko'rinadi
-- VAST reklamada ovozni o'chirish va yoqish tugmasi (kompyuterda M tugmasi ham). Tanlov ketma-ket kelgan keyingi reklamaga o'tadi, film esa o'z ovozida boshlanadi
+- Ads in a row are shown in the full size of the player. The "Ad 2/3" count is in the corner for VAST, and while the ad is loading for Yandex
+- A button to turn the sound of a VAST ad off and on (the M key on a computer too). The choice carries over to the next ad in the row, and the film starts with its own sound
 
 ## 1.6.1
 
-- Film boshida reklamalar ketma-ket chiqadi: avval Yandex, keyin bir nechta VAST. Tepasida "Reklama 1/3", "2/3" deb sanab turadi
-- VAST uchun ikkita alohida son: film boshida nechta va film davomida yana necha marta
-- "Ketma-ketlikni ko'rish" tugmasi: panelda hammasini birga sinab, har birining natijasini ko'rsatadi
-- Birinchi bosishda saytdagi boshqa skript yangi oyna ochsa, boshidagi reklama yo'qolmaydi: tomoshabin qaytguncha kutadi
-- Bir xil VAST reklama ikkinchi marta chiqqanda ham ko'rishlar tarmoqqa yuboriladi
+- Ads before the film play in a row: Yandex first, then several VAST ones, counted as "Ad 1/3", "2/3"
+- Two separate numbers for VAST: how many before the film and how many more during it
+- "Watch the sequence" button: tests all of them together in the panel and shows the result of each
+- If another script of the site opens a new window on the first press, the ad at the start is not lost: it waits for the viewer to return
+- Impressions are sent to the network even when the same VAST ad plays a second time
 
 ## 1.6.0
 
-- Havola orqali yuklash: faylni server o'zi yuklab oladi, sahifani yopsangiz ham davom etadi. Bir nechta havolani birdaniga qo'yish mumkin, seriallarga ham ishlaydi
-- Aloqa uzilsa yoki server qayta yoqilsa, yuklash qolgan joyidan davom etadi
-- Yandex Disk, Google Drive va Dropbox'ning ochiq ulashish havolalari ham qabul qilinadi
-- VAST reklama har bir tanaffusda faqat bir marta so'raladi: ikkinchi so'rovga ba'zi tarmoqlar "reklama yo'q" deb javob berardi
-- "Tekshirib ko'rish" qaysi server nima javob qaytarganini ham ko'rsatadi
+- Upload from a link: the server downloads the file itself and continues even if you close the page. Several links can be pasted at once, and it works for series too
+- If the connection drops or the server restarts, the download continues where it stopped
+- Public sharing links of Yandex Disk, Google Drive and Dropbox are accepted too
+- A VAST ad is requested only once per break: some networks answered "no ad" to a second request
+- "Test it" also shows which server gave which answer
 
 ## 1.5.0
 
-- Playerda reklama: Yandex (РСЯ) video reklamasi va istalgan tarmoqning VAST havolasi, ikkalasi ham paneldan yoqiladi va o'chiriladi
-- Yandex uchun Page ID (partnerId), kategoriya va blok ID (impId) yoziladi yoki tayyor kod joylanadi
-- VAST uchun havola va bir videoda necha marta chiqishi tanlanadi
-- "Tekshirib ko'rish" tugmasi reklama nega chiqmaganini aytadi. Reklama yuklanmasa, film kutdirmasdan davom etadi
+- Ads in the player: Yandex (РСЯ) video ads and a VAST link of any network, both turned on and off in the panel
+- For Yandex, enter the Page ID (partnerId), category and block ID (impId) or paste the ready code
+- For VAST, enter the link and choose how many times it plays in a video
+- "Test it" says why an ad did not play. If an ad does not load, the film goes on without waiting
 
 ## 1.4.3
 
-- Sekundiga 50 yoki 60 kadrli videolarda sifat yonida kadr tezligi ham ko'rinadi, masalan 1080p60
+- For videos with 50 or 60 frames per second, the frame rate is shown beside the quality, for example 1080p60
 
 ## 1.4.2
 
-- Sifat menyusida "Avto" yonida hozirgi sifat ko'rinadi, masalan "Avto (480p)"
-- Telefonda pauza tugmasining ikki yonida 10 soniya orqaga va oldinga tugmalari chiqadi
+- The quality menu shows the current quality beside "Auto", for example "Auto (480p)"
+- On a phone, buttons for 10 seconds back and forward appear on both sides of the pause button
 
 ## 1.4.1
 
-- Yangilash paytida panelda rangli chiziq, foiz va hozirgi bosqich ko'rinib turadi
-- Telefonda video ijro paytida ekranga tegilsa, o'rtada katta pauza tugmasi chiqadi
+- During an update the panel shows a coloured bar, the percentage and the current step
+- Tapping the screen of a phone during playback shows a large pause button in the middle
 
 ## 1.4.0
 
-- Yuklangan video darhol asl sifatida ochiladi, navbat kutmaydi. Qolgan sifatlar tayyor bo'lgach, playerdagi tanlovga o'zi qo'shiladi
-- Bir nechta sifat tanlangan bo'lsa ham asl sifat qayta kodlanmaydi, faqat undan pastlari tayyorlanadi
-- Player ishga tushguncha videodan olingan kadr ko'rinadi, uni paneldan o'z rasmingizga almashtirish mumkin
-- Har bir videoning doimiy rasm havolasi bor: /v/ID.jpg
-- Avtomatik kadr videoning besh joyidan tanlanadi, qorong'i kadr kamroq chiqadi
+- An uploaded video opens in its original quality at once, without waiting in the queue. Other qualities join the player when they are ready
+- The original quality is not re-encoded even if several are chosen, only the lower ones are made
+- A frame from the video is shown until playback starts, and it can be replaced with your own picture in the panel
+- Every video has a permanent picture link: /v/ID.jpg
+- The automatic frame is chosen from five places of the video, so dark frames are rarer
 
 ## 1.3.2
 
-- Piksel nisbati sal farq qiladigan videolar (masalan 852x480) ham qayta kodlanmaydi
+- Videos with a slightly different pixel ratio (for example 852x480) are not re-encoded either
 
 ## 1.3.1
 
-- Ubuntu yoki Tasma yangilanganda tayyorlanayotgan video endi boshidan boshlanmaydi
-- Bitta sifatli H.264 videolar qayta kodlanmaydi, faqat bo'laklanadi: tezroq tayyor bo'ladi va sifati o'zgarmaydi
-- Xotira kam bo'lsa, konvertor tejamli usulga o'zi o'tadi va cheksiz qaytadan boshlanmaydi
-- Panel qayta ishga tushayotganda "502" o'rniga o'zi yangilanadigan sahifa chiqadi
+- A video being processed no longer starts over when Ubuntu or Tasma is updated
+- H.264 videos with one quality are not re-encoded, only split into pieces: ready sooner, with the same quality
+- If memory is short, the converter switches to an economical way by itself and does not restart endlessly
+- While the panel restarts, a page that refreshes by itself is shown instead of "502"
 
 ## 1.3.0
 
-- Node serverlar: videolar paneldan alohida serverlarda turadi va uzatiladi, yangi server bitta buyruq bilan ulanadi
-- Yuklama taqsimlanadi: server kanali to'lib borsa, boshqa node'lar ko'rilayotgan bo'laklarni keshlab uzatadi
-- Server o'chib qolsa, player ko'rishni boshqa serverdan davom ettiradi
-- Panel va video havolalari alohida domenlarda: masalan panel.sayt.uz va video.sayt.uz. Video domenida panel ko'rinmaydi
-- Domen almashsa, eski domendagi player kodlari ham ishlayveradi
-- Statistikada har bir serverning kanali, tomoshabinlari va diski
+- Nodes: videos are kept and served by servers separate from the panel, a new server is connected with one command
+- The load is shared: when the channel of a server fills up, other nodes serve the pieces being watched from their cache
+- If a server goes down, the player continues from another one
+- The panel and video links have separate domains: for example panel.example.com and video.example.com. The panel is not visible on the video domain
+- When a domain changes, player codes with the old one keep working
+- The channel, viewers and disk of every server in the statistics
 
 ## 1.2.0
 
-- Statistika sahifasi: hozir nechta tomoshabin borligi va qancha kanal band bo'lgani ko'rinadi
-- Har bir video va serial bo'yicha tomoshabinlar, kanal, trafik va ko'rishlar soni
-- Panelda "Yangilash" tugmasi: avval zaxira nusxa olinadi, yangi versiya ishlamasa, avvalgisi qaytadi
+- Statistics page: how many viewers there are now and how much bandwidth is in use
+- Viewers, bandwidth, traffic and views for every video and series
+- An "Update" button in the panel: a backup is made first, and if the new version does not work, the previous one returns
 
 ## 1.1.0
 
-- Serverning o'z domeni va SSL paneldan ulanadi
-- Playerda qismlar video boshlanmasdan oldin ham tanlanadi
+- The server's own domain and SSL are connected in the panel
+- Episodes can be chosen in the player before the video starts
 
 ## 1.0.0
 
-- Birinchi versiya
+- The first version

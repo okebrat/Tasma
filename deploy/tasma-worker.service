@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: konvertor
+Description=Tasma: converter
 After=network.target
 
 [Service]

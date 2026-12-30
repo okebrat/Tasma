@@ -15,6 +15,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
+import i18n
+
 DATA = os.environ.get("TASMA_DATA", "/var/lib/tasma")
 UPLOADS = os.path.join(DATA, "uploads")
 HLS = os.path.join(DATA, "hls")
@@ -108,6 +110,8 @@ DEFAULTS = {
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
     "qualities": [1080, 720, 480, 360],  # bo'linadigan bo'lsa, asl sifatdan pastdagi sifatlar
     "preset": "veryfast",
+    "lang": "",                          # panel tili; bo'sh = hali tanlanmagan, brauzerniki
+    "player_lang": "auto",               # auto = tomoshabinning brauzeri tilida
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha
     "hevc": False,                       # HEVC (H.265) fayllar H.264 nusxadan tashqari asl holicha ham uzatilsinmi
     "link_hours": 6,
@@ -140,7 +144,11 @@ def init():
         os.makedirs(d, exist_ok=True)
     con = db()
     con.execute("PRAGMA journal_mode=WAL")
+    old = con.execute("SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone()
     con.executescript(SCHEMA)
+    # 1.22 gacha faqat o'zbekcha edi: yangilangan (yoki eski zaxiradan tiklangan) panel va player o'z tilida qoladi
+    for key, value in (("lang", "uz"), ("player_lang", "uz")) if old else (("lang", ""), ("player_lang", "auto")):
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, json.dumps(value)))
     for table, column, kind in COLUMNS:
         if column not in {r["name"] for r in con.execute("PRAGMA table_info(%s)" % table)}:
             try:
@@ -206,7 +214,7 @@ def source_path(vid):
 def title_from(filename):
     t = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", os.path.basename(filename.replace("\\", "/")))
     t = re.sub(r"[._]+", " ", t).strip()
-    return t[:200] or "Nomsiz video"
+    return t[:200] or "Untitled video"
 
 
 def guess_episode(name):
@@ -257,7 +265,7 @@ def place(con, sid, vid, name, again=False):
         if there and there["auto"]:
             con.execute("UPDATE episodes SET episode=? WHERE series_id=? AND video_id=?", (end, sid, there["video_id"]))
         elif there:
-            note = "%d-fasl %d-qism allaqachon bor. “%s” %d-qism qilib qo‘shildi, raqamini serial oynasida o‘zgartirsa bo‘ladi." % (season, ep, title_from(name), end)
+            note = "Season %d episode %d already exists. “%s” was added as episode %d; you can change the number in the series window." % (season, ep, title_from(name), end)
         con.execute("INSERT INTO episodes(series_id,video_id,season,episode,auto) VALUES(?,?,?,?,?) "
                     "ON CONFLICT(series_id,video_id) DO UPDATE SET season=excluded.season, episode=excluded.episode, auto=excluded.auto",
                     (sid, vid, season, end if auto else ep, int(auto)))
@@ -335,8 +343,10 @@ def write_master(folder, levels, audio, hevc=""):
 
 def join_subs(found, old):
     """Fayldan olingan subtitrlar va qo'lda yuklanganlari. Paneldagi nom, ko'rinish va yoqilish saqlanadi."""
-    was = {(s["n"], s.get("was")): s for s in old if not s.get("own")}
-    out = [dict(s, **{k: v for k, v in was.get((s["n"], s.get("was")), {}).items() if k in ("name", "hidden", "default")}) for s in found]
+    def key(s):
+        return s["n"], i18n.tr(s.get("was"), "en")          # nom panel tiliga qarab yozilgan bo'lishi mumkin
+    was = {key(s): s for s in old if not s.get("own")}
+    out = [dict(s, **{k: v for k, v in was.get(key(s), {}).items() if k in ("name", "hidden", "default")}) for s in found]
     return out + [s for s in old if s.get("own")]
 
 
@@ -458,7 +468,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
     def get(path, target=None, want=None):
         for attempt in range(5):
             if stop is not None and stop.is_set():
-                raise Broken("to'xtatildi")
+                raise Broken("stopped")
             conn, got = getattr(local, "conn", None), 0
             try:
                 if conn is None:
@@ -481,7 +491,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
                         count(len(part))
                         pace(len(part))
                 if os.path.getsize(target + ".part") != want:
-                    raise Broken("%s: hajmi mos emas" % path)
+                    raise Broken("%s: the size does not match" % path)
                 os.replace(target + ".part", target)
                 return None
             except Halted:
@@ -515,7 +525,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
 
     files = json.loads(get("files.json"))
     if not files or not all(FILE_RE.fullmatch(n) and isinstance(s, int) for n, s in files.items()):
-        raise Broken("Fayllar ro'yxati noto'g'ri")
+        raise Broken("The list of files is wrong")
     total = sum(files.values()) or 1
     for sub in {n.split("/")[0] for n in files if "/" in n}:
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
