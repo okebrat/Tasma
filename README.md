@@ -134,3 +134,5 @@ The player uses [hls.js](https://github.com/video-dev/hls.js), which is download
 ## License
 
 Tasma is free to use, change and distribute under the [MIT license](LICENSE).
+
+Author: [okebrat](https://github.com/okebrat)

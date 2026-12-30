@@ -133,3 +133,5 @@ Player [hls.js](https://github.com/video-dev/hls.js) kutubxonasidan foydalanadi,
 ## Litsenziya
 
 Tasma'dan bepul foydalanish, uni o'zgartirish va tarqatish mumkin: [MIT litsenziyasi](LICENSE).
+
+Muallif: [okebrat](https://github.com/okebrat)

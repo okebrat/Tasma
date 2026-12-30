@@ -134,3 +134,5 @@ sudo tasma restore NODE_IP
 ## Лицензия
 
 Tasma можно бесплатно использовать, изменять и распространять по [лицензии MIT](LICENSE).
+
+Автор: [okebrat](https://github.com/okebrat)
