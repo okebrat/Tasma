@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md)
 
+## 1.22.3
+
+- Telefonda ham panel tepasida belgi va nom ko'rinadi
+
 ## 1.22.2
 
 - Inglizchada grafik va tezlik raqamlaridagi ortiqcha nuqta ("6. Gbit/s") tuzatildi. Tayyorlash bosqichlari hamma tilda qisqa yoziladi

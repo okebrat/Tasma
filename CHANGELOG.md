@@ -2,6 +2,10 @@
 
 [O‘zbekcha](CHANGELOG.uz.md)
 
+## 1.22.3
+
+- On a phone the icon and the name are shown at the top of the panel too
+
 ## 1.22.2
 
 - Fixed in English: an extra dot in the numbers of charts and speeds ("6. Gbit/s"). Processing stages are short in every language
