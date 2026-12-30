@@ -26,6 +26,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
 - **Player ko'rinishi:** besh xil ko'rinish, o'z ranglaringiz va burchaklar, hammasi saqlashdan oldin ko'rinadi.
 - **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
+- **Google va Yandex:** saytingiz sahifasi natijalarda videoning rasmi va davomiyligi bilan chiqishi mumkin. Videolar xaritasi va sahifa uchun belgilar tayyor beriladi.
 - **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
 - **Reklama:** Yandex (РСЯ) video reklamasi va VAST havolasi paneldan ulanadi. Film boshida ketma-ket ("Reklama 1/3"), davomida bittadan chiqadi.
 - **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.

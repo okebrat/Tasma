@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.0
+
+- Videolaringizni qidiruv tizimlari ko'rsata oladi: yangi “Videolar qidiruv tizimlarida chiqsin” sozlamasi yoqilsa, Google va Yandex saytingiz sahifasini videoning rasmi va davomiyligi bilan chiqarishi mumkin. O'zingiz yoqmaguningizcha o'chiq turadi
+- Google uchun videolar ro'yxati tomoshabinlar video ochgan sahifalardan o'zi tuziladi. Saytning robots.txt fayliga qo'shiladigan bitta qator sozlamalarda ko'rsatiladi
+- Video va serialning saytga qo'yish kodida endi qidiruv tizimlari uchun ma'lumot ham bor, har biriga alohida tavsif yozish mumkin. Ba'zi davlatlar yopiq bo'lsa, bu ham qidiruvga aytiladi
+- Player haqiqiy qidiruv robotlariga davlat yopiq bo'lsa ham ochiladi: manzili DNS orqali tekshiriladi, nomining o'zi yetarli emas. Tomoshabinlar uchun hech narsa o'zgarmaydi, robotlarga reklama chiqmaydi
+- Alohida “Video Yandex natijalarining o‘zida ham ochilsin” sozlamasi: u yerda keyingi qism o'zi boshlanmaydi, reklama film boshida ko'pi bilan bitta va o'rtasida bitta chiqadi
+
 ## 1.22.6
 
 - Yangilashdan oldin chiqadigan o'zgarishlar ro'yxati panel tilida ko'rsatiladi, ilgari u faqat inglizcha va o'zbekcha edi

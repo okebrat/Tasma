@@ -26,6 +26,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
+- **Search engines:** Google and Yandex can show the page of your site with the picture and length of the video. The video sitemap and the markup for the page are ready-made.
 - **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.
 - **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
 - **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.

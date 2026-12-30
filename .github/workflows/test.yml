@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
       - name: Yuklash, serial, statistika va tayyorlash
-        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py
+        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py
   ornatish:
     name: Ubuntu ${{ matrix.os }}
     runs-on: ubuntu-24.04

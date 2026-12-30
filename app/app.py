@@ -25,6 +25,7 @@ import common as c
 import fetch as links
 import geo
 import i18n
+import seo
 import subs
 from langs import NAMES
 
@@ -148,6 +149,13 @@ def viewer_ip():
     return request.headers.get("X-Real-IP") or request.remote_addr or "?"
 
 
+def robot():
+    """Qidiruv yoqilgan bo'lsa: so'rov Google, Yandex yoki Bing'ning haqiqiy robotidanmi?"""
+    if "robot" not in g:
+        g.robot = c.get_settings(g.db)["search"]["on"] and seo.robot(viewer_ip(), request.headers.get("User-Agent"))
+    return g.robot
+
+
 @app.route("/login", methods=["POST"])
 def login():
     ip = viewer_ip()
@@ -215,7 +223,7 @@ def video_json(r, hours=6):
     d["codec"], d["keep"], h = r["codec"], r["keep"], json.loads(r["hevc"] or "{}")
     d["hevc"] = {"error": say(h["error"])} if "error" in h else dict({k: h[k] for k in ("q", "range", "avg")}, size=int(h["avg"] * (r["duration"] or 0) / 8)) if h else None
     d["sizes"] = {l["q"]: int(l.get("avg", 0) * (r["duration"] or 0) / 8) for l in json.loads(r["levels"])}
-    d["cover"], d["playable"], d["partial"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1
+    d["cover"], d["playable"], d["partial"], d["about"] = bool(r["cover"]), r["version"] > 0, r["partial"] == 1, r["about"]
     return d
 
 
@@ -235,7 +243,7 @@ def state():
         eps.setdefault(e["series_id"], []).append(
             {k: e[k] for k in ("video_id", "season", "episode", "title")})
     for s in g.db.execute("SELECT * FROM series ORDER BY created DESC"):
-        series.append({"id": s["id"], "title": s["title"], "created": s["created"], "poster": c.series_poster(s, hours), "episodes": eps.get(s["id"], [])})
+        series.append({"id": s["id"], "title": s["title"], "about": s["about"], "created": s["created"], "poster": c.series_poster(s, hours), "episodes": eps.get(s["id"], [])})
     domains = [r["domain"] for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")]
     st = c.get_settings(g.db)
     st.pop("password")
@@ -286,6 +294,7 @@ def forget_stats(key):
 
 def remove_video(vid):
     g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
+    g.db.execute("DELETE FROM pages WHERE kind='v' AND ident=?", (vid,))
     forget_stats(vid)
     shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
     shutil.rmtree(os.path.join(c.HLS, vid + ".part"), ignore_errors=True)
@@ -465,6 +474,8 @@ def video_edit(vid):
         simple["title"] = str(d["title"]).strip()[:200]
         if not simple["title"]:
             return bad("The title must not be empty.")
+    if "about" in d:
+        simple["about"] = " ".join(str(d["about"] or "").split())[:2000]
     if "geo" in d:
         try:
             simple["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""   # bo'sh: umumiy sozlamadagidek
@@ -918,6 +929,7 @@ def series_edit(sid):
     series_row(sid)
     if request.method == "DELETE":  # videolarning o'zi qoladi
         g.db.execute("DELETE FROM series WHERE id=?", (sid,))
+        g.db.execute("DELETE FROM pages WHERE kind='s' AND ident=?", (sid,))
         forget_stats("s:" + sid)
         shutil.rmtree(os.path.join(c.HLS, sid), ignore_errors=True)
         return jsonify(ok=True)
@@ -926,6 +938,8 @@ def series_edit(sid):
         title = str(d["title"]).strip()[:200]
         if not title:
             return bad("Enter the series title.")
+    if "about" in d:
+        g.db.execute("UPDATE series SET about=? WHERE id=?", (" ".join(str(d["about"] or "").split())[:2000], sid))
     if "episodes" in d:
         rows, seen = [], set()
         try:
@@ -1464,8 +1478,16 @@ def check_ads(new, old):
     return out
 
 
+def guest():
+    """Player Yandex qidiruvining natijalarida ochilganmi? Faqat sozlamada ruxsat berilgan bo'lsa."""
+    st = c.get_settings(g.db)["search"]
+    return st["on"] and st["yandex"] and seo.yandex(host_of(request.headers.get("Referer") or ""))
+
+
 def player_ads():
     """Playerga beriladigan reklama: faqat yoqilganlari. Panelda chiqmaydi, u yerda "Tekshirib ko'rish" bilan sinaladi."""
+    if robot():                                   # robotga ko'rsatilgan reklama tarmoqda yolg'on ko'rish bo'lib hisoblanardi
+        return {}
     test = request.args.get("reklama") if is_admin() else None
     if is_admin() and test not in ("yandex", "vast", "hammasi"):
         return {}
@@ -1475,7 +1497,7 @@ def player_ads():
             out[kind] = {k: x for k, x in ads[kind].items() if k != "on"}
     if test == "vast" and out:
         out["vast"]["pre"] = 1                # bittasi tekshiriladi, ketma-ketlik "hammasi" bilan ko'riladi
-    return {"roll": dict(out, gap=ads["gap"]), "test": bool(test)} if out else {}
+    return {"roll": dict(out, gap=ads["gap"], few=bool(guest())), "test": bool(test)} if out else {}
 
 
 def player_extra():
@@ -1483,6 +1505,8 @@ def player_extra():
     st = c.get_settings(g.db)
     out, mark = player_ads(), st["mark"]
     out["look"], out["lang"], out["t"] = st["look"], tongue(), i18n.player_book(tongue())
+    if guest():                                   # Yandex talabi: keyingi videoga o'zi o'tmaydi, holatini sahifaga xabar qiladi
+        out["guest"], out["look"] = True, dict(st["look"], next=False)
     if mark["on"]:
         first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # panelda yoki manzil kelmasa
         out["mark"] = mark["text"] or c.allowed_site(g.db, host_of(request.headers.get("Referer") or "")) or (first["domain"] if first else own_host())
@@ -1584,6 +1608,9 @@ def settings_save():
             c.set_setting(g.db, "geo", geo.check(d["geo"], bool(geo.base())))
         except ValueError as e:
             return bad(str(e))
+    if "search" in d:
+        s, old = d["search"] if isinstance(d["search"], dict) else {}, c.get_settings(g.db)["search"]
+        c.set_setting(g.db, "search", {k: bool(s.get(k, old[k])) for k in old})
     if "mark" in d:
         m = d["mark"] if isinstance(d["mark"], dict) else {}
         c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": " ".join(str(m.get("text") or "").split())[:40]})
@@ -1631,7 +1658,7 @@ def viewer_allowed():
     Referer bu yerda tekshiriladi; brauzerning o'zi esa frame-ancestors
     sarlavhasi bo'yicha begona saytda ochishni bloklaydi.
     """
-    if is_admin():
+    if is_admin() or robot():
         return True
     dest = request.headers.get("Sec-Fetch-Dest", "")
     if dest == "document":
@@ -1639,7 +1666,7 @@ def viewer_allowed():
     ref = request.headers.get("Referer")
     if ref:
         host = host_of(ref)
-        return host == own_host() or c.host_allowed(g.db, host)
+        return host == own_host() or c.host_allowed(g.db, host) or guest()
     return dest == "iframe"
 
 
@@ -1649,11 +1676,15 @@ def frame_policy():
         d = r["domain"]
         names = [d] if re.fullmatch(r"[\d.]+|localhost", d) else [d, "*." + d]
         src += ["%s://%s:*" % (s, n) for n in names for s in ("https", "http")]
+    st = c.get_settings(g.db)["search"]
+    if st["on"] and st["yandex"]:
+        src += ["https://" + p + d for d in seo.YANDEX for p in ("", "*.")]
     return "frame-ancestors " + " ".join(src)
 
 
 def viewer_page(tpl, code=200, **kw):
-    resp = make_response(render_template(tpl, **kw), code)
+    # indexifembedded: playerning o'zi alohida natija bo'lib chiqmaydi, lekin saytning sahifasidagi video sifatida ko'rinadi
+    resp = make_response(render_template(tpl, found=c.get_settings(g.db)["search"]["on"], **kw), code)
     if tpl == "player.html":  # xabar sahifasida video yo'q, u hamma joyda ko'rinadi
         resp.headers["Content-Security-Policy"] = frame_policy()
     resp.headers["Cache-Control"] = "no-store"
@@ -1668,7 +1699,7 @@ def denied():
 
 def away(row):
     """Video tomoshabin turgan davlatda yopiqmi? Panel egasi hamma videoni ko'raveradi."""
-    if is_admin():
+    if is_admin() or robot():
         return False
     return geo.closed(json.loads(row["geo"]) if row["geo"] else c.get_settings(g.db)["geo"], viewer_ip())
 
@@ -1679,6 +1710,15 @@ def not_here():
                        more=[t for t in ("This content is not available in your region", "Контент недоступен в вашем регионе") if t != say("This content is not available in your region")])
 
 
+def note_page(kind, ident):
+    """Qidiruv yoqilgan bo'lsa, video turgan sahifa manzili eslab qolinadi: sayt xaritasi shundan tuziladi."""
+    ref = request.headers.get("Referer")
+    if ref and not is_admin() and c.get_settings(g.db)["search"]["on"]:
+        site = c.allowed_site(g.db, host_of(ref))
+        if site:
+            seo.note(g.db, kind, ident, ref, site)
+
+
 @app.route("/v/<vid>")
 def watch_video(vid):
     if not viewer_allowed():
@@ -1686,6 +1726,7 @@ def watch_video(vid):
     r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
     if not r:
         return viewer_page("message.html", 404, title="Video not found", text="It may have been deleted.")
+    note_page("v", vid)
     if away(r):
         return not_here()
     if not r["version"]:
@@ -1702,6 +1743,7 @@ def watch_series(sid):
     s = g.db.execute("SELECT * FROM series WHERE id=?", (sid,)).fetchone()
     if not s:
         return viewer_page("message.html", 404, title="Series not found", text="It may have been deleted.")
+    note_page("s", sid)
     rows = g.db.execute("SELECT e.*, v.id, v.version, v.cover, v.duration, v.geo FROM episodes e JOIN videos v ON v.id=e.video_id "
                         "WHERE e.series_id=? AND v.version>0 ORDER BY e.season, e.episode", (sid,)).fetchall()
     if rows and all(away(e) for e in rows):       # bir qismi yopiq bo'lsa, player o'sha qismda aytadi
@@ -1797,6 +1839,41 @@ def direct_m3u8(vid):
     return resp
 
 
+# ---- qidiruv tizimlari ---------------------------------------------------------
+
+def public_base():
+    s = server_info()
+    return "https://" + s["video"] if s["video_https"] and s["video"] else main_url() or request.scheme + "://" + request.host
+
+
+@app.route("/sitemap/<site>.xml")
+def video_sitemap(site):
+    """Shu saytdagi videolar ro'yxati. Manzili saytning robots.txt faylida ko'rsatiladi."""
+    st = c.get_settings(g.db)["search"]
+    if not st["on"] or not g.db.execute("SELECT 1 FROM domains WHERE domain=?", (site,)).fetchone():
+        abort(404)
+    resp = make_response("".join(seo.sitemap(g.db, site, public_base(), st["family"])))
+    resp.headers["Content-Type"] = "application/xml; charset=utf-8"
+    resp.headers["Cache-Control"] = "public, max-age=600"
+    return resp
+
+
+@app.route("/api/search")
+@admin_api
+def search_state():
+    n, base = seo.counts(g.db), public_base()
+    return jsonify(https=base.startswith("https://"), sites=[{"site": r["domain"], "pages": n.get(r["domain"], 0), "map": "%s/sitemap/%s.xml" % (base, r["domain"])}
+                                                             for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")])
+
+
+@app.route("/api/search/<kind>/<ident>")
+@admin_api
+def search_markup(kind, ident):
+    d = seo.about(g.db, kind, ident, public_base()) if kind in ("v", "s") else None
+    page = seo.page_of(g.db, kind, ident)
+    return jsonify(page=page, html=seo.markup(d, page, c.get_settings(g.db)["search"]["family"]) if d else "")
+
+
 @app.route("/s/<sid>.jpg")
 def direct_series_poster(sid):
     """Serialning umumiy rasmi, yuklanmagan bo'lsa, birinchi qismniki."""
@@ -1819,6 +1896,10 @@ def poster_of(vid):
 
 def send_poster(path):
     """Imzolangan rasmga yo'naltiradi. Begona sayt uni o'zida ko'rsata olmaydi."""
+    found = path and re.search(r"/([a-z0-9]+)\.\d+/((?:cover|poster)\.jpg)", path)
+    file = found and os.path.join(c.HLS, found[1], found[2])
+    if file and c.get_settings(g.db)["search"]["on"] and os.path.isfile(file):
+        return send_file(file, mimetype="image/jpeg", max_age=3600)      # qidiruvga hammaga ochiq, manzili ham o'zi ham o'zgarmaydigan rasm kerak
     origin = request.headers.get("Origin") or request.headers.get("Referer")
     if origin and not is_admin():
         host = host_of(origin)

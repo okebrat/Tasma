@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS stats_past(vid TEXT PRIMARY KEY, bytes INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS stats_video(
   vid TEXT NOT NULL, t INTEGER NOT NULL, bytes INTEGER NOT NULL,
   viewers INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(vid, t)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS pages(
+  kind TEXT NOT NULL, ident TEXT NOT NULL, url TEXT NOT NULL, site TEXT NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0, seen REAL NOT NULL DEFAULT 0, PRIMARY KEY(kind, ident, url));
 CREATE TABLE IF NOT EXISTS nodes(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'new',
   capacity INTEGER NOT NULL DEFAULT 1000, link_secret TEXT NOT NULL DEFAULT '', key_hash TEXT NOT NULL DEFAULT '',
@@ -94,6 +97,8 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("videos", "whole", "INTEGER NOT NULL DEFAULT 0"),      # 1 = hoshiya kesilmasin, kadr butun ko'rsatilsin
            ("videos", "hold", "INTEGER NOT NULL DEFAULT 0"),       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
            ("episodes", "auto", "INTEGER NOT NULL DEFAULT 0"),     # 1 = raqamini dastur o'zi bergan (fayl nomida yo'q yoki band edi)
+           ("videos", "about", "TEXT NOT NULL DEFAULT ''"),        # qidiruv tizimlari uchun tavsif, bo'sh = nomi
+           ("series", "about", "TEXT NOT NULL DEFAULT ''"),
            ("nodes", "cap", "INTEGER NOT NULL DEFAULT 0")]         # admin qo'ygan cheklov (Mbit/s), 0 = o'lchangan tezlikkacha. capacity: 1.19.7 gacha qo'lda yozilgan taxmin
 
 # Player ko'rinishlari va ularning o'z ranglari: faol rang, tugmalar, yozuv, fon, fonning zichligi (%), burchak (px)
@@ -126,6 +131,8 @@ DEFAULTS = {
     "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
             "vast": {"on": False, "url": "", "pre": 1, "mid": 0}, "gap": 300},
     "geo": {"mode": "off", "list": []},  # hudud cheklovi: off | only (faqat shu davlatlarda) | except (shulardan tashqari)
+    # Qidiruv tizimlari (seo.py). family: 18+ video yo'q; yandex: Yandex natijalarining o'zida ham ijro etilsin
+    "search": {"on": False, "family": True, "yandex": False},
     "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv; matn bo'sh = player qo'yilgan sayt nomi
     "password": "",
 }

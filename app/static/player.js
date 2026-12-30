@@ -67,8 +67,8 @@
     if (!b) return false;
     wantPlay = false; closeMenu(); $("list").hidden = true; box.classList.remove("fresh");
     if (video.webkitDisplayingFullscreen && video.webkitExitFullscreen) video.webkitExitFullscreen();   // iPhone'ning to'liq ekranida reklama ko'rinmaydi
-    video.pause();
-    ads.run(b, function () { if (tv.on()) return tv.again(); wantPlay = true; if (hls && !started) { started = true; hls.startLoad(resumeAt || -1); } var p = video.play(); if (p && p.catch) p.catch(function () {}); wake(); });
+    video.pause(); tellPage("adShown", { count: 1, ads: [] });
+    ads.run(b, function () { tellPage("adEnd"); if (tv.on()) return tv.again(); wantPlay = true; if (hls && !started) { started = true; hls.startLoad(resumeAt || -1); } var p = video.play(); if (p && p.catch) p.catch(function () {}); wake(); });
     return true;
   }
 
@@ -713,6 +713,7 @@
     savePos();
     video.pause(); box.classList.remove("fresh");
     season = CFG.items[i].season;
+    tellPage("videoChanged", { id: CFG.items[i].id, title: epName(CFG.items[i]) });
     open(i, savedPos(i), true);
   }
   $("eps").hidden = $("epsbig").hidden = !CFG.series || CFG.items.length < 2;
@@ -957,7 +958,36 @@
     if (k !== "Escape") e.preventDefault();
   });
 
-  function note(text) { $("spin").hidden = true; $("note").querySelector("p").textContent = text; $("other").hidden = $("eps").hidden; $("note").hidden = false; }
+  function note(text) { tellPage("error", { code: 100, message: text }); $("spin").hidden = true; $("note").querySelector("p").textContent = text; $("other").hidden = $("eps").hidden; $("note").hidden = false; }
+  // ---- Yandex qidiruvi ichida: natijalar sahifasi player holatini shu xabarlardan biladi va o'z tugmalaridan boshqaradi ----
+  function tellPage(event, more) {
+    if (!CFG.guest) return;
+    var m = { event: event, time: video.currentTime || 0 }, k;
+    for (k in more) m[k] = more[k];
+    try { parent.postMessage(m, "*"); } catch (e) { /* sahifa yopilyapti */ }
+  }
+  if (CFG.guest) (function () {
+    var begun = -1, shown = -1;
+    function state() { return { duration: video.duration || CFG.items[cur].duration || 0, muted: video.muted ? 1 : 0, quality: "auto" }; }
+    video.addEventListener("playing", function () {
+      tellPage(begun === cur ? "resumed" : "started", state()); begun = cur;
+      if (shown !== cur) { shown = cur; tellPage("contentImpression"); }
+    });
+    video.addEventListener("pause", function () { if (!video.ended && !turning) tellPage("paused"); });
+    video.addEventListener("ended", function () { tellPage("ended"); });
+    video.addEventListener("seeked", function () { tellPage("rewound"); });
+    video.addEventListener("timeupdate", function () { tellPage("timeupdate", { duration: video.duration || 0 }); });
+    video.addEventListener("volumechange", function () { tellPage("volumechange", { volume: video.volume, muted: video.muted ? 1 : 0 }); });
+    addEventListener("message", function (e) {
+      var d = e.data || {}, play = d.method === "play";
+      if (e.source !== parent || !/^https:\/\/([\w-]+\.)*(ya\.ru|yastatic\.net|yandex\.(ru|com|by|kz|uz))$/.test(e.origin)) return;
+      if (play || d.method === "pause") { if (!(ads && ads.on()) && play === video.paused) toggle(); }
+      else if (d.method === "seek" && isFinite(d.time)) skip(d.time - video.currentTime);
+      else if (d.method === "setVolume" && d.volume >= 0 && d.volume <= 1) video.volume = d.volume;
+      else if (d.method === "mute" || d.method === "unmute") video.muted = d.method === "mute";
+    });
+    tellPage("inited");
+  })();
   function hideNote() { $("note").hidden = true; }
   $("note").querySelector("button").onclick = function () { mediaFix = refreshes = 0; box.classList.remove("fresh"); refresh(true); };
 

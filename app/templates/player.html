@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="{{ lang }}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><title>{{ title }}</title>
+<meta name="robots" content="noindex{{ ", indexifembedded" if found }}"><title>{{ title }}</title>
 <link rel="stylesheet" href="{{ asset('player.css') }}"></head>
 <body>
 <div id="player" class="paused">

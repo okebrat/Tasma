@@ -29,6 +29,11 @@ window.TasmaRoll = function (o) {
       for (i = 1; i < n; i++) add(i * duration / n, "vast", 1);
     }
     breaks.sort(function (a, b) { return a.at - b.at; });
+    // Yandex qidiruvi ichida: boshida bitta va o'rtasiga eng yaqin bitta tanaffus qoladi
+    if (cfg.few) {
+      var mid = breaks.filter(function (b) { return b.at; }).sort(function (a, b) { return Math.abs(a.at - duration / 2) - Math.abs(b.at - duration / 2); })[0];
+      breaks = breaks.filter(function (b) { return !b.at || duration > 1200 && b === mid; });
+    }
   }
   // t soniyagacha kelgan tanaffuslardan faqat oxirgisi olinadi: oldinga surilganda reklamalar ustma-ust chiqmaydi
   // first: video endi boshlanyapti, yarmidan davom etsa ham boshidagi (pre-roll) reklama olinadi
@@ -50,7 +55,7 @@ window.TasmaRoll = function (o) {
     v.pause(); v.removeAttribute("src"); v.load();
   }
   function run(b, done) {
-    var start = !b.at, y = cfg.yandex && b.yandex !== undefined, n = !cfg.vast ? 0 : start ? b.vast || 0 : +(mids < cfg.vast.mid);
+    var start = !b.at, y = cfg.yandex && b.yandex !== undefined, n = !cfg.vast ? 0 : start ? cfg.few ? Math.min(1, b.vast || 0) : b.vast || 0 : +(mids < cfg.vast.mid), one = !start || cfg.few;
     on = true; forced = false; v.volume = o.video.volume; v.muted = o.video.muted; layer.hidden = false; layer.classList.add("wait"); box.classList.add("rolling");
     steps = []; num = cur = 0; trail = []; limit = 99;
     if (y) { steps.push({ go: function (cb) { yandex(b.yandex, cb); } }); if (start) limit = o.duration() > 600 ? 4 : 2; }   // Yandex qoidasi: 10 daqiqadan uzun videoda 4 tagacha, qisqasida 2 tagacha
@@ -65,7 +70,7 @@ window.TasmaRoll = function (o) {
       step.go(function (ok) {
         now = null;
         if (ok) shownAt = Date.now();
-        if (ok && !start) { if (step.vast) mids++; steps = []; }
+        if (ok && one) { if (step.vast && !start) mids++; steps = []; }
         next();
       }, step);
     }
@@ -92,7 +97,7 @@ window.TasmaRoll = function (o) {
     while (steps.length && cur + steps.length > limit) steps.pop();
     counter.textContent = tr("Ad{0}", which());
   }
-  function which() { var all = cur + steps.length; return all > 1 ? " " + cur + "/" + all : ""; }
+  function which() { var all = cfg.few ? 1 : cur + steps.length; return all > 1 ? " " + cur + "/" + all : ""; }
   function begin() { cur = ++num; count(); counter.hidden = true; }
   // Ovoz bilan boshlashga brauzer ruxsat bermasa, ovozsiz boshlanadi va tugmada "Ovozni yoqish" deb yoziladi
   function start() {

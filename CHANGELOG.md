@@ -2,6 +2,14 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.0
+
+- Search engines can show your videos: with the new setting “Show videos in search engines”, Google and Yandex can show the page of your site with the picture and length of the video. It is off until you turn it on
+- The list of videos for Google is made by itself from the pages where viewers open them. Settings show one line to add to the robots.txt file of the site
+- The embed code of a video or series now also describes it to search engines, and a separate description can be written for each. If some countries are closed, search engines are told about it
+- The player opens for real search robots even where a country is closed: their address is checked through DNS, the name alone is not enough. Nothing changes for viewers, and ads are not shown to robots
+- A separate setting “Play videos right in Yandex results”: there the next episode does not start by itself, and at most one ad is shown before the film and one in the middle
+
 ## 1.22.6
 
 - The list of changes shown before an update is in the language of the panel; it used to be only in English and Uzbek

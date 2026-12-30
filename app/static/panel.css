@@ -92,6 +92,7 @@ summary{cursor:pointer;color:var(--video);font-weight:600;padding:8px 0}
 .rollcard h3{font-size:1rem;margin:0;flex:1}.rollcard .on,.good{color:var(--audio);font-weight:600}
 .rollf{display:grid;gap:3px;font-weight:600;font-size:.94rem}.rollf small{font-weight:400;font-size:.84rem}.rollf input,.rollf textarea{font-weight:400;margin-top:2px}
 #vhevc{margin:18px 0}#vhevc p{margin-top:6px}
+#f-about{font:inherit}.steps{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:4px}.steps p{margin:0}#maps{display:grid;gap:14px}.map{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center}.map b,.map span,.map+p{grid-column:1/-1}
 .checks{display:flex;flex-wrap:wrap;gap:8px 18px}.checks label,.check{display:flex;gap:8px;align-items:center}
 
 dialog{border:0;padding:0;color:inherit;background:var(--sheet);width:min(680px,100%);max-width:none;max-height:none;margin:0 0 0 auto;height:100dvh;overflow:auto}

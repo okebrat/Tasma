@@ -646,6 +646,28 @@
   function frame(path) {
     return '<iframe src="' + publicUrl(path) + '" style="width:100%;aspect-ratio:16/9;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
   }
+  // Qidiruv yoqilgan bo'lsa, kod video haqidagi belgi bilan beriladi (seo.py). Nomi, tavsifi yoki rasmi o'zgarsa, kod ham yangilanadi
+  var embedAgain = null;
+  function embedBox(kind, id, hint) {
+    var plain = frame("/" + kind + "/" + id), place = el("div", { id: "embed" }, codeBox(tr("Embed code"), plain, hint)), last = "";
+    embedAgain = !S.settings.search.on ? null : function () {
+      var x = byId(kind === "v" ? S.videos : S.series, id), key = x && JSON.stringify([x.title, x.about, x.geo, S.settings.geo, S.settings.search, (x.poster || "").split("?")[1], (x.episodes || []).length]);
+      if (!x || key === last || !place.isConnected) return;
+      last = key;
+      api("GET", "/api/search/" + kind + "/" + id).then(function (d) {
+        if (d.html && place.isConnected) place.replaceChildren(codeBox(tr("Embed code"), '<div itemscope itemtype="https://schema.org/VideoObject">\n' + d.html + "\n" + plain + "\n</div>",
+          (hint ? hint + " " : "") + tr("The code also describes the video to search engines. If you change the title, description, picture or countries, copy it again.")));
+      }).catch(quiet);
+    };
+    if (embedAgain) setTimeout(embedAgain);
+    return place;
+  }
+  function aboutBlock(val, save) {
+    if (!S.settings.search.on) return null;
+    var i = el("textarea", { value: val, maxLength: 2000, rows: 4, id: "f-about", "aria-label": tr("Description for search engines") });
+    return el("section", {}, el("h2", {}, tr("Description for search engines")), el("p", { className: "small mute" }, tr("Shown under the title in results. If it is empty, the title is used.")),
+      el("form", { on: { submit: function (e) { e.preventDefault(); act(save(i.value), tr("Saved")).catch(quiet); } } }, i, el("div", { className: "btns" }, el("button", {}, tr("Save")))));
+  }
   function titleForm(val, save) {
     var i = el("input", { value: val, maxLength: 200, "aria-label": tr("Title") });
     return el("form", { className: "inline", on: { submit: function (e) { e.preventDefault(); act(save(i.value), tr("Saved")).catch(quiet); } } }, i, el("button", {}, tr("Save")));
@@ -667,8 +689,9 @@
         sheet.open && trail.length && trail[0].id !== "s:" + home.id && trail[0].id !== "e:" + home.id ? btn(tr("Series “{0}”", home.title), function () { openSeries(home.id); }) : null) : null,
       el("section", { id: "vstate", hidden: !bits.length }, bits),
       play && el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
-      up ? null : codeBox(tr("Embed code"), frame("/v/" + id), (play ? "" : tr("You can add the code now: the video will open by itself when ready. ")) + (embedHint() || "")),
+      up ? null : embedBox("v", id, (play ? "" : tr("You can add the code now: the video will open by itself when ready. ")) + (embedHint() || "")),
       el("section", {}, el("h2", {}, tr("Title")), titleForm(v.title, function (t) { return api("PATCH", "/api/videos/" + id, { title: t }); })),
+      up ? null : aboutBlock(v.about, function (t) { return api("PATCH", "/api/videos/" + id, { about: t }); }),
       home || !S.series.length ? null : el("section", {}, el("h2", {}, tr("Add to a series")), el("div", { className: "inline" }, add, btn(tr("Add"), function () {
         act(api("POST", "/api/series/" + add.value + "/add", { videos: [id] }), tr("Added to the series")).then(function (r) { if (r.note) toast(r.note); openSeries(add.value); }).catch(quiet); }))),
       v.poster ? coverEditor(v) : null,
@@ -719,6 +742,7 @@
   sheet.addEventListener("close", function () { delete sheet.dataset.video; });
   // Ochiq turgan oynada tayyorlash holati yangilanib turadi; video ochilsa yoki tayyor bo'lsa, oyna qayta chiziladi
   function freshSheet() {
+    if (sheet.open && embedAgain) embedAgain();
     if (sheet.open && sheetSync) return sheetSync();
     var v = sheet.open && sheet.dataset.video && byId(S.videos, sheet.dataset.video), a = document.activeElement;
     if (!v) return;
@@ -1133,7 +1157,7 @@
       paintLive();
     }
     show(s.title, [
-      s.episodes.length ? codeBox(tr("Embed code"), frame("/s/" + id), embedHint(tr("All episodes are at this one link. Finished episodes are added by themselves."))) : null,
+      s.episodes.length ? embedBox("s", id, embedHint(tr("All episodes are at this one link. Finished episodes are added by themselves."))) : null,
       seriesCover(id),
       el("section", {}, el("h2", {}, tr("Episodes")),
         el("div", { className: "btns" }, btn(tr("Upload episodes"), function () { choose(id); }, "main"),
@@ -1143,6 +1167,7 @@
       had ? el("section", {}, el("h2", {}, tr("Statistics")), figures("s:" + id), charts("s:" + id)) : null,
       s.episodes.some(function (e) { return (byId(S.videos, e.video_id) || {}).playable; }) ? el("section", {}, el("h2", {}, tr("Preview")), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, tr("Title")), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),
+      aboutBlock(s.about, function (t) { return api("PATCH", "/api/series/" + id, { about: t }); }),
       s.poster ? codeBox(tr("Picture link"), publicUrl("/s/" + id + ".jpg"), tr("To show the picture on your site. The link stays the same even if you change the picture.")) : null,
       el("div", { className: "btns" }, btn(tr("Delete series"), function () {
         if (confirm(tr("Delete the series “{0}”? The videos themselves stay under “Videos”.", s.title)))
@@ -1702,6 +1727,29 @@
       : !S.domains.length ? tr("First add your site under “Domains”, otherwise the video will not open.") : text || "";
   }
 
+  // ---- qidiruv tizimlari -----------------------------------------------------------------
+  function searchBlock(st, save) {
+    var s = st.search, maps = el("div", { id: "maps" });
+    function box(key, text) {
+      return el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-search-" + key, checked: s[key], on: { change: function () { var d = {}; d[key] = this.checked; save({ search: d }); } } }), text);
+    }
+    if (s.on) api("GET", "/api/search").then(function (d) {
+      maps.replaceChildren.apply(maps, [!d.https ? el("p", { className: "err small" }, tr("First connect a domain with HTTPS under “Domains”: search engines need a permanent address."))
+        : !d.sites.length ? el("p", { className: "err small" }, tr("First add your site under “Domains”, otherwise the video will not open.")) : null].concat(!d.https ? [] : d.sites.map(function (x) {
+        var line = "Sitemap: " + x.map;
+        return el("div", { className: "map" }, el("b", {}, x.site), el("input", { readOnly: true, value: line, "aria-label": x.site, on: { focus: function () { this.select(); } } }), btn(tr("Copy"), function () { copy(line); }),
+          el("span", { className: "small mute" }, x.pages ? tr("Pages with videos found: {0}", x.pages) : tr("No pages found yet: they appear here as viewers open videos on the site.")));
+      })).filter(Boolean));
+    }).catch(quiet);
+    return el("div", { className: "field", id: "search" }, box("on", el("h2", {}, tr("Show videos in search engines"))),
+      el("p", { className: "small mute" }, tr("Google and Yandex can show the page of your site with the picture and length of the video. The player opens for their real robots even where a country is closed; nothing changes for viewers. Pictures of videos become open to everyone. There is no guarantee: search engines decide themselves what to show.")),
+      !s.on ? null : el("div", { className: "steps" },
+        el("p", {}, tr("Google: add this line to the robots.txt file of the site.")), maps,
+        el("p", {}, tr("Yandex: copy the embed code of the video again and put it on its page, now it also describes the video. This helps Google too.")),
+        box("family", tr("There are no 18+ videos")), box("yandex", tr("Play videos right in Yandex results")),
+        el("p", { className: "small mute" }, tr("Without this Yandex may not show the video. The viewer watches there and may not come to your site. In Yandex the next episode does not start by itself, and at most one ad is shown before the film and one in the middle."))));
+  }
+
   // ---- reklama ---------------------------------------------------------------------------
   var adEdit = null;                                          // saqlanmagan yozuvlar sahifa yangilanganda yo'qolmasin
   function adsBlock() {
@@ -1829,6 +1877,7 @@
       el("div", { className: "field", id: "geo" }, el("h2", {}, tr("Countries where it is shown")),
         el("p", { className: "small mute" }, tr("Applies to every video. To make an exception, open the video and set it there. The country is detected by IP address: a viewer using a VPN can get around the limit.")),
         geoEditor(st.geo, null, function (r) { act(api("PATCH", "/api/settings", { geo: r }), tr("Saved")).then(function () { geoEdit = null; draw(true); }).catch(quiet); })),
+      searchBlock(st, save),
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-mark", checked: st.mark.on, on: { change: function () {
         save({ mark: { on: this.checked, text: st.mark.text } }); } } }), el("h2", {}, tr("Site name in the player corner"))),
         el("p", { className: "small mute" }, tr("Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is hidden during ads and in iPhone full screen.")),

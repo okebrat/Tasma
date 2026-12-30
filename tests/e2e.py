@@ -370,8 +370,29 @@ def main():
             panel.evaluate("() => { location.hash = '#videolar'; }")
             panel.click(".item:has-text('Film 2024')")
             code = panel.input_value("#sheetbody textarea >> nth=0")
-            check("saytga qo‘yish kodi video domenida", 'src="%s/v/%s"' % (VIDEO, v["id"]) in code, code)
+            check("saytga qo‘yish kodi video domenida", 'src="%s/v/%s"' % (VIDEO, v["id"]) in code and "itemprop" not in code, code)
             panel.click("text=Yopish >> nth=0")
+            # ---- qidiruv tizimlari: yoqilmaguncha hech narsa o'zgarmaydi
+            chart, sent = VIDEO + "/sitemap/film.test.xml", "async d => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(d)})).status"
+            check("qidiruv o‘chiq: xarita yo‘q", c.request.get(chart).status == 404)
+            check("qidiruv yoqildi", panel.evaluate(sent, {"search": {"on": True}}) == 200)
+            panel.reload()
+            panel.click(".item:has-text('Film 2024')")
+            check("kodda video haqida belgi bor", wait(lambda: 'itemprop="embedUrl" href="%s/v/%s"' % (VIDEO, v["id"]) in panel.input_value("#embed textarea"), 10), panel.input_value("#embed textarea"))
+            code = panel.input_value("#embed textarea")
+            panel.click("text=Yopish >> nth=0")
+            with open(os.path.join(WORK, "kino.html"), "w") as f:
+                f.write("<!doctype html><meta charset=utf-8>" + code)
+            pg.goto("http://film.test:9000/kino.html?utm_source=x")
+            pg.frame_locator("iframe").locator("#big").wait_for(timeout=15000)
+            r = c.request.get(chart)
+            check("sayt xaritasida sahifa bor", r.status == 200 and "<loc>http://film.test:9000/kino.html</loc>" in r.text() and "%s/v/%s.jpg" % (VIDEO, v["id"]) in r.text(), (r.status, r.text()[:900]))
+            check("rasm robotga ochiq", c.request.get(VIDEO + "/v/" + v["id"] + ".jpg").status == 200)
+            fake = {"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}
+            check("soxta robotga player yopiq", c.request.get(VIDEO + "/v/" + v["id"], headers=fake).status == 403)
+            check("qidiruv o‘chirildi", panel.evaluate(sent, {"search": {"on": False}}) == 200 and c.request.get(chart).status == 404)
+            pg.goto("about:blank")
+            panel.reload()
         # ---- qo'lda yuklangan rasm
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=900x1350", "-frames:v", "1", os.path.join(WORK, "rasm.png")], check=True)
         panel.evaluate("() => { location.hash = '#videolar'; }")
