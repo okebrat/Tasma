@@ -445,6 +445,7 @@ def main():
             check("player xatosiz: " + skin, not lp.errs, lp.errs)
             lp.context.close()
         dress("asosiy")
+        preview21 = boss.request.get(BASE + "/korinish/serial").text()
         boss.close()
 
         # ---- serial: tomoshabin qismni o'zi tanlaydi
@@ -788,6 +789,9 @@ def main():
             check("yangilashdan keyin: videolar joyida, kirish saqlangan", len(panel.evaluate("async () => (await (await fetch('/api/state')).json()).videos") or []) == len(videos))
             check("yangilashdan keyin panel o‘zi yangilandi", wait(lambda: "bu eng yangisi" in panel.inner_text("body"), 20))
         admin.close()
+        from player21 import run as run_player21
+        for name, good, details in run_player21(browser, preview21, looks):
+            check("player21 " + name, good, details)
         browser.close()
 
     print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))

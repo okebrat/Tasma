@@ -130,4 +130,5 @@ del Base
 
 if __name__ == "__main__":
     from recovery12 import Backup, Restored, Routing, Restart
+    from state21 import Appearance, Interrupted
     unittest.main()
