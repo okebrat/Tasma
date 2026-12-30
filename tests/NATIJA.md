@@ -1,3 +1,78 @@
+# Tasma 1.21.4 · player, ko‘rinish va zaxira
+
+2026-12-30 · [main 16e296f](https://github.com/okebrat/Tasma/commit/16e296f211da8ee081e6d12b1f278d98100caa86) → [codex/tests 58e92e3](https://github.com/okebrat/Tasma/commit/58e92e3afd4c5dc310f518aa7a3d95e3d3b59aa6) → [testlar 0d80113](https://github.com/okebrat/Tasma/commit/0d80113a76bb039843267bb9ccd014a2c7507d65).
+
+Mahalliy Linux, Python 3.12, Chromium 138. Jami 142 ta holatdan 136 tasi o‘tdi. Avvalgi 94 ta test o‘tdi. Yangi 48 ta holatdan 42 tasi o‘tdi, 6 tasi quyidagi 4 muammoni ko‘rsatdi. Bir xil xatoni qayta tekshirish jami songa kirmaydi. Testlar kutilgan to‘g‘ri xulqni talab qiladi, xatolar yashirilmagan.
+
+## Takrorlash
+
+Linux, Python venv, FFmpeg (libvpx) va Chromium kerak. Reponing ildizida 0d80113 uchun quyidagilarni bajaring. Chrome boshqa joyda bo‘lsa CHROME ga o‘sha yo‘lni bering.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install Flask playwright
+.venv/bin/python tests/regressions.py
+.venv/bin/python tests/almashish.py
+CHROME="$(command -v chromium)" .venv/bin/python tests/player21.py
+```
+
+Faqat yangi Python holatlari uchun `.venv/bin/python tests/almashish.py Appearance Interrupted`. Brauzer holatlari [player21.py](player21.py) va [media21.js](media21.js) orqali ishlaydi. [state21.py](state21.py) bazani vaqtinchalik papkada yaratadi va faqat o‘zi ochgan yordamchi jarayonni to‘xtatadi.
+
+## Takrorlangan holatlar
+
+### A1. Manifest kechiksa kick muddatidan oldin ijro so‘raydi
+
+- `delayed-manifest`. 2-qismga o‘ting. Faqat MEDIA_ATTACHED ni bering, MANIFEST_PARSED ni kutishda soatni ikki marta 3 soniyaga surib kick ni chaqiring.
+- Kutilgani — ikkala hodisa kelguncha play va qayta startLoad chaqirilmaydi.
+- Kuzatilgani — play bir marta va startLoad(-1) bir marta chaqirildi. [start](../app/static/player.js#L353) ichidagi once ikkala hodisani kutadi, [kick](../app/static/player.js#L830) bu shartni tekshirmaydi. Alohida FRAG_LOADING boshlangan sinovda kutish ishladi.
+
+### A2. Eski so‘rovning 503 javobi yangi qism ustida ko‘rinadi
+
+- `late-503`. 1 → 2 → 3. Avval 3-qismga 200 qaytaring va ijroni boshlang. So‘ng 2-qismga 503 qaytaring.
+- Kutilgani — 3-qism ochiq, xato oynasi yopiq qoladi.
+- Kuzatilgani — manba /v3.m3u8, play bir marta chaqirilgan, lekin «Video turgan server vaqtincha ishlamayapti» oynasi chiqdi. Eski 200 javobida oyna chiqmadi. [open](../app/static/player.js#L258) muvaffaqiyatli javobda cur ni tekshiradi, catch da esa xabarni chiqaradi.
+
+### B. Hali ochilmagan qismning vaqti buziladi
+
+- `leave-pending`, `skip-pending`, `native-skip`. 1-qismda 183 s, 2-qism xotirasida 96 s. 2-qismni tanlang. Uning /play javobidan oldin sahifani yoping (pagehide) yoki 3-qismga o‘ting.
+- Kutilgani — ikki qism uchun [183, 96]. Kuzatilgani — uchala holatda ham [183, 183]. Uchinchi sinovda Chromium haqiqiy 300 soniyalik WebM faylni ijro etdi. Tarmoq javobini test kechiktirdi.
+- [jump](../app/static/player.js#L692) va [savePos](../app/static/player.js#L736) bilan bog‘liq. cur allaqachon 2-qismni bildiradi, video.currentTime esa hali 1-qismniki.
+
+### E. Bir xil hajmli arxivlarda eski tavsif qaytadi
+
+- `.venv/bin/python tests/almashish.py Interrupted.test_same_size`. Bitta videoning nomini film1 dan film2 ga o‘zgartirib ikki haqiqiy SQLite zaxirasini yarating. Bir xil hajm olish uchun ikkisini ham gzip level 0 bilan qayta o‘rang, har birining SHA va ID sini yangilang. vault.take ikkala arxivni tekshiradi. Ikkinchisida arxiv os.replace bilan o‘tgach, tavsif almashmasidan oldin yordamchi jarayonga SIGKILL yuboriladi.
+- Kutilgani — qayta o‘qishda note() diskdagi arxivga mos yangi ID va SHA ni beradi.
+- Kuzatilgani — jarayon kodi −9, arxiv yangi, panel.json eski, panel.json.new yangi. [note()](../app/vault.py#L28) birinchi tavsifdagi hajm mos kelgani uchun eski ID va SHA ni qaytardi. Hajm farqli bo‘lganda yangi tavsif topildi. Arxivning o‘zi buzilgani kuzatilmadi.
+
+## O‘tgan sinovlar va chegaralar
+
+- A va B. Hodisalarning ikkala tartibi, takroriy hodisa, yuklanayotgan sekin bo‘lak, qo‘lda pauza, NotAllowedError dan keyin qo‘lda davom ettirish, kechikkan 200, 120 s dan davom etish va boshidan boshlash o‘tdi.
+- C. Mehmon uchun /korinish/film va /korinish/serial 404, admin uchun 200, noma’lum tur 404. 15 ta to‘g‘ri kombinatsiya qabul qilindi. 64 ta noto‘g‘ri qiymat check_look va PATCH /api/settings da rad etildi, look yozuvi o‘zgarmadi. To‘rtta rang maydonida oddiy formatlar va literal bo‘lmagan CSS qiymatlari tekshirildi. Kod kiritish sinovi o‘tkazilmadi.
+- D. asosiy, lenta, tanlov, yon, sokin × 320, 360, 480, 640, 768, 1000 px (16:9). Bitta fasl, 120 qism, 410 belgili sarlavhalar. 30/30 holatda sahifa enidan chiqish kuzatilmadi, ikkala davom tugmasi bosishga yaroqli, 120-qism tanlandi. Bu funksional tekshiruv, har bir matnning to‘liq ko‘rinishi baholanmadi.
+- E. Turli hajmdagi arxivlarda uzilishdan keyin yangi tavsif qaytdi.
+
+## Taxminlar va cheklovlar
+
+HLS hodisalari, /play javoblari va kick vaqti boshqarilgan. A1 da chaqiruvlar tartibi tasdiqlandi. Haqiqiy HLS tarmog‘ida buning oqibatida video to‘xtab qolishi isbotlanmadi. E da kundalik siqilgan nusxalar bir xil hajmga qanchalik tez-tez tushishi o‘lchanmadi. Bu natijalardan video yoki arxiv yo‘qoldi degan xulosa chiqmaydi.
+
+## GitHub Actions
+
+[Sinov #52640145971](https://github.com/okebrat/Tasma/actions/runs/52640145971) · 0d80113. Mahalliy natijalar bilan qo‘shib sanalmadi.
+
+| Ish | Natija |
+|---|---|
+| [Regressiya](https://github.com/okebrat/Tasma/actions/runs/52640145965) | O‘tdi |
+| [Tez sinovlar](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649358) | 54/54 va 44/45. Faqat Interrupted.test_same_size yiqildi |
+| [Ubuntu 22.04](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649386) | Chrome 237/242 |
+| [Ubuntu 24.04](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649327) | Chrome 237/242 |
+| [Ubuntu 26.04](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649590) | Chrome 237/242 |
+| [Panel va ikkita node](https://github.com/okebrat/Tasma/actions/runs/52640145971/job/162899649025) | O‘tdi, panelni yangi serverga ko‘chirish ham muvaffaqiyatli yakunlandi |
+
+Uchala Chrome logida bir xil beshta xato qayd etildi — delayed-manifest, late-503, leave-pending, skip-pending, native-skip. Har birida 43 ta yangi brauzer holatidan 38 tasi o‘tdi. Chrome bosqichi xato bilan yakunlangani sababli undan keyingi WebKit/Firefox va yangilash bosqichlari o‘tkazib yuborildi.
+
+---
+
+
 # Tasma 1.19.12 — zaxira, tiklash, player va SIGKILL
 
 2026-12-30 · `codex/tests` · [main c657643](https://github.com/okebrat/Tasma/commit/c65764391c0cd9300b8f8928cc60272e7f3fc78b) → [sinovlar fb9e39f](https://github.com/okebrat/Tasma/commit/fb9e39fedde112ab8fcceee8e4cc514c3649a1be)
