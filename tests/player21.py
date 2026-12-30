@@ -11,6 +11,8 @@ import tempfile
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/"app"))
+import i18n
 
 
 def run(browser, template, looks):
@@ -23,7 +25,7 @@ def run(browser, template, looks):
         p.set_default_timeout(5000)
         errors = []
         p.on("pageerror", lambda e: errors.append(str(e)))
-        cfg = dict(series="show", title=title, items=items, token="test",
+        cfg = dict(series="show", title=title, items=items, token="test", lang="uz", t=i18n.player_book("uz"),
                    look=dict(looks[skin], skin=skin, title="on", arrows=True, next=True))
         html, count = re.subn(r"window.CFG=.*?;</script>", lambda _: "window.CFG="+json.dumps(cfg)+";</script>", template, flags=re.S)
         assert count == 1
@@ -174,7 +176,9 @@ if __name__ == "__main__":
             os.environ["TASMA_"+key] = str(Path(tmp)/key)
         sys.path.insert(0, str(ROOT/"app"))
         import app
+        app.c.init()
         with app.app.test_request_context("/"):
+            app.app.preprocess_request()
             html = app.render_template("player.html", cfg={}, title="Test")
         browser = pw.chromium.launch(executable_path=os.getenv("CHROME") or shutil.which("chromium"))
         results = run(browser, html, app.c.LOOKS)

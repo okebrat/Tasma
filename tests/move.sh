@@ -42,7 +42,7 @@ before=$(state "$OLD" | brief)
 
 # bo'sh bo'lmagan serverga va o'ziga ko'chirilmaydi
 db yangi "insert into videos(id,title,filename,status,created) values('begona','x','x','error',1)"
-if Y "tasma move panel" >/tmp/m0 2>&1; then no "videosi bor server ustiga ko'chirib yubordi"; else grep -q "videolar bor" /tmp/m0 && ok "videosi bor server ustiga yozmaydi"; fi
+if Y "tasma move panel" >/tmp/m0 2>&1; then no "videosi bor server ustiga ko'chirib yubordi"; else grep -q "already has videos" /tmp/m0 && ok "videosi bor server ustiga yozmaydi"; fi
 db yangi "delete from videos where id='begona'"
 
 # Uch marta xato parol, keyin parolsiz yo'l: chiqqan qator eski serverda beriladi va Enter bosiladi
@@ -52,46 +52,46 @@ for k in 1 2 3; do
   for _ in $(seq 40); do [ "$(shown | grep -o "password:" | wc -l)" -ge $k ] && break; sleep 0.5; done
   Y "echo xato-parol > /tmp/in"
 done
-for _ in $(seq 60); do shown | grep -q "Enter bosing" && break; sleep 0.5; done
+for _ in $(seq 60); do shown | grep -q "press Enter" && break; sleep 0.5; done
 line=$(shown | grep "^mkdir -p /root/.ssh" || true)
 [ -n "$line" ] && ok "parol o'tmasa, parolsiz yo'li ko'rsatildi" || { no "parolsiz yo'l ko'rsatilmadi"; shown; exit 1; }
 P "$line"; Y "echo > /tmp/in"
-for _ in $(seq 160); do shown | grep -q "Ko'chirish boshlandi" && break; sleep 0.5; done
-shown | grep -q "Ko'chirish boshlandi" && ok "parolsiz ulandi, ko'chirish boshlandi" || { no "parolsiz ulanmadi"; shown; exit 1; }
+for _ in $(seq 160); do shown | grep -q "The move has started" && break; sleep 0.5; done
+shown | grep -q "The move has started" && ok "parolsiz ulandi, ko'chirish boshlandi" || { no "parolsiz ulanmadi"; shown; exit 1; }
 sleep 1.5
 P "pkill -x rsync" || true                                      # yarmida aloqa uzildi
-for _ in $(seq 180); do Y "tasma move" | tee /tmp/m1 | grep -q "Nusxa tayyor" && break; sleep 1; done
-grep -q "Nusxa tayyor" /tmp/m1 && ok "nusxa olindi" || { no "nusxa olinmadi: $(cat /tmp/m1)"; Y "tail -30 /var/log/tasma-move.log"; exit 1; }
-Y "grep -c 'Aloqa uzildi' /var/log/tasma-move.log" | grep -qv '^0' && ok "aloqa uzilsa, o'zi davom etdi" || echo "  (uzishga ulgurilmadi)"
+for _ in $(seq 180); do Y "tasma move" | tee /tmp/m1 | grep -q "The copy is ready" && break; sleep 1; done
+grep -q "The copy is ready" /tmp/m1 && ok "nusxa olindi" || { no "nusxa olinmadi: $(cat /tmp/m1)"; Y "tail -30 /var/log/tasma-move.log"; exit 1; }
+Y "grep -c 'Connection lost' /var/log/tasma-move.log" | grep -qv '^0' && ok "aloqa uzilsa, o'zi davom etdi" || echo "  (uzishga ulgurilmadi)"
 [ "$(state "$OLD" | brief)" = "$before" ] && ok "nusxa olinayotganda eski panel ishlab turdi" || no "eski panel o'zgarib qoldi"
 
 # o'tish paytida xato: eski server o'zi qaytadan ishga tushadi
 Y "mv /usr/local/bin/tasma /usr/local/bin/tasma.asl; printf '#!/bin/bash\n[ \"\$1\" = test ] && exit 1\nexec /usr/local/bin/tasma.asl \"\$@\"\n' > /usr/local/bin/tasma; chmod +x /usr/local/bin/tasma"
 if Y "tasma move finish" > /tmp/m2 2>&1; then no "xato bo'lsa ham o'tib ketdi"; fi
 for _ in $(seq 20); do [ "$(state "$OLD" | brief 2>/dev/null)" = "$before" ] && break; sleep 1; done
-[ "$(state "$OLD" | brief)" = "$before" ] && grep -q "Eski server ishlayapti" /tmp/m2 && ok "xatodan keyin eski server avvalgidek ishlayapti" || { no "eski server tiklanmadi"; tail -20 /tmp/m2; }
+[ "$(state "$OLD" | brief)" = "$before" ] && grep -q "The old server is working" /tmp/m2 && ok "xatodan keyin eski server avvalgidek ishlayapti" || { no "eski server tiklanmadi"; tail -20 /tmp/m2; }
 Y "mv /usr/local/bin/tasma.asl /usr/local/bin/tasma"
 
 for _ in $(seq 200); do [ "$(P 'find /var/lib/tasma/hls/uzunvideo1.part -name "*.ts" 2>/dev/null | wc -l')" -ge 6 ] && break; sleep 1; done
 Y "tasma move finish" | tee /tmp/m3 || { no "o'tish xato bilan tugadi"; exit 1; }
-grep -q "Farq yo'q" /tmp/m3 && ok "$(grep 'Farq yo' /tmp/m3)" || no "solishtirish ko'rinmadi"
-ok "$(grep "to'xtab turdi" /tmp/m3)"
+grep -q "No difference" /tmp/m3 && ok "$(grep 'No difference' /tmp/m3)" || no "solishtirish ko'rinmadi"
+ok "$(grep "The site was down" /tmp/m3)"
 [ "$(state "$NEW" | brief)" = "$before" ] && ok "yangi serverda hammasi bor: videolar, seriallar, subtitr, sozlamalar, parol" || { no "yangi serverda farq bor"; state "$NEW" | brief | head -c 1500; echo; head -c 1500 <<<"$before"; }
 [ "$(state "$OLD" | brief)" = "$before" ] && ok "DNS o'zgarmasdan ham eski manzil orqali ishlayapti" || no "eski server uzatmayapti"
 sum() { docker exec "$1" bash -c "cd /var/lib/tasma && find hls uploads meta import -type f ! -path '*uzunvideo1*' ! -path '*selftest*' -print0 | sort -z | xargs -0 sha256sum | sha256sum"; }
 [ "$(sum panel)" = "$(sum yangi)" ] && ok "fayllar bitma-bit bir xil ($(Y 'du -sh /var/lib/tasma | cut -f1'))" || no "fayllar farq qiladi"
 db yangi "delete from login_fails"; curl -sk --resolve "$PANEL:443:$OLD" -o /dev/null -H "Origin: https://$PANEL" -d password=xato "https://$PANEL/login"
 got=$(db yangi "select ip from login_fails"); [ -n "$got" ] && [ "$got" != "$OLD" ] && ok "eski server orqali kelganda ham tomoshabinning o'z manzili ko'rinadi ($got)" || no "manzil yo'qoldi: $got"
-for _ in $(seq 60); do Y "journalctl -u tasma-worker --no-pager | grep 'Qolgan joyidan davom etadi'" && break; sleep 1; done >/tmp/m4
+for _ in $(seq 60); do Y "journalctl -u tasma-worker --no-pager | grep 'Resuming'" && break; sleep 1; done >/tmp/m4
 [ -s /tmp/m4 ] && ok "yarmida qolgan tayyorlash yangi serverda davom etdi" || no "tayyorlash davom etmadi"
 seen() { db yangi "select cast(strftime('%s','now') - max(seen) as int) from nodes"; }
 for _ in $(seq 40); do [ "$(seen)" -lt 12 ] && break; sleep 1; done; [ "$(seen)" -lt 12 ] && ok "node o'zi ulanib turibdi" || no "node aloqasi yo'q: $(seen)"
-Y "tasma move" | tee /tmp/m5; grep -q "hali $OLD ga qarab turibdi" /tmp/m5 && ok "DNS hali eskiligini aytadi" || no "DNS holati noto'g'ri"
+Y "tasma move" | tee /tmp/m5; grep -q "still points to $OLD" /tmp/m5 && ok "DNS hali eskiligini aytadi" || no "DNS holati noto'g'ri"
 
 # DNS o'zgardi, eski server o'chdi
 names="$PANEL $VIDEO video.tasma.test"
 for b in yangi n1 n2; do docker exec "$b" bash -c "echo '$NEW $names' >> /etc/hosts"; done
-Y "tasma move" | grep -q "Hammasi shu serverda" && ok "DNS o'zgarganini ko'rdi" || no "DNS o'zgargani ko'rinmadi"
+Y "tasma move" | grep -q "Everything is on this server" && ok "DNS o'zgarganini ko'rdi" || no "DNS o'zgargani ko'rinmadi"
 Y "tasma move clean"; P "grep -c tasma-move ~/.ssh/authorized_keys || true" | grep -q '^0' && ok "vaqtinchalik kalit olib tashlandi" || no "kalit qoldi"
 docker stop -t 5 panel >/dev/null; sleep 15
 for _ in $(seq 30); do [ "$(seen)" -lt 12 ] && break; sleep 1; done
@@ -114,6 +114,6 @@ T "apt-get install -yq openssh-client >/dev/null 2>&1; mkdir -p ~/.ssh; ssh-keyg
 T "tasma restore $node" | tee /tmp/m6 || true
 list="select id, title from videos order by id"
 [ -n "$(db tiklash "$list")" ] && [ "$(db tiklash "$list")" = "$(db yangi "$list")" ] && ok "baza zaxiradan tiklandi" || { no "tiklanmadi"; cat /tmp/m6; }
-if T "tasma restore $node" >/tmp/m7 2>&1; then no "to'la panel ustiga tikladi"; else grep -q "videolar bor" /tmp/m7 && ok "videosi bor panel ustiga tiklamaydi"; fi
+if T "tasma restore $node" >/tmp/m7 2>&1; then no "to'la panel ustiga tikladi"; else grep -q "already has videos" /tmp/m7 && ok "videosi bor panel ustiga tiklamaydi"; fi
 T "tasma test" >/dev/null && ok "tiklangan panel ishlayapti" || no "tiklangan panel ishlamadi"
 exit $bad

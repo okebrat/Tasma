@@ -133,7 +133,7 @@ window.TasmaTv = function (o) {
     var A = window.chrome && chrome.cast && chrome.cast.media.TrackType.AUDIO, run = media && media.activeTrackIds || [];
     var list = (media && media.media && media.media.tracks || []).filter(function (t) { return t.type === A; });
     var any = list.some(function (t) { return run.indexOf(t.trackId) >= 0; });
-    return list.map(function (t, n) { return { id: t.trackId, name: t.name || t.language || (n + 1) + "-ovoz", lang: t.language, on: any ? run.indexOf(t.trackId) >= 0 : n === 0 }; });
+    return list.map(function (t, n) { return { id: t.trackId, name: t.name || t.language || tr("Audio {0}", n + 1), lang: t.language, on: any ? run.indexOf(t.trackId) >= 0 : n === 0 }; });
   };
   api.track = function (n) {
     var sound = api.tracks().map(function (t) { return t.id; }), rest = (media.activeTrackIds || []).filter(function (x) { return sound.indexOf(x) < 0; });
@@ -147,7 +147,7 @@ window.TasmaTv = function (o) {
   };
 
   // ---- pult ---------------------------------------------------------------------
-  api.name = function () { var s = ctx && ctx.getCurrentSession(); return s && s.getCastDevice().friendlyName || "Televizor"; };
+  api.name = function () { var s = ctx && ctx.getCurrentSession(); return s && s.getCastDevice().friendlyName || tr("TV"); };
   api.wait = function (at) { last = at; busy = true; media = null; };   // boshqa qism so'ralyapti: eski vaqt unga yozilmasin
   api.again = function () { begin(); };                      // reklama paytida ulangan edi, u tugadi
   api.busy = function () { return busy; };

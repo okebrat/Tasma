@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: panelda kiritilgan server domenini kuzatish
+Description=Tasma: watch the domain entered in the panel
 
 [Path]
 PathExists=/var/lib/tasma/domain.request

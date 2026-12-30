@@ -1,3 +1,75 @@
+# Tasma 1.23.1 · Mustaqil sinov
+
+> **Holati:** shu hisobotdagi to‘rtta topilma ham 1.23.2 da tuzatilgan. 1.23.2 bo‘yicha keyingi hisobotdagi uchta topilma 1.23.4 da tuzatilgan, tafsiloti [CHANGELOG](../CHANGELOG.uz.md)’da.
+
+2026-12-30 · Linux x86-64 · Python 3.12 · mahalliy `codex/tests`
+
+Tekshirilgan [main 3303f49](https://github.com/okebrat/Tasma/commit/3303f495580c74de0d4424561695bc1d00017d90). Tozalangan `82a5a97` ustiga `main` qo‘shildi (`3d60aab`). Testlar `55e746b`. Yangi testlar o‘tmagan holatlarda xato bilan tugaydi. Bir muammoning bir necha muhitdagi takrorlari alohida muammo sifatida sanalmadi.
+
+**Eng jiddiy natija** — papkalar almashayotgan paytda yangilovchi jarayon ham o‘chsa, faol dastur yo‘li bo‘sh qoldi. Oddiy xato qaytganida tiklash ishladi. Bundan tashqari sitemap sig‘imi, kech qo‘shilgan iframe va tor oynadagi matn bo‘yicha uchta holat takrorlandi.
+
+## Qayta ishlatish
+
+To‘liq Git kloni, Bash, tar, util-linux, Flask, Playwright hamda uch brauzer kerak. Eski manbalar Git obyektlaridan o‘qiladi. CHROME o‘zgaruvchisini Chrome yoki Chrome for Testing Headless Shell bajariluvchi fayliga yo‘naltiring. Quyidagi buyruqlarni repo ildizidan alohida ishlating.
+
+```bash
+python3 tests/upgrade23.py -v
+python3 tests/seo23.py -v
+python3 tests/web23.py -v
+python3 tests/search.py -v
+python3 tests/lang.py
+```
+
+Bu GitHub Actions hisoboti emas. HTTP javoblarini Flask test klienti va Playwright marshrutlari beradi. DNS, joylashuv, media hamda reklama SDK sinov ma’lumotlari bilan almashtirildi. Brauzer so‘rovlari mahalliy javob oladi yoki bekor qilinadi. Haqiqiy sayt, reklama tarmog‘i va qidiruv robotiga murojaat qilinmadi.
+
+## Sinovda tasdiqlangan holatlar
+
+### 1. Yuqori · Yangilovchi jarayon ikki ko‘chirish orasida o‘chsa, faol papka yo‘q
+
+- **Joy:** `install.sh:153–154`, `deploy/tasma:296–315`, `deploy/tasma-update.service:4–6`. Sinov — `tests/upgrade23.py:113–162`, `mode=kill`.
+- **Takrorlash.** 1.21.4 yoki 1.22.6 ning vaqtinchalik nusxasida zaxira oling. Sinov birinchi ko‘chirishdan so‘ng, ikkinchisidan oldin faqat sinov uchun ochilgan yangilovchi jarayonni SIGKILL bilan to‘xtatadi. O‘rnatuvchi ham shu yerda tugaydi. Ishlayotgan serverda takrorlamang.
+- **Kutilgani.** Uzilishdan so‘ng faol yo‘lda eski yoki yangi ishlaydigan versiya mavjud.
+- **Olingani.** Ikkala versiyada ham jarayon kodi −9. Zaxira bazasi mavjud, faol `app/VERSION` yo‘q. Eski papka ko‘chirilgan, yangisi hali o‘tmagan. Yangilovchi o‘zi tugagani uchun odatdagi qaytarish qadamiga yetib bormaydi.
+- **Chegara.** Vaqtinchalik kataloglarda oldingi versiyalarning haqiqiy make_backup, run_update, restore_backup funksiyalari va 1.23.1 dagi ikki ko‘chirish buyrug‘i ishlatildi. Tizim yo‘llari almashtirildi, nginx, systemd, servis tekshiruvi va o‘rnatishning boshqa qadamlari taqlid qilindi. To‘liq Ubuntu qayta yuklanishi, diskdagi ma’lumot yo‘qolishi yoki xizmat qancha vaqt ishlamasligi isbotlanmadi.
+
+### 2. O‘rta · 50 001-videoga sitemap’da joy qolmadi
+
+- **Joy:** `app/seo.py:190–196`, `app/app.py:1849–1858`. Sinov — `tests/seo23.py:186–210`, `Checks.test_large`.
+- **Takrorlash.** Bir ruxsatli domen uchun 50 001 ta tayyor video va har biriga alohida sahifa yarating. XML ni o‘qib noyob player manzillarini sanang.
+- **Kutilgani.** Har bir xarita 50 000 URL chegarasida qoladi, barcha videolar xaritalar to‘plami orqali topiladi.
+- **Olingani.** HTTP 200, XML to‘g‘ri. 22 366 842 bayt, 50 000 ta noyob video, qolgan bittasiga indeks yoki navbatdagi xarita yo‘q. Hosil qilish va XML ni o‘qish bir yugurishda 4,16 s. LIMIT saralashsiz ishlaydi, aynan qaysi video tushib qolishi kafolatlanmagan.
+
+### 3. O‘rta · Kech paydo bo‘lgan iframe tavsifsiz qoladi
+
+- **Joy:** `app/templates/page.js:34–43`. Sinov — `tests/web23.py:59–116`, `Web.test_frames`.
+- **Takrorlash.** Sahifaga skript va bir nechta player qo‘ying. Yuklanishdan keyin avval darhol, keyin taxminan 5,8 soniyadan so‘ng boshqa ID bilan iframe qo‘shing. Yana 5 soniya kuzating.
+- **Kutilgani.** Har ikki yangi player uchun bir martadan JSON olinadi va sahifaga video tavsifi qo‘shiladi.
+- **Olingani.** Chrome, Firefox va WebKit’da birinchisi topildi. Ikkinchisi uchun JSON so‘rovi bo‘lmadi. Skript load dan keyin 0, 1 va 4 soniyada qayta qaraydi. Natija videoning ijrosiga emas, qidiruv tavsifiga tegishli.
+
+### 4. Past · 320 px da ruscha va belaruscha ko‘rinish sozlamalari chetdan chiqadi
+
+- **Joy:** `app/static/panel.js:1863,1873`, `app/static/panel.css:86,203`. Sinov — `tests/web23.py:191–258`, `Web.test_mobile` va `Web.test_panel`.
+- **Takrorlash.** Tilni ru yoki be qiling. 320 × 820 oynada sozlamalardagi film yoki serial nomini ko‘rsatish ro‘yxatini ochmasdan uning o‘ng chetini o‘lchang.
+- **Kutilgani.** Tanlash maydoni ko‘rinadigan sohaga sig‘adi, yonlama surish talab etilmaydi.
+- **Olingani.** Chrome’dagi telefon rejimida #l-title o‘ng chegarasi ru uchun 341,375 px, be uchun 327,156 px. 320 px dan yuqoriga yaxlitlab 22 va 8 px chiqdi. Tor kompyuter oynasida yonlama siljish 36 va 22 px. 390 va 1366 px da qaytarilmadi. Bu natija sinovdagi tizim shriftiga tegishli.
+
+## Tekshirilgan va muammo qaytarilmagan bandlar
+
+1. **Yangilash.** `16e296f` va `ea72552` dagi common.init bilan alohida bazalar yaratildi. 1.23.1 da ikki marta ochildi. Video qatori, fayl baytlari, domen, link_hours, keep_source, til, stats_total, stats_video va stats_past solishtirildi. SQLite integrity_check muvaffaqiyatli. Yangi about bo‘sh, asked=0. 1.21.4 uchun ikkala til uz, 1.22.6 uchun kk/ru saqlandi. O‘rnatuvchi 1 qaytarganda ikkala eski versiya va nazorat ma’lumotlari qaytdi.
+2. **Qidiruv o‘chiq.** Har eski versiya va yangi versiyada video, poster, yo‘q serial × o‘z, begona, bo‘sh Referer bo‘yicha HTTP holati, CSP, noindex va VideoObject ko‘rsatkichlari solishtirildi. Alohida o‘chiq → yoqilgan → o‘chiq sinovida film va serial, ikki hudud, oddiy tomoshabin hamda uch robot nomi tekshirildi. O‘chiq holatda DNS chaqirilmadi, pages yozuvlari o‘zgarmadi, skript bo‘sh, XML va JSON 404, poster 302. Bu tekshirilgan xulqni qamraydi, barcha javob baytlari tengligini emas.
+3. **Robot va DNS.** Googlebot, YandexBot, Bingbot uchun IPv4 va IPv6, mahalliy teskari va to‘g‘ri DNS mosligi tekshirildi. Nomi yoki manzili mos kelmagan 12 holatda geoblok 451 bo‘lib qoldi. Mos 6 holat robot deb tanildi. Sakkiz oqimda bir DNS javobi ushlab turilganda yana 32 ta so‘rov 451 qaytardi, qo‘shimcha DNS ishlamadi. Birinchi so‘rov TimeoutError dan keyin 451, qulf bo‘shadi. Besh juft panel va /api/state javobi oddiy holatda 26 ms, faqat DNS kutishida 20 ms, qo‘shimcha 32 so‘rov bilan 216 ms. Panel to‘xtamadi, yuk ostida vaqt oshdi. Bu bir jarayonli Flask o‘lchovi.
+4. **XML.** Bitta sahifadagi film va serial, ampersand, qo‘shtirnoq, burchak qavslar, Unicode va yaroqsiz boshqaruv belgisi ElementTree orqali tekshirildi. Allow UZ/KZ va deny US/DE to‘g‘ri. Qismsiz serial, keyin API orqali o‘chirilgan video xaritadan chiqdi.
+5. **page.js.** Chrome for Testing Headless Shell 159.0.8154.112, Firefox 153.0 va WebKit 26.5. Begona host, o‘xshash host, qo‘shimcha segmentli yo‘l, takroriy iframe, film va serial aralashtirildi. Skript begona playerlar bo‘yicha qo‘shimcha so‘rov yubormadi. O‘z ID si uchun bitta so‘rov. Sahifa, asosiy blok, iframe va pastki qism geometriyasi o‘zgarmadi.
+6. **Yandex.** Chrome’dagi haqiqiy parent va iframe orasida play, seek va mute yuborildi. Begona ota sahifaning uch xabari yetib keldi, player holati o‘zgarmadi. Ruxsatli nazorat sahifasida buyruqlar bajarildi. ended dan keyin keyingi qism so‘ralmadi. Bir soatlik rolik, 5 daqiqalik oraliq va mahalliy SDK bilan 0 va 1800 soniyada bittadan namoyish qayd etildi. Haqiqiy reklama tarmog‘i ishlatilmadi.
+7. **Tillar.** Mavjud lang.py 819 interfeys va 221 server matnini olti tilda tekshirdi. Mavjud search.py 11/11 o‘tdi. Yangi brauzer sinovi uz, en, ru, uk, be, kk uchun sozlamalar sahifasini telefon rejimida 320/390, kompyuter rejimida 320/390/1366 px da ochdi. Sarlavha lug‘at bilan solishtirildi. Tarjimasi bor, 12 belgidan uzun, alohida qatorda inglizcha qolgan kalit aniqlanmadi. 30 o‘lchovdan 26 tasi sig‘di. Barcha oynalar yoki tarjimalarning mazmuni to‘liq baholanmadi.
+
+## Taxmin va ochiq savollar
+
+- `app/seo.py:46–59` da birinchi DNS chaqiruvi tugaguncha qulf band. Shu vaqtda haqiqiy robot ham vaqtincha oddiy tashrifchi deb qaralishi mumkin. Haqiqiy resolver va ko‘p jarayonli serverda ta’sir davomiyligi o‘lchanmadi.
+- Yangilash paytida to‘liq mashina qayta ishga tushishi, jonli SDK ichida bir nechta rolik berilishi va haqiqiy mobil qurilmadagi shrift farqlari alohida tekshiruv talab qiladi. Ular tasdiqlangan xato sifatida sanalmadi.
+
+---
+
 # Tasma 1.21.4 · player, ko‘rinish va zaxira
 
 2026-12-30 · [main 16e296f](https://github.com/okebrat/Tasma/commit/16e296f211da8ee081e6d12b1f278d98100caa86) → [codex/tests 58e92e3](https://github.com/okebrat/Tasma/commit/58e92e3afd4c5dc310f518aa7a3d95e3d3b59aa6) → [testlar 0d80113](https://github.com/okebrat/Tasma/commit/0d80113a76bb039843267bb9ccd014a2c7507d65).

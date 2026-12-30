@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: paneldagi “Yangilash” tugmasini kuzatish
+Description=Tasma: watch the “Update” button of the panel
 
 [Path]
 PathExists=/var/lib/tasma/update.request

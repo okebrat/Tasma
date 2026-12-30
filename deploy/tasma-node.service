@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: node server
+Description=Tasma: node
 After=network.target
 
 [Service]

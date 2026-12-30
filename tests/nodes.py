@@ -34,13 +34,21 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=e2e.CHROME, args=[
             "--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]),
-            "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+            "--autoplay-policy=no-user-gesture-required", "--no-proxy-server", "--disable-features=WebRtcHideLocalIpsWithMdns",
+            "--unsafely-treat-insecure-origin-as-secure=http://film.test:9000"])          # haqiqiy saytlar https bilan ochiladi, P2P esa faqat shundaylarda ishlaydi
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 900})
         page = ctx.new_page()
-        errors = []
+        errors, said = [], []                                  # said: panel so'ragan savollar, tartib bilan
+
+        def agree(d):                                          # bitta oynaga bitta javob beruvchi: ikkinchisi qo'shilsa, Playwright xato beradi
+            said.append(d.message)
+            try:
+                d.accept()
+            except Exception as e:
+                errors.append("dialog: %s" % e)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("dialog", lambda d: d.accept())
-        page.goto(BASE)
+        page.on("dialog", agree)
+        page.goto(BASE + "/?lang=uz")
         page.fill("input[type=password]", e2e.PASSWORD)
         page.click("button")
         page.wait_for_selector("#nav")
@@ -49,6 +57,7 @@ def main():
             return page.evaluate("""async ([m, u, d]) => { const r = await fetch(u, {method: m,
                 headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: d ? JSON.stringify(d) : undefined});
                 return r.json(); }""", [method, path, data])
+        api("PATCH", "/api/settings", {"player_lang": "uz"})
         api("POST", "/api/domains", {"domain": "film.test"})
         page.click("#nav >> text=Videolar")
         with page.expect_file_chooser() as fc:
@@ -69,8 +78,8 @@ def main():
             command = page.input_value("#command textarea")
             ids[k] = next(n["id"] for n in nodes() if n["domain"] == domain)
             r = sh(k, "set -o pipefail; " + command)
-            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "Server panelga ulandi: https://" + domain in r.stdout and "✗" not in r.stdout,
-                  [x for x in r.stdout.splitlines() if "✗" in x] or r.stdout[-200:])
+            check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "The server is connected to the panel: https://" + domain in r.stdout and "✗" not in r.stdout,
+                  r.stdout[-900:] + r.stderr[-900:])
             check("%s: panelda “Ishlayapti”" % k, wait(lambda: "Ishlayapti" in page.inner_text("#nodestate"), 30), page.inner_text("#nodestate"))
             page.click("text=Yopish >> nth=0")
         loads = lambda: [n["load"] or {} for n in nodes()] + [api("GET", "/api/nodes")["main"]["load"] or {}]
@@ -80,7 +89,7 @@ def main():
         check("ishlatilgan buyruq ikkinchi marta o‘tmaydi", sh("n2", command, False).returncode != 0)
         check("node’da panel va ffmpeg yo‘q", sh("n1", "command -v ffmpeg gunicorn; ls -d /etc/systemd/system/tasma-web.service /opt/tasma/{app.py,worker.py,static,templates} /var/lib/tasma/uploads", False).stdout.strip() == "")
         text = sh("n1", "tasma").stdout
-        check("node’da faqat o‘ziga tegishli buyruqlar", "tasma domain n1.sayt.uz" in text and "password" not in text and "video-domain" not in text, text)
+        check("node’da faqat o‘ziga tegishli buyruqlar", "tasma domain n1.example.com" in text and "password" not in text and "video-domain" not in text, text)
         check("panel buyruqlari node’da rad etiladi", all(sh("n1", "tasma " + x, False).returncode == 1 for x in ("password", "video-domain video.sayt.uz")))
         check("panel serverida ro‘yxat to‘liq", "tasma password" in sh("panel", "tasma").stdout and "video-domain" in sh("panel", "tasma").stdout)
 
@@ -116,6 +125,13 @@ def main():
             pg.seg, pg.errs, pg.cache = [], [], []
             pg.on("response", lambda r: (pg.seg.append(r.url), pg.cache.append(r.headers.get("x-cache"))) if ".ts" in r.url and r.status == 200 else None)
             pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+            pg.add_init_script("""(() => { let real; window.__rtc = [];           // P2P ichidan: sinov yiqilsa, sababi yozuvda ko'rinsin
+                Object.defineProperty(window, 'TasmaPeers', {configurable: true, get: () => real, set: f => { real = new Proxy(f, {apply: (t, me, a) => window.__peers = Reflect.apply(t, me, a)}); }});
+                const R = window.RTCPeerConnection; window.RTCPeerConnection = function (c) { const p = new R(c); window.__rtc.push(p); p.addEventListener('icecandidateerror', e => p.bad = e.errorCode + ' ' + e.errorText); return p; };
+                // vaqt chizig'i: o'zgargan paytdagina yoziladi. [soniya, topilgan, ulangan, tomoshabinlardan kelgan bayt, oynadagi yozuv, ulanish holati]
+                window.__line = []; let was = ''; setInterval(() => { const s = window.__peers && window.__peers.state(); if (!s) return;
+                    const ui = [...document.querySelectorAll('#tech dt')].filter(x => x.textContent === 'Boshqa tomoshabinlardan').map(x => x.nextSibling.textContent)[0] || '';
+                    const now = [s.known, s.links, s.got, ui, window.__rtc.map(p => p.connectionState).join('+')]; if (String(now) !== was) { was = String(now); window.__line.push([+(performance.now() / 1000).toFixed(1), ...now]); } }, 200); })()""")
             pg.goto("http://film.test:9000/v.html")
             fr = wait(lambda: next((f for f in pg.frames if f != pg.main_frame and "/v/" in f.url), None), 10)
             fr.click("#big")
@@ -165,6 +181,63 @@ def main():
         subprocess.run(["docker", "exec", home, "true"])
         check("server qaytdi", wait(lambda: node(home)["online"], 90, 2), node(home)["online"])
 
+        # ---- P2P: ikkinchi tomoshabin bo'laklarni serverdan emas, birinchisidan oladi
+        api("PATCH", "/api/settings", {"p2p": {"on": True}})
+        state = lambda: api("GET", "/api/p2p")
+        check("P2P: hamma videoning yig‘indisi tayyor", wait(lambda: state()["ready"] == state()["all"] >= 1, 120, 2), state())
+
+        def stun(host=BASE.split("/")[2]):                     # tomoshabinga tashqi manzilini aytadigan port faqat P2P yoqilganda ochiq
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(1)
+                try:
+                    s.sendto(b"\x00\x01\x00\x00\x21\x12\xa4\x42" + b"a" * 12, (socket.gethostbyname(host), 3478))
+                    return s.recv(100)[:2] == b"\x01\x01"
+                except OSError:
+                    return False
+        check("STUN javob beradi: panel va ikkala node", all(wait(lambda: stun(h), 40, 1) for h in (BASE.split("/")[2], *NAMES.values())))
+
+        def info(f):                                           # playerdagi "Texnik ma'lumot" oynasi: {nomi: qiymati}
+            return f.evaluate("""() => { const t = document.getElementById('tech'); if (t.hidden) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'i'}));
+                return Object.fromEntries([...t.querySelectorAll('dt')].map(x => [x.textContent, x.nextSibling.textContent])) }""")
+        others = lambda f: info(f).get("Boshqa tomoshabinlardan", "")
+        inside = lambda f: f.evaluate("""() => ({holat: window.__peers && window.__peers.state(), beradi: window.TasmaPeers && TasmaPeers.gives(), ulanish: window.__rtc.map(p => [p.connectionState, p.iceConnectionState, p.iceGatheringState, p.bad,
+            ...(p.localDescription ? p.localDescription.sdp : '').split('\\r\\n').filter(x => /^a=candidate/.test(x)), '|', ...(p.remoteDescription ? p.remoteDescription.sdp : '').split('\\r\\n').filter(x => /^a=candidate/.test(x))])})""")
+        # serverdan olingan tasvir bo'laklari: ovoz alohida yo'lakda, u doim serverdan keladi
+        plain = lambda: (f2.evaluate("1"), len([u for u in h2.seg if "/v720/" in u]))[1]
+        h1, f1 = viewer()
+        wait(lambda: f1.evaluate(TIME) > 8, 40)
+        h2, f2 = viewer()
+        info(f1)                                               # birinchisining ham oynasi ochiladi: hisoblagichi vaqt chizig'iga yozilsin
+        t0 = [f.evaluate("() => performance.now() / 1000") for f in (f1, f2)]
+        check("P2P: ikkinchi tomoshabin birinchisiga ulandi", wait(lambda: others(f2).endswith("ulangan: 1"), 60), (inside(f1), inside(f2), h1.errs + h2.errs))
+        wait(lambda: others(f1).endswith("ulangan: 1"), 5)     # oyna soniyada bir yangilanadi
+        lines = [f.evaluate("() => window.__line") for f in (f1, f2)]
+        when = [[next((round(x[0] - t, 1) for x in line if x[n]), None) for n in (1, 2)] for line, t in zip(lines, t0)]
+        for i, line in enumerate(lines):
+            print("  %d-tomoshabin: topildi %s s, ulandi %s s" % (i + 1, *when[i]), *line[-12:], sep="\n    ", flush=True)
+        check("P2P: ikkalasi ham 60 soniyada topdi va ulandi, oynadagi son holatga mos", all(x is not None and x < 60 for w in when for x in w) and all(line[-1][2] == 1 and line[-1][4].endswith("ulangan: 1") for line in lines), (when, lines))
+        wait(lambda: not others(f2).startswith("0%"), 60)
+        had, was, low_ = plain(), f2.evaluate(TIME), 99
+        for _ in range(25):
+            low_ = min(low_, f2.evaluate("() => { const v = document.querySelector('video'), b = v.buffered; return b.length ? b.end(b.length - 1) - v.currentTime : 0 }"))
+            time.sleep(1)
+        check("P2P: 25 soniyada serverdan bitta ham tasvir bo‘lagi olmadi (%s)" % others(f2), plain() == had, (had, plain(), info(f2)))
+        check("P2P: film to‘xtamay ketdi (eng kam zaxira %.0f s)" % low_, f2.evaluate(TIME) > was + 20 and low_ > 10, (was, f2.evaluate(TIME), low_))
+        print("  texnik ma’lumot:", info(f2), flush=True)
+        check("texnik ma’lumot to‘liq", info(f2).get("Server") in NAMES.values() and "×" in info(f2).get("Kadr o‘lchami", "") and "hls.js" in info(f2).get("Player", ""), info(f2))
+        check("panel almashinuvni ko‘rsatadi", wait(lambda: state()["linked"] == 2 and state()["share"] > 0, 60, 2), state())
+        # birinchi tomoshabin buzuq bo'lak tarqata boshladi: ikkinchisi ishlatmaydi, aloqani uzadi va serverdan oladi
+        f1.evaluate("""() => { const send = RTCDataChannel.prototype.send;
+            RTCDataChannel.prototype.send = function (x) { if (x instanceof ArrayBuffer) { x = x.slice(0); new Uint8Array(x)[0] ^= 1; } return send.call(this, x); } }""")
+        check("P2P: buzuq bo‘lak tarqatgan tomoshabin uzildi", wait(lambda: others(f2).endswith("ulangan: 0"), 60), info(f2))
+        had, was = plain(), f2.evaluate(TIME)
+        check("P2P: keyingi bo‘laklar serverdan, film davom etyapti", wait(lambda: plain() > had + 1, 60) and f2.evaluate(TIME) > was and not f2.locator("#note:visible").count(), (had, plain(), info(f2)))
+        check("player xatosiz", not h1.errs and not h2.errs, h1.errs + h2.errs)
+        h1.context.close()
+        h2.context.close()
+        api("PATCH", "/api/settings", {"p2p": {"on": False}})
+        check("P2P o‘chirilgach, port yopildi", wait(lambda: not stun() and not any(stun(h) for h in NAMES.values()), 60, 2))
+
         # ---- kanal panelda 1 Gbit/s deb yozilgan, amalda esa ancha tor: tomoshabin qotmaydi, yangilari boshqa serverga ketadi
         pid = subprocess.run(["docker", "inspect", "-f", "{{.State.Pid}}", home], capture_output=True, text=True).stdout.strip()
 
@@ -188,7 +261,8 @@ def main():
         fq.evaluate("""() => { const v = document.querySelector('video'); window.__gap = []; window.__min = 99;
             ['waiting', 'emptied', 'pause'].forEach(e => v.addEventListener(e, () => __gap.push([e, +v.currentTime.toFixed(1)])));
             setInterval(() => { const b = v.buffered; if (b.length) __min = Math.min(__min, b.end(b.length - 1) - v.currentTime) }, 250) }""")
-        avg = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"][0]["avg"]
+        levels = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"]
+        avg = levels[0]["avg"]
         # Bitta tomoshabinning interneti yomon: shikoyat tekshiriladi, tez chiqadi, server esa aybdor qilinmaydi
         r = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "mobil", "t": tok, "slow": ids[home]})
         seen = lambda: "%s, doubt" % ids[home] in sh("panel", "journalctl -u tasma-stats -o cat --no-pager | tail -40").stdout
@@ -208,7 +282,9 @@ def main():
         gap, low_, went = fq.evaluate("() => __gap"), fq.evaluate("() => __min"), fq.evaluate(TIME) - at
         check("sekinlashgan serverdan %d soniyada boshqasiga o‘tdi" % took, left, hosts(q))
         check("film bir lahza ham to‘xtamadi (eng kam zaxira %.0f s)" % low_, not gap and low_ > 2 and went > time.time() - t0 - 2, (gap, low_, went, time.time() - t0))
-        moved = [x for x in trail() if ".ts" in x[3] and x[0] > took + 5]          # o'tishdan oldin ikkala server 4 soniyagacha birga o'lchanadi
+        later = lambda: [x for x in trail() if ".ts" in x[3] and x[0] > took + 5]  # o'tishdan oldin ikkala server 4 soniyagacha birga o'lchanadi
+        wait(lambda: len(later()) > 2, 60, 1)                                      # oldindan yuklangani ko'p bo'lsa, player keyingisini darhol so'ramaydi
+        moved = later()
         check("keyingi bo‘laklar faqat yangi serverdan", len(moved) > 2 and {x[2] for x in moved} == {away}, moved)
         check("panel bildi: server yetishtira olmayapti", wait(lambda: node(home)["strain"], 30), node(home))
         n_, fn = viewer()
@@ -324,19 +400,30 @@ def main():
         e.context.close()
 
         # ---- teskarisi, paneldan bosib: fayllar panelga qaytadi, node'lar faqat kesh bo'lib uzatadi
-        asked = []
-        page.on("dialog", lambda d: (asked.append(d.message), d.accept()))
+        before = len(said)
         page.click("#nav >> text=Serverlar")
         page.click("#store .way >> nth=0")
         full = lambda: (lambda d: d["store"]["away"] == 0 and sum(n["ready"] for n in d["nodes"]) == 0 and d["copies"] == -1)(api("GET", "/api/nodes"))
-        check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(asked), (api("GET", "/api/nodes")["store"], asked))
+        check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(said[before:]), (api("GET", "/api/nodes")["store"], said[before:]))
         e, fe = viewer()
         check("video node keshidan ochiladi, paneldan emas", wait(lambda: fe.evaluate(TIME) > 2, 40) and hosts(e) <= set(NAMES.values()), hosts(e))
+        # Interneti sekin tomoshabin: eng yuqori sifatga arang yetadi. Node qaytgach u ham paneldan ketishi kerak
+        slow, fs = viewer()
+        fs.evaluate("() => localStorage.setItem('tasma:quality', '%d')" % levels[0]["q"])
+        slow.reload()
+        fs = wait(lambda: next((f for f in slow.frames if f != slow.main_frame and "/v/" in f.url), None), 10)
+        fs.click("#big")
+        line = slow.context.new_cdp_session(fs)
+        line.send("Network.enable")
+        line.send("Network.emulateNetworkConditions", {"offline": False, "latency": 40, "downloadThroughput": (levels[0]["avg"] * 1.25 + 200000) / 8, "uploadThroughput": 1e6})
+        check("sekin internetli tomoshabin node’dan ko‘ryapti", wait(lambda: fs.evaluate(TIME) > 2, 60) and hosts(slow) <= set(NAMES.values()), hosts(slow))
         # node'lar uzildi: panel serveri zaxira bo'lib oladi, ular qaytgach tomoshabin ham qaytadi
         [sh(k, "systemctl stop nginx tasma-node") for k in NAMES]
         fe.evaluate("() => { const v = document.querySelector('video'); v.currentTime = v.duration > 200 ? 90 : v.currentTime }")
         last = lambda: fe.evaluate("""() => { const x = performance.getEntriesByType('resource').filter(e => /\\.ts/.test(e.name)); return x.length ? new URL(x[x.length - 1].name).host : '' }""")
         check("node’lar uzildi: zaxiradagi panel serveri ko‘rsatyapti", wait(lambda: last() not in NAMES.values() and last(), 90), last())
+        lasts = lambda f: f.evaluate("""() => { const x = performance.getEntriesByType('resource').filter(e => /\\.ts/.test(e.name)); return x.length ? new URL(x[x.length - 1].name).host : '' }""")
+        check("sekin internetli tomoshabin ham zaxiraga o‘tdi", wait(lambda: lasts(fs) not in NAMES.values() and lasts(fs), 90), lasts(fs))
         [sh(k, "systemctl start nginx tasma-node") for k in NAMES]
         wait(lambda: all(node(k)["online"] for k in NAMES), 60)
         ready = [sh(k, "tasma test", False).returncode for k in NAMES]
@@ -345,8 +432,10 @@ def main():
         check("node’lar qaytdi: tomoshabin ham paneldan node’ga qaytdi", wait(lambda: last() in NAMES.values(), 120), (last(), fe.evaluate(TIME), was, ready))
         print("  so‘rovlar:", *fe.evaluate("""t => performance.getEntriesByType('resource').filter(e => /\\.ts|play\\/v/.test(e.name) && e.responseEnd > t).slice(0, 40)
             .map(e => { const u = new URL(e.name); return [+((e.startTime - t) / 1000).toFixed(1), u.host.split('.')[0], u.pathname.split('/').slice(-2).join('/'), e.responseStatus] })""", t_), sep="\n    ", flush=True)
-        check("player xatosiz", not e.errs, e.errs)
+        check("sekin internetli tomoshabin ham node’ga qaytdi", wait(lambda: lasts(fs) in NAMES.values(), 240), (lasts(fs), fs.evaluate(TIME)))
+        check("player xatosiz", not e.errs and not slow.errs, e.errs + slow.errs)
         e.context.close()
+        slow.context.close()
         both = page.evaluate("""async () => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
             body: JSON.stringify({copies: -1, main_role: 'none'})})).status""")
         check("bir-biriga zid tanlov rad etiladi", both == 400, both)

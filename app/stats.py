@@ -16,6 +16,7 @@ import time
 import cluster
 import common as c
 import geo
+import p2p
 import probe
 import vault
 
@@ -227,7 +228,7 @@ def save_proved(doubt, now):
     try:
         c.write_text(LIMIT_FILE, json.dumps({"proved": int(doubt.proved), "at": now}))
     except OSError as e:
-        print("Server tezligi saqlanmadi:", e, flush=True)
+        print("The server speed was not saved:", e, flush=True)
 
 
 def read_series(con):
@@ -294,7 +295,7 @@ def puller(stop):
             while not stop.is_set() and cluster.pull(con, stop):
                 pass
         except Exception as e:
-            print("Panel serveriga nusxa olinmadi:", e, flush=True)
+            print("Not copied to the panel server:", e, flush=True)
             stop.wait(20)
 
 
@@ -323,7 +324,7 @@ def writer(col, stop):
                 planned = now
                 cluster.plan(con, now)
         except Exception as e:
-            print("Serverlar rejasi:", repr(e), flush=True)
+            print("Server plan:", repr(e), flush=True)
         col.peaks(out)
         with open(path + ".new", "w") as f:
             json.dump(out, f)
@@ -337,7 +338,7 @@ def writer(col, stop):
             try:
                 save(con, minute, hour, stamp)
             except Exception as e:            # baza band bo'lsa, xizmat to'xtamaydi, yozuv esa keyingi daqiqaga qo'shiladi
-                print("Statistika saqlanmadi:", e, flush=True)
+                print("Statistics were not saved:", e, flush=True)
                 if con.in_transaction:
                     con.execute("ROLLBACK")
                 col.give_back(minute, hour)
@@ -372,6 +373,7 @@ def main():
     threading.Thread(target=probe.watcher, args=(stop,), daemon=True).start()
     threading.Thread(target=vault.keeper, args=(stop,), daemon=True).start()
     threading.Thread(target=geo.updater, args=(stop,), daemon=True).start()
+    threading.Thread(target=p2p.listener, args=(stop,), daemon=True).start()
     listen(col, stop, t)
 
 

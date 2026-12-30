@@ -1,5 +1,7 @@
 [Unit]
-Description=Tasma: yangi versiyaga o'tish
+Description=Tasma: switch to the new version
+# Yangilanish yarmida o'chirib yuborilsa ham ishlaydi: avvalgi versiyani alohida xizmat qaytaradi
+OnFailure=tasma-recover.service
 
 [Service]
 Type=oneshot

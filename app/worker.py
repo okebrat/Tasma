@@ -9,6 +9,7 @@ import signal
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 from fractions import Fraction
 
@@ -16,10 +17,13 @@ import cluster
 import common as c
 import edges
 import fetch
+import gpu
 import intro
+import p2p
 import parts
 import pics
 import subs
+import i18n
 from langs import CODE, NAMES
 
 SEG = 6  # bo'lak uzunligi, soniya
@@ -62,7 +66,7 @@ def ffprobe(path, *extra):
     except ValueError:
         data = {}
     if p.returncode or not data.get("streams"):
-        raise Bad("Bu fayl video sifatida ochilmadi. U buzilgan yoki to‘liq yuklanmagan bo‘lishi mumkin.")
+        raise Bad("This file did not open as a video. It may be damaged or not fully uploaded.")
     return data
 
 
@@ -101,7 +105,7 @@ def analyse(path):
         elif kind == "audio" and st.get("codec_name") and int(st.get("channels") or 0) > 0:
             audio.append(st)
     if not video:
-        raise Bad("Faylda tasvir topilmadi, faqat ovoz yoki boshqa ma’lumot bor.")
+        raise Bad("There is no picture in the file, only sound or other data.")
 
     w, h = int(video["width"]), int(video["height"])
     sar = frac((video.get("sample_aspect_ratio") or "1:1").replace(":", "/")) or Fraction(1)
@@ -164,22 +168,20 @@ def fair_rate(info, l):
     return (info.get("rate") or 0) * DENSER.get(info["video"].get("codec_name"), 1) * part ** 0.75 * 1.15 / 1000
 
 
-CRF = 22
-
-
-def tune(src, out, info, levels, preset, lite=False, on_progress=lambda p: None):
+def tune(src, out, info, levels, preset, lite=False, on_progress=lambda p: None, card=None):
     """Har bir sifatning siqish darajasi va eng yuqori bitreyti: {sifat: (crf, kbit/s)}.
 
     Asl fayl past bitreytli bo'lsa, odatdagi daraja undan ham og'ir nusxa beradi, tasviri esa yaxshilanmaydi. Shuning uchun
     filmning besh joyidan qisqa namuna kodlanadi va daraja o'rtacha bitreyt fair_rate atrofida chiqadigan qilib tanlanadi.
     """
-    plan, low = {l["q"]: (CRF, max_rate(l["q"], info["fps"])) for l in levels}, []
+    best = gpu.base(card)
+    plan, low = {l["q"]: (best, max_rate(l["q"], info["fps"])) for l in levels}, []
     for l in levels:
         fair, top = fair_rate(info, l), max_rate(l["q"], info["fps"])
         if fair and fair < top:
-            plan[l["q"]] = (CRF, int(max(150, min(top, fair * 2.5))))
+            plan[l["q"]] = (best, int(max(150, min(top, fair * 2.5))))
             low.append(l)
-    if not low:
+    if not low or card and card.get("mode") == "VBR":      # bu usulda daraja yo'q, bitreytning o'zi beriladi
         return plan
     size, secs, long = dict.fromkeys([l["q"] for l in low], 0), 0.0, info["duration"] > 60
     folder = os.path.join(out, "namuna")
@@ -189,11 +191,10 @@ def tune(src, out, info, levels, preset, lite=False, on_progress=lambda p: None)
                 shutil.rmtree(folder, ignore_errors=True)
                 os.makedirs(folder)
                 cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "2",
-                       *(["-threads", "2"] if lite else []), "-ss", "%.2f" % (part * info["duration"]), "-t", "4" if long else "12", "-i", src,
-                       "-filter_complex", graph(info, group)]
+                       *gpu.before(card), *(["-threads", "2"] if lite else []), "-ss", "%.2f" % (part * info["duration"]), "-t", "4" if long else "12", "-i", src,
+                       "-filter_complex", graph(info, group, card=card)]
                 for l in group:
-                    cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", str(CRF), "-profile:v", "high",
-                            *(["-threads", "2", "-rc-lookahead", "8", "-x264-params", "sliced-threads=1:sync-lookahead=0"] if lite else []),
+                    cmd += ["-map", "[v%d]" % l["q"], *gpu.args(card, preset, best, 0, lite),
                             "-g", str(int(info["fps"] * SEG)), "-f", "h264", os.path.join(folder, "%d.264" % l["q"])]
                 run_ffmpeg(cmd, 0, lambda p: on_progress(0))
                 for l in group:
@@ -202,15 +203,15 @@ def tune(src, out, info, levels, preset, lite=False, on_progress=lambda p: None)
     except Killed:
         raise
     except (Bad, OSError) as e:                       # namuna olinmasa, chegaraning o'zi qoladi
-        print("Namuna olinmadi:", e, flush=True)
-        return {l["q"]: (CRF, int(max(150, min(plan[l["q"]][1], fair_rate(info, l) * 1.3))) if l in low else plan[l["q"]][1]) for l in levels}
+        print("Sample not taken:", e, flush=True)
+        return {l["q"]: (best, int(max(150, min(plan[l["q"]][1], fair_rate(info, l) * 1.3))) if l in low else plan[l["q"]][1]) for l in levels}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     for l in low:
         over = size[l["q"]] * 8 / 1000 / secs / fair_rate(info, l)
         if over > 1:                                  # daraja shuncha oshsa, bitreyt taxminan ikki barobar kamayadi
-            plan[l["q"]] = (round(min(CRF + 12, CRF + 5.5 * math.log2(over)), 1), plan[l["q"]][1])
-    print("Asl bitreyt %d kbit/s, siqish: %s" % (info["rate"] / 1000, ", ".join("%dp %s" % (l["q"], plan[l["q"]][0]) for l in levels)), flush=True)
+            plan[l["q"]] = (round(min(best + 12, best + 5.5 * math.log2(over)), 1), plan[l["q"]][1])
+    print("Original bitrate %d kbit/s, compression: %s" % (info["rate"] / 1000, ", ".join("%dp %s" % (l["q"], plan[l["q"]][0]) for l in levels)), flush=True)
     return plan
 
 
@@ -232,7 +233,7 @@ WIDER = 900                                          # 7.1 nusxaning papkasi: a9
 WIDE = "aresample=async=1:first_pts=0,aformat=channel_layouts=7.1"
 
 
-def plan_audio(streams, default_lang):
+def plan_audio(streams, default_lang, tongue="en"):
     out, used = [], set()
     for n, st in enumerate(streams):
         tags = {k.lower(): v for k, v in (st.get("tags") or {}).items()}
@@ -242,7 +243,7 @@ def plan_audio(streams, default_lang):
         name = NAMES.get(lang, lang.upper())
         if title and name and title.lower() != name.lower():
             name = "%s (%s)" % (name, title)
-        name = name or title or "%d-ovoz" % (n + 1)
+        name = name or title or i18n.tr("Audio %d" % (n + 1), tongue)
         base, k = name, 2
         while name in used:
             name, k = "%s %d" % (base, k), k + 1
@@ -275,27 +276,27 @@ def why_not(src, info, levels):
     v = info["video"]
     name = v.get("codec_name") or "?"
     if name != "h264":
-        return "Fayl %s formatida, u hamma qurilmada ochilmaydi." % CODECS.get(name, name.upper())
+        return "The file is in %s format, which does not open on every device." % CODECS.get(name, name.upper())
     if v.get("pix_fmt") != "yuv420p" or v.get("profile") not in ("Constrained Baseline", "Baseline", "Main", "High"):
-        return "Fayl H.264’ning brauzerlar ochmaydigan turida (%s, %s)." % (v.get("profile") or "?", v.get("pix_fmt") or "?")
+        return "The file uses a kind of H.264 that browsers do not open (%s, %s)." % (v.get("profile") or "?", v.get("pix_fmt") or "?")
     fps = float(frac(v.get("avg_frame_rate")) or 0)   # fayldagi "level" yozuviga qaralmaydi: 4K 50/60 kadrda u 5.2, qayta kodlansa ham shunday chiqadi
     if fps > 61 or v["width"] * v["height"] > 4096 * 2304:
-        return "Faylning kadr tezligi yoki o‘lchami brauzerlar uchun katta (%sx%s, %d kadr)." % (v["width"], v["height"], round(fps))
+        return "The frame rate or size of the file is too large for browsers (%sx%s, %d frames)." % (v["width"], v["height"], round(fps))
     if info["turned"] or not info["square"] or v["width"] % 2 or v["height"] % 2:
-        return "Tasvir burilgan yoki nisbati nostandart (%sx%s, piksel %s)." % (v["width"], v["height"], v.get("sample_aspect_ratio") or "1:1")
+        return "The picture is rotated or has unusual proportions (%sx%s, pixel %s)." % (v["width"], v["height"], v.get("sample_aspect_ratio") or "1:1")
     if v.get("field_order", "progressive") not in ("progressive", "unknown"):
-        return "Tasvir chiziqma-chiziq (interlaced) yozilgan, tekislash kerak."
+        return "The picture is interlaced and has to be smoothed."
     if not any(f in info["format"] for f in GOOD_TIMES):
-        return "Fayl turida (%s) kadrlarning aniq vaqti yo‘q." % info["format"].split(",")[0]
+        return "This type of file (%s) has no exact frame times." % info["format"].split(",")[0]
     found = packets(src, info)
     if not found:
-        return "Fayldagi kadrlarning vaqti buzuq."
+        return "The frame times in the file are broken."
     info["first"], gap, rate = found
     info["rate"] = int(rate)
     if gap > SEG * 2.5:                               # vaqtni surish sekin bo'lardi
-        return "Faylda kalit kadrlar juda siyrak (oralig‘i %d soniyagacha), shundayligicha uzatilsa, vaqtni surish qotardi." % round(gap)
+        return "Key frames in the file are too rare (up to %d seconds apart); served as is, seeking would freeze." % round(gap)
     if rate >= max_rate(levels[0]["q"], info["fps"]) * 1000 * 2:
-        return "Fayl juda og‘ir (%d Mbit/s), shundayligicha uzatilsa, kanalni band qiladi." % round(rate / 1e6)
+        return "The file is too heavy (%d Mbit/s); served as is, it would fill the channel." % round(rate / 1e6)
     return ""
 
 
@@ -332,17 +333,17 @@ def hevc_problem(src, info):
     """Brauzerlar bu HEVC'ni shundayligicha ocha olmasa, sababi; ocha olsa, bo'sh matn."""
     v = info["video"]
     if v.get("pix_fmt") not in ("yuv420p", "yuv420p10le") or v.get("profile") not in ("Main", "Main 10"):
-        return "HEVC’ning bu turini (%s, %s) brauzerlar ocholmaydi." % (v.get("profile") or "noma’lum", v.get("pix_fmt") or "noma’lum")
+        return "Browsers cannot open this kind of HEVC (%s, %s)." % (v.get("profile") or "unknown", v.get("pix_fmt") or "unknown")
     if any(s.get("dv_profile") == 5 for s in v.get("side_data_list") or []):
-        return "Dolby Vision’ning 5-profili oddiy ekranda noto‘g‘ri rangda chiqadi."
+        return "Dolby Vision profile 5 shows wrong colours on ordinary screens."
     if info["turned"] or not info["square"] or v.get("field_order", "progressive") not in ("progressive", "unknown"):
-        return "Tasvir burilgan, cho‘zilgan yoki yarim kadrli: uni o‘zgartirmasdan uzatib bo‘lmaydi."
+        return "The picture is rotated, stretched or interlaced: it cannot be served unchanged."
     if v["width"] % 2 or v["height"] % 2 or not any(f in info["format"] for f in GOOD_TIMES):
-        return "Fayl turi (%s) bunga mos kelmaydi." % info["format"]
+        return "This type of file (%s) does not suit it." % info["format"]
     found = packets(src, info)
     if not found:
-        return "Fayldagi kadrlar vaqti yozilmagan yoki buzilgan."
-    return "Kalit kadrlar juda siyrak (%d soniyada bitta): vaqtni surib bo‘lmasdi." % found[1] if found[1] > SEG * 5 else ""
+        return "The frame times in the file are missing or broken."
+    return "Key frames are too rare (one in %d seconds): seeking would not work." % found[1] if found[1] > SEG * 5 else ""
 
 
 def boxes(data, at=0, end=None):
@@ -423,7 +424,7 @@ def line_up(folder):
                 at += size
     k = init.find(b"hvcC") + 4
     if k < 4:
-        raise Bad("HEVC sarlavhasi topilmadi.")
+        raise Bad("The HEVC header was not found.")
     space, tier, prof = init[k + 1] >> 6, init[k + 1] >> 5 & 1, init[k + 1] & 31
     compat = int("{:032b}".format(struct.unpack(">I", init[k + 2:k + 6])[0])[::-1], 2)
     limits = bytes(init[k + 6:k + 12]).rstrip(b"\0")
@@ -452,13 +453,13 @@ def keep_hevc(src, out, info, q, on_progress=lambda p: None):
                    info["duration"], lambda p: on_progress(0))
         codec = line_up(folder)
         if not healthy(folder, info["duration"], 2):
-            raise Bad("Nusxa to‘liq chiqmadi: faylning bir qismi buzilgan bo‘lishi mumkin.")
+            raise Bad("The copy did not come out in full: part of the file may be damaged.")
         peak, avg, _, size = measure(folder)
     except (Bad, OSError, TypeError, struct.error) as e:
         shutil.rmtree(folder, ignore_errors=True)
-        print("HEVC asl holicha qo'shilmadi:", e, flush=True)
-        return json.dumps({"error": str(e) if isinstance(e, Bad) else "Faylni bo‘laklab bo‘lmadi."}, ensure_ascii=False), 0
-    print("HEVC asl holicha qo'shildi", codec, flush=True)
+        print("HEVC not added as is:", e, flush=True)
+        return json.dumps({"error": str(e) if isinstance(e, Bad) else "The file could not be split."}, ensure_ascii=False), 0
+    print("HEVC added as is", codec, flush=True)
     v = info["video"]
     return json.dumps({"q": q, "w": int(v["width"]), "h": int(v["height"]), "fps": float(info["fps"]), "codec": codec,
                        "range": RANGES.get(v.get("color_transfer"), ""), "peak": peak, "avg": avg}), size
@@ -486,7 +487,7 @@ def grid(folder, first, fps):
     return None if all(abs(s - SEG) < 0.15 for s in secs[:-1]) else False
 
 
-def graph(info, levels, late=0):
+def graph(info, levels, late=0, card=None):
     """Asl tasvirdan hamma sifatga: qatorlarni yig'ish, kadr tezligi, HDR, o'lcham."""
     v, fps = info["video"], info["fps"]
     chain = []
@@ -505,12 +506,12 @@ def graph(info, levels, late=0):
     chain.append("split=%d%s" % (len(levels), "".join("[s%d]" % l["q"] for l in levels)))
     out = ["[0:%d]%s" % (v["index"], ",".join(chain))]
     for l in levels:
-        out.append("[s%d]scale=%d:%d:flags=bicubic,setsar=1,format=yuv420p[v%d]"
-                     % (l["q"], l["w"], l["h"], l["q"]))
+        out.append("[s%d]scale=%d:%d:flags=bicubic,setsar=1,%s[v%d]"
+                     % (l["q"], l["w"], l["h"], gpu.last(card), l["q"]))
     return ";".join(out)
 
 
-def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None, begin=None):
+def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cuts=None, begin=None, card=None):
     """begin: (nechta bo'lak tayyor, davomi qaysi kadrdan, undan keyingi chegaralar) – sifatlar kodlanayotganda."""
     v, fps = info["video"], info["fps"]
     n, at, marks = begin or (0, 0, [])
@@ -519,10 +520,10 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
         cuts = ["%.4f" % ((x - at - 0.5) / float(fps)) for x in marks] or ["0"]
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
            "-progress", "pipe:1", "-stats_period", "2",
-           "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts"] + (["-threads", "2"] if lite else []) + [
+           *(gpu.before(card) if levels and not copy else []), "-analyzeduration", "50M", "-probesize", "50M", "-fflags", "+genpts"] + (["-threads", "2"] if lite else []) + [
            # tayyor sifatning o'zidan olinganda uning vaqti asl fayldagidek suriladi
            *(["-ss", "%.6f" % max(0, at / float(fps) - late - seek)] if n else ["-itsoffset", "%.6f" % seek] if seek else []), "-i", src] + (
-               [] if copy or not levels else ["-filter_complex", graph(info, levels, late)])
+               [] if copy or not levels else ["-filter_complex", graph(info, levels, late, card)])
 
     def hls(folder, seg=SEG):
         os.makedirs(os.path.join(out, folder), exist_ok=True)
@@ -536,12 +537,10 @@ def build_cmd(src, out, info, levels, audio, preset, copy=False, lite=False, cut
     if copy and levels:
         cmd += ["-map", "0:%d" % v["index"], "-c:v", "copy"] + hls("v%d" % levels[0]["q"])
     for l in [] if copy else levels:
-        crf, rate = (info.get("plan") or {}).get(l["q"]) or (CRF, max_rate(l["q"], fps))
-        cmd += ["-map", "[v%d]" % l["q"], "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-                "-maxrate", "%dk" % rate, "-bufsize", "%dk" % (rate * 2), "-profile:v", "high",
+        crf, rate = (info.get("plan") or {}).get(l["q"]) or (gpu.base(card), max_rate(l["q"], fps))
+        cmd += ["-map", "[v%d]" % l["q"], *gpu.args(card, preset, crf, rate, lite),
                 # cuts berilsa, kalit kadr faqat o'sha joylarda bo'ladi va har biridan yangi bo'lak boshlanadi
                 "-g", str(int(fps * (64 if cuts else SEG * 2))), *(["-keyint_min", str(int(fps * 32))] if cuts else []),
-                *(["-threads", "2", "-rc-lookahead", "8", "-x264-params", "sliced-threads=1:sync-lookahead=0"] if lite else []),
                 "-force_key_frames", ",".join(cuts) if cuts else "expr:gte(t,n_forced*%d)" % SEG] + hls("v%d" % l["q"], 0.1 if cuts else SEG)
     for a in audio:
         cmd += ["-map", "0:%d" % a["index"]] + (["-c:a", "copy"] if copy and levels and a["copy"] else [
@@ -573,8 +572,8 @@ def run_ffmpeg(cmd, duration, on_progress):
         if "No space left" in tail:
             raise Full(NO_ROOM)
         if code in (-9, 137):
-            raise Killed("Serverda operativ xotira yetmadi. Sozlamalarda sifatlar sonini kamaytiring yoki kuchliroq server oling.")
-        raise Bad("Konvertatsiya to‘xtadi: " + (tail.splitlines()[-1][:300] if tail else "kod %s" % code))
+            raise Killed("The server ran out of memory. Reduce the number of qualities in the settings or get a more powerful server.")
+        raise Bad("Conversion stopped: " + (tail.splitlines()[-1][:300] if tail else "code %s" % code))
 
 
 def measure(folder):
@@ -593,7 +592,7 @@ def measure(folder):
                 if dur >= 1 or not peak:
                     peak = max(peak, size * 8 / max(dur, 0.5))
     if not secs:
-        raise Bad("Video bo‘sh chiqdi: faylda o‘qiladigan kadr yo‘q.")
+        raise Bad("The video came out empty: there are no readable frames in the file.")
     return int(peak), int(total * 8 / secs), secs, total
 
 
@@ -648,7 +647,7 @@ def fresh(folder):
     os.makedirs(folder)
 
 
-NO_ROOM = "Diskda joy tugadi. Keraksiz videolarni o‘chirib, qayta urinib ko‘ring."
+NO_ROOM = "The disk is full. Delete videos you do not need and try again."
 LAST_ROOM = 300 << 20    # shundan kam qolsa, baza ham yozolmay qolishi mumkin: ish to'xtaydi
 
 
@@ -656,42 +655,61 @@ def room_for(need):
     """Tayyor nusxa taxminan asl fayldek joy oladi. Sig'maydigan ish boshlanmaydi: yarmida to'xtaguncha diskni to'ldirib qo'yardi."""
     free = shutil.disk_usage(c.HLS).free
     if need * 0.95 + LAST_ROOM > free:
-        raise Full("Diskda joy yetmaydi: tayyorlashga taxminan %.1f GB kerak, %.1f GB bo‘sh. Joy bo‘shatib, qayta urinib ko‘ring." % (need / 1024 ** 3, free / 1024 ** 3))
+        raise Full("Not enough disk space: processing needs about %.1f GB, %.1f GB is free. Free some space and try again." % (need / 1024 ** 3, free / 1024 ** 3))
 
 
 def copy_top(src, out, info, levels, audio, on_progress=lambda p: None):
     """Asl sifatni qayta kodlamasdan bo'laklaydi, ovozlarni ham tayyorlaydi. Bunday qilib bo'lmasa, False."""
     info["why"] = why_not(src, info, levels)
     if info["why"]:
-        print("Qayta kodlanadi:", info["why"], flush=True)
+        print("Re-encoding:", info["why"], flush=True)
         return False
     room_for(os.path.getsize(src) if os.path.isfile(src) else 0)
     try:
         run_ffmpeg(build_cmd(src, out, info, levels[:1], audio, "", copy=True), info["duration"], on_progress)
         if not healthy(os.path.join(out, "v%d" % levels[0]["q"]), info["duration"]):
-            info["why"] = "Faylning ayrim joylari buzuq, shundayligicha uzatib bo‘lmadi."
+            info["why"] = "Some parts of the file are damaged, so it could not be served as is."
             return False
     except Full:                                      # disk to'lgan: qayta kodlash ham soatlab ishlab, shu yerga kelib to'xtardi
         raise
     except (Bad, OSError) as e:
         if isinstance(e, OSError) and e.errno == 28:
             raise Full(NO_ROOM)
-        print("Qayta kodlamasdan bo'lmadi:", e, flush=True)
-        info["why"] = "Faylni shundayligicha bo‘laklab bo‘lmadi."
+        print("Failed without re-encoding:", e, flush=True)
+        info["why"] = "The file could not be split as is."
         return False
     levels[0].update(w=int(info["video"]["width"]), h=int(info["video"]["height"]), first=info["first"])
-    print("Asl sifat nusxalandi, kodlanadi: " + ", ".join("%dp" % l["q"] for l in levels[1:]) if levels[1:]
-          else "Qayta kodlanmadi, faqat bo'laklandi", flush=True)
+    print("Original quality copied, encoding: " + ", ".join("%dp" % l["q"] for l in levels[1:]) if levels[1:]
+          else "Not re-encoded, only split into pieces", flush=True)
     return True
 
 
-def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None, keep=None):
+def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None, keep=None, card=None):
+    """Videokarta bo'lsa, avval o'shanda. U yarmida ishlamay qolsa yoki natijasi chala chiqsa, ish boshidan protsessorda qilinadi:
+    ikki xil siquvchining bo'laklari bitta sifatda aralashsa, ba'zi qurilmalar o'tish joyida qotib qoladi."""
+    if card:
+        try:
+            compress(src, out, info, levels, audio, preset, lite, on_progress, cuts, keep, card)
+            if all(healthy(os.path.join(out, "v%d" % l["q"]), info["duration"], 2) for l in levels):
+                return
+            raise Bad("The copy did not come out in full: part of the file may be damaged.")
+        except (Full, Killed):
+            raise
+        except Bad as e:
+            print("The graphics card failed, converting on the processor:", e, flush=True)
+            c.write_text(gpu.ASK, "")                 # karta qayta tekshiriladi: buzilgan bo'lsa, keyingi videoda ishlatilmaydi
+        for name in ["v%d" % l["q"] for l in levels] + ["a%d" % n for a in audio for n in (a["n"], WIDER + a["n"])]:
+            shutil.rmtree(os.path.join(out, name), ignore_errors=True)
+    compress(src, out, info, levels, audio, preset, lite, on_progress, cuts, keep)
+
+
+def compress(src, out, info, levels, audio, preset, lite=False, on_progress=lambda p: None, cuts=None, keep=None, card=None):
     """Sifatlarni kodlaydi. keep: yarmida uzilsa ham qoladigan papka, keyingi safar ish o'sha yerdagi bo'laklardan davom etadi."""
     info["rate"] = info.get("rate") or source_rate(src, info)
     home, fps = keep or out, info["fps"]
     marks = parts.edges(cuts, fps, info["duration"], SEG)
     st = os.stat(src)
-    note = parts.begin(home, json.dumps([st.st_size, int(st.st_mtime), str(fps), info["w"], info["h"], info["turned"], info.get("shift") or 0, len(marks), marks[-1:], bool(cuts)])) if keep else {}
+    note = parts.begin(home, json.dumps([st.st_size, int(st.st_mtime), str(fps), info["w"], info["h"], info["turned"], info.get("shift") or 0, len(marks), marks[-1:], bool(cuts)] + ([card["kind"], card.get("mode")] if card else []))) if keep else {}
     # Boshqa turdagi fayllarda aniq kadrga o'tib bo'lmaydi, ular boshidan kodlanadi
     exact = bool(keep) and any(x in info["format"] for x in ("matroska", "mov", "hls"))
     box, cost = lambda l: os.path.join(home, "v%d" % l["q"]), lambda l: l["w"] * l["h"] + info["w"] * info["h"] * 0.25
@@ -714,11 +732,11 @@ def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda
         look_back()
         n = sum(x[0] for x in have.values())
         if n:
-            print("Qolgan joyidan davom etadi: " + ", ".join("%dp %s" % (q, "tayyor" if x[1] else "%d/%d bo'lak" % (x[0], len(marks))) for q, x in have.items()), flush=True)
+            print("Resuming: " + ", ".join("%dp %s" % (q, "ready" if x[1] else "piece %d/%d" % (x[0], len(marks))) for q, x in have.items()), flush=True)
         if keep:
             note["seen"] = parts.ready(home)
         if levels and not all(str(l["q"]) in note.get("plan", {}) for l in levels):
-            note["plan"] = {str(q): x for q, x in tune(src, out, info, levels, preset, lite, on_progress if not n else lambda p: on_progress(0)).items()}
+            note["plan"] = {str(q): x for q, x in tune(src, out, info, levels, preset, lite, on_progress if not n else lambda p: on_progress(0), card).items()}
         info["plan"] = {int(q): tuple(x) for q, x in note.get("plan", {}).items()}
         if keep:
             parts.save(os.path.join(home, parts.NOTE), note)
@@ -739,7 +757,7 @@ def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda
                     have[l["q"]] = (start, False)
             base, more = sum(share(l) for l in levels) / whole * big, sum(cost(l) - share(l) for l in g) / whole * big
             at = marks[start - 1] if start else 0
-            run_ffmpeg(build_cmd(src, home, info, g, sound if together else [], preset, lite=lite, cuts=cuts, begin=(start, at, marks[start:])),
+            run_ffmpeg(build_cmd(src, home, info, g, sound if together else [], preset, lite=lite, cuts=cuts, begin=(start, at, marks[start:]), card=card),
                        (info["duration"] or 0) - at / float(fps), lambda p: on_progress(min(0.99, base + more * p)))
             for l in g:
                 parts.close(box(l))
@@ -750,13 +768,13 @@ def encode(src, out, info, levels, audio, preset, lite=False, on_progress=lambda
             note["audio"] = True
             parts.save(os.path.join(home, parts.NOTE), note)
 
-    lite = lite or (len(levels) > 1 and tight(levels))
+    lite = lite or (not card and len(levels) > 1 and tight(levels))
     try:
         run(lite)
     except Killed:
         if lite:
             raise
-        print("Xotira yetmadi, tejamli usulda davom etadi", flush=True)
+        print("Out of memory, continuing in the economical way", flush=True)
         run(True)
     if keep:
         for name in os.listdir(home):
@@ -812,7 +830,7 @@ def black_edges(folder, levels):
     try:
         return edges.find([os.path.join(v, x) for x in sorted(os.listdir(v)) if x.endswith(".ts")])
     except (OSError, subprocess.SubprocessError) as e:
-        print("Hoshiya tekshirilmadi", folder, repr(e), flush=True)
+        print("Black bars not checked", folder, repr(e), flush=True)
 
 
 def reframe(con):
@@ -825,7 +843,7 @@ def reframe(con):
     if box:
         make_poster(os.path.join(folder, "v%d" % levels[0]["q"]), row["duration"] or 0, os.path.join(folder, "poster.jpg"), box)
         c.write_files(folder)
-        print("Qora hoshiya topildi", row["id"], box, flush=True)
+        print("Black bars found", row["id"], box, flush=True)
     con.execute("UPDATE videos SET frame=? WHERE id=? AND version=?", (json.dumps(box or []), row["id"], row["version"]))
     return True
 
@@ -845,16 +863,16 @@ def finish(out, info, levels, audio, old_audio=None, hevc=("", 0)):
 def convert(src, out, settings, on_progress=lambda p: None, old_audio=None, lite=False, on_why=lambda text: None, keep=None):
     """Hamma sifatni birga tayyorlaydi: asl sifat iloji bo'lsa nusxalanadi, faqat undan pastlari kodlanadi."""
     info = analyse(src)
-    levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
+    levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"], settings["lang"] or "en")
     fresh(out)
     hevc = keep_hevc(src, out, info, levels[0]["q"], on_progress) if settings["hevc"] else ("", 0)
     copied = copy_top(src, out, info, levels, audio, on_progress if len(levels) == 1 else lambda p: None)
     on_why(info["why"])
     if not copied:
-        encode(src, out, info, levels, audio, settings["preset"], lite, on_progress, keep=keep)
+        encode(src, out, info, levels, audio, settings["preset"], lite, on_progress, keep=keep, card=gpu.chosen(settings))
     elif levels[1:]:
         encode(src, out, info, levels[1:], [], settings["preset"], lite, on_progress,
-               cut_times(os.path.join(out, "v%d" % levels[0]["q"]), info["first"], info["fps"]), keep)
+               cut_times(os.path.join(out, "v%d" % levels[0]["q"]), info["first"], info["fps"]), keep, gpu.chosen(settings))
     return dict(finish(out, info, levels, audio, old_audio, hevc), copied=copied)
 
 
@@ -915,7 +933,7 @@ def swap(con):
             swap_one(con, new)
         except OSError as e:
             waiting[new["id"]] = time.time() + 60
-            print("Fayl almashtirilmadi, eskisi joyida qoldi, bir daqiqadan keyin qayta uriniladi:", new["replaces"], e, flush=True)
+            print("The file was not replaced, the old one stays in place, retrying in a minute:", new["replaces"], e, flush=True)
 
 
 def swap_one(con, new):
@@ -976,7 +994,7 @@ def swap_one(con, new):
         keep = {"%d.%s" % (s["n"], x) for s in texts for x in ("vtt", "json", "bin")} | set(intro.WHERE)
         for name in set(os.listdir(meta)) - keep:
             drop(os.path.join(meta, name))
-    print("Fayl almashtirildi", new["replaces"], new["filename"], flush=True)
+    print("File replaced", new["replaces"], new["filename"], flush=True)
 
 
 def grab(path):
@@ -1043,7 +1061,7 @@ def intros(con):
                         try:
                             got = intro.listen(src, *intro.reach(kind, e["duration"])).tobytes()
                         except (OSError, subprocess.SubprocessError) as x:
-                            print("Ovoz izi olinmadi", e["id"], repr(x), flush=True)
+                            print("Audio fingerprint not taken", e["id"], repr(x), flush=True)
                     if not got:                               # masalan node hozir ishlamayapti: keyinroq yana urinib ko'riladi
                         deaf[path] = time.time()
                         return True
@@ -1058,7 +1076,7 @@ def intros(con):
             for e, hit in zip(eps, intro.season(prints)):
                 hits += save_skip(con, e["id"], kind, hit and [x + intro.reach(kind, e["duration"])[0] for x in hit], e["duration"])
             done[key + (kind,)] = sign
-            print("Intro" if kind == "intro" else "Titrlar", "topildi: %d/%d qism" % (hits, len(eps)), *key, flush=True)
+            print("Intro" if kind == "intro" else "Credits", "found in %d of %d episodes" % (hits, len(eps)), *key, flush=True)
             return True
     return False
 
@@ -1085,7 +1103,7 @@ tired = {}
 
 def aside(con):
     """Asosiy ish orasidagi mayda ishlar, har safar bittasi. Ulardagi xato soatlab ketayotgan tayyorlashni to'xtatib qo'ymasin."""
-    for job in (catch_up, reframe, intros):
+    for job in (catch_up, reframe, intros, p2p.prepare):
         if tired.get(job, 0) > time.time():
             continue
         try:
@@ -1094,7 +1112,7 @@ def aside(con):
         except Stopping:
             raise
         except Exception as e:
-            print("Qo'shimcha ish bajarilmadi", job.__name__, repr(e), flush=True)
+            print("Extra work failed", job.__name__, repr(e), flush=True)
             tired[job] = time.time() + 600
             if con.in_transaction:
                 con.execute("ROLLBACK")
@@ -1125,7 +1143,7 @@ def quick(con, row):
         settings["qualities"] = wanted(row, settings)
         info = analyse(src)
         con.execute("UPDATE videos SET codec=?, top=? WHERE id=?", (info["video"].get("codec_name") or "?", nominal(info["w"], info["h"]), vid))
-        levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"])
+        levels, audio = plan_levels(info, settings["qualities"]), plan_audio(info["audio"], settings["default_lang"], settings["lang"] or "en")
         fresh(tmp)
         if not copy_top(src, tmp, info, levels, audio):
             con.execute("UPDATE videos SET why=? WHERE id=?", (info["why"], vid))
@@ -1133,14 +1151,14 @@ def quick(con, row):
         con.execute("UPDATE videos SET why='' WHERE id=?", (vid,))
         r = finish(tmp, info, levels[:1], audio, json.loads(row["audio"]))
         if publish(con, vid, tmp, final, r, "queued", more=len(levels) > 1):
-            print("Asl sifatda ochildi, qolganlari navbatda" if levels[1:] else "Asl sifatda tayyor", vid, "%dp" % levels[0]["q"], flush=True)
+            print("Opened in the original quality, the rest are queued" if levels[1:] else "Ready in the original quality", vid, "%dp" % levels[0]["q"], flush=True)
             look(con, vid, src)
             tidy(con, vid, src, settings)
     except Stopping:
         con.execute("UPDATE videos SET partial=0 WHERE id=? AND partial=-1", (vid,))
         raise
     except Exception as e:                             # xato sababi odatdagi yo'lda aniqlanadi va panelda chiqadi
-        print("Darhol ochilmadi", vid, repr(e), flush=True)
+        print("Did not open at once", vid, repr(e), flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1213,7 +1231,7 @@ def add_levels(con, row, src, tmp, final, settings, progress, again=False):
         hevc, size = keep_hevc(src, tmp, info, top["q"], progress)
         kept = c.original(hevc) and "h%d" % top["q"]
     if todo:
-        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts, final + ".part")
+        encode(src, tmp, info, todo, [], settings["preset"], row["tries"] > 0, progress, cuts, final + ".part", gpu.chosen(settings))
         size += measure_levels(tmp, info, todo)[1]
     con.execute("BEGIN IMMEDIATE")
     try:
@@ -1254,7 +1272,7 @@ TEXTS = ("subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text")
 PICTURES = {"hdmv_pgs_subtitle": "PGS", "dvd_subtitle": "VobSub", "dvb_subtitle": "DVB", "xsub": "XSUB"}
 
 
-def plan_subs(streams):
+def plan_subs(streams, tongue="en"):
     """Fayldagi subtitrlar. pic bo'lsa, u rasmlardan iborat: matnga aylanmaydi, playerda chiqmaydi."""
     out, used = [], set()
     for st in streams:
@@ -1268,8 +1286,8 @@ def plan_subs(streams):
         if title and name and title.lower() != name.lower():
             name = "%s (%s)" % (name, title)
         elif name and (st.get("disposition") or {}).get("forced"):
-            name += " (faqat yozuvlar)"
-        name = name or title or "%d-subtitr" % (len(out) + 1)
+            name = i18n.tr("%s (signs only)" % name, tongue)
+        name = name or title or i18n.tr("Subtitles %d" % (len(out) + 1), tongue)
         base, k = name, 2
         while name in used:
             name, k = "%s %d" % (base, k), k + 1
@@ -1292,7 +1310,7 @@ def pull_subs(src, folder, found):
             try:
                 run([s])
             except Bad as e:
-                print("Subtitr olinmadi", src, s["name"], e, flush=True)
+                print("Subtitles not extracted", src, s["name"], e, flush=True)
 
 
 def look(con, vid, src):
@@ -1306,7 +1324,7 @@ def look(con, vid, src):
         for x in data.get("chapters") or []:
             title = str({k.lower(): v for k, v in (x.get("tags") or {}).items()}.get("title") or "").strip()[:80]
             parts.append([round(float(x["start_time"]), 2), round(float(x["end_time"]), 2), title])
-        found = plan_subs(data["streams"])
+        found = plan_subs(data["streams"], c.get_settings(con)["lang"] or "en")
         fresh(tmp)
         os.makedirs(folder, exist_ok=True)
         texts = [s for s in found if not s["pic"]]
@@ -1328,7 +1346,7 @@ def look(con, vid, src):
                 s["v"] = int(time.time())
             got.append(s)
     except (Bad, OSError, ValueError, KeyError) as e:
-        print("Subtitr va bo'limlar olinmadi", vid, repr(e), flush=True)
+        print("Subtitles and chapters not extracted", vid, repr(e), flush=True)
         looked = -1
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1346,7 +1364,7 @@ def look(con, vid, src):
         shutil.rmtree(folder, ignore_errors=True)
     elif got:
         take_pics(con, vid, src)
-        print("Subtitr topildi", vid, ", ".join(s["name"] + (" (rasmli)" if s.get("pic") else "") for s in got), flush=True)
+        print("Subtitles found", vid, ", ".join(s["name"] + (" (images)" if s.get("pic") else "") for s in got), flush=True)
 
 
 def take_pics(con, vid, src):
@@ -1383,9 +1401,9 @@ def take_pics(con, vid, src):
                                            pics.dump(st.get("extradata") or "").decode("latin-1"))
                 done_[s["n"]] = pics.write(items, size, c.meta_path(vid, str(s["n"])))
             except (OSError, ValueError, KeyError, IndexError, struct.error, StopIteration) as e:
-                print("Rasmli subtitr o'qilmadi", vid, s["name"], repr(e), flush=True)
+                print("Image subtitles could not be read", vid, s["name"], repr(e), flush=True)
     except (Bad, OSError, ValueError) as e:
-        print("Rasmli subtitrlar olinmadi", vid, repr(e), flush=True)
+        print("Image subtitles not extracted", vid, repr(e), flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     con.execute("BEGIN IMMEDIATE")
@@ -1397,7 +1415,7 @@ def take_pics(con, vid, src):
                 s["ready"], s["v"] = bool(done_.get(s["n"])), int(time.time())
         con.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(subs_, ensure_ascii=False), vid))
     con.execute("COMMIT")
-    print("Rasmli subtitrlar", vid, ", ".join("%d: %d rasm" % x for x in done_.items()) or "yo'q", flush=True)
+    print("Image subtitles", vid, ", ".join("%d: %d images" % x for x in done_.items()) or "none", flush=True)
     return True
 
 
@@ -1462,7 +1480,7 @@ def process(con, row):
             con.execute("UPDATE videos SET status='ready', progress=1, eta=NULL, error=NULL WHERE id=? AND status='processing'", (vid,))
         elif not (whole and (again or row["partial"] == 1) and add_levels(con, row, src, tmp, final, settings, progress, again)):
             if not os.path.exists(src):
-                raise Bad("Asl fayl serverda yo‘q. Videoni qaytadan yuklang.")
+                raise Bad("The original file is not on the server. Upload the video again.")
             # Oldingi urinish yarmida uzilgan bo'lsa (masalan xotira tugab), tejamli usul tanlanadi
             r = convert(src, tmp, settings, progress, json.loads(row["audio"]), lite=row["tries"] > 0, keep=final + ".part",
                         on_why=lambda text: con.execute("UPDATE videos SET why=? WHERE id=?", (text, vid)))
@@ -1482,9 +1500,9 @@ def process(con, row):
     except Bad as e:
         fail(con, vid, tmp, str(e))
     except OSError as e:
-        fail(con, vid, tmp, NO_ROOM if e.errno == 28 else "Server xatosi: %s" % e)
+        fail(con, vid, tmp, NO_ROOM if e.errno == 28 else "Server error: %s" % e)
     except Exception as e:  # bitta video xatosi navbatni to'xtatmasin
-        fail(con, vid, tmp, "Kutilmagan xato: %r" % e)
+        fail(con, vid, tmp, "Unexpected error: %r" % e)
 
 
 def sweep(con):
@@ -1497,7 +1515,7 @@ def sweep(con):
 
 
 def fail(con, vid, tmp, text):
-    print("XATO", vid, text, flush=True)
+    print("ERROR", vid, text, flush=True)
     shutil.rmtree(tmp, ignore_errors=True)
     con.execute("UPDATE videos SET status='error', error=?, eta=NULL WHERE id=? AND status='processing'", (text, vid))
     sweep(con)
@@ -1515,12 +1533,13 @@ def main():
     c.init()
     con = c.db()
     fetch.run()
+    threading.Thread(target=gpu.watcher, args=(threading.Event(),), daemon=True).start()
     # Server o'chib-yonsa, chala qolgan video qaytadan navbatga turadi, lekin cheksiz emas: ish oldinga siljigan bo'lsa, davom etaveradi
     for r in con.execute("SELECT id FROM videos WHERE status='processing' AND tries>1").fetchall():
         if parts.moved(os.path.join(c.HLS, r["id"] + ".part")):
             con.execute("UPDATE videos SET tries=1 WHERE id=?", (r["id"],))
     con.execute("UPDATE videos SET status='error', eta=NULL, error=? WHERE status='processing' AND tries>=3",
-                ("Tayyorlash 3 marta yarmida uzildi. Ko‘pincha sababi server xotirasi yetmasligi: sifatlar sonini kamaytirib, qayta urining.",))
+                ("Processing was interrupted halfway 3 times. The usual reason is that the server runs out of memory: reduce the number of qualities and try again.",))
     con.execute("UPDATE videos SET status='queued', eta=NULL WHERE status='processing'")
     sweep(con)
     for name in os.listdir(c.HLS):
@@ -1538,7 +1557,7 @@ def main():
         # Tasma yangilangan bo'lsa, ish orasida chiqadi va systemd yangi versiyani ishga tushiradi
         now = os.stat(here) if os.path.exists(here) else None
         if not now or (now.st_ino, now.st_mtime_ns) != (born.st_ino, born.st_mtime_ns):
-            print("Yangi versiyaga o'tilmoqda", flush=True)
+            print("Switching to the new version", flush=True)
             return
         open_new(con)
         # Avval umuman ochilmaydiganlari, keyin qo'shimcha sifat kutayotganlari
@@ -1551,14 +1570,14 @@ def main():
         if not con.execute("UPDATE videos SET status='processing', progress=0, eta=NULL, error=NULL, tries=tries+1 WHERE id=? AND status='queued'",
                            (row["id"],)).rowcount:
             continue                                  # shu lahzada to'xtatilgan
-        print("Boshlandi", row["id"], row["filename"], flush=True)
+        print("Started", row["id"], row["filename"], flush=True)
         process(con, row)
         swap(con)
-        print("Tugadi", row["id"], flush=True)
+        print("Finished", row["id"], flush=True)
 
 
 if __name__ == "__main__":
     try:
         main()
     except Stopping:
-        print("To'xtatildi, ish keyin davom etadi", flush=True)
+        print("Stopped, the work will continue later", flush=True)

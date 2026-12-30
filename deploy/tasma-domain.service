@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: server domenini ulash va SSL olish
+Description=Tasma: connect the server domain and get SSL
 
 [Service]
 Type=oneshot

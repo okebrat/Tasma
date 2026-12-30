@@ -97,7 +97,7 @@ def segments(base):
         r = conn.getresponse()
         text = r.read()
         if r.status != 200:
-            raise c.Broken("Fayllar ro'yxati: server %d qaytardi" % r.status)
+            raise c.Broken("List of files: the server returned %d" % r.status)
     finally:
         conn.close()
     files = sorted(((s, n) for n, s in json.loads(text).items() if re.fullmatch(r"[vh]\d+/\d+\.(ts|m4s)", n)), reverse=True)
@@ -117,7 +117,7 @@ def once(base, files, secs, enough=0):
                 conn.request("GET", u.path + "/" + random.choice(files), headers={"User-Agent": "tasma-node"})
                 r = conn.getresponse()
                 if r.status != 200:
-                    raise c.Broken("server %d qaytardi" % r.status)
+                    raise c.Broken("the server returned %d" % r.status)
                 while not stop.is_set():
                     part = r.read1(1 << 18)
                     if not part:
@@ -311,7 +311,7 @@ def look(con, stop, now=None):
                 n = next(n for n in nodes if n["id"] == sid)
                 v = measure(cluster.base_url(n, what[0], what[1], 1, WHO), enough, what[2])
         except (OSError, ValueError, http.client.HTTPException, c.Broken) as e:
-            print("Tezlik o'lchanmadi:", sid, e, flush=True)
+            print("Speed was not measured:", sid, e, flush=True)
     if stop.is_set():
         return None
     # Haftalik o'lchov birdan ikki barobar past chiqdi: tasodif bo'lishi mumkin, yarim soatdan keyin yana bir ko'riladi
@@ -323,8 +323,8 @@ def look(con, stop, now=None):
         m["missed"] = v is None
     put(con, sid, m)
     con.execute("DELETE FROM checks WHERE node=?", ("want:" + sid,))
-    print("Tezlik tekshirildi: %s, %s, %s Mbit/s, trafik %d Mbit/s%s" % (
-        sid, kind, "?" if v is None else round(v / 1e6), tx / 1e6, ", yetishtira olmayapti" if m.get("bad") else ""), flush=True)
+    print("Speed checked: %s, %s, %s Mbit/s, traffic %d Mbit/s%s" % (
+        sid, kind, "?" if v is None else round(v / 1e6), tx / 1e6, ", cannot keep up" if m.get("bad") else ""), flush=True)
     return sid
 
 
@@ -334,5 +334,5 @@ def watcher(stop):
         try:
             look(con, stop)
         except Exception as e:                                 # tekshiruv ishlamasa ham statistika va ko'rish to'xtamaydi
-            print("Tezlik tekshiruvi:", repr(e), flush=True)
+            print("Speed check:", repr(e), flush=True)
             stop.wait(20)

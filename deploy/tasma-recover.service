@@ -1,0 +1,20 @@
+[Unit]
+Description=Tasma: go back if the last update was cut off
+ConditionPathExists=/var/backups/tasma/unfinished
+After=network.target
+# Disk to'lgan bo'lishi mumkin: joy ochilguncha urinib turadi, keyin server yonganda yoki yangilash bosilganda
+StartLimitIntervalSec=7200
+StartLimitBurst=30
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tasma recover
+RuntimeDirectory=tasma
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=1800
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

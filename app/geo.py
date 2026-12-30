@@ -39,7 +39,7 @@ def pack(lines, shift, top):
         a, b, name = line.strip().split(",")
         a, b, name = int(a) >> shift, int(b) >> shift, name.encode()
         if not re.fullmatch(rb"[A-Z]{2}", name) or b > top:
-            raise ValueError("davlatlar bazasi buzilgan")
+            raise ValueError("the country database is damaged")
         if b < following:
             continue
         a = max(a, following)
@@ -70,7 +70,7 @@ def download(name, folder):
             h.update(part)
             f.write(part)
     if h.hexdigest() != want:
-        raise ValueError(name + ": nazorat yig'indisi mos emas")
+        raise ValueError(name + ": the checksum does not match")
     return path
 
 
@@ -84,7 +84,7 @@ def refresh(path=PATH):
             build(v4, v6, trial)
         new = Base(trial)
         if new.find("8.8.8.8") != "US" or len(new.countries()) < 150:
-            raise ValueError("davlatlar bazasi to'liq emas")
+            raise ValueError("the country database is incomplete")
         os.replace(trial, path)
     finally:
         for p in files + [trial, trial + ".new"]:
@@ -100,10 +100,10 @@ def updater(stop):
         try:
             if not os.path.exists(PATH) or os.path.getmtime(PATH) < time.time() - WEEK:
                 refresh()
-                print("Davlatlar bazasi yangilandi", flush=True)
+                print("The country database has been updated", flush=True)
         except Exception as e:
             pause = 3600 if os.path.exists(PATH) else 300
-            print("Davlatlar bazasi yuklanmadi:", e, flush=True)
+            print("The country database did not load:", e, flush=True)
 
 
 # ---- qidirish ---------------------------------------------------------------------
@@ -114,7 +114,7 @@ class Base:
             self.map = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         magic, a, b = HEAD.unpack_from(self.map)
         if magic != b"TASMAGEO" or len(self.map) != HEAD.size + a * 6 + b * 10:
-            raise ValueError("davlatlar bazasi buzilgan")
+            raise ValueError("the country database is damaged")
         view, p, q = memoryview(self.map), HEAD.size, HEAD.size + a * 4
         self.v4, self.v6 = view[p:q].cast("I"), view[q:q + b * 8].cast("Q")
         self.names = view[q + b * 8:]
@@ -163,16 +163,16 @@ def country(ip):
 def check(rule, ready=True):
     """Paneldan kelgan qoida. Noto'g'ri bo'lsa, ValueError."""
     if not isinstance(rule, dict) or rule.get("mode") not in MODES:
-        raise ValueError("Hudud sozlamasi noto‘g‘ri.")
+        raise ValueError("The region settings are wrong.")
     names = rule.get("list") if isinstance(rule.get("list"), list) else []
     names = list(dict.fromkeys(str(x) for x in names))
     if len(names) > 260 or not all(re.fullmatch(r"[A-Z]{2}", x) for x in names):
-        raise ValueError("Davlatlar ro‘yxati noto‘g‘ri.")
+        raise ValueError("The list of countries is wrong.")
     if rule["mode"] != "off":
         if not names:
-            raise ValueError("Kamida bitta davlatni tanlang.")
+            raise ValueError("Choose at least one country.")
         if not ready:
-            raise ValueError("Davlatlar bazasi hali yuklanmadi. Bir-ikki daqiqadan keyin qayta urining.")
+            raise ValueError("The country database has not loaded yet. Try again in a minute or two.")
     return {"mode": rule["mode"], "list": names}
 
 

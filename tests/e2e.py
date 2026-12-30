@@ -137,7 +137,20 @@ def main():
         # ---- panel: server domenini ulash (IP orqali kirib)
         if os.environ.get("FIRST_URL"):
             page.goto(os.environ["FIRST_URL"])
+            first = page.inner_text("form")
+            page.click(".langs >> text=Русский")
+            second = page.inner_text("form")
+            page.click(".langs >> text=O‘zbekcha")
+            check("birinchi kirish: inglizcha ochildi, til tanlanadi", "Password" in first and "Пароль" in second and "Parol" in page.inner_text("form"), (first, second))
             login()
+            check("tanlangan til panelda qoldi", "Sozlamalar" in page.text_content("#nav") and page.get_attribute("html", "lang") == "uz", page.text_content("#nav"))
+            dark = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
+            page.click("#theme")
+            light = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
+            page.reload()
+            page.wait_for_selector("#nav")
+            check("mavzu almashdi va eslab qolindi", dark != light and page.evaluate("() => getComputedStyle(document.body).backgroundColor") == light, (dark, light))
+            page.click("#theme")
             page.click("#nav >> text=Domenlar")
 
             def connect(domain):
@@ -165,8 +178,9 @@ def main():
                     "async () => { try { return (await (await fetch('/api/server')).json()).server.video_https } catch (e) { return false } }"), 60, 1))
                 check("panel eski manzilida qoldi", wait(lambda: page.inner_text("main").count("HTTPS ishlayapti") == 2, 20) and page.url.startswith(BASE), page.url)
         else:
-            page.goto(BASE)
+            page.goto(BASE + "/?lang=uz")
             login()
+        page.evaluate("async () => { await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({player_lang: 'uz'})}) }")
 
         # ---- panel: ruxsat beriladigan sayt, yuklash
         page.click("#nav >> text=Domenlar")
@@ -235,7 +249,7 @@ def main():
               [(v["filename"], v["status"], v["error"]) for v in videos])
         now.bring_to_front()
         at = now.evaluate(TIME)
-        check("qolgan sifatlar playerda o‘zi chiqdi", wait(lambda: now.locator("#qual").is_visible() and now.locator("#qual").is_enabled(), 60) and now.evaluate("() => window.__shu") == 1)
+        check("qolgan sifatlar playerda o‘zi chiqdi", wait(lambda: now.locator("#qual").is_visible() and now.inner_text("#qual").startswith("Avto"), 60) and now.evaluate("() => window.__shu") == 1)
         now.hover("video")
         now.click("#qual")
         names = now.eval_on_selector_all("#menu button", "x => x.map(b => b.innerText)")
@@ -315,7 +329,7 @@ def main():
         pg2, fr2 = site("http://film.test:9000/v.html")
         fr2.click("#big")
         check("statistika: 2 tomoshabin", wait(lambda: live(v["id"])[0] == 2, 25), live(v["id"]))
-        check("statistika sahifasi: 2 va kanal", wait(lambda: panel.inner_text("[data-k=n]") == "2" and "bit/s" in panel.inner_text("[data-k=bps]"), 12),
+        check("statistika sahifasi: 2 va kanal", wait(lambda: panel.inner_text("[data-k=n]") == "2" and "bit/" in panel.inner_text("[data-k=bps]"), 12),
               (panel.inner_text(".figs"),))
         check("kontent ro‘yxatida ham bor", "Film 2024 1080p" in panel.inner_text("#content") and "\n2" in panel.inner_text("#content"), panel.inner_text("#content"))
         fr2.evaluate("() => document.querySelector('video').pause()")
@@ -356,8 +370,38 @@ def main():
             panel.evaluate("() => { location.hash = '#videolar'; }")
             panel.click(".item:has-text('Film 2024')")
             code = panel.input_value("#sheetbody textarea >> nth=0")
-            check("saytga qo‘yish kodi video domenida", 'src="%s/v/%s"' % (VIDEO, v["id"]) in code, code)
+            check("saytga qo‘yish kodi video domenida", 'src="%s/v/%s"' % (VIDEO, v["id"]) in code and "itemprop" not in code, code)
             panel.click("text=Yopish >> nth=0")
+            # ---- qidiruv tizimlari: yoqilmaguncha hech narsa o'zgarmaydi
+            chart, sent = VIDEO + "/sitemap/film.test.xml", "async d => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(d)})).status"
+            check("qidiruv o‘chiq: xarita yo‘q", c.request.get(chart).status == 404)
+            check("qidiruv yoqildi", panel.evaluate(sent, {"search": {"on": True}}) == 200)
+            panel.reload()
+            panel.click(".item:has-text('Film 2024')")
+            short = panel.input_value("#embed textarea")
+            check("qidiruv yoqilganda ham kod qisqa", short.startswith("<iframe") and "itemprop" not in short, short)
+            panel.click("#embed summary")
+            check("tavsifli kod pastda alohida", wait(lambda: panel.locator("#embed details textarea").count() == 1, 10) and 'itemprop="embedUrl" href="%s/v/%s"' % (VIDEO, v["id"]) in panel.input_value("#embed details textarea"))
+            panel.click("text=Yopish >> nth=0")
+            # sahifada boshqa manbaning (manzili bizniki kabi) va bizning playerimiz, shablonda bitta qator
+            with open(os.path.join(WORK, "kino.html"), "w") as f:
+                f.write('<!doctype html><meta charset=utf-8><iframe id=boshqa src="http://evil.test:9000/v/%s"></iframe>%s<script src="%s/sitemap/page.js" async></script>' % (v["id"], short.replace("<iframe", "<iframe id=biz"), VIDEO))
+            asked = []
+            pg.on("request", lambda r: "/sitemap/" in r.url and asked.append(r.url))
+            pg.goto("http://film.test:9000/kino.html?utm_source=x")
+            pg.frame_locator("#biz").locator("#big").wait_for(timeout=15000)
+            check("qator video haqidagi belgini o‘zi qo‘shdi", wait(lambda: pg.locator("body > [itemscope] > [itemprop=embedUrl]").count() == 1, 10)
+                  and pg.get_attribute("[itemprop=embedUrl]", "href") == VIDEO + "/v/" + v["id"] and pg.get_attribute("[itemprop=url]", "href").startswith("http://film.test:9000/kino.html"), asked)
+            time.sleep(5)
+            check("boshqa manba playeriga tegilmadi", sorted(asked) == [VIDEO + "/sitemap/page.js", VIDEO + "/sitemap/v/" + v["id"] + ".json"] and pg.locator("[itemprop=embedUrl]").count() == 1, asked)
+            r = c.request.get(chart)
+            check("sayt xaritasida sahifa bor", r.status == 200 and "<loc>http://film.test:9000/kino.html</loc>" in r.text() and "%s/v/%s.jpg" % (VIDEO, v["id"]) in r.text(), (r.status, r.text()[:900]))
+            check("rasm robotga ochiq", c.request.get(VIDEO + "/v/" + v["id"] + ".jpg").status == 200)
+            fake = {"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}
+            check("soxta robotga player yopiq", c.request.get(VIDEO + "/v/" + v["id"], headers=fake).status == 403)
+            check("qidiruv o‘chirildi", panel.evaluate(sent, {"search": {"on": False}}) == 200 and c.request.get(chart).status == 404)
+            pg.goto("about:blank")
+            panel.reload()
         # ---- qo'lda yuklangan rasm
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=900x1350", "-frames:v", "1", os.path.join(WORK, "rasm.png")], check=True)
         panel.evaluate("() => { location.hash = '#videolar'; }")

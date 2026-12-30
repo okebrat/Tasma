@@ -38,7 +38,7 @@ BAD = [0]
 def check(name, got, want):
     good = got == want
     BAD[0] += not good
-    print("  %s %s%s" % ("✓" if good else "✗", name, "" if good else " (kutilgan %s, chiqdi %s)" % (want, got)), flush=True)
+    print("  %s %s%s" % ("✓" if good else "✗", name, "" if good else " (expected %s, got %s)" % (want, got)), flush=True)
 
 
 def counted():
@@ -54,16 +54,16 @@ def counted():
             pass
         if seen and seen[0] and seen[1]:
             break
-    check("statistika: tomoshabin va kanal sanaldi", bool(seen and seen[0] and seen[1]), True)
+    check("statistics: viewer and bandwidth counted", bool(seen and seen[0] and seen[1]), True)
 
 
 def links():
     base = c.hls_base(VID, 1, 1)
-    check("imzoli m3u8 ochiladi", get(base + "/master.m3u8"), 200)
-    check("video bo‘lagi ochiladi", get(base + "/v720/00000.ts"), 200)
-    check("soxta havola yopiq", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
+    check("a signed m3u8 opens", get(base + "/master.m3u8"), 200)
+    check("a piece of video opens", get(base + "/v720/00000.ts"), 200)
+    check("a forged link is closed", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
     old = "/hls/%s/%d/0/%s.1/master.m3u8" % (c.link_hash(VID + ".1", 1000), 1000, VID)
-    check("eskirgan havola yopiq", get(old), 410)
+    check("an expired link is closed", get(old), 410)
 
 
 def sample():
@@ -97,7 +97,7 @@ def node():
             code = e.code
         except OSError as e:
             code = str(e)
-        check("panel bilan aloqa bor", code, 404)
+        check("connected to the panel", code, 404)
     finally:
         shutil.rmtree(OUT, ignore_errors=True)
     return 1 if BAD[0] else 0
@@ -107,7 +107,7 @@ def main():
     import worker
     try:
         if working():
-            print("  – konvertor: hozir video tayyorlanyapti, unga xalaqit bermaslik uchun sinab ko‘rilmadi", flush=True)
+            print("  – converter: a video is being processed now, so it was not tested to avoid disturbing it", flush=True)
             sample()
         else:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=25:d=8",
@@ -115,14 +115,14 @@ def main():
                             "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
                             "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", "-f", "matroska", SRC], check=True)
             r = worker.convert(SRC, OUT, dict(c.DEFAULTS))
-            check("konvertor: sifatlar", [l["q"] for l in r["levels"]], [720, 480, 360])
-            check("konvertor: ovoz tillari", [a["lang"] for a in r["audio"]], ["uz", "ru"])
-        check("sayt ochiladi", get("/"), 200)
+            check("converter: qualities", [l["q"] for l in r["levels"]], [720, 480, 360])
+            check("converter: audio languages", [a["lang"] for a in r["audio"]], ["uz", "ru"])
+        check("the site opens", get("/"), 200)
         if os.environ.get("TASMA_VIDEO_HTTPS") == "1":
-            check("video domenida panel ko‘rinmaydi", get("/", os.environ["TASMA_VIDEO_DOMAIN"]), 404)
+            check("the panel is not visible on the video domain", get("/", os.environ["TASMA_VIDEO_DOMAIN"]), 404)
         links()
-        check("begona saytdan video yopiq", get("/v/" + VID), 403)
-        check("player kutubxonasi bor", get("/static/hls.min.js"), 200)
+        check("the video is closed for foreign sites", get("/v/" + VID), 403)
+        check("the player library is present", get("/static/hls.min.js"), 200)
         counted()
     except (worker.Bad, subprocess.CalledProcessError) as e:
         print("  ✗", e)

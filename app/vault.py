@@ -22,12 +22,12 @@ FILE, NOTE = os.path.join(DIR, "panel.tar.gz"), os.path.join(DIR, "panel.json")
 ASK = os.path.join(DIR, "now")               # paneldagi tugma shu faylni qo'yadi
 DAY = 86400
 SINCE = (1, 19, 11)                          # shu versiyadan boshlab node zaxirani saqlay oladi
-GONE = "Fayli bu serverda yo‘q (baza zaxiradan tiklangan). Faylni qayta yuklang, saytdagi havola o‘zgarmaydi."
+GONE = "Its file is not on this server (the database was restored from a backup). Upload the file again; the link on your site does not change."
 
 
 def note():
     """Shu serverdagi zaxira haqida: {id, at, size, sha, videos}; yo'q bo'lsa, bo'sh."""
-    for path in (NOTE, NOTE + ".new"):                         # .new: ikki faylni almashtirish orasida server o'chgan
+    for path in (NOTE + ".new", NOTE):                         # .new: ikki faylni almashtirish orasida server o'chgan. Hajmi bir xil bo'lishi mumkin, shuning uchun mazmuni solishtiriladi
         try:
             with open(path) as f:
                 d = json.load(f)
@@ -66,14 +66,14 @@ def unpack(tar, to):
         x = sqlite3.connect(to)
         try:
             if x.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise c.Broken("Zaxiradagi baza butun emas.")
+                raise c.Broken("The database in the backup is damaged.")
             return x.execute("SELECT COUNT(*) FROM videos").fetchone()[0]
         finally:
             x.close()
     except (KeyError, AttributeError):
-        raise c.Broken("Bu faylda Tasma bazasi yo'q.")
+        raise c.Broken("There is no Tasma database in this file.")
     except sqlite3.Error as e:
-        raise c.Broken("Zaxiradagi baza yaroqsiz: %s" % e)
+        raise c.Broken("The database in the backup is not valid: %s" % e)
 
 
 def extras():
@@ -101,12 +101,12 @@ def make(con):
             copy.execute("DELETE FROM slow")
             copy.execute("VACUUM")
             if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise c.Broken("baza butun emas")
+                raise c.Broken("the database is damaged")
             videos = copy.execute("SELECT COUNT(*) FROM videos").fetchone()[0]
         finally:
             copy.close()
         if not videos and old.get("videos"):
-            print("Zaxira yangilanmadi: bazada video yo'q, oldingisida esa %d ta" % old["videos"], flush=True)
+            print("The backup was not updated: the database has no videos, while the previous one has %d" % old["videos"], flush=True)
             return None
         with tarfile.open(new, "w:gz", compresslevel=6) as tar:
             tar.add(db, "tasma.db")
@@ -119,7 +119,7 @@ def make(con):
         sha = digest(new)
         d = {"id": sha[:16], "sha": sha, "size": os.path.getsize(new), "at": time.time(), "videos": videos}
         keep(new, d)
-        print("Baza zaxirasi olindi: %d ta video, %.1f MB" % (videos, d["size"] / 1e6), flush=True)
+        print("Database backup made: %d videos, %.1f MB" % (videos, d["size"] / 1e6), flush=True)
         return d
     finally:
         for x in (db, new):
@@ -144,7 +144,7 @@ def keeper(stop):
                 elif time.time() - note().get("at", 0) > DAY:  # yangilanmadi: har 5 soniyada urinilmaydi
                     stop.wait(3600)
         except Exception as e:                                 # zaxira olinmasa ham boshqa ishlar to'xtamaydi
-            print("Baza zaxirasi olinmadi:", repr(e), flush=True)
+            print("The database backup was not made:", repr(e), flush=True)
             stop.wait(600)
 
 
@@ -154,18 +154,18 @@ def take(d, read):
     new, db = FILE + ".new", os.path.join(DIR, "sinov.db")
     try:
         if not d.get("videos") and note().get("videos"):       # yangi, bo'sh panelga ulangan: eski ro'yxat aynan shunda kerak bo'ladi
-            raise c.Broken("yangisida video yo'q, bu yerdagisida %d ta: eskisi saqlanadi" % note()["videos"])
+            raise c.Broken("the new one has no videos, the one here has %d: the old one is kept" % note()["videos"])
         if shutil.disk_usage(DIR).free < d["size"] + (200 << 20):
-            raise c.Broken("diskda joy yetmaydi")
+            raise c.Broken("not enough disk space")
         with open(new, "wb") as f:
             shutil.copyfileobj(read, f, 1 << 20)
         os.chmod(new, 0o600)
         if os.path.getsize(new) != d["size"] or digest(new) != d["sha"]:
-            raise c.Broken("fayl to'liq kelmadi")
+            raise c.Broken("the file did not arrive in full")
         with tarfile.open(new) as tar:
             unpack(tar, db)
         keep(new, d)
-        print("Panel bazasining zaxirasi yangilandi: %.1f MB" % (d["size"] / 1e6), flush=True)
+        print("The panel database backup has been updated: %.1f MB" % (d["size"] / 1e6), flush=True)
     finally:
         for x in (new, db):
             if os.path.exists(x):
@@ -197,7 +197,7 @@ def restore(path):
     c.init()
     con = c.db()
     if con.execute("SELECT COUNT(*) FROM videos").fetchone()[0]:
-        raise c.Broken("Bu panelda videolar bor. Tiklash ularning ro'yxatini o'chirib yuborardi, shuning uchun to'xtadim.")
+        raise c.Broken("This panel already has videos. Restoring would wipe their list, so it was stopped.")
     con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     con.close()
     tmp = os.path.join(c.DATA, "restore.tmp")
@@ -236,15 +236,15 @@ def restore(path):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     c.init()
-    print("Tiklandi: %d ta video, %d ta serial, %d ta node." % totals)
+    print("Restored: %d videos, %d series, %d nodes." % totals)
     if lost:
-        print("%d ta videoning fayli yo'q: panelda ochib, faylini qayta yuklang. Saytdagi havolalari o'zgarmaydi." % lost)
+        print("The files of %d videos are missing: open them in the panel and upload the files again. The links on your site do not change." % lost)
 
 
 if __name__ == "__main__":
     try:
         if sys.argv[1:2] != ["restore"] or len(sys.argv) != 3:
-            raise c.Broken("Namuna: vault.py restore FAYL")
+            raise c.Broken("Usage: vault.py restore FILE")
         restore(sys.argv[2])
     except (c.Broken, OSError, EOFError, zlib.error, tarfile.TarError, sqlite3.Error) as e:
-        sys.exit("Tiklanmadi: %s" % ("fayl chala yoki buzilgan" if isinstance(e, (EOFError, zlib.error)) else e))
+        sys.exit("Not restored: %s" % ("the file is incomplete or damaged" if isinstance(e, (EOFError, zlib.error)) else e))

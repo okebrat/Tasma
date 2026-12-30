@@ -15,6 +15,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
+import i18n
+
 DATA = os.environ.get("TASMA_DATA", "/var/lib/tasma")
 UPLOADS = os.path.join(DATA, "uploads")
 HLS = os.path.join(DATA, "hls")
@@ -55,6 +57,9 @@ CREATE TABLE IF NOT EXISTS stats_past(vid TEXT PRIMARY KEY, bytes INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS stats_video(
   vid TEXT NOT NULL, t INTEGER NOT NULL, bytes INTEGER NOT NULL,
   viewers INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(vid, t)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS pages(
+  kind TEXT NOT NULL, ident TEXT NOT NULL, url TEXT NOT NULL, site TEXT NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0, seen REAL NOT NULL DEFAULT 0, PRIMARY KEY(kind, ident, url));
 CREATE TABLE IF NOT EXISTS nodes(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'new',
   capacity INTEGER NOT NULL DEFAULT 1000, link_secret TEXT NOT NULL DEFAULT '', key_hash TEXT NOT NULL DEFAULT '',
@@ -92,6 +97,9 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("videos", "whole", "INTEGER NOT NULL DEFAULT 0"),      # 1 = hoshiya kesilmasin, kadr butun ko'rsatilsin
            ("videos", "hold", "INTEGER NOT NULL DEFAULT 0"),       # 1 = boshqa serverlarga ko'chirish to'xtatilgan
            ("episodes", "auto", "INTEGER NOT NULL DEFAULT 0"),     # 1 = raqamini dastur o'zi bergan (fayl nomida yo'q yoki band edi)
+           ("videos", "about", "TEXT NOT NULL DEFAULT ''"),        # qidiruv tizimlari uchun tavsif, bo'sh = nomi
+           ("series", "about", "TEXT NOT NULL DEFAULT ''"),
+           ("domains", "asked", "REAL NOT NULL DEFAULT 0"),        # shu saytdagi page.js oxirgi marta so'ragan vaqt
            ("nodes", "cap", "INTEGER NOT NULL DEFAULT 0")]         # admin qo'ygan cheklov (Mbit/s), 0 = o'lchangan tezlikkacha. capacity: 1.19.7 gacha qo'lda yozilgan taxmin
 
 # Player ko'rinishlari va ularning o'z ranglari: faol rang, tugmalar, yozuv, fon, fonning zichligi (%), burchak (px)
@@ -108,6 +116,9 @@ DEFAULTS = {
     "split": False,                      # yangi videolar o'zi sifatlarga bo'linsinmi; yo'q bo'lsa, har bir videoga paneldan tanlanadi
     "qualities": [1080, 720, 480, 360],  # bo'linadigan bo'lsa, asl sifatdan pastdagi sifatlar
     "preset": "veryfast",
+    "encoder": "auto",                   # auto – videokarta (GPU) bo'lsa va tekshiruvdan o'tsa o'shanda, bo'lmasa protsessorda; cpu – faqat protsessorda
+    "lang": "",                          # panel tili; bo'sh = hali tanlanmagan, brauzerniki
+    "player_lang": "auto",               # auto = tomoshabinning brauzeri tilida
     "default_lang": "",                  # bo'sh = fayldagi tartib bo'yicha
     "hevc": False,                       # HEVC (H.265) fayllar H.264 nusxadan tashqari asl holicha ham uzatilsinmi
     "link_hours": 6,
@@ -122,6 +133,9 @@ DEFAULTS = {
     "ads": {"yandex": {"on": False, "page": 0, "category": 0, "pre": 0, "mid": 0, "every": 0},
             "vast": {"on": False, "url": "", "pre": 1, "mid": 0}, "gap": 300},
     "geo": {"mode": "off", "list": []},  # hudud cheklovi: off | only (faqat shu davlatlarda) | except (shulardan tashqari)
+    # Qidiruv tizimlari (seo.py). family: 18+ video yo'q; yandex: Yandex natijalarining o'zida ham ijro etilsin
+    "search": {"on": False, "family": True, "yandex": False},
+    "p2p": {"on": False},                # bir filmni ko'rayotganlar bo'laklarni bir-biriga uzatadi (p2p.py)
     "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv; matn bo'sh = player qo'yilgan sayt nomi
     "password": "",
 }
@@ -140,7 +154,11 @@ def init():
         os.makedirs(d, exist_ok=True)
     con = db()
     con.execute("PRAGMA journal_mode=WAL")
+    old = con.execute("SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone()
     con.executescript(SCHEMA)
+    # 1.22 gacha faqat o'zbekcha edi: yangilangan (yoki eski zaxiradan tiklangan) panel va player o'z tilida qoladi
+    for key, value in (("lang", "uz"), ("player_lang", "uz")) if old else (("lang", ""), ("player_lang", "auto")):
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, json.dumps(value)))
     for table, column, kind in COLUMNS:
         if column not in {r["name"] for r in con.execute("PRAGMA table_info(%s)" % table)}:
             try:
@@ -206,7 +224,7 @@ def source_path(vid):
 def title_from(filename):
     t = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", os.path.basename(filename.replace("\\", "/")))
     t = re.sub(r"[._]+", " ", t).strip()
-    return t[:200] or "Nomsiz video"
+    return t[:200] or "Untitled video"
 
 
 def guess_episode(name):
@@ -257,7 +275,7 @@ def place(con, sid, vid, name, again=False):
         if there and there["auto"]:
             con.execute("UPDATE episodes SET episode=? WHERE series_id=? AND video_id=?", (end, sid, there["video_id"]))
         elif there:
-            note = "%d-fasl %d-qism allaqachon bor. “%s” %d-qism qilib qo‘shildi, raqamini serial oynasida o‘zgartirsa bo‘ladi." % (season, ep, title_from(name), end)
+            note = "Season %d episode %d already exists. “%s” was added as episode %d; you can change the number in the series window." % (season, ep, title_from(name), end)
         con.execute("INSERT INTO episodes(series_id,video_id,season,episode,auto) VALUES(?,?,?,?,?) "
                     "ON CONFLICT(series_id,video_id) DO UPDATE SET season=excluded.season, episode=excluded.episode, auto=excluded.auto",
                     (sid, vid, season, end if auto else ep, int(auto)))
@@ -335,8 +353,10 @@ def write_master(folder, levels, audio, hevc=""):
 
 def join_subs(found, old):
     """Fayldan olingan subtitrlar va qo'lda yuklanganlari. Paneldagi nom, ko'rinish va yoqilish saqlanadi."""
-    was = {(s["n"], s.get("was")): s for s in old if not s.get("own")}
-    out = [dict(s, **{k: v for k, v in was.get((s["n"], s.get("was")), {}).items() if k in ("name", "hidden", "default")}) for s in found]
+    def key(s):
+        return s["n"], i18n.tr(s.get("was"), "en")          # nom panel tiliga qarab yozilgan bo'lishi mumkin
+    was = {key(s): s for s in old if not s.get("own")}
+    out = [dict(s, **{k: v for k, v in was.get(key(s), {}).items() if k in ("name", "hidden", "default")}) for s in found]
     return out + [s for s in old if s.get("own")]
 
 
@@ -458,7 +478,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
     def get(path, target=None, want=None):
         for attempt in range(5):
             if stop is not None and stop.is_set():
-                raise Broken("to'xtatildi")
+                raise Broken("stopped")
             conn, got = getattr(local, "conn", None), 0
             try:
                 if conn is None:
@@ -468,7 +488,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
                 r = conn.getresponse()
                 if r.status != 200:
                     r.read()
-                    raise Broken("%s: manba %d qaytardi" % (path, r.status))
+                    raise Broken("%s: the source returned %d" % (path, r.status))
                 if target is None:
                     return r.read()
                 with open(target + ".part", "wb") as f:
@@ -481,7 +501,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
                         count(len(part))
                         pace(len(part))
                 if os.path.getsize(target + ".part") != want:
-                    raise Broken("%s: hajmi mos emas" % path)
+                    raise Broken("%s: the size does not match" % path)
                 os.replace(target + ".part", target)
                 return None
             except Halted:
@@ -515,7 +535,7 @@ def fetch_video(base, folder, rate=0, progress=lambda p: None, stop=None, worker
 
     files = json.loads(get("files.json"))
     if not files or not all(FILE_RE.fullmatch(n) and isinstance(s, int) for n, s in files.items()):
-        raise Broken("Fayllar ro'yxati noto'g'ri")
+        raise Broken("The list of files is wrong")
     total = sum(files.values()) or 1
     for sub in {n.split("/")[0] for n in files if "/" in n}:
         os.makedirs(os.path.join(folder, sub), exist_ok=True)

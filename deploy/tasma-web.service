@@ -1,5 +1,5 @@
 [Unit]
-Description=Tasma: panel va player
+Description=Tasma: panel and player
 After=network.target
 
 [Service]
