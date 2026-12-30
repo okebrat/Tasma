@@ -1,3 +1,22 @@
+# Tasma 1.25.2 — GitHub Actions natijalari
+
+Asos `594a914`, sinov branchi `codex/tests`, tekshirilgan commit `110ad96`. [Mustaqil sinovlar](https://github.com/okebrat/Tasma/actions/runs/52830830889) Ubuntu 24.04 da yakunlandi. Eski regressiya sinovi o'tdi. To'rtta yangi job ham mahalliy kuzatuvlarni takrorladi. Testlar yumshatilmadi.
+
+## Tasdiqlangan holatlar
+
+- **Yuqori — ikkinchi uzilishdan keyin yozuv yo'qoladi.** [restart234 logi](https://github.com/okebrat/Tasma/actions/runs/52830830889/job/163539844227). `python3 tests/restart234.py -v`. Tiklashda xizmat qayta ishga tushganda yoki belgi o'chishidan oldin SIGKILL, so'ng yangi yozuv va yana muvaffaqiyatsiz xizmat tekshiruvi. Kutilgan — bir marta tiklash va 42 qiymati saqlanishi. Ikkala nuqtada ham ikki marta tiklandi, yozuv yo'q. Sog'lom xizmat bilan ikkala nazorat o'tdi. `deploy/tasma:300–309,317–324`.
+- **O'rta — 8 joyga 16 taklif.** [meet252 logi](https://github.com/okebrat/Tasma/actions/runs/52830830889/job/163539844234). `python3 tests/meet252.py -v`. 6/7 o'tdi. Yangi hisobot chegarasida kechikkan takliflar bilan 8 o'rniga 16 xat. Bu faol ulanishlar soni emas. Alohida 96 parallel so'rovli beshta guruhda har safar 8 ta joy berildi. `app/p2p.py:148–150,159–162,175–178`.
+- **O'rta — 503 dan so'ng tavsif tiklanmaydi.** [body234 logi](https://github.com/okebrat/Tasma/actions/runs/52830830889/job/163539844220). Playwright, Flask, Chrome, Firefox va WebKit bilan `CHROME=$(command -v google-chrome) python3 tests/body234.py -v`. Birinchi metadata so'roviga mahalliy 503, boshqa body, so'ng avvalgi videoga qaytish. Uchala brauzerda ham kutilgan 2 so'rov va 1 tavsif o'rniga 1 so'rov va 0 tavsif. `app/templates/page.js:32–38,45–50,64–65`.
+
+## Faqat sun'iy javoblarda tasdiqlangan
+
+[wait252 logi](https://github.com/okebrat/Tasma/actions/runs/52830830889/job/163539844141) — `node --test tests/wait252.js`, 3/5 o'tdi. Ikkala holat past darajada. `app/static/p2p.js:56,126–128`.
+
+- `wait=86400` bilan 73 soniyada 0 o'rniga 1 ta javobsiz ulanish band.
+- `wait` yo'q, javob 40 soniyada tayyor. 1 o'rniga 0 ta ulanish.
+
+Panelning bunday javob yuborishi tasdiqlanmagan. Haqiqiy tarmoqdagi ta'sir o'lchanmadi. Batafsil takrorlash qadamlari quyidagi hisobotlarda.
+
 # Tasma 1.25.2 — P2P mustaqil sinovi
 
 Asos 594a914, mahalliy codex/tests, testlar ecb8437. GitHub Actions 52823266124 da 8/8 job o'tgan. Quyidagi yangi sinovlar mahalliy bajarildi. Yangi 12 sinovdan 9 tasi o'tdi, 3 tasi yiqildi.
