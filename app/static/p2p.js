@@ -6,7 +6,7 @@ window.TasmaPeers = function (o) {
   // o: room, t, stun, share (boshqalarga ham uzatadimi), ahead() – buferdagi soniyalar, level() – "v720", at() – keyin kerak bo'ladigan bo'lak raqami
   var SLICE = 16384, HIGH = 1 << 20, LOW = 1 << 18, MAX = 8, OUT = 4;
   function hex(n) { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(n)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
-  var me = hex(8), secret = hex(16), links = Object.create(null), foes = Object.create(null), box = [], ended = false, timer = 0, busy = false, uploads = 0, got = 0, plain = 0, seq = 0, allGot = 0, allPlain = 0, allGave = 0;
+  var me = hex(8), secret = hex(16), links = Object.create(null), foes = Object.create(null), box = [], ended = false, timer = 0, due = 0, busy = false, uploads = 0, got = 0, plain = 0, seq = 0, allGot = 0, allPlain = 0, allGave = 0;
   var url = "/play/peers/" + o.room + "?t=" + encodeURIComponent(o.t);
 
   // ---- o'zidagi bo'laklar: faqat uzatadigan qurilmada saqlanadi, xotirada, eskisi birinchi o'chadi ----
@@ -51,9 +51,9 @@ window.TasmaPeers = function (o) {
     l.gone = true;
     try { l.pc.close(); } catch (e) {}
   }
-  function link(id, mine) {
+  function link(id, mine, secs) {
     var l = links[id] = { id: id, mine: mine, has: Object.create(null), on: false, ask: null, queue: [], sending: false, pc: new RTCPeerConnection({ iceServers: [{ urls: o.stun }] }) };
-    l.late = setTimeout(function () { if (!l.on) drop(id, true); }, 30000);
+    l.late = setTimeout(function () { if (!l.on) drop(id, true); }, (secs || 30) * 1000);
     l.pc.onconnectionstatechange = function () { if (l.pc.connectionState === "failed" || l.pc.connectionState === "closed") if (links[id] === l) drop(id); };
     if (mine) wire(l, l.pc.createDataChannel("t")); else l.pc.ondatachannel = function (e) { wire(l, e.channel); };
     return l;
@@ -78,10 +78,10 @@ window.TasmaPeers = function (o) {
     return sdp.split(/\r?\n/).filter(function (x) {
       var a = /^a=candidate:(?:\S+ ){4}(\S+) (\d+) typ /.exec(x);
       return !a || TasmaPeers.outside(a[1]);
-    }).join("\r\n");
+    }).join("\r\n").replace(/ raddr \S+ rport \d+/g, " raddr 0.0.0.0 rport 0");      // tashqi manzil yonida ichkisi ham yozilgan bo'ladi
   }
-  function call(id) {
-    var l = link(id, true);
+  function call(id, secs) {
+    var l = link(id, true, secs);
     l.pc.createOffer().then(function (d) { return l.pc.setLocalDescription(d); }).then(function () { return gathered(l.pc); })
       .then(function (sdp) { post(id, { o: sdp }); }).catch(function () { drop(id); });
   }
@@ -122,9 +122,10 @@ window.TasmaPeers = function (o) {
     }).then(function (x) {
       busy = false;
       x.mail.forEach(function (m) { var v; try { v = JSON.parse(m[1]); } catch (e) { return; } letter(m[0], v); });
-      x.peers.forEach(function (id) { if (!links[id] && !foes[id] && count() < MAX) call(id); });
-      var waiting = count(function (l) { return !l.on; });
-      soon(box.length ? 200 : waiting ? 2000 : x.next * 1000);
+      // Chaqirilgan odam xatini o'zining navbatdagi so'rovida oladi. U qachonligini panel aytadi (wait): shungacha qayta-qayta so'rab turishdan foyda yo'q
+      x.peers.forEach(function (id) { if (!links[id] && !foes[id] && count() < MAX) { call(id, x.wait + 20); due = Date.now() + x.wait * 1000; } });
+      var waiting = count(function (l) { return l.mine && !l.on; }), left = due - Date.now();
+      soon(box.length ? 200 : waiting ? Math.min(x.next * 1000, left > 0 ? left : 4000) : x.next * 1000);
     }).catch(function () { busy = false; got += d.peers; plain += d.servers; soon(20000 + Math.random() * 20000); });
   }
 

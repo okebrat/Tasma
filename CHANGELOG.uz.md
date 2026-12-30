@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.2
+
+- P2P: tomoshabin ko'p bo'lganda almashinuvning o'zi panelni band qilmaydi. Bitta filmni 1500 kishi ko'rayotgan holat hisoblab ko'rilganda so'rovlar soniyasiga taxminan 600 tadan 40 taga tushdi, tomoshabinlarning bir-biriga chaqiruvlari ham endi asosan javobsiz qolmaydi
+- P2P: tomoshabinning uy tarmog'i ichidagi manzili endi boshqa tomoshabinlarga berilmaydi
+
 ## 1.25.1
 
 - P2P: tomoshabinlar bir-birini topadigan manzillar endi hech kim ko'rmayotgan bo'lsa ham bir daqiqacha ichida o'chadi. Ilgari oxirgi tomoshabinlarnikilar diskda qolib ketishi mumkin edi

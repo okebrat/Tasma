@@ -2,6 +2,11 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.2
+
+- P2P: with many viewers the exchange itself no longer loads the panel. In a simulation of 1,500 people watching one film the requests fell from about 600 to 40 a second, and most calls between viewers are now answered
+- P2P: a viewer's address inside their home network is no longer passed to other viewers
+
 ## 1.25.1
 
 - P2P: the addresses viewers use to find each other are now deleted in about a minute even when nobody is watching any more. Earlier the letters of the last viewers could stay on the disk

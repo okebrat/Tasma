@@ -4,8 +4,10 @@
 """
 import base64
 import hashlib
+import heapq
 import json
 import os
+import random
 import shutil
 import socket
 import struct
@@ -25,8 +27,8 @@ import p2p                                                           # noqa: E40
 A, B, C = "a" * 16, "b" * 16, "c" * 16
 
 
-def ask(me, room="film.1-x", **k):
-    return p2p.meet(room, dict({"id": me, "secret": me * 2, "level": "v720", "at": 10, "first": 0, "last": 0, "free": 0, "want": 4}, **k))
+def ask(me, room="film.1-x", now=None, **k):
+    return p2p.meet(room, dict({"id": me, "secret": me * 2, "level": "v720", "at": 10, "first": 0, "last": 0, "free": 0, "want": 4}, **k), now)
 
 
 class Meet(unittest.TestCase):
@@ -44,7 +46,8 @@ class Meet(unittest.TestCase):
         self.assertEqual(ask(B, at=32, free=8)["peers"], [A], "nearly the same place: one of the two will be ahead")
         self.assertEqual(ask(B, at=32)["peers"], [], "a phone cannot help the one behind it")
         ask(C, first=20, last=28, free=8, at=29)
-        for _ in range(9):
+        ask(A, first=5, last=30, free=8, at=31)
+        for _ in range(8):
             self.assertEqual(ask(B, at=30, free=8, want=1)["peers"], [A], "the one who has the piece now comes first")
         ask(C, bye=1)
         for wrong in (dict(at=33, free=8), dict(at=1), dict(at=12, level="v480"), dict(at=12, room="film.2-y"), dict(at=12, want=0)):
@@ -108,21 +111,21 @@ class Meet(unittest.TestCase):
         self.assertEqual(ask(A)["next"], 30)
 
     def test_crowd_at_once(self):
+        """Many requests in the same instant: no error, and the eight places are given exactly once."""
         ask(A, first=0, last=50, free=8)
-        lost = []
+        lost, given = [], []
 
         def one(i):
             try:
                 me = "%016x" % (i + 1000)
                 for _ in range(5):
-                    if ask(me, at=5)["peers"] != [A]:
-                        lost.append(i)
+                    given.extend(ask(me, at=5)["peers"])
             except Exception as e:
                 lost.append(repr(e))
         t = [threading.Thread(target=one, args=(i,)) for i in range(16)]
         [x.start() for x in t]
         [x.join() for x in t]
-        self.assertEqual(lost, [])
+        self.assertEqual((lost, given), ([], [A] * 8))
 
 
 class Sums(search.Search):
@@ -176,7 +179,7 @@ class Sums(search.Search):
         d = play()["peers"]
         self.assertTrue(d["room"].startswith("filmaaaa11.") and d["stun"] and all(x.startswith("stun:") and x.endswith(":3478") for x in d["stun"]))
         url = "/play/peers/%s?t=%s" % (d["room"], d["t"])
-        self.assertEqual(self.guest.post(url, json={"id": A, "secret": A * 2, "level": "v720"}).json, {"mail": [], "peers": [], "next": 10})
+        self.assertEqual(self.guest.post(url, json={"id": A, "secret": A * 2, "level": "v720"}).json, {"mail": [], "peers": [], "next": 10, "wait": 2})
         self.assertEqual(self.guest.post(url, data=json.dumps({"id": A, "secret": A * 2, "level": "v720", "bye": 1}), content_type="text/plain").status_code, 200)
         self.assertEqual(self.guest.post(url, json=[1]).status_code, 400)
         self.assertEqual(self.guest.post(url, data="x" * 130000, content_type="application/json").status_code, 413)
@@ -251,6 +254,88 @@ class Stun(unittest.TestCase):
         stop.set()
         t.join(5)
         self.assertFalse(t.is_alive())
+
+
+class Crowd(unittest.TestCase):
+    """The real meet() in virtual time; the viewers follow the rules of p2p.js."""
+    setUp = Meet.setUp
+
+    @staticmethod
+    def last(t, start, piece):                                      # the player keeps 60 seconds ahead
+        return int((max(0, t - start - 1) + 60) // piece) - 1
+
+    def test_two_are_introduced_within_a_minute(self):
+        """1.24.0 looked only for those who had the next piece according to a report up to 10 seconds old: two people at nearly the same place were often not introduced at all."""
+        late = []
+        for i in range(120):
+            r = random.Random(i)
+            self.setUp()
+            t0 = 1.8e9 + i * 1000
+            begin = {A: t0, B: t0 + (r.uniform(0.5, 3), r.uniform(8.5, 10.5), r.uniform(12, 40))[i % 3]}
+            queue, met = [(begin[x] + r.uniform(5, 10), x) for x in (A, B)], None
+            while met is None and min(queue)[0] < begin[B] + 60:
+                t, me = queue.pop(queue.index(min(queue)))
+                n = self.last(t, begin[me], 10.34)
+                x = ask(me, now=t, at=n + 1, last=n, free=8)
+                met = t - begin[B] if x["peers"] else None
+                queue.append((t + x["next"], me))
+            late.append(met if met is not None else 999)
+        self.assertLess(max(late), 21, "introduced too late or not at all")
+        print("  two viewers: introduced in %.1f s on average, %.1f s at the latest" % (sum(late) / len(late), max(late)))
+
+    def test_place_is_reserved(self):
+        ask(A, now=1000, first=0, last=30, free=8, at=31)
+        got = [ask("%016x" % i, now=1001, at=12)["peers"] for i in range(20)]
+        self.assertEqual(sum(map(len, got)), 8, "one viewer can answer eight, the rest would wait for nothing")
+        ask(A, now=1010, first=0, last=31, free=3, at=32)                    # his own next report says how many places are left
+        self.assertEqual(sum(len(ask("%016x" % i, now=1011, at=12)["peers"]) for i in range(20, 40)), 3)
+
+    def test_wait_is_when_the_other_one_reads(self):
+        ask(A, now=1000, last=30, free=8, at=31)
+        self.assertEqual(ask(B, now=1004, at=12)["wait"], 8)                 # he writes at 1010
+        self.assertEqual(ask(C, now=1004, at=90)["wait"], 2)
+
+    def test_many_viewers(self):
+        """400 people open one film within ten minutes."""
+        r, people, queue, seq = random.Random(5), {}, [], 0
+        hits, calls, lost, end = {}, 0, 0, 1.8e9 + 840
+        for i in range(400):
+            v = {"id": "%016x" % (i + 1), "start": 1.8e9 + r.random() * 600, "links": {}, "foes": set(), "box": [], "due": 0, "share": r.random() < 0.5, "met": False}
+            people[v["id"]] = v
+            queue.append((v["start"] + r.uniform(5, 10), i, v["id"]))
+        heapq.heapify(queue)
+        while queue[0][0] < end:
+            t, _, me = heapq.heappop(queue)
+            v, links = people[me], people[me]["links"]
+            hits[int(t) // 10] = hits.get(int(t) // 10, 0) + 1
+            for k in [k for k, x in links.items() if not x["on"] and t > x["until"]]:
+                lost += links.pop(k)["mine"]
+                v["foes"].add(k)
+            n = self.last(t, v["start"], 6)
+            x = ask(me, now=t, at=n + 1, first=max(0, n - 24), last=n if v["share"] else 0, free=max(0, 8 - len(links)) if v["share"] else 0, known=[*links, *v["foes"]][-40:],
+                    want=max(0, 4 - sum(y["mine"] for y in links.values())), send=[v["box"].pop(0) for _ in range(min(8, len(v["box"])))])
+            for who, body in x["mail"]:
+                kind, there = json.loads(body), links.get(who)
+                if "o" in kind and there and there["mine"] and not there["on"] and me < who:
+                    del links[who]
+                if "o" in kind and who not in links and who not in v["foes"] and v["share"] and len(links) < 8:
+                    links[who] = {"mine": False, "on": False, "until": t + 30}
+                    v["box"].append([who, '{"r":1}'])
+                elif "r" in kind and there and there["mine"] and t <= there["until"]:
+                    there["on"] = v["met"] = people[who]["met"] = True
+                    people[who]["links"].get(me, {})["on"] = True
+            for who in x["peers"]:
+                if who not in links and len(links) < 8:
+                    links[who] = {"mine": True, "on": False, "until": t + x["wait"] + 20}
+                    v["box"].append([who, '{"o":1}'])
+                    v["due"], calls = t + x["wait"], calls + 1
+            waiting, left, seq = any(y["mine"] and not y["on"] for y in links.values()), v["due"] - t, seq + 1
+            heapq.heappush(queue, (t + (1 if v["box"] else min(x["next"], left if left > 0 else 4) if waiting else x["next"]), 1000 + seq, me))
+        met, top = sum(v["met"] for v in people.values()), max(hits.values()) / 10
+        print("  400 viewers: %d linked, %d calls, %d%% without an answer, at most %.0f requests a second" % (met, calls, 100 * lost / calls, top))
+        self.assertGreater(met, 370)
+        self.assertLess(lost / calls, 0.2)
+        self.assertLess(top, 40, "P2P itself loads the panel")
 
 
 class Addresses(unittest.TestCase):

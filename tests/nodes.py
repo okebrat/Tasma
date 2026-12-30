@@ -38,9 +38,16 @@ def main():
             "--unsafely-treat-insecure-origin-as-secure=http://film.test:9000"])          # haqiqiy saytlar https bilan ochiladi, P2P esa faqat shundaylarda ishlaydi
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 900})
         page = ctx.new_page()
-        errors = []
+        errors, said = [], []                                  # said: panel so'ragan savollar, tartib bilan
+
+        def agree(d):                                          # bitta oynaga bitta javob beruvchi: ikkinchisi qo'shilsa, Playwright xato beradi
+            said.append(d.message)
+            try:
+                d.accept()
+            except Exception as e:
+                errors.append("dialog: %s" % e)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("dialog", lambda d: d.accept())
+        page.on("dialog", agree)
         page.goto(BASE + "/?lang=uz")
         page.fill("input[type=password]", e2e.PASSWORD)
         page.click("button")
@@ -120,7 +127,11 @@ def main():
             pg.on("pageerror", lambda e: pg.errs.append(str(e)))
             pg.add_init_script("""(() => { let real; window.__rtc = [];           // P2P ichidan: sinov yiqilsa, sababi yozuvda ko'rinsin
                 Object.defineProperty(window, 'TasmaPeers', {configurable: true, get: () => real, set: f => { real = new Proxy(f, {apply: (t, me, a) => window.__peers = Reflect.apply(t, me, a)}); }});
-                const R = window.RTCPeerConnection; window.RTCPeerConnection = function (c) { const p = new R(c); window.__rtc.push(p); p.addEventListener('icecandidateerror', e => p.bad = e.errorCode + ' ' + e.errorText); return p; }; })()""")
+                const R = window.RTCPeerConnection; window.RTCPeerConnection = function (c) { const p = new R(c); window.__rtc.push(p); p.addEventListener('icecandidateerror', e => p.bad = e.errorCode + ' ' + e.errorText); return p; };
+                // vaqt chizig'i: o'zgargan paytdagina yoziladi. [soniya, topilgan, ulangan, tomoshabinlardan kelgan bayt, oynadagi yozuv, ulanish holati]
+                window.__line = []; let was = ''; setInterval(() => { const s = window.__peers && window.__peers.state(); if (!s) return;
+                    const ui = [...document.querySelectorAll('#tech dt')].filter(x => x.textContent === 'Boshqa tomoshabinlardan').map(x => x.nextSibling.textContent)[0] || '';
+                    const now = [s.known, s.links, s.got, ui, window.__rtc.map(p => p.connectionState).join('+')]; if (String(now) !== was) { was = String(now); window.__line.push([+(performance.now() / 1000).toFixed(1), ...now]); } }, 200); })()""")
             pg.goto("http://film.test:9000/v.html")
             fr = wait(lambda: next((f for f in pg.frames if f != pg.main_frame and "/v/" in f.url), None), 10)
             fr.click("#big")
@@ -196,7 +207,15 @@ def main():
         h1, f1 = viewer()
         wait(lambda: f1.evaluate(TIME) > 8, 40)
         h2, f2 = viewer()
+        info(f1)                                               # birinchisining ham oynasi ochiladi: hisoblagichi vaqt chizig'iga yozilsin
+        t0 = [f.evaluate("() => performance.now() / 1000") for f in (f1, f2)]
         check("P2P: ikkinchi tomoshabin birinchisiga ulandi", wait(lambda: others(f2).endswith("ulangan: 1"), 60), (inside(f1), inside(f2), h1.errs + h2.errs))
+        wait(lambda: others(f1).endswith("ulangan: 1"), 5)     # oyna soniyada bir yangilanadi
+        lines = [f.evaluate("() => window.__line") for f in (f1, f2)]
+        when = [[next((round(x[0] - t, 1) for x in line if x[n]), None) for n in (1, 2)] for line, t in zip(lines, t0)]
+        for i, line in enumerate(lines):
+            print("  %d-tomoshabin: topildi %s s, ulandi %s s" % (i + 1, *when[i]), *line[-12:], sep="\n    ", flush=True)
+        check("P2P: ikkalasi ham 60 soniyada topdi va ulandi, oynadagi son holatga mos", all(x is not None and x < 60 for w in when for x in w) and all(line[-1][2] == 1 and line[-1][4].endswith("ulangan: 1") for line in lines), (when, lines))
         wait(lambda: not others(f2).startswith("0%"), 60)
         had, was, low_ = plain(), f2.evaluate(TIME), 99
         for _ in range(25):
@@ -381,12 +400,11 @@ def main():
         e.context.close()
 
         # ---- teskarisi, paneldan bosib: fayllar panelga qaytadi, node'lar faqat kesh bo'lib uzatadi
-        asked = []
-        page.on("dialog", lambda d: (asked.append(d.message), d.accept()))
+        before = len(said)
         page.click("#nav >> text=Serverlar")
         page.click("#store .way >> nth=0")
         full = lambda: (lambda d: d["store"]["away"] == 0 and sum(n["ready"] for n in d["nodes"]) == 0 and d["copies"] == -1)(api("GET", "/api/nodes"))
-        check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(asked), (api("GET", "/api/nodes")["store"], asked))
+        check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(said[before:]), (api("GET", "/api/nodes")["store"], said[before:]))
         e, fe = viewer()
         check("video node keshidan ochiladi, paneldan emas", wait(lambda: fe.evaluate(TIME) > 2, 40) and hosts(e) <= set(NAMES.values()), hosts(e))
         # Interneti sekin tomoshabin: eng yuqori sifatga arang yetadi. Node qaytgach u ham paneldan ketishi kerak

@@ -158,20 +158,26 @@ def meet(room, d, now=None):
             con.execute("INSERT INTO shared VALUES(?,?,?) ON CONFLICT(minute) DO UPDATE SET peers=peers+excluded.peers, servers=servers+excluded.servers", (int(now // 60), got, plain))
         mail = con.execute("SELECT n, source, body FROM mail WHERE target=? AND at>? ORDER BY n", (me, now - FRESH)).fetchall()
         con.execute("DELETE FROM mail WHERE target=? OR at<?", (me, now - FRESH))
+        # Hisobot yuborilgan payt u hali bilmagan chaqiruvlar shu javobda ketyapti: ularning joyi ham band
+        con.execute("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", (sum(m["body"].startswith('{"o"') for m in mail), me))
         if secrets.randbelow(50) == 0:
             con.execute("DELETE FROM peers WHERE seen<?", (now - 3 * FRESH,))
             con.execute("DELETE FROM shared WHERE minute<?", (int(now // 60) - 1500,))
-        con.execute("COMMIT")
-        # Avval hozir kerak bo'lgan bo'lagi borlar. Filmning deyarli shu joyidagilar ham bo'ladi: ma'lumot 10 soniyagacha eski, u orada oldinga o'tgan bo'lishi mumkin.
+        # Ming kishida ham soniyasiga 20-30 so'rovdan oshmasin: odam ko'paygan sari har biri siyrakroq murojaat qiladi
+        step = max(10, min(50, con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0] // 20))
+        # Avval hozir kerak bo'lgan bo'lagi borlar. Filmning deyarli shu joyidagilar ham bo'ladi: ma'lumot eskirgan, u orada oldinga o'tgan bo'lishi mumkin.
         # Orqaroqdagisi esa bo'laklarni bizdan oladi, shuning uchun o'zi uzatmaydigan telefonga taklif qilinmaydi
-        out, want, at = [], whole(d.get("want"), 4), whole(d.get("at"), 99999)
+        got, wait, want, at = [], 0, whole(d.get("want"), 4), whole(d.get("at"), 99999)
         if want and not d.get("bye"):
             known, near = {str(x) for x in d["known"][:40]} if isinstance(d.get("known"), list) else set(), 2 if whole(d.get("free"), 8) else 1
-            rows = con.execute("SELECT id FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? AND last>0 ORDER BY last<?, RANDOM() LIMIT 40",
-                               (room, level, me, now - FRESH / 2, at + 3, at - near, at)).fetchall()
-            out = [r["id"] for r in rows if r["id"] not in known][:want]
-        crowd = con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0]
-        return {"mail": [[m["source"], m["body"]] for m in mail], "peers": out, "next": max(10, min(50, crowd // 20))}      # ming kishida ham soniyasiga 20 tadan oshmaydi
+            rows = con.execute("SELECT id, seen FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? AND last>0 ORDER BY last<?, seen LIMIT 48",
+                               (room, level, me, now - max(FRESH / 2, step + 15), at + 3, at - near, at)).fetchall()      # seen: xatini tezroq oladigani birinchi
+            got = [r for r in rows if r["id"] not in known][:want]
+            # Joyi band qilinadi: aks holda bir odamni yuzlab kishi birdan chaqirardi, u esa sakkiztasiga javob bera oladi. Keyingi so'rovida soni yangilanadi
+            con.executemany("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", [(1, r["id"]) for r in got] + [(len(got), me)])      # o'zi chaqirganlari ham joy oladi
+            wait = max((r["seen"] + step - now for r in got), default=0) + 2      # shungacha ular xatni o'qib, javob yozib bo'ladi
+        con.execute("COMMIT")                          # tanlash va band qilish bitta amalda: bir lahzada kelgan ikki so'rov bitta joyni olib qo'ymasin
+        return {"mail": [[m["source"], m["body"]] for m in mail], "peers": [r["id"] for r in got], "next": step, "wait": round(max(2, min(step + 2, wait)))}
     finally:
         con.close()
 
