@@ -1,4 +1,4 @@
-<img src="app/static/icon.svg" width="112" height="112" alt="Tasma">
+<img src="app/static/icon.png" width="112" height="112" alt="Tasma">
 
 # Tasma
 
