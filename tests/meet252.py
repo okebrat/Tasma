@@ -33,12 +33,12 @@ class Meet(unittest.TestCase):
         made.start()
         self.addCleanup(made.stop)
 
-    def burst(self, n):
+    def burst(self, n, now=1001):
         gate = threading.Barrier(n, timeout=15)
 
         def one(i):
             gate.wait()
-            return ask(i, 1001)["peers"]
+            return ask(i, now)["peers"]
 
         with ThreadPoolExecutor(n) as pool:
             jobs = [pool.submit(one, i + 1) for i in range(n)]
@@ -53,9 +53,10 @@ class Meet(unittest.TestCase):
 
     def test_warm(self):
         for i in range(5):
-            host(1000)
+            now = 1000 + 20 * i
+            host(now)
             start = time.monotonic()
-            self.assertEqual(self.burst(96), 8)
+            self.assertEqual(self.burst(96, now + 1), 8)
             print("96 / 8 elapsed", round(time.monotonic() - start, 3))
 
     def test_writer_releases(self):

@@ -25,11 +25,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [restart234, body234, meet252, wait252]
+        test: [restart234, body234, meet252, wait252, calls254, rollback254, tech254]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.test == 'rollback254' && '0' || '1' }}
+      - name: Chaqiruvlar va sahifa yopilishi
+        if: matrix.test == 'calls254'
+        run: python3 tests/calls254.py -v
+      - name: Ochiq player bilan panelni avvalgi versiyaga qaytarish
+        if: matrix.test == 'rollback254'
+        run: python3 tests/rollback254.py
       - name: Ikkinchi uzilishdan keyin SQLite holati
         if: matrix.test == 'restart234'
         run: python3 tests/restart234.py -v
@@ -39,10 +46,10 @@ jobs:
       - name: P2P kutish vaqti
         if: matrix.test == 'wait252'
         run: node --test tests/wait252.js
-      - name: Sahifa tanasi almashishi va vaqtinchalik 503
-        if: matrix.test == 'body234'
+      - name: Uch brauzerda mahalliy player sinovi
+        if: matrix.test == 'body234' || matrix.test == 'tech254'
         run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install Flask==3.1.3 playwright
           .venv/bin/playwright install --with-deps firefox webkit
-          CHROME=$(command -v google-chrome) .venv/bin/python tests/body234.py -v
+          CHROME=$(command -v google-chrome) .venv/bin/python tests/${{ matrix.test }}.py -v
