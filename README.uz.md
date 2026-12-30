@@ -20,6 +20,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
+- **Player ko'rinishi:** besh xil ko'rinish, o'z ranglaringiz va burchaklar, hammasi saqlashdan oldin ko'rinadi.
 - **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
 - **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
 - **Reklama:** Yandex (РСЯ) video reklamasi va VAST havolasi paneldan ulanadi. Film boshida ketma-ket ("Reklama 1/3"), davomida bittadan chiqadi.
