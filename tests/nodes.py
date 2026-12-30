@@ -182,7 +182,7 @@ def main():
         check("server qaytdi", wait(lambda: node(home)["online"], 90, 2), node(home)["online"])
 
         # ---- P2P: ikkinchi tomoshabin bo'laklarni serverdan emas, birinchisidan oladi
-        api("PATCH", "/api/settings", {"p2p": {"on": True}})
+        api("PATCH", "/api/settings", {"p2p": {"on": True}, "tech": True})
         state = lambda: api("GET", "/api/p2p")
         check("P2P: hamma videoning yig‘indisi tayyor", wait(lambda: state()["ready"] == state()["all"] >= 1, 120, 2), state())
 
@@ -210,12 +210,14 @@ def main():
         info(f1)                                               # birinchisining ham oynasi ochiladi: hisoblagichi vaqt chizig'iga yozilsin
         t0 = [f.evaluate("() => performance.now() / 1000") for f in (f1, f2)]
         check("P2P: ikkinchi tomoshabin birinchisiga ulandi", wait(lambda: others(f2).endswith("ulangan: 1"), 60), (inside(f1), inside(f2), h1.errs + h2.errs))
-        wait(lambda: others(f1).endswith("ulangan: 1"), 5)     # oyna soniyada bir yangilanadi
+        # Oyna soniyada bir, vaqt chizig'i 0.2 soniyada bir yangilanadi: ikkalasining oxirgi yozuvi ham 5 soniya ichida ulanganini ko'rsatishi kerak
+        told = lambda line: line[-1][2] == 1 and line[-1][4].endswith("ulangan: 1")
+        wait(lambda: all(told(f.evaluate("() => window.__line")) for f in (f1, f2)), 5, .2)
         lines = [f.evaluate("() => window.__line") for f in (f1, f2)]
         when = [[next((round(x[0] - t, 1) for x in line if x[n]), None) for n in (1, 2)] for line, t in zip(lines, t0)]
         for i, line in enumerate(lines):
             print("  %d-tomoshabin: topildi %s s, ulandi %s s" % (i + 1, *when[i]), *line[-12:], sep="\n    ", flush=True)
-        check("P2P: ikkalasi ham 60 soniyada topdi va ulandi, oynadagi son holatga mos", all(x is not None and x < 60 for w in when for x in w) and all(line[-1][2] == 1 and line[-1][4].endswith("ulangan: 1") for line in lines), (when, lines))
+        check("P2P: ikkalasi ham 60 soniyada topdi va ulandi, oynadagi son holatga mos", all(x is not None and x < 60 for w in when for x in w) and all(map(told, lines)), (when, lines))
         wait(lambda: not others(f2).startswith("0%"), 60)
         had, was, low_ = plain(), f2.evaluate(TIME), 99
         for _ in range(25):

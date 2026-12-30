@@ -143,7 +143,7 @@ figure{margin:0}figcaption{display:flex;justify-content:space-between;gap:12px;f
 .plot.audio .line{stroke:var(--c-audio)}.plot.audio .area,.plot.audio circle{fill:var(--c-audio)}
 .scroll{max-height:300px;overflow:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}th{font-weight:600;color:var(--mute)}
-.stat{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 10px;width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none;padding:12px 0;font-variant-numeric:tabular-nums}
+.stat{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 10px;width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none;padding:12px 0}
 .stat b{grid-column:1/-1;font-weight:600;overflow-wrap:anywhere}.stat b small{font-weight:400;margin-left:6px}
 .stat span{font-size:.92rem;color:var(--mute)}.stat span small{display:block;font-size:.76rem}.stat span.on{color:var(--ink);font-weight:600}.stat span.on small{font-weight:400;color:var(--mute)}
 @media(min-width:720px){.stat{grid-template-columns:minmax(0,1fr) 80px 110px 110px 90px;align-items:center}.stat b{grid-column:auto}}
@@ -156,7 +156,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 @media(min-width:720px){.node{grid-template-columns:minmax(0,1fr) 478px;grid-template-rows:auto 1fr}.node>b{grid-column:1;grid-row:1}.node .state{grid-column:1;grid-row:2}.node .gauges{grid-column:2;grid-row:1/span 2}.node .wide{grid-column:1/-1}}
 .state{font-size:.9rem;display:flex;gap:8px;align-items:baseline}.state::before{content:"";width:9px;height:9px;border-radius:50%;flex:none;background:var(--mute)}
 .state.good::before{background:var(--c-audio)}.state.wait::before{background:none;border:2px solid var(--mute)}.state.bad{color:var(--bad)}.state.bad::before{background:var(--bad);border-radius:1px}
-.gauge{display:grid;gap:2px;font-size:.88rem;font-variant-numeric:tabular-nums}.gauge .meter{display:block;height:8px;border-radius:4px;background:var(--video-soft);margin:2px 0}.gauge .meter i{background:var(--c-video)}.gauge .meter.hot i{background:var(--bad)}
+.gauge{display:grid;gap:2px;font-size:.88rem}.gauge .meter{display:block;height:8px;border-radius:4px;background:var(--video-soft);margin:2px 0}.gauge .meter i{background:var(--c-video)}.gauge .meter.hot i{background:var(--bad)}
 
 /* Qidiruv: ro'yxat bo'ylab pastga tushganda ham tepada turadi */
 .find{position:sticky;top:0;z-index:3;display:flex;gap:8px;padding:8px 0;margin-bottom:6px;background:var(--paper)}

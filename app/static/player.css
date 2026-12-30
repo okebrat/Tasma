@@ -110,12 +110,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #epsbig svg{width:20px;height:20px}
 #player:not(.fresh) #epsbig{display:none}
 
-#menu{position:absolute;right:12px;bottom:58px;min-width:190px;max-width:calc(100% - 24px);max-height:calc(100% - 70px);overflow:auto;background:var(--solid);border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:6px}
+#menu{position:absolute;right:12px;bottom:58px;min-width:190px;max-width:calc(100% - 24px);max-height:calc(100% - 70px);display:flex;flex-direction:column;background:var(--solid);border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:6px}
+#menu .rows{overflow:auto;min-height:0}#menu button:focus-visible{outline-offset:-3px}
 #menu button{overflow-wrap:anywhere;display:flex;width:100%;text-align:left;gap:8px;align-items:center;padding:10px 12px 10px 8px;border-radius:calc(var(--r)*.8)}
 #menu button::before{content:"";width:8px;height:8px;border-radius:50%;flex:none}
 #menu button[aria-checked=true]{font-weight:600}
 #menu button[aria-checked=true]::before{background:var(--accent)}
-#menu .x{display:none;opacity:.75}#menu .extra{font-weight:400}#menu .line{border-top:1px solid var(--line);border-radius:0;margin-top:4px;padding-top:12px}
+#menu .x{display:none;opacity:.75}#menu .extra{font-weight:400}#menu .foot{flex:none;display:flex;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}#menu .bare{display:none}
 #tech{position:absolute;z-index:3;left:12px;top:12px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;background:var(--solid);border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:10px 12px;font-size:12px;line-height:1.35}
 #tech b{font-size:13px;padding-right:36px}#techx{position:absolute;right:4px;top:2px;width:34px;height:34px;display:grid;place-items:center}#techx svg{width:18px;height:18px}
 #tech dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:8px 0 0}#tech dt{opacity:.7}#tech dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -200,7 +201,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 /* Past oynada lenta bir qatorli bo'ladi va o'rtadagi tugmalar uning ustiga ko'tariladi */
 @media(max-height:300px){#strip small{display:none}.skin-lenta.series #resume{bottom:50px}#player.skin-lenta.series.halfway.fresh #big{bottom:88px}.skin-yon.leaping #epsbig{visibility:hidden}#resume button{height:38px;padding:0 11px;font-size:13px}#epsbig{height:38px}#strip button{min-width:0;padding:6px 11px;font-size:13px}.skin-lenta.series.touch .jump,.skin-lenta.series.touch:not(.fresh) #big,.skin-lenta.series.touch:not(.fresh) #spin{bottom:62px}.skin-lenta.series #leap,.skin-lenta.series #nextbig{bottom:104px}#menu.down{top:0;bottom:0}}
 /* Telefonda kichik oyna: menyu va qismlar butun playerni egallaydi */
-@media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .x{display:flex}#list{width:100%}
+@media(max-height:300px){#player.touch:not(.fresh) #big{width:56px;height:56px}#player.touch:not(.fresh) #spin{width:70px;height:70px}#bar{padding-top:20px}#menu{inset:0;max-width:none;max-height:none;border:0;border-radius:0}#menu .foot{display:flex}#menu .foot button{font-size:14px}#menu .x{display:flex}#menu .extra~.x{width:auto;flex:none;padding-left:0}#list{width:100%}
   #big{width:60px;height:60px}#top{padding:8px 12px 20px}}
 /* Kichik oynada boshqaruv tugmalari chiqqan 3 soniyada subtitrga joy yo'q; intro tugmasi esa ular bilan ustma-ust tushmasin */
 @media(max-height:300px){#player:not(.idle) #subs .low{opacity:0}#subs div{transition:opacity .15s}

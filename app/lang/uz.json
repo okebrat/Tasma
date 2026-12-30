@@ -837,6 +837,8 @@
   "Install the driver on the server with this command and restart the server: {0}": "Serverda drayverni shu buyruq bilan o‘rnating va serverni qayta yoqing: {0}",
   "Check again": "Qayta tekshirish",
   "Technical information": "Texnik ma’lumot",
+  "Technical information in the player": "Playerda texnik ma’lumot",
+  "Adds a line to the quality menu: codec, bitrate, the viewer’s internet speed and the server the video comes from. All viewers see it, so turn it on while you are looking for the cause of a problem. When you open a video in the panel, it is always there.": "Sifat menyusiga bitta qator qo‘shadi: kodek, bitreyt, tomoshabin internetining tezligi va video qaysi serverdan kelayotgani. Uni hamma tomoshabin ko‘radi, shuning uchun biror nosozlikning sababini qidirayotganda yoqing. Videoni panelda ochganingizda u doim bor.",
   "Frame size": "Kadr o‘lchami",
   "{0} frames/s": "{0} kadr/s",
   "Codec": "Kodek",

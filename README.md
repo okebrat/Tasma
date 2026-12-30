@@ -26,7 +26,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
-- **Technical information:** the quality menu shows the codec, bitrate, speed and which server the video comes from.
+- **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from. It is turned on in the settings.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
 - **Search engines:** Google and Yandex can show the page of your site with the picture and length of the video. The video sitemap and the markup for the page are ready-made.
 - **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.

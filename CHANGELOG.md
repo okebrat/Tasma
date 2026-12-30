@@ -2,6 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.4
+
+- “Technical information” in the player is now off by default and is turned on in the panel settings when it is needed. When you open a video in the panel, it is always there
+- On phones, “Technical information” and “Close” in the quality menu are always visible: with several qualities they used to stay below the edge of the menu
+- Panel: no more gaps around the digit 1 in speeds, such as 6.12 Gbit/s
+
 ## 1.25.3
 
 - P2P: viewers no longer call someone whose places are already taken. In the same simulation of 1,500 people the share of calls left unanswered fell from 22% to 6%, and half of the viewers are linked within 20 seconds instead of 30

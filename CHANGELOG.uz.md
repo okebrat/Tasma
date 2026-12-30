@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.4
+
+- Playerdagi "Texnik ma'lumot" endi boshida o'chiq, kerak bo'lganda panel sozlamalaridan yoqiladi. Videoni panelda ochganingizda u doim bor
+- Telefonda sifat menyusidagi "Texnik ma'lumot" va "Yopish" doim ko'rinib turadi: ilgari sifatlar ko'p bo'lsa, menyuning pastida ko'rinmay qolardi
+- Panel: tezlik yozuvida (masalan, 6,12 Gbit/s) "1" raqamining yonida ortiqcha joy qolmaydi
+
 ## 1.25.3
 
 - P2P: tomoshabinlar endi joyi band bo'lgan odamni chaqirmaydi. Xuddi shu 1500 kishilik hisobda javobsiz qolgan chaqiruvlar 22% dan 6% ga tushdi, tomoshabinlarning yarmi esa 30 emas, 20 soniyada ulanadi

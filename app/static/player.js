@@ -591,12 +591,12 @@
     $("cc").hidden = !texts().length || !!tv.air;
     $("cc").classList.toggle("on", !!sub);
     $("cc").setAttribute("aria-label", tr("Subtitles: {0}", sub ? sub.name : tr("off")));
-    // Sifat bitta bo'lsa ham yozib qo'yiladi: menyusida texnik ma'lumot bor. Eski iPhone'ning o'z playerida (hls.js'siz) bir nechtasidan tanlab bo'lmaydi
+    // Sifat bitta bo'lsa ham yozib qo'yiladi, menyusi esa texnik ma'lumot yoqilgan bo'lsagina ochiladi. Eski iPhone'ning o'z playerida (hls.js'siz) bir nechtasidan tanlab bo'lmaydi
     var d = coming || info || {}, one = (d.levels || []).length === 1 && !(d.hevc && d.hevc.ok);
     if (tv.on()) techOff();
     var set = tv.on() ? [] : hls ? hls.levels && hls.levels.length ? choices() : [] : demo ? choices() : one ? [{ name: shownAs(d.levels[0].q + "p") }] : [], many = set.length > 1;
-    $("qual").hidden = !set.length; $("qual").disabled = !!demo && !many;
-    if (many && menuFor === $("qual")) mark($("menu").firstChild, autoName());         // menyu ochiq turganda sifat almashsa
+    $("qual").hidden = !set.length; $("qual").disabled = !CFG.tech && !many;
+    if (many && menuFor === $("qual")) mark($("menu").querySelector("button"), autoName());         // menyu ochiq turganda sifat almashsa
     if (set.length) {
       mark($("qual"), !many ? set[0].name : picked ? shownAs(picked) : autoName());
       $("qual").setAttribute("aria-label", tr("Quality: {0}", $("qual").textContent));
@@ -609,23 +609,26 @@
     if (menuFor === btn) return closeMenu();
     $("list").hidden = true;
     m.textContent = "";
+    var rows = document.createElement("div"); rows.className = "rows"; rows.setAttribute("role", "none"); m.appendChild(rows);
     items.forEach(function (it) {
       var b = document.createElement("button");
       b.type = "button"; b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", String(!!it.on)); if (btn === $("qual")) mark(b, it.name); else voice(b, it.name, btn === $("aud") && surround(it.name));
       b.onclick = function () { it.pick(); closeMenu(); drawButtons(); };
-      m.appendChild(b);
+      rows.appendChild(b);
     });
-    (extra || []).forEach(function (it, i) {
+    // Pastki qator ro'yxat bilan birga surilmaydi: telefonda sifatlar menyuga sig'maydi, ostidagi tugma borligini esa hech kim bilmasdi
+    var foot = document.createElement("div"); foot.className = extra && extra.length ? "foot" : "foot bare"; foot.setAttribute("role", "none");
+    (extra || []).forEach(function (it) {
       var s = document.createElement("button");
-      s.type = "button"; s.className = i ? "extra" : "extra line"; s.setAttribute("role", "menuitemcheckbox"); s.setAttribute("aria-checked", String(!!it.on)); s.textContent = it.name;
-      s.onclick = function () { it.pick(); closeMenu(); }; m.appendChild(s);
+      s.type = "button"; s.className = "extra"; s.setAttribute("role", "menuitemcheckbox"); s.setAttribute("aria-checked", String(!!it.on)); s.textContent = it.name;
+      s.onclick = function () { it.pick(); closeMenu(); }; foot.appendChild(s);
     });
     var x = document.createElement("button");
-    x.type = "button"; x.className = "x"; x.textContent = tr("Close"); x.onclick = closeMenu; m.appendChild(x);
+    x.type = "button"; x.className = "x"; x.textContent = tr("Close"); x.onclick = closeMenu; foot.appendChild(x); m.appendChild(foot);
     m.classList.toggle("down", $("picks").contains(btn));     // tepadagi tugmaning menyusi uning ostida ochiladi
     m.hidden = false; menuFor = btn; wake();
-    (m.querySelector("[aria-checked=true]") || m.firstChild).focus({ preventScroll: true });
+    (m.querySelector("[aria-checked=true]") || m.querySelector("button")).focus({ preventScroll: true });
   }
   function closeMenu() { $("menu").hidden = true; menuFor = null; }
 
@@ -652,7 +655,7 @@
         hls.nextLevel = -1;
         if (picked) applyQuality();
       } };
-    }), [demo ? null : { name: tr("Technical information"), on: !$("tech").hidden, pick: techFlip }].filter(Boolean));
+    }), CFG.tech ? [{ name: tr("Technical information"), on: !$("tech").hidden, pick: techFlip }] : []);
   };
   // Menyudagi sifatlar, yuqorisidan boshlab: H.264 darajalari va (qurilma ocha olsa) asl HEVC
   function choices() {
@@ -1048,7 +1051,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var k = e.key, inBtn = e.target.tagName === "BUTTON", inRange = e.target.type === "range";
     if (k === "Escape") { closeMenu(); $("list").hidden = true; techOff(); }
-    else if (k === "i" && info && !tv.on()) techFlip();
+    else if (k === "i" && CFG.tech && info && !tv.on()) techFlip();
     else if ((k === " " && !inBtn) || k === "k") toggle();
     else if (k === "ArrowLeft" && !inRange) skip(-10);
     else if (k === "ArrowRight" && !inRange) skip(10);

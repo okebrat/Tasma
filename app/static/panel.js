@@ -1926,6 +1926,8 @@
         save({ mark: { on: this.checked, text: st.mark.text } }); } } }), el("h2", {}, tr("Site name in the player corner"))),
         el("p", { className: "small mute" }, tr("Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is hidden during ads and in iPhone full screen.")),
         !st.mark.on ? null : el("input", { id: "f-marktext", value: st.mark.text, maxLength: 40, "aria-label": tr("Other text"), placeholder: tr("Type here if you want different text"), on: { change: function () { save({ mark: { on: true, text: this.value } }); } } })),
+      el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-tech", checked: st.tech, on: { change: function () { save({ tech: this.checked }); } } }), el("h2", {}, tr("Technical information in the player"))),
+        el("p", { className: "small mute" }, tr("Adds a line to the quality menu: codec, bitrate, the viewer’s internet speed and the server the video comes from. All viewers see it, so turn it on while you are looking for the cause of a problem. When you open a video in the panel, it is always there."))),
       el("div", { className: "field" }, el("h2", {}, tr("Qualities to make")),
         el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-split", checked: st.split, on: { change: function () { save({ split: this.checked }); } } }), tr("Make lower qualities for new videos automatically")),
         el("p", { className: "small mute" }, st.split ? tr("A video opens at once in its original quality, then the ticked lower ones are added. Old videos are not affected.")
