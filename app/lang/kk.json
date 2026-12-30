@@ -799,7 +799,9 @@
   "Go to the advertiser’s site": "Жарнама берушінің сайтына өту",
   "Resume the ad": "Жарнаманы жалғастыру",
   "No subtitles": "Субтитрсіз",
-  "Episode {0}{1}": "{0}-серия{1}"
+  "Episode {0}{1}": "{0}-серия{1}",
+  "just now.": "жаңа ғана.",
+  "no limit": "шектеусіз"
  },
  "server": {
   "The list of qualities is wrong.": "Сапалар тізімі қате.",

@@ -799,7 +799,9 @@
   "Go to the advertiser’s site": "Перайсці на сайт рэкламадаўца",
   "Resume the ad": "Працягнуць рэкламу",
   "No subtitles": "Без субцітраў",
-  "Episode {0}{1}": "Серыя {0}{1}"
+  "Episode {0}{1}": "Серыя {0}{1}",
+  "just now.": "толькі што.",
+  "no limit": "без абмежавання"
  },
  "server": {
   "The list of qualities is wrong.": "Няправільны спіс якасцей.",

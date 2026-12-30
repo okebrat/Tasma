@@ -92,5 +92,17 @@ for f in glob.glob(APP + "/static/*.js"):
     code = re.sub(r"(^|\s)//.*|/\*.*?\*/", "", read(f), flags=re.M)
     check(not re.search(r'"[^"\n]*[a-z][‘’][^"\n]*[‘][^"\n]*"', code), "Uzbek text in " + os.path.basename(f))
 
+# a word known only from the Uzbek dictionary, written past tr(), is a forgotten text; these are names used inside the code
+INNER = set("""asl asosiy davomi hammasi lenta qism saralash seriallar serial sokin sozlamalar statistika tanlov videolar yon serverlar domenlar korinish reklama
+                yan fev mar apr may iyun iyul avg sen okt noy dek""".split())
+WORD = re.compile(r"[a-z‘’]{3,}")
+foreign = {w for t in base["ui"].values() for w in WORD.findall(t.lower())} - {w for t in base["ui"] for w in WORD.findall(t.lower())} - INNER | {"va", "ta", "dan", "gacha"}
+for f in glob.glob(APP + "/static/*.js"):
+    if not f.endswith(("davlatlar.js", "hls.min.js")):
+        code = re.sub(r'\btr\("(?:[^"\\]|\\.)*"', "", re.sub(r"(^|\s)//.*|/\*.*?\*/", "", read(f), flags=re.M))
+        for text in re.findall(r'"((?:[^"\\\n]|\\.)*)"', code):
+            lost = set(re.findall(r"(?<![\w‘’#/.-])[a-z‘’]{2,}(?![\w‘’=-])", text.lower())) & foreign
+            check(not lost, "%s: not translated: %r" % (os.path.basename(f), text))
+
 print("\n".join("ERROR " + e for e in errors) or "Languages: %d interface and %d server texts in %d languages, all in place" % (len(base["ui"]), len(base["server"]), len(i18n.LANGS)))
 sys.exit(1 if errors else 0)

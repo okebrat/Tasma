@@ -5,6 +5,7 @@
 ## 1.22.1
 
 - Tasma'ning o'z belgisi: panelda, brauzer yorlig'ida va GitHub'da
+- Panelning bir nechta so'zi (masalan "hozirgina") boshqa tillarda ham o'zbekcha qolgani tuzatildi
 
 ## 1.22.0
 

@@ -5,6 +5,7 @@
 ## 1.22.1
 
 - Tasma has its own icon: in the panel, on the browser tab and on GitHub
+- Fixed: a few words of the panel (for example "just now") stayed in Uzbek in other languages
 
 ## 1.22.0
 

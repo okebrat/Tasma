@@ -681,7 +681,7 @@
       play ? codeBox(tr("Picture link"), publicUrl("/v/" + id + ".jpg"), tr("To show the picture on your site or in your own player. The link stays the same even if you change the picture.")) : null,
       el("section", {}, el("h2", {}, tr("File")),
         el("p", { className: "small mute" }, v.filename + (play ? tr(". Finished video {0}{1}", size(v.hls_size), v.has_source ? tr(", original file {0}", size(v.size)) : tr(", original file deleted")) : v.size ? ", " + size(v.size) : ""), v.host && tr(". Source: {0}", v.host)),
-        !ready || !v.has_source || S.settings.keep_source ? null : v.lost.length ? el("p", { className: "small" }, tr("The original file is kept because it has something the finished copy does not: {0}.{1} If you do not need it, delete it yourself.", lost(v).join(" va "), v.lost.indexOf("hevc") >= 0 ? tr(" Turn on “serve H.265 as is” under “Qualities” to keep that too.") : ""))
+        !ready || !v.has_source || S.settings.keep_source ? null : v.lost.length ? el("p", { className: "small" }, tr("The original file is kept because it has something the finished copy does not: {0}.{1} If you do not need it, delete it yourself.", lost(v).join(tr(" and ")), v.lost.indexOf("hevc") >= 0 ? tr(" Turn on “serve H.265 as is” under “Qualities” to keep that too.") : ""))
           : v.looked < 0 ? el("p", { className: "small" }, tr("The file could not be inspected, so the original was not deleted automatically.")) : null,
         el("div", { className: "btns", id: "vfile" }, fileBtns(v)))
     ], { id: home ? "e:" + home.id : "v:" + id, title: v.title, again: function () { openVideo(id); }, up: home && { title: home.title, again: function () { openSeries(home.id); } } });
@@ -696,7 +696,7 @@
           !x && v.refetch && btn(tr("Upload again"), function () { act(redo(v), tr("The upload continues")).then(back).catch(quiet); }, "main"),
           canRedo(v) && btn(tr("Reprocess"), function () { act(redo(v), v.has_source ? tr("Added to the queue") : tr("Lower qualities are being remade")).then(back).catch(quiet); }),
           !x && v.has_source && v.status === "ready" && btn(tr("Delete original file"), function () {
-            if (confirm(tr("Delete the original file? This frees {0}. The video keeps working and lower qualities can still be added later: they are made from the finished copy.{1}", size(v.size), v.lost.length ? tr(" Warning: only this file has {0}; it will be lost.", lost(v).join(" va ")) : "")))
+            if (confirm(tr("Delete the original file? This frees {0}. The video keeps working and lower qualities can still be added later: they are made from the finished copy.{1}", size(v.size), v.lost.length ? tr(" Warning: only this file has {0}; it will be lost.", lost(v).join(tr(" and "))) : "")))
               act(api("DELETE", "/api/videos/" + id + "/source"), tr("Original file deleted")).then(function () { openVideo(id); }).catch(quiet);
           }, "danger"),
           btn(tr("Delete video"), function () {
@@ -1488,7 +1488,7 @@
   // Tezlikni hozir o'lchash: boshqa server undan ikki soniya fayl oladi
   function measureLine(x, id, who) {
     return el("div", { className: "measure" }, el("span", { className: "small mute" }, x.checking ? tr("Measuring, 10–40 seconds…") : x.missed ? tr("The last measurement failed: the server did not respond or was busy.") :
-      x.measured ? tr("{0} fetched a file from it at {1}, {2}", who, speed(x.measured), N.now - x.measured_at < 90 ? "hozirgina." : tr("{0} ago.", N.now - x.measured_at > 172800 ? tr("{0} d", Math.floor((N.now - x.measured_at) / 86400)) : span(N.now - x.measured_at))) : tr("The real speed has not been measured yet.")),
+      x.measured ? tr("{0} fetched a file from it at {1}, {2}", who, speed(x.measured), N.now - x.measured_at < 90 ? tr("just now.") : tr("{0} ago.", N.now - x.measured_at > 172800 ? tr("{0} d", Math.floor((N.now - x.measured_at) / 86400)) : span(N.now - x.measured_at))) : tr("The real speed has not been measured yet.")),
       el("button", { type: "button", className: "link small", disabled: !!x.checking, on: { click: function (e) {
         e.stopPropagation(); this.disabled = true;
         act(api("POST", "/api/nodes/" + id + "/measure"), tr("Measurement started")).then(loadNodes, loadNodes);
@@ -1537,7 +1537,7 @@
   }
   function openNode(id, command) {
     var n = byId(N.nodes, id); if (!n) return;
-    var name = el("input", { value: n.name, maxLength: 60 }), cap = el("input", { type: "number", min: 1, inputMode: "numeric", value: n.capacity || "", placeholder: "cheklovsiz" });
+    var name = el("input", { value: n.name, maxLength: 60 }), cap = el("input", { type: "number", min: 1, inputMode: "numeric", value: n.capacity || "", placeholder: tr("no limit") });
     function patch(d, done) { return act(api("PATCH", "/api/nodes/" + id, d), done).then(loadNodes).catch(quiet); }
     function drop(force) {
       api("DELETE", "/api/nodes/" + id + (force ? "?force=1" : "")).then(function () { toast(tr("Server removed")); sheet.close(); loadNodes(); }).catch(function (e) { toast(e.message); });
@@ -1761,7 +1761,7 @@
 
   // ---- sozlamalar ----------------------------------------------------------------------
   function moveSheet() {
-    var ip = S.server.ip || "ESKI_SERVER_IP", names = [S.server.domain, S.server.video].concat(S.server.old).filter(Boolean);
+    var ip = S.server.ip || "OLD_SERVER_IP", names = [S.server.domain, S.server.video].concat(S.server.old).filter(Boolean);
     show(tr("Move to a new server"), [
       el("p", { className: "mute" }, tr("Every command is run on the new server. It should be a clean Ubuntu 22.04, 24.04 or 26.04 with at least {0} free on its disk.", size((S.disk.total - S.disk.free) * 1.1))),
       codeBox(tr("1. Install Tasma"), "curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash", tr("Leave the domain empty when asked: it moves over from this server.")),

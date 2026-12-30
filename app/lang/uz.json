@@ -799,7 +799,9 @@
   "Go to the advertiser’s site": "Reklama beruvchi saytiga o‘tish",
   "Resume the ad": "Reklamani davom ettirish",
   "No subtitles": "Subtitrsiz",
-  "Episode {0}{1}": "{0}-qism{1}"
+  "Episode {0}{1}": "{0}-qism{1}",
+  "just now.": "hozirgina.",
+  "no limit": "cheklovsiz"
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",
