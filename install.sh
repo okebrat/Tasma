@@ -61,6 +61,16 @@ get_hlsjs() { # get_hlsjs PAPKA : player kutubxonasi
   install -m 644 "$a" "$to"; rm -rf "$t"
 }
 
+swap_app() {
+  # $APP.new va $APP bitta amal bilan o'rin almashadi: tok o'chsa yoki jarayon uzilsa ham joyida butun dastur turadi, eskisi yoki yangisi
+  sync -f "$APP.new" || true
+  if [ -d "$APP" ] && python3 -I -c 'import ctypes, sys
+a, b = (x.encode() for x in sys.argv[1:])
+sys.exit(ctypes.CDLL(None).renameat2(-100, a, -100, b, 2) != 0)' "$APP.new" "$APP" 2>/dev/null; then rm -rf "$APP.new"; return 0; fi
+  rm -rf "$APP.old"; if [ -d "$APP" ]; then mv "$APP" "$APP.old"; fi      # birinchi o'rnatish yoki o'rin almashtirishni bilmaydigan disk
+  mv "$APP.new" "$APP"; rm -rf "$APP.old"
+}
+
 main() {
   trap 'echo; echo "The installation stopped at line $LINENO. Fix the error above and run again."' ERR
   [ "$(id -u)" = 0 ] || die "Run it as root (with sudo)."
@@ -150,13 +160,12 @@ main() {
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   # 1.17.1 gacha konvertorni kuzatib turgan xizmat: dastur almashayotgan lahzada u ketayotgan ishni uzib qo'yishi mumkin edi
   systemctl stop tasma-refresh 2>/dev/null || true
-  rm -rf "$APP.old"; if [ -d "$APP" ]; then mv "$APP" "$APP.old"; fi
-  mv "$APP.new" "$APP"; rm -rf "$APP.old"
+  swap_app
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma
   local units=(tasma-web.service tasma-worker.service tasma-stats.service) u
   if [ "$role" = node ]; then units=(tasma-node.service); fi
   units+=(tasma-domain.path tasma-update.path)
-  for u in "${units[@]}" tasma-domain.service tasma-update.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
+  for u in "${units[@]}" tasma-domain.service tasma-update.service tasma-recover.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
   if [ -n "$token" ]; then
@@ -184,7 +193,7 @@ main() {
   local pass=""
   if [ "$role" = main ] && { [ -n "$first" ] || [ ! -f "$DATA/tasma.db" ]; }; then pass=$(tasma password | sed 's/.*: //'); fi
   systemctl daemon-reload
-  systemctl enable "${units[@]}" nginx
+  systemctl enable "${units[@]}" tasma-recover.service nginx
   for u in "${units[@]}"; do
     if [ "$u" = tasma-worker.service ]; then tasma restart-worker; else systemctl restart "$u"; fi
   done

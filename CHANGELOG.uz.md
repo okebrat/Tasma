@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.2
+
+- Yangilanish yarmida uzilsa (tok o'chishi, xotira yetmasligi, SSH uzilishi), endi avvalgi versiya o'zi qaytadi, server qayta yoqilganda ham. Yangi versiya joyiga bitta amal bilan qo'yiladi, server hech qachon dastursiz qolmaydi
+- Video sitemapda endi cheklov yo'q: videolar 5000 tadan oshsa, u o'zi bo'laklarga bo'linadi, robots.txt dagi manzil esa o'zgarmaydi. Ilgari dastlabki 50 000 tadan keyingi videolar tushib qolardi
+- Yandex uchun qo'yiladigan qator sahifada kech paydo bo'lgan playerni ham topadi, masalan, varaq ochilgandan keyin
+- Juda tor ekranlarda player ko'rinishi sozlamalari ruscha va belaruschada endi chetdan chiqib ketmaydi
+
 ## 1.23.1
 
 - Yandex uchun endi sayt shablonidagi bitta qator yetarli: panel o'z videolari haqidagi ma'lumotni har bir sahifada o'zi qo'shadi. Faqat shu panelning playeri taniladi, boshqa manba playerlariga tegilmaydi. Qator sozlamalarda, “Videolar qidiruv tizimlarida chiqsin” ostida turadi, ishlayotgani ham o'sha yerda ko'rinadi

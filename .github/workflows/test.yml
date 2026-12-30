@@ -13,9 +13,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }                             # upgrade23.py eski versiyalarni git'dan oladi
       - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
       - name: Yuklash, serial, statistika va tayyorlash
-        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py
+        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py && python3 tests/seo23.py
+      - name: Yangilanish har bir qadamida uzilib ko'riladi
+        run: python3 tests/upgrade23.py && python3 tests/uzilish.py
   ornatish:
     name: Ubuntu ${{ matrix.os }}
     runs-on: ubuntu-24.04
@@ -59,6 +62,11 @@ jobs:
         run: |
           /tmp/v/bin/playwright install --with-deps webkit firefox >/tmp/pw.log 2>&1 || { tail -20 /tmp/pw.log; exit 1; }
           /tmp/v/bin/python tests/davom.py https://$D sinov-parol-2026 webkit firefox
+      - name: Saytdagi qator, Yandex rejimi va panel oynalari uch brauzerda (tarmoqsiz)
+        if: matrix.os == '24.04'
+        run: |
+          /tmp/v/bin/pip -q install flask
+          CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/web23.py
       - name: Yangilash ma'lumotni saqlaydi
         run: |
           docker exec server bash -ec '
@@ -86,6 +94,36 @@ jobs:
             [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]
             ls /var/backups/tasma; ls "$(ls -d /var/backups/tasma/* | tail -1)"
             tasma rollback && tasma test'
+      - name: Yangilanish yarmida uzilsa (kill -9, tok o'chishi), avvalgi versiya to'liq qaytadi
+        run: |
+          rm -rf /tmp/yangi && cp -r . /tmp/yangi && echo 9.9.9 > /tmp/yangi/app/VERSION
+          python3 - <<'P'
+          p = "/tmp/yangi/install.sh"; s = open(p).read(); assert s.count("\n  swap_app\n") == 1
+          open(p, "w").write(s.replace("\n  swap_app\n", "\n  swap_app; touch /root/almashdi; sleep 900\n"))      # yangi dastur joyiga qo'yildi, qolgani hali yo'q
+          P
+          docker cp /tmp/yangi server:/root/yarim
+          IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' server)
+          all() { docker exec server bash -c 'find /opt/tasma /etc/systemd/system/tasma-* /usr/local/bin/tasma /etc/tasma/env /etc/nginx/sites-available -type f ! -path "*/__pycache__/*" | sort | xargs sha256sum'; }
+          half() { docker exec server bash -ec 'for _ in $(seq 120); do [ -e /root/almashdi ] && break; sleep 1; done; rm /root/almashdi; [ "$(cat /opt/tasma/VERSION)" = 9.9.9 ]; [ -s /var/backups/tasma/unfinished ]'; }
+          back() {
+            docker exec server bash -ec 'for _ in $(seq 150); do [ -e /var/backups/tasma/unfinished ] || break; sleep 1; done; [ ! -e /var/backups/tasma/unfinished ]; sleep 2; cat /run/tasma/update.json; grep -q "previous version is back" /run/tasma/update.json; systemctl is-active tasma-web tasma-worker tasma-stats nginx; tasma test'
+            all > /tmp/keyin; diff /tmp/oldin /tmp/keyin
+            [ "$(docker exec server ls /var/lib/tasma/hls | wc -l)" -ge 4 ]
+          }
+          all > /tmp/oldin
+          echo "== yangilash xizmati kill -9 bilan o'chirildi"
+          docker exec server bash -ec 'mkdir -p /run/systemd/system/tasma-update.service.d; printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/tasma update /root/yarim\n" > /run/systemd/system/tasma-update.service.d/sinov.conf; systemctl daemon-reload; systemctl start --no-block tasma-update'
+          half; docker exec server systemctl kill -s KILL tasma-update || true; back
+          echo "== SSH uzildi"
+          docker exec server bash -c 'rm -r /run/systemd/system/tasma-update.service.d; systemctl daemon-reload'
+          docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
+          half; docker exec server bash -c 'pkill -HUP -f "[y]arim"; true'; back
+          echo "== tok o'chdi"
+          docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
+          half; docker kill -s KILL server >/dev/null; docker start server >/dev/null
+          docker exec server sh -c "echo '$IP $D cdn.tasma.test xato.tasma.test' >> /etc/hosts"
+          for _ in $(seq 60); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+          back
       - name: Yozuvlar
         if: failure()
         run: |

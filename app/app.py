@@ -1847,12 +1847,16 @@ def public_base():
 
 
 @app.route("/sitemap/<site>.xml")
-def video_sitemap(site):
-    """Shu saytdagi videolar ro'yxati. Manzili saytning robots.txt faylida ko'rsatiladi."""
-    st = c.get_settings(g.db)["search"]
+@app.route("/sitemap/<site>/<int:part>.xml")
+def video_sitemap(site, part=None):
+    """Shu saytdagi videolar ro'yxati. Manzili saytning robots.txt faylida ko'rsatiladi. Videolar juda ko'p bo'lsa, u bo'laklar ro'yxatiga aylanadi."""
+    st, base = c.get_settings(g.db)["search"], public_base()
     if not st["on"] or not g.db.execute("SELECT 1 FROM domains WHERE domain=?", (site,)).fetchone():
         abort(404)
-    resp = make_response("".join(seo.sitemap(g.db, site, public_base(), st["family"])))
+    n = seo.parts(g.db, site)
+    if part is not None and not 1 <= part <= n:
+        abort(404)
+    resp = make_response("".join(seo.index(site, base, n) if part is None and n > 1 else seo.sitemap(g.db, site, base, st["family"], part or 1)))
     resp.headers["Content-Type"] = "application/xml; charset=utf-8"
     resp.headers["Cache-Control"] = "public, max-age=600"
     return resp

@@ -2,6 +2,13 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.2
+
+- If an update is cut off halfway (power failure, lack of memory, lost SSH), the previous version now comes back by itself, also after the server is switched on again. The new version takes its place in one step, so the server is never left without a program
+- The video sitemap has no limit now: with more than 5,000 videos it is split into parts by itself, and the address in robots.txt stays the same. Earlier, videos after the first 50,000 were left out
+- The line for Yandex also finds a player that appears on the page late, for example after a tab is opened
+- On very narrow screens the player style settings no longer go beyond the edge in Russian and Belarusian
+
 ## 1.23.1
 
 - For Yandex, one line in the page template of the site is now enough: the panel describes its videos on every page by itself. Only players of this panel are recognised, players from other sources are not touched. The line is under “Show videos in search engines” in Settings, where you can also see whether it works

@@ -1027,6 +1027,7 @@
   "The new version did not work, going back to the previous one": "Новая версія не запрацавала, вяртаецца ранейшая",
   "The new version did not pass the check, so the previous one is back. Videos and settings are in place.": "Новая версія не прайшла праверку, вернута ранейшая. Відэа і налады на месцы.",
   "The new version did not work and the previous one was not fully restored. Backup: %s": "Новая версія не запрацавала, ранейшая таксама адноўлена не цалкам. Рэзервовая копія: %s",
+  "The update was cut off, so the previous version is back. Videos and settings are in place.": "Абнаўленне абарвалася, вернута ранейшая версія. Відэа і налады на месцы.",
   "The update was interrupted. Details on the server: sudo tasma logs": "Абнаўленне перапынілася. Падрабязнасці на серверы: sudo tasma logs",
   "The update has started": "Абнаўленне пачалося",
   "Checking the required programs": "Правяраюцца патрэбныя праграмы",

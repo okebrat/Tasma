@@ -21,6 +21,7 @@ ROBOTS = ((re.compile(r"google", re.I), (".googlebot.com", ".google.com")),
           (re.compile(r"bingbot|bingpreview|msnbot", re.I), (".search.msn.com",)))
 YANDEX = ("ya.ru", "yastatic.net", "yandex.ru", "yandex.com", "yandex.by", "yandex.kz", "yandex.uz")      # natijalar sahifasi va undagi oraliq ramka
 DAY = 86400
+PART = 5000                                       # bitta xaritadagi videolar soni
 NOISE = re.compile(r"utm_\w+|yclid|ysclid|gclid|fbclid|_openstat|from|ref", re.I)
 seen, noted, busy = {}, {}, threading.Lock()
 
@@ -187,10 +188,25 @@ def counts(con):
     return {r["site"]: r["n"] for r in con.execute("SELECT site, COUNT(DISTINCT url) n FROM (SELECT site, url, kind, ident, MAX(hits) FROM pages GROUP BY kind, ident, site) GROUP BY site")}
 
 
-def sitemap(con, site, base, family):
+def parts(con, site):
+    """Ro'yxat nechta xaritaga bo'linadi. Google bitta xaritada 50 000 manzil va 50 MB gacha oladi, uzun tavsiflar bilan 50 MB ga tezroq yetiladi."""
+    n = con.execute("SELECT COUNT(*) FROM (SELECT 1 FROM pages WHERE site=? GROUP BY kind, ident)", (site,)).fetchone()[0]
+    return max(1, -(-n // PART))
+
+
+def index(site, base, n):
+    """Xaritalar ro'yxati: robots.txt dagi manzil o'zgarmaydi, qolganini Google shundan topadi."""
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    for k in range(1, n + 1):
+        yield "<sitemap><loc>%s/sitemap/%s/%d.xml</loc></sitemap>\n" % (escape(base), escape(site), k)
+    yield "</sitemapindex>\n"
+
+
+def sitemap(con, site, base, family, part=1):
     """Google uchun videolar ro'yxati: har bir video eng ko'p ochilgan sahifasi bilan."""
     pages = {}
-    for r in con.execute("SELECT DISTINCT kind, ident FROM pages WHERE site=? LIMIT 50000", (site,)).fetchall():
+    # birinchi ko'ringan tartibda: yangi video oxiriga qo'shiladi, oldingilari bir xaritadan boshqasiga ko'chib yurmaydi
+    for r in con.execute("SELECT kind, ident FROM pages WHERE site=? GROUP BY kind, ident ORDER BY MIN(rowid) LIMIT ? OFFSET ?", (site, PART, (part - 1) * PART)).fetchall():
         d, page = about(con, r["kind"], r["ident"], base), page_of(con, r["kind"], r["ident"], site)
         if d:
             pages.setdefault(page, []).append(d)

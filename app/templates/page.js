@@ -39,6 +39,9 @@
     }
   }
   look();
-  document.addEventListener("DOMContentLoaded", look);
-  addEventListener("load", function () { [0, 1000, 4000].forEach(function (t) { setTimeout(look, t); }); });      // some sites put the player in a little later
+  // The player may appear at any time: a tab, a slow script, the next page of a site that does not reload. Many changes in a row are looked at once
+  var soon = 0;
+  new MutationObserver(function () {
+    if (!soon) soon = setTimeout(function () { soon = 0; look(); }, 300);
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "data-src"] });
 })();

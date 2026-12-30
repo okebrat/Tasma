@@ -227,3 +227,4 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-height:215px){.skin-lenta.series #tv{top:4px;width:36px;height:36px}}
 @media(max-height:200px){.skin-lenta.series #tv{top:0;height:31px}.skin-tanlov.series .jump.ep{display:none!important}}
 @media(max-width:380px){.halfway #epsbig span{display:none}.halfway #epsbig{padding:0 10px}}
+@media(max-width:310px){.halfway #resume{left:8px;gap:4px}.halfway #resume button{padding:0 7px;font-size:12px;height:34px}.halfway #epsbig{right:8px;height:34px;padding:0 8px}}
