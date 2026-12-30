@@ -70,7 +70,7 @@ class Store:
         self.lock = threading.Lock()
         self.have, self.jobs, self.want, self.gone, self.synced = {}, {}, {}, {}, False
         for vid in os.listdir(c.HLS):
-            if vid.endswith(".tmp"):
+            if vid.endswith(".tmp") or vid.startswith("selftest"):      # xizmat bilan bir paytda ketayotgan tekshiruvning papkasi
                 continue
             try:
                 with open(os.path.join(c.HLS, vid, "copy.json")) as f:

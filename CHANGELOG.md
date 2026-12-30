@@ -5,6 +5,7 @@
 ## 1.22.2
 
 - Fixed in English: an extra dot in the numbers of charts and speeds ("6. Gbit/s"). Processing stages are short in every language
+- Installing a node no longer sometimes reports a failed check although everything works
 
 ## 1.22.1
 

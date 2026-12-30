@@ -54,16 +54,16 @@ def counted():
             pass
         if seen and seen[0] and seen[1]:
             break
-    check("statistika: tomoshabin va kanal sanaldi", bool(seen and seen[0] and seen[1]), True)
+    check("statistics: viewer and bandwidth counted", bool(seen and seen[0] and seen[1]), True)
 
 
 def links():
     base = c.hls_base(VID, 1, 1)
-    check("imzoli m3u8 ochiladi", get(base + "/master.m3u8"), 200)
+    check("a signed m3u8 opens", get(base + "/master.m3u8"), 200)
     check("a piece of video opens", get(base + "/v720/00000.ts"), 200)
-    check("soxta havola yopiq", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
+    check("a forged link is closed", get(base.replace(VID, "selftest01") + "/master.m3u8"), 403)
     old = "/hls/%s/%d/0/%s.1/master.m3u8" % (c.link_hash(VID + ".1", 1000), 1000, VID)
-    check("eskirgan havola yopiq", get(old), 410)
+    check("an expired link is closed", get(old), 410)
 
 
 def sample():
@@ -115,9 +115,9 @@ def main():
                             "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
                             "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", "-f", "matroska", SRC], check=True)
             r = worker.convert(SRC, OUT, dict(c.DEFAULTS))
-            check("konvertor: sifatlar", [l["q"] for l in r["levels"]], [720, 480, 360])
-            check("konvertor: ovoz tillari", [a["lang"] for a in r["audio"]], ["uz", "ru"])
-        check("sayt ochiladi", get("/"), 200)
+            check("converter: qualities", [l["q"] for l in r["levels"]], [720, 480, 360])
+            check("converter: audio languages", [a["lang"] for a in r["audio"]], ["uz", "ru"])
+        check("the site opens", get("/"), 200)
         if os.environ.get("TASMA_VIDEO_HTTPS") == "1":
             check("the panel is not visible on the video domain", get("/", os.environ["TASMA_VIDEO_DOMAIN"]), 404)
         links()

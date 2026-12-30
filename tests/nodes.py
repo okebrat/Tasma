@@ -71,7 +71,7 @@ def main():
             ids[k] = next(n["id"] for n in nodes() if n["domain"] == domain)
             r = sh(k, "set -o pipefail; " + command)
             check("%s: paneldagi buyruq bilan o‘rnatildi" % k, r.returncode == 0 and "The server is connected to the panel: https://" + domain in r.stdout and "✗" not in r.stdout,
-                  [x for x in r.stdout.splitlines() if "✗" in x] or r.stdout[-200:])
+                  r.stdout[-900:] + r.stderr[-900:])
             check("%s: panelda “Ishlayapti”" % k, wait(lambda: "Ishlayapti" in page.inner_text("#nodestate"), 30), page.inner_text("#nodestate"))
             page.click("text=Yopish >> nth=0")
         loads = lambda: [n["load"] or {} for n in nodes()] + [api("GET", "/api/nodes")["main"]["load"] or {}]
