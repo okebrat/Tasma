@@ -135,4 +135,5 @@ Player [hls.js](https://github.com/video-dev/hls.js) kutubxonasidan foydalanadi,
 
 Tasma'dan bepul foydalanish, uni o'zgartirish va tarqatish mumkin: [MIT litsenziyasi](LICENSE).
 
-Muallif: [okebrat](https://github.com/okebrat)
+Muallif: [okebrat](https://github.com/okebrat)\
+Mustaqil sinovlar: Codex (GPT-6 Astra), [hisobotlar](tests/NATIJA.md)
