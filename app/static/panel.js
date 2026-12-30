@@ -646,21 +646,25 @@
   function frame(path) {
     return '<iframe src="' + publicUrl(path) + '" style="width:100%;aspect-ratio:16/9;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
   }
-  // Qidiruv yoqilgan bo'lsa, kod video haqidagi belgi bilan beriladi (seo.py). Nomi, tavsifi yoki rasmi o'zgarsa, kod ham yangilanadi
+  // Qidiruv yoqilgan bo'lsa, pastda video haqidagi belgi qo'shilgan kod ham bor: saytga umumiy qatorni (page.js) qo'yib bo'lmaydiganlar uchun
   var embedAgain = null;
   function embedBox(kind, id, hint) {
-    var plain = frame("/" + kind + "/" + id), place = el("div", { id: "embed" }, codeBox(tr("Embed code"), plain, hint)), last = "";
-    embedAgain = !S.settings.search.on ? null : function () {
+    var plain = frame("/" + kind + "/" + id), box = codeBox(tr("Embed code"), plain, hint), last = "";
+    embedAgain = null;
+    if (!S.settings.search.on) return el("div", { id: "embed" }, box);
+    var place = el("div", {}), more = el("details", { on: { toggle: function () { embedAgain(); } } }, el("summary", {}, tr("Code with the description for search engines")), place);
+    embedAgain = function () {                                // nomi, tavsifi yoki rasmi o'zgarsa, ochiq turgan kod ham yangilanadi
       var x = byId(kind === "v" ? S.videos : S.series, id), key = x && JSON.stringify([x.title, x.about, x.geo, S.settings.geo, S.settings.search, (x.poster || "").split("?")[1], (x.episodes || []).length]);
-      if (!x || key === last || !place.isConnected) return;
+      if (!x || !more.open || key === last || !place.isConnected) return;
       last = key;
       api("GET", "/api/search/" + kind + "/" + id).then(function (d) {
-        if (d.html && place.isConnected) place.replaceChildren(codeBox(tr("Embed code"), '<div itemscope itemtype="https://schema.org/VideoObject">\n' + d.html + "\n" + plain + "\n</div>",
-          (hint ? hint + " " : "") + tr("The code also describes the video to search engines. If you change the title, description, picture or countries, copy it again.")));
+        var text = '<div itemscope itemtype="https://schema.org/VideoObject">\n' + d.html + "\n" + plain + "\n</div>";
+        if (d.html && place.isConnected) place.replaceChildren(el("p", { className: "small mute" }, tr("For a site where the line from the settings cannot be added. If you change the title, description, picture or countries, copy it again.")),
+          el("textarea", { readOnly: true, rows: 4, value: text, "aria-label": tr("Code with the description for search engines"), on: { focus: function () { this.select(); } } }),
+          el("div", { className: "btns" }, btn(tr("Copy"), function () { copy(text); })));
       }).catch(quiet);
     };
-    if (embedAgain) setTimeout(embedAgain);
-    return place;
+    return el("div", { id: "embed" }, box, more);
   }
   function aboutBlock(val, save) {
     if (!S.settings.search.on) return null;
@@ -1729,23 +1733,29 @@
 
   // ---- qidiruv tizimlari -----------------------------------------------------------------
   function searchBlock(st, save) {
-    var s = st.search, maps = el("div", { id: "maps" });
+    var s = st.search, maps = el("div", { id: "maps" }), line = el("div", { id: "line" });
+    function strip(name, text) {
+      return [el("input", { readOnly: true, value: text, "aria-label": name, on: { focus: function () { this.select(); } } }), btn(tr("Copy"), function () { copy(text); })];
+    }
     function box(key, text) {
       return el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-search-" + key, checked: s[key], on: { change: function () { var d = {}; d[key] = this.checked; save({ search: d }); } } }), text);
     }
     if (s.on) api("GET", "/api/search").then(function (d) {
       maps.replaceChildren.apply(maps, [!d.https ? el("p", { className: "err small" }, tr("First connect a domain with HTTPS under “Domains”: search engines need a permanent address."))
         : !d.sites.length ? el("p", { className: "err small" }, tr("First add your site under “Domains”, otherwise the video will not open.")) : null].concat(!d.https ? [] : d.sites.map(function (x) {
-        var line = "Sitemap: " + x.map;
-        return el("div", { className: "map" }, el("b", {}, x.site), el("input", { readOnly: true, value: line, "aria-label": x.site, on: { focus: function () { this.select(); } } }), btn(tr("Copy"), function () { copy(line); }),
+        return el("div", { className: "map" }, el("b", {}, x.site), strip(x.site, "Sitemap: " + x.map),
           el("span", { className: "small mute" }, x.pages ? tr("Pages with videos found: {0}", x.pages) : tr("No pages found yet: they appear here as viewers open videos on the site.")));
       })).filter(Boolean));
+      var works = d.sites.filter(function (x) { return x.asked; }).map(function (x) { return x.site; });
+      if (d.https) line.replaceChildren(el("div", { className: "map" }, strip("Yandex", '<script src="' + d.script + '" async></' + "script>"),
+        el("span", { className: "small " + (works.length ? "good" : "mute") }, works.length ? tr("The line works on: {0}", works.join(", ")) : tr("The line is not on the site yet. After adding it, open a page with a video."))));
     }).catch(quiet);
     return el("div", { className: "field", id: "search" }, box("on", el("h2", {}, tr("Show videos in search engines"))),
       el("p", { className: "small mute" }, tr("Google and Yandex can show the page of your site with the picture and length of the video. The player opens for their real robots even where a country is closed; nothing changes for viewers. Pictures of videos become open to everyone. There is no guarantee: search engines decide themselves what to show.")),
       !s.on ? null : el("div", { className: "steps" },
         el("p", {}, tr("Google: add this line to the robots.txt file of the site.")), maps,
-        el("p", {}, tr("Yandex: copy the embed code of the video again and put it on its page, now it also describes the video. This helps Google too.")),
+        el("p", {}, tr("Yandex: add this line to the page template of the site once, before </body>. The panel then describes its videos on every page by itself, players from other sources are not touched. This helps Google too.")), line,
+        el("p", { className: "small mute" }, tr("Yandex decides itself whether to run scripts on the site. It can be turned on in Yandex Webmaster: Индексирование → Рендеринг страниц JavaScript.")),
         box("family", tr("There are no 18+ videos")), box("yandex", tr("Play videos right in Yandex results")),
         el("p", { className: "small mute" }, tr("Without this Yandex may not show the video. The viewer watches there and may not come to your site. In Yandex the next episode does not start by itself, and at most one ad is shown before the film and one in the middle."))));
   }

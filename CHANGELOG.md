@@ -2,6 +2,11 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.1
+
+- For Yandex, one line in the page template of the site is now enough: the panel describes its videos on every page by itself. Only players of this panel are recognised, players from other sources are not touched. The line is under “Show videos in search engines” in Settings, where you can also see whether it works
+- The embed code is short again. The long code with the description for search engines is below it, for sites where the line cannot be added
+
 ## 1.23.0
 
 - Search engines can show your videos: with the new setting “Show videos in search engines”, Google and Yandex can show the page of your site with the picture and length of the video. It is off until you turn it on

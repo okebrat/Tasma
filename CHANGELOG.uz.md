@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.1
+
+- Yandex uchun endi sayt shablonidagi bitta qator yetarli: panel o'z videolari haqidagi ma'lumotni har bir sahifada o'zi qo'shadi. Faqat shu panelning playeri taniladi, boshqa manba playerlariga tegilmaydi. Qator sozlamalarda, “Videolar qidiruv tizimlarida chiqsin” ostida turadi, ishlayotgani ham o'sha yerda ko'rinadi
+- Saytga qo'yish kodi yana qisqa. Qidiruv tizimlari uchun tavsifli uzun kod uning pastida, qatorni qo'yib bo'lmaydigan saytlar uchun qoldirildi
+
 ## 1.23.0
 
 - Videolaringizni qidiruv tizimlari ko'rsata oladi: yangi “Videolar qidiruv tizimlarida chiqsin” sozlamasi yoqilsa, Google va Yandex saytingiz sahifasini videoning rasmi va davomiyligi bilan chiqarishi mumkin. O'zingiz yoqmaguningizcha o'chiq turadi

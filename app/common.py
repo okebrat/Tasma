@@ -99,6 +99,7 @@ COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega
            ("episodes", "auto", "INTEGER NOT NULL DEFAULT 0"),     # 1 = raqamini dastur o'zi bergan (fayl nomida yo'q yoki band edi)
            ("videos", "about", "TEXT NOT NULL DEFAULT ''"),        # qidiruv tizimlari uchun tavsif, bo'sh = nomi
            ("series", "about", "TEXT NOT NULL DEFAULT ''"),
+           ("domains", "asked", "REAL NOT NULL DEFAULT 0"),        # shu saytdagi page.js oxirgi marta so'ragan vaqt
            ("nodes", "cap", "INTEGER NOT NULL DEFAULT 0")]         # admin qo'ygan cheklov (Mbit/s), 0 = o'lchangan tezlikkacha. capacity: 1.19.7 gacha qo'lda yozilgan taxmin
 
 # Player ko'rinishlari va ularning o'z ranglari: faol rang, tugmalar, yozuv, fon, fonning zichligi (%), burchak (px)

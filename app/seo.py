@@ -174,6 +174,14 @@ def markup(d, page, family):
     return "\n".join(out)
 
 
+def short(name):
+    """Domenning raqami (FNV-1a). page.js o'z playerini shu bilan taniydi: panel manzili ochiq yozilmaydi."""
+    h = 2166136261
+    for x in name.encode():
+        h = (h ^ x) * 16777619 & 0xffffffff
+    return h
+
+
 def counts(con):
     """{sayt: nechta sahifasi topilgan}"""
     return {r["site"]: r["n"] for r in con.execute("SELECT site, COUNT(DISTINCT url) n FROM (SELECT site, url, kind, ident, MAX(hits) FROM pages GROUP BY kind, ident, site) GROUP BY site")}

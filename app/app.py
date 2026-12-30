@@ -1858,12 +1858,50 @@ def video_sitemap(site):
     return resp
 
 
+asked = {}
+
+
+@app.route("/sitemap/page.js")
+def page_script():
+    """Sayt shabloniga bir marta qo'yiladigan skript: sahifadagi o'z playerimizni topib, video haqidagi belgini qo'shadi."""
+    if not c.get_settings(g.db)["search"]["on"]:
+        text = ""
+    else:
+        s, base = server_info(), public_base()
+        hosts = {h.split(":")[0].lower() for h in [host_of(base), s["domain"], s["video"], *s["old"]] if h}
+        with open(os.path.join(app.root_path, "templates", "page.js"), encoding="utf-8") as f:
+            text = f.read().replace("{{base}}", base).replace("{{hosts}}", json.dumps(sorted(map(seo.short, hosts))))
+    resp = make_response(text)
+    resp.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@app.route("/sitemap/<any(v,s):kind>/<ident>.json")
+def page_video(kind, ident):
+    """page.js uchun bitta video haqidagi belgi. Faqat ruxsat etilgan sayt sahifasidan so'raladi."""
+    st, origin, now = c.get_settings(g.db)["search"], request.headers.get("Origin") or "", time.time()
+    site = st["on"] and c.allowed_site(g.db, host_of(origin))
+    d = seo.about(g.db, kind, ident, public_base()) if site else None
+    resp = jsonify(html=seo.markup(d, "", st["family"])) if d else make_response(jsonify(), 404)
+    resp.headers["Vary"] = "Origin"
+    if site:
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        if asked.get(site, 0) < now - 300:
+            asked[site] = now
+            g.db.execute("UPDATE domains SET asked=? WHERE domain=?", (now, site))
+    if d:
+        resp.headers["Cache-Control"] = "public, max-age=600"
+    return resp
+
+
 @app.route("/api/search")
 @admin_api
 def search_state():
     n, base = seo.counts(g.db), public_base()
-    return jsonify(https=base.startswith("https://"), sites=[{"site": r["domain"], "pages": n.get(r["domain"], 0), "map": "%s/sitemap/%s.xml" % (base, r["domain"])}
-                                                             for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")])
+    return jsonify(https=base.startswith("https://"), script=base + "/sitemap/page.js",
+                   sites=[{"site": r["domain"], "pages": n.get(r["domain"], 0), "asked": r["asked"], "map": "%s/sitemap/%s.xml" % (base, r["domain"])}
+                          for r in g.db.execute("SELECT domain, asked FROM domains ORDER BY domain")])
 
 
 @app.route("/api/search/<kind>/<ident>")

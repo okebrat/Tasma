@@ -52,7 +52,7 @@ class Search(unittest.TestCase):
         self.db = c.db()
         self.addCleanup(self.db.close)
         c.set_setting(self.db, "password", "local-test-session")
-        for store in (seo.seen, seo.noted):
+        for store in (seo.seen, seo.noted, app.asked):
             store.clear()
         self.lookups = []
         self.put(seo, "names_of", lambda ip: (self.lookups.append(ip), DNS.get(ip) or self.fail_dns())[1])
@@ -192,6 +192,30 @@ class Search(unittest.TestCase):
 
     def test_lengths(self):
         self.assertEqual([seo.span(s) for s in (0, 5, 60, 3600, 5405.4)], ["PT1S", "PT5S", "PT1M0S", "PT1H0M0S", "PT1H30M5S"])
+
+    # ---- the line in the template of the site ----
+    def test_script(self):
+        self.assertEqual(self.open("/sitemap/page.js").data, b"")
+        self.assertEqual(self.open("/sitemap/v/filmaaaa11.json", Origin="https://film.test").status_code, 404)
+        self.set(search={"on": True})
+        with patch.dict(os.environ, TASMA_DOMAIN="yashirin-panel.test", TASMA_HTTPS="1", TASMA_VIDEO_DOMAIN="cdn.test", TASMA_VIDEO_HTTPS="1"):
+            r = self.open("/sitemap/page.js")
+            js = r.get_data(as_text=True)
+            self.assertEqual(r.mimetype, "application/javascript")
+            self.assertNotIn("{{", js)
+            self.assertNotIn("yashirin", js, "viewers must not learn the address of the panel")
+            self.assertIn('base = "https://cdn.test", ours = %s' % sorted((seo.short("cdn.test"), seo.short("yashirin-panel.test"))), js)
+            r = self.open("/sitemap/v/filmaaaa11.json", Origin="https://www.film.test")
+            self.assertEqual((r.status_code, r.headers["Access-Control-Allow-Origin"]), (200, "https://www.film.test"))
+            p = dict(Props(r.json["html"]).found)
+            self.assertEqual((p["name"], p["embedUrl"]), ("Tog‘lar & \"vodiy\" <1>", "https://cdn.test/v/filmaaaa11"))
+            self.assertEqual(self.open("/sitemap/s/serialcc11.json", Origin="https://film.test").status_code, 200)
+        for path, origin in (("/v/filmaaaa11", "https://begona.test"), ("/v/filmaaaa11", None), ("/v/yoq", "https://film.test"), ("/x/filmaaaa11", "https://film.test")):
+            r = self.open("/sitemap%s.json" % path, **({"Origin": origin} if origin else {}))
+            self.assertEqual(r.status_code, 404, (path, origin))
+        self.assertNotIn("Access-Control-Allow-Origin", self.open("/sitemap/v/filmaaaa11.json", Origin="https://begona.test").headers)
+        d = self.boss.get("/api/search", headers={"X-Panel": "1"}).json
+        self.assertTrue(d["script"].endswith("/sitemap/page.js") and d["sites"][0]["asked"] > 1e9)
 
     # ---- playback in the results of Yandex ----
     def test_yandex_results(self):
