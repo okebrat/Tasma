@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.1
+
+- P2P: tomoshabinlar bir-birini topadigan manzillar endi hech kim ko'rmayotgan bo'lsa ham bir daqiqacha ichida o'chadi. Ilgari oxirgi tomoshabinlarnikilar diskda qolib ketishi mumkin edi
+- README: oxirgi versiyalardagi yangiliklar, qaysi portlar kerakligi va asl sifat qancha trafik olishi yozildi
+
 ## 1.25.0
 
 - Videolarni videokartada (GPU) tayyorlash mumkin: NVIDIA, Intel yoki AMD. Tasma kartani o'zi topadi va qisqa namunada sinab ko'radi: hammasi joyida bo'lsa, ish kartaga o'tadi, bo'lmasa avvalgidek protsessorda qoladi. Sozlamalarda faqat protsessorni tanlash ham mumkin. Hozircha haqiqiy kartada emas, faqat uning o'rnini bosadigan sinovda tekshirilgan: sizda qanday ishlagani haqida GitHub Issues'da yozsangiz, foydasi katta bo'ladi

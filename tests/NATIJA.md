@@ -1,5 +1,7 @@
 # Tasma 1.23.1 · Mustaqil sinov
 
+> **Holati:** shu hisobotdagi to‘rtta topilma ham 1.23.2 da tuzatilgan. 1.23.2 bo‘yicha keyingi hisobotdagi uchta topilma 1.23.4 da tuzatilgan, tafsiloti [CHANGELOG](../CHANGELOG.uz.md)’da.
+
 2026-12-30 · Linux x86-64 · Python 3.12 · mahalliy `codex/tests`
 
 Tekshirilgan [main 3303f49](https://github.com/okebrat/Tasma/commit/3303f495580c74de0d4424561695bc1d00017d90). Tozalangan `82a5a97` ustiga `main` qo‘shildi (`3d60aab`). Testlar `55e746b`. Yangi testlar o‘tmagan holatlarda xato bilan tugaydi. Bir muammoning bir necha muhitdagi takrorlari alohida muammo sifatida sanalmadi.

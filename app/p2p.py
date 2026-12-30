@@ -108,6 +108,7 @@ def book():
     con = sqlite3.connect(BOOK, timeout=5, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA synchronous=OFF")
+    con.execute("PRAGMA secure_delete=ON")         # xatlarda tomoshabinlarning IP manzili bor: o'chirilgach faylda izi qolmaydi
     if BOOK not in _made or not con.execute("SELECT 1 FROM sqlite_master WHERE name='shared'").fetchone():
         con.executescript("""PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS peers(id TEXT PRIMARY KEY, secret TEXT, room TEXT, level TEXT, seen REAL, first INT, last INT, free INT, links INT);
@@ -189,6 +190,20 @@ def state(now=None):
         con.close()
 
 
+def tidy(now=None):
+    """Bir daqiqada olinmagan xatlar va ketganlar o'chiriladi. meet() ham shunday qiladi, lekin oxirgi tomoshabin ketgach uni hech kim chaqirmaydi."""
+    if not os.path.exists(BOOK):
+        return
+    now, con = now or time.time(), book()
+    try:
+        if con.execute("DELETE FROM mail WHERE at<?", (now - FRESH,)).rowcount + con.execute("DELETE FROM peers WHERE seen<?", (now - 3 * FRESH,)).rowcount:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.OperationalError:               # shu lahzada band: keyingi safar o'chadi
+        pass
+    finally:
+        con.close()
+
+
 def helpers(con, server, own):
     """Tomoshabinga tashqi manzilini aytadigan serverlar: video kelayotgan node, u panel serveri bo'lsa, ishlab turgan boshqa node, keyin panelning o'zi.
 
@@ -222,7 +237,7 @@ wanted_here = threading.Event()                    # node'da: panel P2P yoqilgan
 def listener(stop, node=False):
     """Alohida oqim (panelda tasma-stats, node'da tasma-node ichida): port faqat P2P yoqilgan paytda ochiq turadi."""
     con = None if node else c.db()
-    on = wanted_here.is_set if node else lambda: c.get_settings(con)["p2p"]["on"]
+    on = wanted_here.is_set if node else lambda: (tidy(), c.get_settings(con)["p2p"]["on"])[1]      # yoqiq bo'lsa ham, o'chirilgandan keyin ham
     while not stop.wait(5):
         if on():
             listen(stop, STUN, on)

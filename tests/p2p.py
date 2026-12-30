@@ -56,6 +56,19 @@ class Meet(unittest.TestCase):
         ask(A, bye=1)
         self.assertEqual(ask(B, at=12)["peers"], [])
 
+    def test_addresses_are_not_kept(self):
+        """The last viewers left: nobody asks any more, but their letters (with IP addresses) must not stay on the disk."""
+        ask(A, free=8, last=5)
+        ask(B, send=[[A, "candidate 198.51.100.77"]])
+        whole = lambda: b"".join(Path(p2p.BOOK + x).read_bytes() for x in ("", "-wal") if os.path.exists(p2p.BOOK + x))
+        self.assertIn(b"198.51.100.77", whole())
+        p2p.tidy(time.time() + 30)
+        self.assertIn(b"198.51.100.77", whole(), "the letter has not been read yet")
+        p2p.tidy(time.time() + 61)
+        self.assertNotIn(b"198.51.100.77", whole())
+        p2p.tidy(time.time() + 200)
+        self.assertEqual(p2p.state(time.time())["people"], 0)
+
     def test_the_gone_are_not_offered(self):
         ask(A, first=5, last=30, free=8)
         with patch.object(p2p.time, "time", lambda now=time.time(): now + 31):

@@ -17,7 +17,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **HEVC and HDR:** if your file is H.265, it can also be served as is. Devices that cannot open it get an H.264 copy.
 - **Several qualities:** the original quality is always there. Choose lower ones (720p, 480p, 360p…) per video or automatically for all.
 - **Opens at once:** an H.264 (avc1) video can be watched in its original quality right after the upload. Other qualities join the player when they are ready.
-- **Graphics card (GPU):** if the server has an NVIDIA, Intel or AMD card, videos are processed on it several times faster. Tasma tests the card itself, and if it does not work, the processor does the job.
+- **Graphics card (GPU):** if the server has an NVIDIA, Intel or AMD card, videos are processed on it several times faster. Tasma tests the card itself, and if it does not work, the processor does the job. New: so far tested without a real card.
 - **Upload from a link:** paste a link to a file, Yandex Disk, Google Drive or Dropbox, and the server downloads it itself.
 - **Picture:** a frame from the video or your own picture is shown until playback starts.
 - **Subtitles:** text and image (Blu-ray, DVD) subtitles are taken from the file, and .srt, .ass, .vtt can be uploaded. Viewers choose them in the player.
@@ -26,6 +26,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
+- **Technical information:** the quality menu shows the codec, bitrate, speed and which server the video comes from.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
 - **Search engines:** Google and Yandex can show the page of your site with the picture and length of the video. The video sitemap and the markup for the page are ready-made.
 - **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.
@@ -46,6 +47,8 @@ You need a clean Ubuntu 22.04, 24.04 or 26.04 server and two subdomains whose DN
 
 - `panel.example.com` – the panel, viewers never see this address
 - `video.example.com` or `cdn.example.com` – links placed on sites (optional: without it, links use the panel domain)
+
+If your hosting has its own firewall, open TCP ports 80 and 443 there. The exchange between viewers (P2P) also needs UDP port 3478, on the nodes too.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
@@ -79,7 +82,7 @@ When the panel says there is a new version, press "Update" under **Settings**. O
 sudo tasma update
 ```
 
-Videos, series, domains, settings and the password stay in place. The program and the database are backed up first (`/var/backups/tasma`, the last 5 are kept). The new version checks itself, and if it does not work, the previous one comes back.
+Videos, series, domains, settings and the password stay in place. The program and the database are backed up first (`/var/backups/tasma`, the last 5 are kept). The new version checks itself, and if it does not work, or the update is cut off halfway, the previous one comes back by itself.
 
 ## Moving to a new server
 
@@ -120,9 +123,11 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 ## Good to know
 
 - **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster. A graphics card makes it several times faster.
+- **Graphics card:** you install the NVIDIA driver yourself: `sudo ubuntu-drivers install`, then restart the server. For Intel and AMD Tasma installs what is needed.
 - **Memory:** 2 GB of RAM for 1080p, at least 4 GB for 4K.
-- **Network:** up to 5 Mbit/s per viewer at 1080p.
+- **Network:** a re-encoded 1080p takes up to 5 Mbit/s per viewer. The original quality is usually served as is, with the bitrate of your file.
 - **Statistics:** no IP addresses or personal data of viewers are stored, each opened page is counted by a random mark.
+- **P2P:** viewers who exchange connect directly, so one can find the other's IP address in the browser. Tasma deletes these addresses in about a minute. It works only on `https://` sites.
 - **Protection:** this is not DRM. It stops simple copying, but not screen recording or special software.
 
 ## Structure

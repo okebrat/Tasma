@@ -2,6 +2,11 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.1
+
+- P2P: the addresses viewers use to find each other are now deleted in about a minute even when nobody is watching any more. Earlier the letters of the last viewers could stay on the disk
+- README: what is new in the last versions, which ports are needed and how much traffic the original quality takes
+
 ## 1.25.0
 
 - Videos can be processed on a graphics card (GPU): NVIDIA, Intel or AMD. Tasma finds the card and tries it on a short sample itself; if everything is right, the work moves to the card, otherwise the processor does it as before. In the settings you can choose the processor only. This has not been tried on a real card yet, only on a simulated one: please write how it works on yours in GitHub Issues

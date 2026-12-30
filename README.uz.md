@@ -17,7 +17,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **HEVC va HDR:** yuklagan faylingiz H.265 bo'lsa, istasangiz asl holicha ham uzatiladi. Ocholmaydigan qurilmalarga H.264 nusxa ko'rsatiladi.
 - **Bir nechta sifat:** videoning o'z sifati doim bor. Undan pastdagilarini (720p, 480p, 360p…) har bir videoga o'zingiz tanlaysiz yoki hammasiga avtomatik qilib qo'yasiz.
 - **Darhol ochiladi:** H.264 (avc1) video yuklangach, shu zahoti asl sifatida ko'riladi. Qo'shimcha sifatlar tayyor bo'lgach, playerga o'zi qo'shiladi.
-- **Videokarta (GPU):** serverda NVIDIA, Intel yoki AMD kartasi bo'lsa, videolar unda bir necha baravar tez tayyorlanadi. Kartani Tasma o'zi sinab ko'radi, ishlamasa, protsessorda tayyorlaydi.
+- **Videokarta (GPU):** serverda NVIDIA, Intel yoki AMD kartasi bo'lsa, videolar unda bir necha baravar tez tayyorlanadi. Kartani Tasma o'zi sinab ko'radi, ishlamasa, protsessorda tayyorlaydi. Yangi: hozircha haqiqiy kartasiz sinalgan.
 - **Havola orqali yuklash:** faylga, Yandex Disk, Google Drive yoki Dropbox'ga havola qo'yasiz, server uni o'zi yuklab oladi.
 - **Rasm:** player ishga tushguncha videodan olingan kadr yoki siz yuklagan rasm ko'rinib turadi.
 - **Subtitrlar:** fayl ichidagi matnli va rasmli (Blu-ray, DVD) subtitrlar o'zi olinadi, .srt, .ass, .vtt yuklash ham mumkin. Tomoshabin playerdan tanlaydi yoki o'chiradi.
@@ -26,6 +26,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
 - **Player ko'rinishi:** besh xil ko'rinish, o'z ranglaringiz va burchaklar, hammasi saqlashdan oldin ko'rinadi.
+- **Texnik ma'lumot:** playerning sifat menyusida kodek, bitreyt, tezlik va video qaysi serverdan kelayotgani ko'rinadi.
 - **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
 - **Google va Yandex:** saytingiz sahifasi natijalarda videoning rasmi va davomiyligi bilan chiqishi mumkin. Videolar xaritasi va sahifa uchun belgilar tayyor beriladi.
 - **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
@@ -46,6 +47,8 @@ Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va ikkita subdomen, ikkalasini
 
 - `panel.sayt.uz` – panel, tomoshabinlar bu manzilni ko'rmaydi
 - `video.sayt.uz` yoki `cdn.sayt.uz` – saytlarga qo'yiladigan havolalar (ixtiyoriy: bo'lmasa, havolalar ham panel domenida bo'ladi)
+
+Hostingning alohida himoyasi (firewall) bo'lsa, u yerda TCP 80 va 443-portlarni oching. Tomoshabinlar almashinuvi (P2P) uchun UDP 3478 ham kerak, node serverlarda ham.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
@@ -78,7 +81,7 @@ Panelda "Yangi versiya bor" yozuvi chiqadi, **Sozlamalar** bo'limida "Yangilash"
 sudo tasma update
 ```
 
-Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa, avvalgisi o'zi qaytadi.
+Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa yoki yangilash yarmida uzilsa, avvalgisi o'zi qaytadi.
 
 ## Yangi serverga ko'chirish
 
@@ -119,9 +122,11 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 ## Bilib qo'ying
 
 - **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq. Videokarta bo'lsa, bir necha baravar tezroq.
+- **Videokarta:** NVIDIA drayverini o'zingiz o'rnatasiz: `sudo ubuntu-drivers install`, keyin serverni qayta yoqasiz. Intel va AMD uchun kerakli narsani Tasma o'zi qo'yadi.
 - **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
-- **Tarmoq:** 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi.
+- **Tarmoq:** qayta kodlangan 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi. Asl sifat odatda faylning o'zidagi bitreyt bilan, o'zgarishsiz uzatiladi.
 - **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
+- **P2P:** almashayotganlar bir-biriga to'g'ridan-to'g'ri ulanadi, shuning uchun biri ikkinchisining IP manzilini brauzerdan topa oladi. Tasma bu manzillarni bir daqiqacha ichida o'chiradi. Faqat `https://` saytlarda ishlaydi.
 - **Himoya:** bu DRM emas. Oddiy ko'chirishning oldini oladi, lekin ekrandan yoki maxsus dastur bilan yozib olishni to'liq to'smaydi.
 
 ## Tuzilishi
