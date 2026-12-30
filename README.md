@@ -31,6 +31,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
 - **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.
 - **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one.
+- **Viewers help each other (P2P):** those who watch the same film at the same time can pass ready pieces to each other, so less traffic leaves the servers. Off by default.
 - **Statistics:** live viewers and bandwidth in total, per video and per series, with 30 days of history.
 - **Search:** by title, episode or file name, Cyrillic and Latin alike, with sorting and filters.
 - **Languages:** the panel and the player speak English, Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Light and dark themes.
@@ -125,7 +126,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server

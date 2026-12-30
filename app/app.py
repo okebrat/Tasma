@@ -14,11 +14,12 @@ import urllib.request
 from functools import wraps
 from urllib.parse import quote, urlsplit
 
-from flask import (Flask, abort, g, jsonify, make_response, redirect,
+from flask import (Flask, Response, abort, g, jsonify, make_response, redirect,
                    render_template, request, send_file, send_from_directory, session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import cluster
+import p2p
 import probe
 import vault
 import common as c
@@ -1507,6 +1508,8 @@ def player_extra():
     out["look"], out["lang"], out["t"] = st["look"], tongue(), i18n.player_book(tongue())
     if guest():                                   # Yandex talabi: keyingi videoga o'zi o'tmaydi, holatini sahifaga xabar qiladi
         out["guest"], out["look"] = True, dict(st["look"], next=False)
+    if st["p2p"]["on"] and not guest() and not robot():
+        out["p2p"] = True
     if mark["on"]:
         first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # panelda yoki manzil kelmasa
         out["mark"] = mark["text"] or c.allowed_site(g.db, host_of(request.headers.get("Referer") or "")) or (first["domain"] if first else own_host())
@@ -1611,6 +1614,8 @@ def settings_save():
     if "search" in d:
         s, old = d["search"] if isinstance(d["search"], dict) else {}, c.get_settings(g.db)["search"]
         c.set_setting(g.db, "search", {k: bool(s.get(k, old[k])) for k in old})
+    if "p2p" in d:
+        c.set_setting(g.db, "p2p", {"on": bool(d["p2p"].get("on")) if isinstance(d["p2p"], dict) else False})
     if "mark" in d:
         m = d["mark"] if isinstance(d["mark"], dict) else {}
         c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": " ".join(str(m.get("text") or "").split())[:40]})
@@ -1804,7 +1809,12 @@ def play(kind, ident, vid):
     poster = c.poster_path(r, hours, who)
     if kind == "s" and not r["cover"]:             # umumiy rasm hamma qismda; alohida rasm yuklangan qismda o'ziniki qoladi
         poster = c.series_poster(g.db.execute("SELECT * FROM series WHERE id=?", (ident,)).fetchone(), hours, who) or poster
-    resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc,
+    peers = None
+    if c.get_settings(g.db)["p2p"]["on"] and not robot() and not guest() and p2p.able(r):
+        room = "%s.%s" % (vid, p2p.mark(r))
+        # Tashqi manzilni shu player ochilgan domendagi server aytadi. IP yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
+        peers = {"room": room, "t": c.page_token("p", room, hours), "stun": "stun:%s:%d" % (host_of(public_base()).split(":")[0], p2p.STUN)}
+    resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
                    node=server["id"] if server else "main", more=more,
                    # Zaxiradagi panel serveri: asosiysi tiklangach player qaytadi. Hozir hamma node o'chiq bo'lsa ham shunday
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and bool(g.db.execute("SELECT 1 FROM nodes WHERE state='active'").fetchone()),
@@ -1812,6 +1822,42 @@ def play(kind, ident, vid):
                    levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+def peer_room(room):
+    """P2P so'rovi shu videoning ochiq sahifasidan kelganmi? -> video"""
+    if not c.get_settings(g.db)["p2p"]["on"] or not c.check_page_token("p", room, request.args.get("t")):
+        abort(403)
+    r = video_row(room.partition(".")[0])
+    if room != "%s.%s" % (r["id"], p2p.mark(r)) or away(r):
+        abort(404)
+    return r
+
+
+@app.route("/play/peers/<room>", methods=["POST"])
+def peers_meet(room):
+    if (request.content_length or 0) > 120000:
+        abort(413)
+    peer_room(room)
+    found = p2p.meet(room, json.loads(request.get_data(as_text=True) or "{}") if request.mimetype == "text/plain" else body())      # sahifa yopilayotganda sendBeacon text/plain yuboradi
+    return jsonify(found) if found else bad("Refresh the page.", 400)
+
+
+@app.route("/play/sums/<room>/<level>")
+def peers_sums(room, level):
+    text = p2p.sums(peer_room(room), level)
+    if not text:
+        abort(404)
+    resp = Response(text, mimetype="text/plain")
+    resp.headers["Cache-Control"] = "private, max-age=86400"
+    return resp
+
+
+@app.route("/api/p2p")
+@admin_api
+def peers_state():
+    done, all_ = p2p.ready(g.db)
+    return jsonify(ready=done, all=all_, **p2p.state())
 
 
 @app.route("/v/<vid>.m3u8")

@@ -1754,10 +1754,26 @@
       el("p", { className: "small mute" }, tr("Google and Yandex can show the page of your site with the picture and length of the video. The player opens for their real robots even where a country is closed; nothing changes for viewers. Pictures of videos become open to everyone. There is no guarantee: search engines decide themselves what to show.")),
       !s.on ? null : el("div", { className: "steps" },
         el("p", {}, tr("Google: add this line to the robots.txt file of the site.")), maps,
+        el("p", { className: "small mute" }, tr("In Search Console nothing needs to be added: Google finds the list by this line. The address of the list can be added there only in a property of the “Domain” type, and only when the video domain belongs to the same site. Otherwise it answers that the address is invalid, this does no harm.")),
         el("p", {}, tr("Yandex: add this line to the page template of the site once, before </body>. The panel then describes its videos on every page by itself, players from other sources are not touched. This helps Google too.")), line,
         el("p", { className: "small mute" }, tr("Yandex decides itself whether to run scripts on the site. It can be turned on in Yandex Webmaster: Индексирование → Рендеринг страниц JavaScript.")),
         box("family", tr("There are no 18+ videos")), box("yandex", tr("Play videos right in Yandex results")),
         el("p", { className: "small mute" }, tr("Without this Yandex may not show the video. The viewer watches there and may not come to your site. In Yandex the next episode does not start by itself, and at most one ad is shown before the film and one in the middle."))));
+  }
+
+  // ---- P2P: tomoshabinlar bo'laklarni bir-biriga uzatadi ------------------------------------
+  function peersBlock(st, save) {
+    var now = el("div", { id: "peers-now" });
+    if (st.p2p.on) api("GET", "/api/p2p").then(function (d) {
+      now.replaceChildren(d.ready < d.all ? el("p", { className: "small mute" }, tr("Preparing the videos for this: {0} of {1}. Until then they are streamed as usual.", d.ready, d.all)) : "",
+        el("p", { className: "small " + (d.linked ? "good" : "mute") }, d.linked ? tr("Exchanging now: {0} viewers. In the last 10 minutes {1}% of the video came from other viewers.", d.linked, d.share) : tr("Nobody is exchanging now: it starts when several people watch the same film at nearly the same place.")),
+        d.saved > 1e8 ? el("p", { className: "small mute" }, tr("Saved server traffic in 24 hours: {0} ({1}%)", size(d.saved), d.day)) : "");
+    }).catch(quiet);
+    return el("div", { className: "field", id: "peers" },
+      el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-p2p", checked: st.p2p.on, on: { change: function () { save({ p2p: { on: this.checked } }); } } }), el("h2", {}, tr("Viewers pass the video to each other (P2P)"))),
+      el("p", { className: "small mute" }, tr("Those who watch the same film at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one film at once. If a piece does not come in time, it is taken from the server as usual, the film does not stop.")),
+      el("p", { className: "small mute" }, tr("The IP addresses of viewers who exchange become visible to each other. Phones and tablets only receive and send nothing, so mobile traffic is not spent on others. The viewer can turn the exchange off in the quality menu of the player.")),
+      el("p", { className: "small mute" }, tr("Works on sites that open over https://: on others browsers do not allow it. If your hosting company has its own firewall in front of the server, open UDP port 3478 there: through it viewers find each other.")), now);
   }
 
   // ---- reklama ---------------------------------------------------------------------------
@@ -1888,6 +1904,7 @@
         el("p", { className: "small mute" }, tr("Applies to every video. To make an exception, open the video and set it there. The country is detected by IP address: a viewer using a VPN can get around the limit.")),
         geoEditor(st.geo, null, function (r) { act(api("PATCH", "/api/settings", { geo: r }), tr("Saved")).then(function () { geoEdit = null; draw(true); }).catch(quiet); })),
       searchBlock(st, save),
+      peersBlock(st, save),
       el("div", { className: "field" }, el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-mark", checked: st.mark.on, on: { change: function () {
         save({ mark: { on: this.checked, text: st.mark.text } }); } } }), el("h2", {}, tr("Site name in the player corner"))),
         el("p", { className: "small mute" }, tr("Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is hidden during ads and in iPhone full screen.")),

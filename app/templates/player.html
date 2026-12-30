@@ -55,6 +55,7 @@ if(CFG.look)dress(CFG.look);</script>
     </div>
   </div>
   <div id="menu" role="menu" hidden></div>
+  <section id="tech" aria-label="{{ t("Technical information") }}" hidden><b>{{ t("Technical information") }}</b><button id="techx" type="button" aria-label="{{ t("Close") }}"><svg viewBox="0 0 24 24"><path class="l" d="M6 6l12 12M18 6L6 18"/></svg></button><dl></dl></section>
 {% if cfg.roll %}  <div id="roll" hidden><video id="rollv" playsinline webkit-playsinline preload="auto"></video><a id="rolllink" target="_blank" rel="noopener" aria-label="{{ t("Go to the advertiser’s site") }}" hidden></a>
     <div id="rollslot"></div><i></i><span id="rollcount" hidden></span><span id="rolltext" hidden></span><button id="rollsound" type="button" hidden>{{ t("Turn sound on") }}</button><button id="rollskip" type="button" hidden></button>
     <button id="rollplay" type="button" aria-label="{{ t("Resume the ad") }}" hidden><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
@@ -64,5 +65,6 @@ if(CFG.look)dress(CFG.look);</script>
 {% if cfg.roll %}<script src="{{ asset('roll.js') }}"></script>
 {% endif %}<script src="{{ asset('tv.js') }}"></script>
 <script src="{{ asset('text.js') }}"></script>
-<script src="{{ asset('player.js') }}"></script>
+{% if cfg.p2p %}<script src="{{ asset('p2p.js') }}"></script>
+{% endif %}<script src="{{ asset('player.js') }}"></script>
 </body></html>

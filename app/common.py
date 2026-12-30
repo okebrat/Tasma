@@ -134,6 +134,7 @@ DEFAULTS = {
     "geo": {"mode": "off", "list": []},  # hudud cheklovi: off | only (faqat shu davlatlarda) | except (shulardan tashqari)
     # Qidiruv tizimlari (seo.py). family: 18+ video yo'q; yandex: Yandex natijalarining o'zida ham ijro etilsin
     "search": {"on": False, "family": True, "yandex": False},
+    "p2p": {"on": False},                # bir filmni ko'rayotganlar bo'laklarni bir-biriga uzatadi (p2p.py)
     "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv; matn bo'sh = player qo'yilgan sayt nomi
     "password": "",
 }

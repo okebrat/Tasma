@@ -16,6 +16,7 @@ import time
 import cluster
 import common as c
 import geo
+import p2p
 import probe
 import vault
 
@@ -372,6 +373,7 @@ def main():
     threading.Thread(target=probe.watcher, args=(stop,), daemon=True).start()
     threading.Thread(target=vault.keeper, args=(stop,), daemon=True).start()
     threading.Thread(target=geo.updater, args=(stop,), daemon=True).start()
+    threading.Thread(target=p2p.listener, args=(stop,), daemon=True).start()
     listen(col, stop, t)
 
 

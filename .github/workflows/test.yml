@@ -16,7 +16,7 @@ jobs:
         with: { fetch-depth: 0 }                             # upgrade23.py eski versiyalarni git'dan oladi
       - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
       - name: Yuklash, serial, statistika va tayyorlash
-        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py && python3 tests/seo23.py
+        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py && python3 tests/seo23.py && python3 tests/p2p.py
       - name: Yangilanish har bir qadamida uzilib ko'riladi
         run: python3 tests/upgrade23.py && python3 tests/uzilish.py
   ornatish:
@@ -210,7 +210,7 @@ jobs:
       - name: Uchta toza server (panel 24.04, node'lar 22.04 va 26.04)
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=Tasma sinov" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.crt 2>/dev/null
-          docker network create tasma
+          docker network create --subnet 203.0.113.0/24 tasma      # internetdagidek tashqi manzillar: P2P ichki tarmoq manzillarini ishlatmaydi
           up() {
             docker build -q --build-arg VER=$2 -t server:$2 tests
             docker run -d --name $1 --hostname $1 --network tasma $(printf -- '--network-alias %s ' ${@:3}) --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server:$2

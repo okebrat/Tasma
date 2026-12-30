@@ -2,6 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.24.0
+
+- P2P: viewers who watch the same film at the same time can pass ready pieces to each other, so less traffic leaves your servers. Every piece is checked, and if it does not come in time, it is taken from the server as usual. Phones only receive. Off by default, turned on in the settings of the panel
+- "Technical information" in the quality menu of the player (or the I key): frame size, codec, bitrate, the viewer's internet speed, which server the video comes from, and why the server was changed
+- The panel now explains why Google Search Console may not accept the address of the video sitemap, and that the line in robots.txt is enough
+
 ## 1.23.4
 
 - If the previous version cannot be put back after a cut-off update (for example the disk is full), the server now keeps trying by itself until it succeeds, and no new update starts before that. Earlier it tried once and forgot about it

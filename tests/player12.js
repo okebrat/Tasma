@@ -22,7 +22,7 @@ function player(initial = "node01") {
     now: 1000000, cur: 0, info: route(initial), target: "main", bad: [], who: "user",
     CFG: {items: [{id: "film1"}]}, Math: Object.create(Math),
     tv: {on: () => false}, document: {hidden: false}, started: false, hopping: false, trouble: 0, excused: 0, fled: 0,
-    note: () => { s.told = true; }, tr: x => x, spot: () => s.video.currentTime,
+    note: () => { s.told = true; }, tr: x => x, moved: (from, to, why) => { s.trace = [from.node, to.node, why]; }, spot: () => s.video.currentTime,
     wantPlay: true, bases: [], orig: null, abs: x => x, probe: d => d, calls: [],
     video: {paused: false, currentTime: 10, buffered: {length: 1, start: () => 0, end: () => 40}},
     hls: {levels: [{bitrate: 1000000}], loadLevel: 0, starts: 0, startLoad() { this.starts++; }, stopLoad() {}}, rates: [],
@@ -149,6 +149,7 @@ async function run() {
   blink.rates = [2e6];
   await tick(blink, 30);                               // back in half a minute, although the node had an error lately
   assert.deepEqual([blink.info.node, blink.bad.length], ["node01", 0]);
+  assert.deepEqual(blink.trace, ["main", "node01", "back from the spare server"]);
   assert(!blink.calls[blink.calls.length - 1].includes("not="));
   blink.now += 60000;
   await error(blink, true, null);

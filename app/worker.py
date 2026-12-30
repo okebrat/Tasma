@@ -17,6 +17,7 @@ import common as c
 import edges
 import fetch
 import intro
+import p2p
 import parts
 import pics
 import subs
@@ -1086,7 +1087,7 @@ tired = {}
 
 def aside(con):
     """Asosiy ish orasidagi mayda ishlar, har safar bittasi. Ulardagi xato soatlab ketayotgan tayyorlashni to'xtatib qo'ymasin."""
-    for job in (catch_up, reframe, intros):
+    for job in (catch_up, reframe, intros, p2p.prepare):
         if tired.get(job, 0) > time.time():
             continue
         try:

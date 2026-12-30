@@ -1,0 +1,241 @@
+"""P2P: bir filmni bir paytda ko'rayotganlar tayyor bo'laklarni bir-biriga uzatadi (WebRTC), serverdan kamroq trafik chiqadi.
+
+Server uch ishni qiladi: tomoshabinlarni tanishtiradi (meet), bo'laklarning nazorat yig'indisini beradi (sums) va tomoshabinga
+o'zining tashqi manzilini aytadi (STUN). Videoning o'zi bu yerdan o'tmaydi. Yig'indi shart: usiz birov boshqalarga boshqa video tiqishtirishi mumkin edi.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import socket
+import sqlite3
+import struct
+import time
+
+import cluster
+import common as c
+
+SUMS = os.path.join(c.DATA, "sums")
+BOOK = os.path.join(c.DATA, "p2p.db")
+STUN = int(os.environ.get("TASMA_STUN_PORT", "3478"))
+FRESH = 60                                         # shuncha soniya so'ramagan tomoshabin ketgan hisoblanadi
+HEX = re.compile(r"[0-9a-f]{16}")
+LEVEL = re.compile(r"v\d{3,4}")
+_made = set()
+
+
+# ---- bo'laklarning nazorat yig'indisi ------------------------------------------
+
+def mark(row):
+    """Videoning shu holati: qayta tayyorlansa yoki sifat qo'shilsa, o'zgaradi."""
+    return "%d-%s" % (row["version"], cluster.rev(row))
+
+
+def sums_path(row):
+    return os.path.join(SUMS, "%s.%s.json" % (row["id"], mark(row)))
+
+
+def count(folder):
+    """{sifat: yig'indilar}. Bo'lak raqami = o'rni, har biri 16 bayt. Raqamlari uzluksiz bo'lmagan sifat olinmaydi."""
+    out = {}
+    for level in sorted(x for x in os.listdir(folder) if LEVEL.fullmatch(x)):
+        names = sorted(x for x in os.listdir(os.path.join(folder, level)) if re.fullmatch(r"\d{5}\.(ts|m4s)", x))
+        if not names or [int(x[:5]) for x in names] != list(range(len(names))):
+            continue
+        all_ = b""
+        for x in names:
+            with open(os.path.join(folder, level, x), "rb") as f:
+                all_ += hashlib.file_digest(f, "sha256").digest()[:16] if hasattr(hashlib, "file_digest") else hashlib.sha256(f.read()).digest()[:16]
+        out[level] = base64.b64encode(all_).decode()
+    return out
+
+
+def wanted(con):
+    return con.execute("SELECT * FROM videos WHERE status='ready' AND version>0 AND partial<>1 AND id NOT LIKE 'selftest%'").fetchall()
+
+
+def prepare(con):
+    """Bo'sh paytda bitta videoning yig'indisini hisoblaydi. Hisoblangan fayl panelda qoladi: video keyin node'larga ko'chsa ham kerak bo'ladi."""
+    if not c.get_settings(con)["p2p"]["on"]:
+        return False
+    os.makedirs(SUMS, exist_ok=True)
+    have, need = set(os.listdir(SUMS)), {os.path.basename(sums_path(r)): r for r in wanted(con)}
+    for name in have - set(need):
+        os.remove(os.path.join(SUMS, name))
+    for name, r in need.items():
+        folder = os.path.join(c.HLS, r["id"])
+        if name in have or not r["local"] or not os.path.isdir(folder):
+            continue
+        try:
+            found = count(folder)
+        except FileNotFoundError:                  # shu payt o'chirildi yoki almashtirildi
+            continue
+        c.write_text(os.path.join(SUMS, name), json.dumps(found))
+        return True
+    return False
+
+
+def able(row):
+    """Shu videoda almashish mumkinmi: yig'indisi hisoblangan va bo'sh emas ({} – raqamlari uzilgan, bo'laklarini tekshirib bo'lmaydi)."""
+    try:
+        return os.path.getsize(sums_path(row)) > 2
+    except OSError:
+        return False
+
+
+def ready(con):
+    """(tayyor, jami). Fayllari faqat node'da turgan videoni panel hisoblay olmaydi, u jamiga kirmaydi."""
+    rows = wanted(con)
+    done = sum(able(r) for r in rows)
+    return done, done + sum(bool(r["local"]) and not os.path.exists(sums_path(r)) for r in rows)
+
+
+def sums(row, level):
+    try:
+        with open(sums_path(row), encoding="utf-8") as f:
+            return json.load(f).get(level)
+    except (OSError, ValueError):
+        return None
+
+
+# ---- tanishtirish ----------------------------------------------------------------
+
+def book():
+    """Tanishtirish daftari alohida faylda: asosiy bazaga tegmaydi, yo'qolsa ham hech narsa bo'lmaydi."""
+    con = sqlite3.connect(BOOK, timeout=5, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA synchronous=OFF")
+    if BOOK not in _made or not con.execute("SELECT 1 FROM sqlite_master WHERE name='shared'").fetchone():
+        con.executescript("""PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS peers(id TEXT PRIMARY KEY, secret TEXT, room TEXT, level TEXT, seen REAL, first INT, last INT, free INT, links INT);
+            CREATE INDEX IF NOT EXISTS peers_room ON peers(room, level);
+            CREATE TABLE IF NOT EXISTS mail(n INTEGER PRIMARY KEY, target TEXT, source TEXT, body TEXT, at REAL);
+            CREATE INDEX IF NOT EXISTS mail_target ON mail(target);
+            CREATE TABLE IF NOT EXISTS shared(minute INT PRIMARY KEY, peers INT, servers INT);""")
+        _made.add(BOOK)
+    return con
+
+
+def whole(x, top):
+    return max(0, min(top, int(x))) if isinstance(x, (int, float)) and x == x else 0
+
+
+def meet(room, d, now=None):
+    """Tomoshabinning navbatdagi so'rovi: xatlarini tashlaydi, o'ziga kelganini oladi va kerakli bo'laklari bor odamlarni biladi.
+
+    id – tasodifiy, har ochilishda yangi; secret – xatlarni faqat egasi olishi uchun. at – kerakli bo'lak raqami, first..last – unda bor bo'laklar,
+    free – yana nechta odamga uzata oladi (telefonda 0). None – so'rov yaroqsiz.
+    """
+    now = now or time.time()
+    me, secret, level = str(d.get("id")), str(d.get("secret")), str(d.get("level"))
+    if not HEX.fullmatch(me) or not re.fullmatch(r"[0-9a-f]{32}", secret) or not LEVEL.fullmatch(level):
+        return None
+    con = book()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        old = con.execute("SELECT secret FROM peers WHERE id=?", (me,)).fetchone()
+        if old and not secrets.compare_digest(old["secret"], secret):
+            con.execute("ROLLBACK")
+            return None
+        if d.get("bye"):
+            con.execute("DELETE FROM peers WHERE id=?", (me,))
+            con.execute("DELETE FROM mail WHERE target=?", (me,))
+        else:
+            con.execute("INSERT INTO peers VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room, level=excluded.level, seen=excluded.seen, "
+                        "first=excluded.first, last=excluded.last, free=excluded.free, links=excluded.links",
+                        (me, secret, room, level, now, whole(d.get("first"), 99999), whole(d.get("last"), 99999), whole(d.get("free"), 8), whole(d.get("links"), 20)))
+        for x in d["send"][:8] if isinstance(d.get("send"), list) else []:
+            to, text = (str(x[0]), str(x[1])) if isinstance(x, list) and len(x) == 2 else ("", "")
+            if len(text) <= 12000 and con.execute("SELECT 1 FROM peers WHERE id=? AND room=? AND seen>?", (to, room, now - FRESH)).fetchone() \
+                    and con.execute("SELECT COUNT(*) FROM mail WHERE target=?", (to,)).fetchone()[0] < 20:
+                con.execute("INSERT INTO mail(target,source,body,at) VALUES(?,?,?,?)", (to, me, text, now))
+        got, plain = whole(d.get("peers"), 1 << 30), whole(d.get("servers"), 1 << 30)
+        if got or plain:
+            con.execute("INSERT INTO shared VALUES(?,?,?) ON CONFLICT(minute) DO UPDATE SET peers=peers+excluded.peers, servers=servers+excluded.servers", (int(now // 60), got, plain))
+        mail = con.execute("SELECT n, source, body FROM mail WHERE target=? AND at>? ORDER BY n", (me, now - FRESH)).fetchall()
+        con.execute("DELETE FROM mail WHERE target=? OR at<?", (me, now - FRESH))
+        if secrets.randbelow(50) == 0:
+            con.execute("DELETE FROM peers WHERE seen<?", (now - 3 * FRESH,))
+            con.execute("DELETE FROM shared WHERE minute<?", (int(now // 60) - 1500,))
+        con.execute("COMMIT")
+        # Hozir kerak bo'lgan bo'lagi borlar: bittagina oldinda bo'lsa ham bo'ladi, keyingilarini ham u oldinroq oladi. Orqadagisi esa bizni o'zi topadi
+        out, want, at = [], whole(d.get("want"), 4), whole(d.get("at"), 99999)
+        if want and not d.get("bye"):
+            known = {str(x) for x in d["known"][:40]} if isinstance(d.get("known"), list) else set()
+            rows = con.execute("SELECT id FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? ORDER BY RANDOM() LIMIT 40",
+                               (room, level, me, now - FRESH / 2, at + 3, at)).fetchall()
+            out = [r["id"] for r in rows if r["id"] not in known][:want]
+        crowd = con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0]
+        return {"mail": [[m["source"], m["body"]] for m in mail], "peers": out, "next": max(10, min(50, crowd // 20))}      # ming kishida ham soniyasiga 20 tadan oshmaydi
+    finally:
+        con.close()
+
+
+def state(now=None):
+    """Panel uchun: hozir nechta odam qatnashyapti va oxirgi 10 daqiqada videoning qancha qismi tomoshabinlardan keldi."""
+    now = now or time.time()
+    con = book()
+    try:
+        n = con.execute("SELECT COUNT(*) a, COALESCE(SUM(links>0),0) b FROM peers WHERE seen>?", (now - FRESH,)).fetchone()
+        s = con.execute("SELECT COALESCE(SUM(peers),0) p, COALESCE(SUM(servers),0) s FROM shared WHERE minute>?", (int(now // 60) - 10,)).fetchone()
+        day = con.execute("SELECT COALESCE(SUM(peers),0) p, COALESCE(SUM(servers),0) s FROM shared WHERE minute>?", (int(now // 60) - 1440,)).fetchone()
+        part = lambda r: round(100 * r["p"] / (r["p"] + r["s"])) if r["p"] + r["s"] else 0
+        return {"people": n["a"], "linked": n["b"], "share": part(s), "saved": day["p"], "day": part(day)}
+    finally:
+        con.close()
+
+
+# ---- STUN (RFC 8489): "tashqaridan qaraganda manziling mana bu" ------------------------
+
+COOKIE = 0x2112A442
+
+
+def answer(data, addr):
+    """Bitta so'rovga javob. Boshqa har qanday paketga javob berilmaydi."""
+    if len(data) < 20 or len(data) > 548:
+        return None
+    kind, size, cookie = struct.unpack("!HHI", data[:8])
+    if kind != 0x0001 or cookie != COOKIE or size != len(data) - 20:
+        return None
+    ip = socket.inet_aton(addr[0])
+    body = struct.pack("!HHBBH", 0x0020, 8, 0, 1, addr[1] ^ (COOKIE >> 16)) + bytes(a ^ b for a, b in zip(ip, struct.pack("!I", COOKIE)))
+    return struct.pack("!HHI", 0x0101, len(body), COOKIE) + data[8:20] + body
+
+
+def listener(stop):
+    """tasma-stats ichidagi oqim: port faqat P2P yoqilgan paytda ochiq turadi."""
+    con = c.db()
+    on = lambda: c.get_settings(con)["p2p"]["on"]
+    while not stop.wait(5):
+        if on():
+            listen(stop, STUN, on)
+            stop.wait(25)                          # port band bo'lsa, tez-tez urinavermaydi
+
+
+def listen(stop, port, on=lambda: True):
+    """Port band bo'lsa, P2P faqat bir tarmoqdagilar orasida ishlaydi, boshqa hech narsaga ta'siri yo'q."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind(("0.0.0.0", port))
+    except OSError as e:
+        print("STUN port %d is not available: %s" % (port, e), flush=True)
+        return sock.close()
+    sock.settimeout(1)
+    asked = time.time()
+    while not stop.is_set():
+        if time.time() - asked > 10:
+            asked = time.time()
+            if not on():
+                break
+        try:
+            data, addr = sock.recvfrom(1024)
+            reply = answer(data, addr)
+            if reply:
+                sock.sendto(reply, addr)
+        except socket.timeout:
+            continue
+        except OSError:
+            time.sleep(0.1)
+    sock.close()

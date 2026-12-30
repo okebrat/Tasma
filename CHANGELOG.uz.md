@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.24.0
+
+- P2P: bir filmni bir paytda ko'rayotgan tomoshabinlar tayyor bo'laklarni bir-biriga uzatishi mumkin, serverlaringizdan kamroq trafik chiqadi. Har bir bo'lak tekshiriladi, vaqtida kelmasa odatdagidek serverdan olinadi. Telefonlar faqat oladi. Boshida o'chiq, panel sozlamalaridan yoqiladi
+- Playerning sifat menyusida "Texnik ma'lumot" (yoki I tugmasi): kadr o'lchami, kodek, bitreyt, tomoshabin internetining tezligi, video qaysi serverdan kelayotgani va server nega almashgani
+- Google Search Console video sitemap manzilini nega qabul qilmasligi mumkinligi va robots.txt'dagi qatorning o'zi yetishi endi panelda yozilgan
+
 ## 1.23.4
 
 - Yangilash uzilib, avvalgi versiyani qaytarib bo'lmasa (masalan, disk to'lgan bo'lsa), server endi qaytarguncha o'zi urinib turadi va ungacha yangi yangilash boshlanmaydi. Ilgari bir marta urinib, keyin unutardi

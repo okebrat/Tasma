@@ -249,7 +249,7 @@ def main():
               [(v["filename"], v["status"], v["error"]) for v in videos])
         now.bring_to_front()
         at = now.evaluate(TIME)
-        check("qolgan sifatlar playerda o‘zi chiqdi", wait(lambda: now.locator("#qual").is_visible() and now.locator("#qual").is_enabled(), 60) and now.evaluate("() => window.__shu") == 1)
+        check("qolgan sifatlar playerda o‘zi chiqdi", wait(lambda: now.locator("#qual").is_visible() and now.inner_text("#qual").startswith("Avto"), 60) and now.evaluate("() => window.__shu") == 1)
         now.hover("video")
         now.click("#qual")
         names = now.eval_on_selector_all("#menu button", "x => x.map(b => b.innerText)")

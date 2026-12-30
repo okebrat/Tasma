@@ -197,7 +197,7 @@ main() {
   for u in "${units[@]}"; do
     if [ "$u" = tasma-worker.service ]; then tasma restart-worker; else systemctl restart "$u"; fi
   done
-  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; fi
+  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; [ "$role" != main ] || ufw allow 3478/udp; fi
   tasma nginx
 
   say "4/5 SSL certificate"
