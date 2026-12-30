@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tasma">
-  <rect width="512" height="512" rx="116" fill="#2c43b8"/>
-  <g stroke-width="16" stroke-linejoin="round">
-    <path d="M176 200V426L376 313L176 200Z" fill="#6fe0bd" stroke="#6fe0bd"/>
-    <path d="M176 200H296L176 262Z" fill="#2b9c7c" stroke="#2b9c7c"/>
-    <path d="M80 98H432L388 149L432 200H80Z" fill="#fff" stroke="#fff"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="99 15 880 880" role="img" aria-label="Tasma">
+  <defs>
+    <linearGradient id="f" x1="120" y1="200" x2="420" y2="760" gradientUnits="userSpaceOnUse"><stop stop-color="#ff8a2b"/><stop offset=".55" stop-color="#ff6410"/><stop offset="1" stop-color="#ee5206"/></linearGradient>
+    <linearGradient id="u" x1="410" y1="200" x2="860" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#5f220a"/><stop offset="1" stop-color="#a23c0d"/></linearGradient>
+    <linearGradient id="d" x1="410" y1="600" x2="950" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#7a2b0a"/><stop offset=".5" stop-color="#cc4a0a"/><stop offset="1" stop-color="#ff6d18"/></linearGradient>
+    <linearGradient id="p" x1="530" y1="330" x2="640" y2="560" gradientUnits="userSpaceOnUse"><stop stop-color="#ffb05c"/><stop offset="1" stop-color="#ff8a24"/></linearGradient>
+  </defs>
+<g>
+  <path d="M400 290V170L470 100L930 268L940 300L720 400Z" fill="url(#u)"/>
+  <path d="M400 518L905 291L944 288Q958 314 958 352V486Q958 532 915 550L500 722H400Z" fill="url(#d)"/>
+  <path fill-rule="evenodd" d="M120 250Q120 206 162 190L400 102Q462 80 524 104L912 256Q940 268 948 296Q930 284 912 280L500 126Q408 118 408 206V626Q408 706 500 706L540 706L262 816Q234 826 208 814L146 780Q120 764 120 732ZM214 236Q214 224 225 220L272 206Q286 203 286 216V262Q286 273 275 277L228 296Q214 300 214 287ZM214 399Q214 389 225 385L270 378Q281 377 281 389V421Q281 431 271 435L229 450Q214 454 214 441ZM214 545Q214 534 225 530L270 516Q281 513 281 525V566Q281 577 271 581L229 598Q214 603 214 589ZM214 702Q214 691 225 687L276 672Q287 669 289 681V722Q289 733 279 737L231 754Q216 758 214 745Z" fill="url(#f)"/>
+  <path d="M548 344L732 437L548 541Z" fill="url(#p)" stroke="url(#p)" stroke-width="34" stroke-linejoin="round"/>
+</g>
 </svg>
