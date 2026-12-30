@@ -1,4 +1,4 @@
-<img src="app/static/icon.png" width="112" height="112" alt="Tasma">
+<p align="center"><img src="docs/logo.png" width="128" alt="Tasma"></p>
 
 # Tasma
 
@@ -6,7 +6,9 @@
 
 O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni m3u8 (HLS) formatda uzatadi, istasangiz bir nechta sifatga ham ajratadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
 
-![Panel kompyuter, planshet va telefonda](.github/images/panel.uz.jpg)
+![Panel kompyuter, planshet va telefonda](docs/panel.uz.jpg)
+
+*Ma'lumotlar namuna.*
 
 ## Imkoniyatlar
 
@@ -33,7 +35,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Tillar:** panel va player ingliz, o'zbek, qozoq, rus, belarus va ukrain tillarida. Yorug' va qorong'i mavzu.
 - **Katta fayllar:** yuklash uzilsa, qolgan joyidan davom etadi. SFTP orqali ham qo'shish mumkin.
 
-![Player ko'rinishlari: lenta, asosiy, tepada tanlash, yon oyna, sokin](.github/images/player.uz.jpg)
+![Player ko'rinishlari: lenta, asosiy, tepada tanlash, yon oyna, sokin](docs/player.uz.jpg)
 
 ## O'rnatish
 

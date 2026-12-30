@@ -1,4 +1,4 @@
-<img src="app/static/icon.png" width="112" height="112" alt="Tasma">
+<p align="center"><img src="docs/logo.png" width="128" alt="Tasma"></p>
 
 # Tasma
 
@@ -6,7 +6,9 @@
 
 Video hosting that runs on your own server. Upload a film or a series and Tasma streams it as m3u8 (HLS), in several qualities if you want. Videos open only on the sites you allow.
 
-![The panel on a computer, tablet and phone](.github/images/panel.jpg)
+![The panel on a computer, tablet and phone](docs/panel.jpg)
+
+*Sample data.*
 
 ## Features
 
@@ -33,7 +35,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Languages:** the panel and the player speak English, Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Light and dark themes.
 - **Large files:** an interrupted upload continues where it stopped. SFTP works too.
 
-![Player styles: strip, standard, top menus, side panel, calm](.github/images/player.jpg)
+![Player styles: strip, standard, top menus, side panel, calm](docs/player.jpg)
 
 ## Installation
 
