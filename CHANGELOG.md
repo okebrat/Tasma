@@ -2,6 +2,13 @@
 
 [O‘zbekcha](CHANGELOG.uz.md)
 
+## 1.22.5
+
+- The place where you stopped is no longer mixed up between episodes: if you moved to another episode and left before it opened, it used to get the time of the previous one
+- When episodes are switched quickly, a late error of an episode you have already left does not cover the current one
+- On slow internet the player waits until the new episode is ready and does not start the previous one meanwhile
+- A backup interrupted at the very last step is always described correctly, even if the old and the new file have the same size
+
 ## 1.22.4
 
 - Belarusian: thousands are separated by a space in Chrome too (1 912, not 1,912)

@@ -36,12 +36,12 @@
 
   // ---- televizor (tv.js): AirPlay va Chromecast. Uzatilayotganda pastdagi tugmalar televizorni boshqaradi ----
   var lastT = 0, tv = window.TasmaTv ? TasmaTv({
-    video: video, btn: $("tv"), time: function () { return video.currentTime || resumeAt; },
+    video: video, btn: $("tv"), time: function () { return spot(); },
     plays: function () { return !!(hls && info); },
     air: function (on) {                                    // AirPlay ulandi yoki uzildi: ijro shu joyidan davom etadi
       var play = !video.paused || wantPlay;
-      resumeAt = video.currentTime || lastT || resumeAt;
-      if (info && (on ? hls : !box.classList.contains("fresh"))) start(info.src, play, true);
+      if (!turning) resumeAt = video.currentTime || lastT || resumeAt;
+      if (info && !turning && (on ? hls : !box.classList.contains("fresh"))) start(info.src, play, true);
     },
     start: function (at) { if (ads && ads.on()) return; video.pause(); closeMenu(); box.classList.remove("fresh", "cover"); open(cur, at, true); tvDraw(); },
     stop: function (at) { $("tvbox").hidden = true; box.classList.add("cover"); open(cur, at, false).then(function () { state(); paint(); }); },
@@ -90,7 +90,7 @@
       hopping = false; trouble = 0;
       if (cur !== i) return;
       if (alike(d)) return move(d, true);
-      info = d; loadedAt = Date.now(); resumeAt = video.currentTime || resumeAt;
+      info = d; loadedAt = Date.now(); resumeAt = spot();
       start(d.src, again);
     }).catch(function () {                                   // o'z interneti uzilgan bo'lishi mumkin: bufer tugaguncha kutiladi
       hopping = false; trouble = 0; bad.pop();
@@ -191,7 +191,7 @@
         if (alike(d)) {
           move(d, !!cargo);
           try { hls.bandwidthEstimate = v[0]; } catch (e) {}
-        } else { info = d; loadedAt = Date.now(); resumeAt = video.currentTime || resumeAt; start(d.src, !video.paused || wantPlay); }
+        } else { info = d; loadedAt = Date.now(); resumeAt = spot(); start(d.src, !video.paused || wantPlay); }
       });
     }).catch(function () { trying = false; later(true); });
   }
@@ -224,7 +224,7 @@
     if (Date.now() - nudged > 6000) { alive = Date.now(); resumeAt = video.currentTime; again(); }
   }
   setInterval(function () {
-    if (!info || !(info.more > 0 || info.spare) || trying || hopping || tv.on() || video.paused && !wantPlay || document.hidden) return;
+    if (!info || !(info.more > 0 || info.spare) || trying || hopping || turning || tv.on() || video.paused && !wantPlay || document.hidden) return;
     if (goHome() || !(info.more > 0)) return;
     var wait = tryAt + gap * 1000 - Date.now(), s, left;
     if (!hls) {                                              // eski iPhone'ning o'z playeri: tezligi bilinmaydi, qotib qolsa solishtiriladi
@@ -242,6 +242,10 @@
   }, 1000);
 
   // ---- manbani yuklash -------------------------------------------------------
+  // turning: keyingi qism so'ralgan, lekin videoda hali avvalgisi turibdi. Uning vaqti, xatosi va ijrosi yangi qismga tegishli emas.
+  // placed: videodagi vaqt rostdan shu qismniki (ulanayotgan paytda u bir lahza 0 bo'ladi). ready: hls.js ro'yxatni ham, videoni ham ulab bo'ldi
+  var turning = false, placed = false, ready = false, requests = 0, asking = false;
+  function spot() { return !turning && video.currentTime || resumeAt; }
   function open(i, at, autoplay) {
     cur = i;
     var it = CFG.items[i];
@@ -260,7 +264,9 @@
     coming = null; clearTimeout(askT);
     if (ads && i !== shown) { ads.plan(it.duration || 0); fromStart = true; }
     if (box.classList.contains("fresh") || i !== shown) { $("cover").style.backgroundImage = ""; box.classList.add("cover"); }
-    shown = i;
+    if (i !== shown) turning = true;
+    shown = i; asking = true;
+    var mine = ++requests;                                    // tez-tez almashtirilsa, faqat oxirgi so'rovning javobi (xatosi ham) hisobga olinadi
     return fetch(address(i)).then(function (r) {
       if (r.status === 403) throw new Error(tr("This page is out of date. Refresh it."));
       if (r.status === 404) throw new Error(tr("This video has been deleted."));
@@ -269,8 +275,8 @@
       if (!r.ok) throw new Error(tr("The server did not respond. Check your internet and try again."));
       return r.json();
     }).then(probe).then(function (d) {
-      if (cur !== i) return;
-      info = d; loadedAt = Date.now();
+      if (mine !== requests) return;
+      asking = false; info = d; loadedAt = Date.now();
       if (box.classList.contains("cover")) $("cover").style.backgroundImage = "url('" + d.poster + "')";
       start(d.src, autoplay);
       applySub(); frame();
@@ -279,6 +285,8 @@
       drawList();
       if (CFG.series) mem("last:" + CFG.series, it.id);
     }).catch(function (e) {
+      if (mine !== requests) return;
+      asking = false;
       note(e instanceof TypeError ? tr("The server did not respond. Check your internet and try again.") : e.message);
     });
   }
@@ -321,8 +329,9 @@
     again();
   }
   function again() {                                         // shu joydan, boshqa manba bilan
+    if (turning) return;
     var on = !video.paused || wantPlay;
-    resumeAt = video.currentTime || resumeAt;
+    resumeAt = spot();
     start(info.src, on, !box.classList.contains("fresh"));
   }
 
@@ -357,6 +366,8 @@
   }, 1000);
 
   function start(src, autoplay, load) {
+    if (!turning) savePos();                                 // manba almashadi: shu qismning vaqti yo'qolmasin
+    turning = placed = false; ready = true;
     if (hls) { hls.destroy(); hls = null; }
     if (tv.on()) {                                          // film televizorda: bu yerda yuklanmaydi
       var it = CFG.items[cur], full = function (u) { return new URL(u, location.href).href; };
@@ -379,7 +390,8 @@
         timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 } } };
       hls = new Hls({ loader: Detour, fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
       // Ijro buyrug'i ikkalasi ham tayyor bo'lgach beriladi. Ro'yxat keshdan tez kelib, video hali ulanmagan bo'lsa, brauzer buyruqni jimgina bekor qiladi
-      var parsed = false, joined = false, once = function () { if (parsed && joined && go) { go(); go = null; } };
+      ready = false;
+      var parsed = false, joined = false, once = function () { if (parsed && joined && go) { ready = true; go(); go = null; } };
       hls.on(Hls.Events.MEDIA_ATTACHED, function () { joined = true; once(); });
       hls.on(Hls.Events.MANIFEST_PARSED, function () { applyQuality(); drawButtons(); parsed = true; once(); });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { applyAudio(); drawButtons(); });
@@ -412,6 +424,7 @@
   }
 
   function onError(_, d) {
+    if (turning) return;
     if (d.details === "aborted") return;                     // server almashganda player o'zi tashlagan so'rov: bu server aybi emas
     var code = d.response && d.response.code;
     var down = d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || code >= 500 || code === 404) && info && info.more > 0;
@@ -427,7 +440,7 @@
     note(d.type === Hls.ErrorTypes.NETWORK_ERROR ? tr("Internet connection lost. Check it and try again.")
       : tr("The video did not play. Try again."));
   }
-  function refresh(play) { return open(cur, video.currentTime || resumeAt, play); }
+  function refresh(play) { return open(cur, spot(), play); }
 
   // ---- ovoz va sifat ---------------------------------------------------------
   function tracks() {
@@ -741,7 +754,7 @@
   // ---- qolgan joyidan davom ettirish -----------------------------------------
   function savePos() {
     var t = tv.on() ? tv.time() : video.currentTime, d = tv.on() ? tv.length() : video.duration;
-    if (!info || !d) return;
+    if (!info || !d || turning || !placed && !tv.on()) return;
     mem("pos:" + CFG.items[cur].id, t > d - 30 || t < 5 ? 0 : Math.floor(t));
   }
   function savedPos(i) { return mem("pos:" + CFG.items[i].id) || 0; }
@@ -754,6 +767,7 @@
     if (tv.on()) return tv.toggle();
     if (ads && ads.on()) return ads.toggle();
     if (!info) return;
+    if (turning) { if (!asking) refresh(true); return; }      // qism hali ochilmagan: avvalgisi ijro etilib ketmasin
     wantPlay = false;
     if (!video.paused) return video.pause();
     // Uzoq pauzadan keyin havola eskirgan bo'lsa, avval yangilanadi
@@ -762,7 +776,7 @@
     if (hls && !started) { started = true; hls.startLoad(resumeAt || -1); }
     if (ads) ads.unlock();
     var p = video.play(); if (p && p.catch) p.catch(function () {});
-    adBreak(video.currentTime || resumeAt, fromStart); fromStart = false;
+    adBreak(spot(), fromStart); fromStart = false;
   }
   var played = false;
   function skip(d) { if (demo) return wake(); if (ads && ads.on()) return; if (tv.on()) return tv.seek(tv.time() + d); video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
@@ -787,7 +801,7 @@
   function paint() {
     var far = tv.on(), d = (far ? tv.length() : video.duration) || CFG.items[cur].duration || 0, t = dragging ? seek.value / 1000 * d : far ? tv.time() : video.currentTime, b = 0;
     if (video.currentTime) lastT = video.currentTime;
-    if (!far && (!info || (!video.currentTime && resumeAt))) t = dragging ? t : resumeAt;
+    if (!far && (!info || turning || (!video.currentTime && resumeAt))) t = dragging ? t : resumeAt;
     for (var i = 0; !far && i < video.buffered.length; i++)
       if (video.buffered.start(i) <= video.currentTime + 0.5) b = Math.max(b, video.buffered.end(i));
     if (!dragging) seek.value = d ? t / d * 1000 : 0;
@@ -835,7 +849,7 @@
   var still = { t: -1, at: 0, n: 0 };
   function kick() {
     var now = Date.now(), t = video.currentTime, idle, p;
-    if (!info || demo || tv.on() || ads && ads.on() || video.seeking || dragging || video.ended || document.hidden) { still.at = now; return; }
+    if (!info || turning || !ready || demo || tv.on() || ads && ads.on() || video.seeking || dragging || video.ended || document.hidden) { still.at = now; return; }
     if (box.classList.contains("paused") !== video.paused && !(wantPlay && now - still.at < 2000)) state();      // manba almashganda "pause" xabari kelmaydi
     if (video.paused ? !wantPlay : t !== still.t) { still = { t: t, at: now, n: 0 }; return; }
     idle = now - still.at;
@@ -863,6 +877,7 @@
   });
   video.addEventListener("volumechange", sound);
   video.addEventListener("waiting", function () { $("spin").hidden = false; if (coming && hls && !video.paused && video.currentTime > 1) swap(); });
+  ["playing", "seeked"].forEach(function (e) { video.addEventListener(e, function () { placed = !turning; }); });
   ["playing", "canplay", "seeked", "pause"].forEach(function (e) { video.addEventListener(e, function () { $("spin").hidden = true; }); });
   video.addEventListener("canplay", function () { if (wantPlay && video.paused) video.play().catch(function () {}); });
   video.addEventListener("playing", function () { wantPlay = false; hideNote(); box.classList.remove("fresh", "cover"); tv.look(); });

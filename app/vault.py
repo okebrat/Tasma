@@ -27,7 +27,7 @@ GONE = "Its file is not on this server (the database was restored from a backup)
 
 def note():
     """Shu serverdagi zaxira haqida: {id, at, size, sha, videos}; yo'q bo'lsa, bo'sh."""
-    for path in (NOTE, NOTE + ".new"):                         # .new: ikki faylni almashtirish orasida server o'chgan
+    for path in (NOTE + ".new", NOTE):                         # .new: ikki faylni almashtirish orasida server o'chgan. Hajmi bir xil bo'lishi mumkin, shuning uchun mazmuni solishtiriladi
         try:
             with open(path) as f:
                 d = json.load(f)

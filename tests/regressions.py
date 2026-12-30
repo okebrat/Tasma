@@ -1,7 +1,9 @@
 """Run directly in a new Python process with Flask installed. No worker required."""
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -13,6 +15,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 
 class RegressionTests(unittest.TestCase):
+    def test_js_names_do_not_clash(self):
+        """`var x` next to `function x` silently replaces the function; with `let` the same code does not parse."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        for path in sorted((Path(__file__).parent.parent / "app/static").glob("*.js")):
+            if path.name.endswith(".min.js"):
+                continue
+            code = re.sub(r"\bvar\b", "let", path.read_text(encoding="utf-8"))
+            with tempfile.TemporaryDirectory() as tmp:
+                probe = Path(tmp) / path.name
+                probe.write_text(code, encoding="utf-8")
+                done = subprocess.run([node, "--check", str(probe)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(done.returncode, 0, path.name + ": " + done.stderr[:400])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

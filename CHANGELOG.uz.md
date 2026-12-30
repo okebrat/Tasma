@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md)
 
+## 1.22.5
+
+- Qismlarda to'xtagan joy endi aralashmaydi: boshqa qismga o'tib, u ochilmasdan chiqib ketilsa, unga oldingi qismning vaqti yozilib qolardi
+- Qismlar tez-tez almashtirilganda tark etilgan qismning kechikkan xatosi hozirgisini to'sib qo'ymaydi
+- Sekin internetda player yangi qism tayyor bo'lishini kutadi, bu orada avvalgisini ijro etib yubormaydi
+- Zaxira eng oxirgi qadamda uzilib qolsa, eski va yangi fayl hajmi bir xil bo'lsa ham to'g'ri aniqlanadi
+
 ## 1.22.4
 
 - Belaruscha panelda mingliklar Chrome'da ham bo'shliq bilan ajraladi (1,912 emas, 1 912)
