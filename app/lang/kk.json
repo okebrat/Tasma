@@ -663,7 +663,7 @@
   "Play videos right in Yandex results": "Бейне Яндекс нәтижелерінің өзінде де ашылсын",
   "Without this Yandex may not show the video. The viewer watches there and may not come to your site. In Yandex the next episode does not start by itself, and at most one ad is shown before the film and one in the middle.": "Онсыз Яндекс бейнені көрсетпеуі мүмкін. Көрермен сол жерде көреді және сайтыңызға кірмеуі мүмкін. Яндексте келесі серия өзі басталмайды, жарнама фильм алдында ең көбі біреу және ортасында біреу шығады.",
   "Site name in the player corner": "Плеер бұрышында сайт атауы",
-  "Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is hidden during ads and in iPhone full screen.": "Плеер қай сайтта ашылса, сол сайттың атауы шығады: экраннан жазылған көшірме қайдан екені көрінеді. Жазу ұсақ әрі күңгірт, екі минут сайын басқа бұрышқа өтеді. Жарнама кезінде және iPhone толық экранында көрінбейді.",
+  "Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is not shown during ads, in iPhone full screen and in the panel.": "Плеер қай сайтта ашылса, сол сайттың атауы шығады: экраннан жазылған көшірме қайдан екені көрінеді. Жазу ұсақ әрі күңгірт, екі минут сайын басқа бұрышқа өтеді. Жарнама кезінде, iPhone толық экранында және панельдің өзінде көрінбейді.",
   "Other text": "Басқа жазу",
   "Type here if you want different text": "Басқа жазу керек болса, осында жазыңыз",
   "Qualities to make": "Дайындалатын сапалар",

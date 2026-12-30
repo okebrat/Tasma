@@ -1512,8 +1512,8 @@ def player_extra():
     if st["p2p"]["on"] and not guest() and not robot():
         out["p2p"] = True
     out["tech"] = st["tech"] or is_admin()        # panelda ochilganda doim: egasi uni yoqmasdan ham ko'ra oladi
-    if mark["on"]:
-        first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # panelda yoki manzil kelmasa
+    if mark["on"] and not is_admin():             # yozuv nusxa qayerdan olinganini bildiradi: panelda uni faqat egasi ko'rardi
+        first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # manzil kelmasa
         out["mark"] = mark["text"] or c.allowed_site(g.db, host_of(request.headers.get("Referer") or "")) or (first["domain"] if first else own_host())
     return out
 

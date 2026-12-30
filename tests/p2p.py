@@ -314,6 +314,20 @@ class Crowd(unittest.TestCase):
         ask(A, now=1010, last=31, free=1, at=32)
         self.assertEqual(ask(C, now=1011, at=12)["peers"], [A])
 
+    def test_letters_of_the_gone_are_not_delivered(self):
+        """Called and closed the page: whether the letter was sent before the goodbye or together with it, it must not take the place of others."""
+        for together in (False, True):
+            with self.subTest(together=together):
+                self.setUp()
+                ask(A, now=1000, last=30, free=1, at=31)
+                self.assertEqual(ask(B, now=1001, at=12)["peers"], [A])
+                letter = [[A, '{"o":1}']]
+                if not together:
+                    ask(B, now=1002, at=12, known=[A], want=0, send=letter)
+                ask(B, now=1003, bye=1, send=letter if together else [])
+                self.assertEqual(ask(A, now=1010, last=31, free=1, at=32)["mail"], [])
+                self.assertEqual(ask(C, now=1011, at=12)["peers"], [A])
+
     def test_the_full_do_not_take_places(self):
         """Four are on their way to him and he has four places: he cannot call anybody, so he must not hold a place of others."""
         ids = ["%016x" % i for i in range(4)]

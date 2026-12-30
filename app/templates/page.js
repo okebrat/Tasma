@@ -39,10 +39,12 @@
 
   function tell(id) {
     var x = new XMLHttpRequest();
+    // No answer, or the server is busy for a moment: asked once more when the player is put on the page again. 404 means there is nothing to say
+    x.onerror = function () { done[id].failed = true; look(); };
     x.open("GET", base + "/sitemap/" + id + ".json");
     x.onload = function () {
       var box = document.createElement("div");
-      if (x.status !== 200) return;
+      if (x.status !== 200) { if (x.status !== 404) x.onerror(); return; }
       box.setAttribute("itemscope", "");
       box.setAttribute("itemtype", "https://schema.org/VideoObject");
       box.style.position = "absolute";                      // invisible anyway, and this way it cannot move anything on the page
@@ -59,6 +61,7 @@
     for (id in done) {
       box = done[id].box;
       if (!now[id] && box && box.parentNode) box.parentNode.removeChild(box);
+      if (!now[id] && done[id].failed) delete done[id];
     }
     for (id in now) {
       if (done[id]) put(id);

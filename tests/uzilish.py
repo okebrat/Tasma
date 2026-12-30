@@ -4,9 +4,11 @@ import hashlib
 import os
 import shutil
 import signal
+import sqlite3
 import subprocess
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +25,8 @@ stop() { kill -KILL $(/usr/bin/cat "$BOX/pids") $PPID 2>/dev/null; kill -KILL $$
 case "${0##*/}" in
   systemctl|nginx) true ;;
   python3) if [ -n "$NOSWAP" ] && [[ "$*" == *renameat2* ]]; then false; else "$REALPY" "$@"; fi ;;
+  install) if [ "$1" = -o ]; then shift 4; fi; PATH="$REAL" install "$@" ;;      # the machine of the test has no user "tasma"
+  install) if [ "$1" = -o ]; then shift 4; fi; PATH="$REAL" install "$@" ;;          # -o tasma -g www-data: the owner can be set only by root
   *) PATH="$REAL" "${0##*/}" "$@" ;;
 esac
 r=$?
@@ -241,6 +245,59 @@ cp "$APP/VERSION" "$BOX/env"
         (box / "data/tasma.db").write_bytes(b"even newer")
         self.assertEqual(self.run_box(box, "recover").returncode, 0)
         self.assertEqual((box / "data/tasma.db").read_bytes(), b"even newer")
+
+    def test_base_is_replaced_once_even_if_cut_off(self):
+        """The base is broken and the recovery itself is cut off at every step. As soon as a working base is in place the site may write to it:
+        whatever happens next, that row must stay, and the broken base must be kept."""
+        at, found = self.switch(), 0
+        row = lambda db: closing(sqlite3.connect(db))
+
+        def broken():
+            box = self.box()
+            self.run_box(box, 'run_update "$BOX/stage"', "%d:after" % at)
+            (box / "data/tasma.db").write_bytes(b"broken")
+            (box / "data/tasma.db-wal").write_bytes(b"broken")
+            (box / "count").write_text("0")
+            (box / "log").write_text("")
+            return box
+
+        bad = "wait_web() { return 1; }; "
+        box = broken()
+        self.assertEqual(self.run_box(box, bad + "recover").returncode, 0)
+        steps = (box / "log").read_text().splitlines()
+        first = next(i for i, x in enumerate(steps, 1) if " stop tasma-web" in x)
+        for n in range(first, len(steps) + 1):
+            for how in ("before", "after", "fail"):
+                with self.subTest(step=steps[n - 1][:90], how=how):
+                    box = broken()
+                    db = box / "data/tasma.db"
+                    self.run_box(box, bad + "recover", "%d:%s" % (n, how))
+                    whole = db.read_bytes() != b"broken"
+                    if whole:
+                        found += 1
+                        with row(db) as con:
+                            con.execute("INSERT INTO domains(domain,created) VALUES('new.test',42)")
+                            con.commit()
+                    if (box / "backups/unfinished").exists():
+                        self.assertEqual(self.run_box(box, bad + "recover").returncode, 0)
+                    self.assertFalse((box / "backups/unfinished").exists())
+                    with row(db) as con:
+                        self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                        self.assertEqual(con.execute("SELECT created FROM domains WHERE domain='new.test'").fetchall(), [(42,)] if whole else [])
+                    self.assertEqual(next((box / "backups").glob("20*/tasma-buzilgan.db")).read_bytes(), b"broken")
+                    self.assertFalse((box / "data/tasma.db.tiklash").exists())
+        self.assertGreater(found, 3)
+
+    def test_base_that_works_after_all_is_kept(self):
+        """Cut off when the other base was ready but not yet in place. Next time the program works with its own base: nothing is replaced, neither now nor by a later rollback."""
+        box = self.box()
+        self.run_box(box, 'run_update "$BOX/stage"', "%d:after" % self.switch())
+        db, back = box / "data/tasma.db", next((box / "backups").glob("20*"))
+        mine = db.read_bytes()
+        shutil.copy(back / "tasma.db", box / "data/tasma.db.tiklash")
+        (back / "baza-tayyor").touch()
+        self.assertEqual(self.run_box(box, "recover").returncode, 0)
+        self.assertEqual((db.read_bytes(), (box / "data/tasma.db.tiklash").exists(), (back / "baza-tayyor").exists()), (mine, False, False))
 
     def switch(self):
         """The number of the command that puts the new version in place."""

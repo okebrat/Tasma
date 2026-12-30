@@ -16,8 +16,9 @@ button:disabled{opacity:.5;cursor:default}
 button.main{background:var(--video);border-color:var(--video);color:var(--on);font-weight:600}
 button.link{border:0;background:none;color:var(--video);padding:8px 0;font-weight:600}
 button.danger{color:var(--bad)}
-input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:42px}
-textarea{resize:vertical;font-size:.85rem;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.45}
+/* 1rem = 16px: bundan kichik bo'lsa, iPhone maydonga tegilganda sahifani kattalashtiradi va shunday qoldiradi */
+input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:1rem;width:100%;background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:42px}
+textarea{resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.45}textarea[readonly]{font-size:.85rem}@media(pointer:coarse){textarea[readonly]{font-size:1rem}}
 input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--video);margin:0;flex:none}
 :focus-visible{outline:2px solid var(--video);outline-offset:2px}
 label{display:block}
@@ -92,7 +93,7 @@ summary{cursor:pointer;color:var(--video);font-weight:600;padding:8px 0}
 .rollcard h3{font-size:1rem;margin:0;flex:1}.rollcard .on,.good{color:var(--audio);font-weight:600}
 .rollf{display:grid;gap:3px;font-weight:600;font-size:.94rem}.rollf small{font-weight:400;font-size:.84rem}.rollf input,.rollf textarea{font-weight:400;margin-top:2px}
 #vhevc{margin:18px 0}#vhevc p{margin-top:6px}
-#f-about{font:inherit}.steps{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:4px}.steps p{margin:0}#maps{display:grid;gap:14px}.map{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center}.map b,.map span,.map+p{grid-column:1/-1}
+#f-about{font-family:inherit}.steps{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:4px}.steps p{margin:0}#maps{display:grid;gap:14px}.map{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center}.map b,.map span,.map+p{grid-column:1/-1}
 .checks{display:flex;flex-wrap:wrap;gap:8px 18px}.checks label,.check{display:flex;gap:8px;align-items:center}
 
 dialog{border:0;padding:0;color:inherit;background:var(--sheet);width:min(680px,100%);max-width:none;max-height:none;margin:0 0 0 auto;height:100dvh;overflow:auto}

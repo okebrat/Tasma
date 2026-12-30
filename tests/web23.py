@@ -196,6 +196,50 @@ class Web(Local):
         expect(one)
         print(engine, "changed players OK", flush=True)
 
+    def test_busy_server(self):
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.busy(engine)
+
+    def busy(self, engine):
+        """The server did not answer once: asked again when the player comes back, not at every change of the page. 404 is an answer: not asked again."""
+        one, two, gone = "/v/qismbbbb11", "/v/qismbbbb22", "/v/yoqbbbbb11"
+        asked = []
+
+        def serve(r, u):
+            if r.request.resource_type == "document":
+                return r.fulfill(body=f'<body><main><iframe id=a></iframe></main><script src="{CDN}/sitemap/page.js"></script></body>' if u.path == "/item" else "<body></body>",
+                                 content_type="text/html")
+            if u.hostname != "cdn.test" or not u.path.startswith("/sitemap/"):
+                return r.abort()
+            asked.append(u.path)
+            if asked.count(u.path) == 1 and u.path.endswith(two + ".json"):
+                return r.abort()                                # no connection at all
+            resp = self.open(u.path, Origin=SITE)
+            r.fulfill(body=resp.data, status=503 if asked.count(u.path) == 1 and u.path.endswith(one + ".json") else resp.status_code, content_type=resp.mimetype,
+                      headers={"Access-Control-Allow-Origin": SITE})
+
+        p = self.page(engine, serve)
+        p.goto(SITE + "/item")
+        there = "[itemprop=embedUrl]"
+        put = "src=>document.getElementById('a').src=src"
+        for path, times, found in ((one, 2, 1), (two, 2, 1), (gone, 1, 0)):
+            url = "/sitemap" + path + ".json"
+            p.evaluate(put, CDN + path)
+            p.wait_for_timeout(700)
+            for _ in range(4):                                  # the page goes on changing, the player stays
+                p.evaluate("document.querySelector('main').appendChild(document.createElement('p'))")
+                p.wait_for_timeout(350)
+            self.assertEqual((asked.count(url), p.locator(there).count()), (1, 0), path)
+            p.evaluate(put, "about:blank")
+            p.wait_for_timeout(500)
+            p.evaluate(put, CDN + path)
+            p.wait_for_timeout(900)
+            self.assertEqual((asked.count(url), p.locator(there).count()), (times, found), path)
+            p.evaluate(put, "about:blank")
+            p.wait_for_timeout(500)
+        print(engine, "busy server OK", flush=True)
+
     def static(self, r, u):
         if u.path == "/static/hls.min.js":
             return r.fulfill(path=ROOT / "tests/media21.js")
