@@ -1,3 +1,5 @@
+<img src="app/static/icon.svg" width="112" height="112" alt="Tasma">
+
 # Tasma
 
 [O‘zbekcha](README.uz.md)

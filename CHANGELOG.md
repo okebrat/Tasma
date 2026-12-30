@@ -2,6 +2,10 @@
 
 [O‘zbekcha](CHANGELOG.uz.md)
 
+## 1.22.1
+
+- Tasma has its own icon: in the panel, on the browser tab and on GitHub
+
 ## 1.22.0
 
 - Languages: English (the main one), Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Chosen at the first sign-in and changed later in Settings. An updated panel stays in Uzbek

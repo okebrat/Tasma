@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tasma">
+  <rect width="512" height="512" rx="116" fill="#2c43b8"/>
+  <g stroke-width="16" stroke-linejoin="round">
+    <path d="M176 200V426L376 313L176 200Z" fill="#6fe0bd" stroke="#6fe0bd"/>
+    <path d="M176 200H296L176 262Z" fill="#2b9c7c" stroke="#2b9c7c"/>
+    <path d="M80 98H432L388 149L432 200H80Z" fill="#fff" stroke="#fff"/>
+  </g>
+</svg>

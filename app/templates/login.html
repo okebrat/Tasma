@@ -2,9 +2,11 @@
 <html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>{{ t("Sign in") }} – Tasma</title>
 <script>try{var t=localStorage.getItem("tasma:theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ asset('icon-180.png') }}">
 <link rel="stylesheet" href="{{ asset('panel.css') }}"></head>
 <body class="login"><form method="post" action="/login">
-<h1>Tasma</h1>
+<h1><img src="{{ asset('icon.svg') }}" alt="">Tasma</h1>
 <label>{{ t("Password") }}<input type="password" name="password" autocomplete="current-password" required autofocus></label>
 {% if error %}<p class="err" role="alert">{{ say(error) }}</p>{% endif %}
 <input type="hidden" name="lang" value="{{ lang }}">

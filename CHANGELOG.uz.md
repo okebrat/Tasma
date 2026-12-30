@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md)
 
+## 1.22.1
+
+- Tasma'ning o'z belgisi: panelda, brauzer yorlig'ida va GitHub'da
+
 ## 1.22.0
 
 - Tillar: ingliz (asosiy), o'zbek, qozoq, rus, belarus va ukrain. Til birinchi kirishda tanlanadi, keyin Sozlamalarda almashtiriladi. Yangilangan panel o'zbekcha qoladi
