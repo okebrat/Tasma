@@ -17,6 +17,14 @@ Asos `594a914`, sinov branchi `codex/tests`, tekshirilgan commit `110ad96`. [Mus
 
 Panelning bunday javob yuborishi tasdiqlanmagan. Haqiqiy tarmoqdagi ta'sir o'lchanmadi. Batafsil takrorlash qadamlari quyidagi hisobotlarda.
 
+## Asosiy CI — ikki ishga tushirishni solishtirish
+
+[481b43a — 7/8](https://github.com/okebrat/Tasma/actions/runs/52830339653) va [110ad96 — 8/8](https://github.com/okebrat/Tasma/actions/runs/52830830913). Faqat alohida regressiya workflow'i o'zgargan. Asosiy CI yuqoridagi to'rtta yangi jobni o'z ichiga olmaydi.
+
+**Tasdiqlangan tafovut, past daraja.** [Birinchi node logi](https://github.com/okebrat/Tasma/actions/runs/52830339653/job/163538166915). Takrorlash uchun Tests workflow'idagi “Panel va ikkita node” jobida P2P bosqichini kuzating. Ikkala tomoshabin 60 soniyadan oldin ulanishi va oxirgi yozuvda links=1, “ulangan: 1” bo'lishi kerak. Ikkalasi 9,8 soniyada ulandi. Ikkinchi oynani bevosita tekshirish o'tdi, lekin oxirgi qaydda links=1 va “ulangan: 0” bo'lgani uchun tests/nodes.py:218 yiqildi. [Keyingi node logida](https://github.com/okebrat/Tasma/actions/runs/52830830913/job/163539843339) 17,9 va 17,8 soniya, ikkala ko'rsatkich mos. 60 soniyalik talab o'zgarmadi.
+
+**Taxmin.** tests/nodes.py:132–134 har 200 ms da namuna oladi. app/static/player.js:696 oynani har soniyada yangilaydi. tests/nodes.py:212–218 oynani bevosita o'qigach, yangi namuna yozilishidan oldin eski qaydni olishi mumkin. Sababni ajratish uchun tekshiruv paytida jonli qiymat va so'nggi namuna vaqtini birga yozib ko'rish kerak. P2P ulanishining uzilishi tasdiqlanmadi.
+
 # Tasma 1.25.2 — P2P mustaqil sinovi
 
 Asos 594a914, mahalliy codex/tests, testlar ecb8437. GitHub Actions 52823266124 da 8/8 job o'tgan. Quyidagi yangi sinovlar mahalliy bajarildi. Yangi 12 sinovdan 9 tasi o'tdi, 3 tasi yiqildi.
