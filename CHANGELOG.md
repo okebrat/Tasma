@@ -2,6 +2,11 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.3
+
+- Viewers stay on the other servers: the panel server as a spare is used only when they really do not answer or are full. A short error in the viewer's own internet no longer sends them to the panel
+- Viewers with slow internet now return from the panel to the other server, usually within a minute. Earlier, one such move could keep them on the panel until the end of the film
+
 ## 1.23.2
 
 - If an update is cut off halfway (power failure, lack of memory, lost SSH), the previous version now comes back by itself, also after the server is switched on again. The new version takes its place in one step, so the server is never left without a program

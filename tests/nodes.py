@@ -189,7 +189,8 @@ def main():
         fq.evaluate("""() => { const v = document.querySelector('video'); window.__gap = []; window.__min = 99;
             ['waiting', 'emptied', 'pause'].forEach(e => v.addEventListener(e, () => __gap.push([e, +v.currentTime.toFixed(1)])));
             setInterval(() => { const b = v.buffered; if (b.length) __min = Math.min(__min, b.end(b.length - 1) - v.currentTime) }, 250) }""")
-        avg = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"][0]["avg"]
+        levels = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov", "t": tok}).json()["levels"]
+        avg = levels[0]["avg"]
         # Bitta tomoshabinning interneti yomon: shikoyat tekshiriladi, tez chiqadi, server esa aybdor qilinmaydi
         r = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "mobil", "t": tok, "slow": ids[home]})
         seen = lambda: "%s, doubt" % ids[home] in sh("panel", "journalctl -u tasma-stats -o cat --no-pager | tail -40").stdout
@@ -335,11 +336,23 @@ def main():
         check("fayllar panelga qaytdi, node’lardagi nusxalar o‘chdi", wait(full, 120, 2) and "panel serveriga qaytariladi" in "".join(asked), (api("GET", "/api/nodes")["store"], asked))
         e, fe = viewer()
         check("video node keshidan ochiladi, paneldan emas", wait(lambda: fe.evaluate(TIME) > 2, 40) and hosts(e) <= set(NAMES.values()), hosts(e))
+        # Interneti sekin tomoshabin: eng yuqori sifatga arang yetadi. Node qaytgach u ham paneldan ketishi kerak
+        slow, fs = viewer()
+        fs.evaluate("() => localStorage.setItem('tasma:quality', '%d')" % levels[0]["q"])
+        slow.reload()
+        fs = wait(lambda: next((f for f in slow.frames if f != slow.main_frame and "/v/" in f.url), None), 10)
+        fs.click("#big")
+        line = slow.context.new_cdp_session(fs)
+        line.send("Network.enable")
+        line.send("Network.emulateNetworkConditions", {"offline": False, "latency": 40, "downloadThroughput": (levels[0]["avg"] * 1.25 + 200000) / 8, "uploadThroughput": 1e6})
+        check("sekin internetli tomoshabin node’dan ko‘ryapti", wait(lambda: fs.evaluate(TIME) > 2, 60) and hosts(slow) <= set(NAMES.values()), hosts(slow))
         # node'lar uzildi: panel serveri zaxira bo'lib oladi, ular qaytgach tomoshabin ham qaytadi
         [sh(k, "systemctl stop nginx tasma-node") for k in NAMES]
         fe.evaluate("() => { const v = document.querySelector('video'); v.currentTime = v.duration > 200 ? 90 : v.currentTime }")
         last = lambda: fe.evaluate("""() => { const x = performance.getEntriesByType('resource').filter(e => /\\.ts/.test(e.name)); return x.length ? new URL(x[x.length - 1].name).host : '' }""")
         check("node’lar uzildi: zaxiradagi panel serveri ko‘rsatyapti", wait(lambda: last() not in NAMES.values() and last(), 90), last())
+        lasts = lambda f: f.evaluate("""() => { const x = performance.getEntriesByType('resource').filter(e => /\\.ts/.test(e.name)); return x.length ? new URL(x[x.length - 1].name).host : '' }""")
+        check("sekin internetli tomoshabin ham zaxiraga o‘tdi", wait(lambda: lasts(fs) not in NAMES.values() and lasts(fs), 90), lasts(fs))
         [sh(k, "systemctl start nginx tasma-node") for k in NAMES]
         wait(lambda: all(node(k)["online"] for k in NAMES), 60)
         ready = [sh(k, "tasma test", False).returncode for k in NAMES]
@@ -348,8 +361,10 @@ def main():
         check("node’lar qaytdi: tomoshabin ham paneldan node’ga qaytdi", wait(lambda: last() in NAMES.values(), 120), (last(), fe.evaluate(TIME), was, ready))
         print("  so‘rovlar:", *fe.evaluate("""t => performance.getEntriesByType('resource').filter(e => /\\.ts|play\\/v/.test(e.name) && e.responseEnd > t).slice(0, 40)
             .map(e => { const u = new URL(e.name); return [+((e.startTime - t) / 1000).toFixed(1), u.host.split('.')[0], u.pathname.split('/').slice(-2).join('/'), e.responseStatus] })""", t_), sep="\n    ", flush=True)
-        check("player xatosiz", not e.errs, e.errs)
+        check("sekin internetli tomoshabin ham node’ga qaytdi", wait(lambda: lasts(fs) in NAMES.values(), 240), (lasts(fs), fs.evaluate(TIME)))
+        check("player xatosiz", not e.errs and not slow.errs, e.errs + slow.errs)
         e.context.close()
+        slow.context.close()
         both = page.evaluate("""async () => (await fetch('/api/settings', {method: 'PATCH', headers: {'X-Panel': '1', 'Content-Type': 'application/json'},
             body: JSON.stringify({copies: -1, main_role: 'none'})})).status""")
         check("bir-biriga zid tanlov rad etiladi", both == 400, both)

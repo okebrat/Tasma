@@ -73,22 +73,33 @@
   }
 
   // ---- server ishlamay qolsa, boshqasiga o'tish -------------------------------
-  var bad = [], trouble = 0, hopping = false;
-  function address(i, more) {                                // more: shu serverdan boshqasi kerak
+  var bad = [], trouble = 0, hopping = false, excused = 0, fled = 0;
+  function address(i, more, any) {                           // more: shu serverdan boshqasi kerak. any: yaqinda xato bergani ham bo'laveradi
     var it = CFG.items[i], ids;
     bad = bad.filter(function (b) { return Date.now() - b.at < 120000; });
-    ids = bad.map(function (b) { return b.id; });
+    ids = any ? [] : bad.map(function (b) { return b.id; });
     if (more && ids.indexOf(more) < 0) ids.push(more);
     return "/play/" + (CFG.series ? "s/" + CFG.series : "v/" + it.id) + "/" + it.id + "?w=" + who +
       (ids.length ? "&not=" + ids.join(",") : "") + "&t=" + encodeURIComponent(CFG.token);
   }
+  // Zaxiradagi panel serveriga faqat asosiysi rostdan javob bermasa o'tiladi. Xatolarning ko'pi tomoshabinning o'z internetidan bo'ladi:
+  // avval o'sha serverdan bo'lak so'rab ko'riladi. Kela boshlasa, o'sha yerda qolinadi. Bir daqiqada yana xato bo'lsa yoki bufer tugayotgan bo'lsa, tekshirib o'tirilmaydi
   function hop(fatal) {
     if (hopping || !info) return;
     hopping = true; bad.push({ id: info.node, at: Date.now() });
-    var i = cur, again = !video.paused || wantPlay;
+    var i = cur, old = info, again = !video.paused || wantPlay;
     fetch(address(i)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
+      if (!d.spare || old.spare || !hls || ahead() < 5 || Date.now() - excused < 60000) return d;
+      return sample(old.base, 3000, true, true).then(function () { return null; }, function () { return d; });
+    }).then(function (d) {
       hopping = false; trouble = 0;
-      if (cur !== i) return;
+      if (cur !== i || info !== old) return;
+      if (!d) {
+        excused = Date.now(); bad = bad.filter(function (b) { return b.id !== old.node; });
+        if (fatal) hls.startLoad();
+        return;
+      }
+      if (d.spare) { stay = Date.now() - fled < 900000 ? Math.min(300, stay * 2) : 30; fled = Date.now(); }     // xato vaqtinchalik edi: tez qaytib ko'riladi
       if (alike(d)) return move(d, true);
       info = d; loadedAt = Date.now(); resumeAt = spot();
       start(d.src, again);
@@ -122,7 +133,7 @@
     return u;
   }
   function settle(d) { here = abs(d.base); if (bases.indexOf(here) < 0) bases.push(here); }
-  function alike(d) { var v = function (x) { return x.base.split("/").slice(-2)[0]; }; return hls && !tv.on() && hls.levels && hls.levels.length && v(d) === v(info); }
+  function alike(d) { var v = function (x) { return x.base.split("/").pop(); }; return hls && !tv.on() && hls.levels && hls.levels.length && v(d) === v(info); }
   function move(d, drop) {
     info = d; loadedAt = Date.now(); settle(d);
     if (orig) orig = d.hevc || orig;
@@ -150,7 +161,7 @@
     var L = hls.levels, l = L[hls.autoLevelEnabled ? hls.maxAutoLevel : hls.loadLevel] || L[L.length - 1];
     return l ? l.averageBitrate || l.bitrate : 0;
   }
-  function sample(base, ms, anew) {                                // shu serverdan keyingi bo'lakni olib ko'radi: { v: bit/s }
+  function sample(base, ms, anew, brief) {                   // shu serverdan keyingi bo'lakni olib ko'radi: { v: bit/s }. brief: javob bersa bas, trafik ketkazilmaydi
     var part = "v" + info.levels[0].q + "/" + ("0000" + Math.floor(video.currentTime / 6)).slice(-5) + ".ts", f = cargo || prior, list, n;
     if (hls && f && f.url) {
       list = (hls.levels[f.level] || {}).details; list = list ? list.fragments : [];
@@ -166,7 +177,7 @@
       if (!r.ok) throw r;
       if (!r.body || !r.body.getReader) return r.arrayBuffer().then(function (b) { got = b.byteLength; return done(); });
       var rd = r.body.getReader();
-      return (function more() { return rd.read().then(function (x) { if (x.done) return done(); got += x.value.length; return more(); }); })();
+      return (function more() { return rd.read().then(function (x) { if (x.done) return done(); got += x.value.length; if (brief) { if (stop) stop.abort(); return done(); } return more(); }); })();
     }).catch(function (e) { if (got) return done(); throw e; });
   }
   function seekFaster(mine) {
@@ -184,7 +195,11 @@
         if (cur !== i || info !== old) return;
         var now = v[1];
         if (v[0] < now * gain || v[0] < 3e5) return later(true);
-        if (d.spare) stay = Math.min(1200, stay * 3);        // yo'li rostdan yomon tomoshabin tez-tez borib kelavermaydi
+        if (d.spare) {
+          // Bitta o'lchov tasodif bo'lishi mumkin: bufer yetsa, 20 soniyadan keyin yana solishtiriladi va ikkalasida ham farq katta bo'lsagina o'tiladi
+          if (ahead() > 8 && Date.now() - sure > 120000) { sure = Date.now(); gap = 20; tryAt = Date.now(); return; }
+          sure = 0; stay = Math.min(1200, Math.max(90, stay) * 3);     // yo'li rostdan yomon tomoshabin tez-tez borib kelavermaydi
+        }
         bad.push({ id: old.node, at: Date.now() });
         if (v[0] > now * 2) fetch(address(i) + "&slow=" + old.node, { keepalive: true }).catch(function () {});   // panel tekshirib ko'rsin. Kichik farq mobil internetda o'zi ham bo'lib turadi
         later(false);
@@ -195,21 +210,24 @@
       });
     }).catch(function () { trying = false; later(true); });
   }
-  // Zaxira serverga o'tgan tomoshabin asosiysi tiklangach qaytadi: bufer va ijro tegilmaydi
-  var stay = 90, homeAt = 0, spared = null;
+  // Zaxira serverga o'tgan tomoshabin asosiysi tiklangach qaytadi: bufer va ijro tegilmaydi. Pauzada ham qaytaveradi
+  var stay = 30, homeAt = 0, spared = null, sure = 0;
   function goHome() {
     if (!info.spare) { spared = null; return false; }
     if (spared !== info.node) { spared = info.node; homeAt = Date.now() + stay * (1 + Math.random()) * 1000; }
     if (Date.now() < homeAt || !hls || !hls.levels || !hls.levels.length || ahead() < 12) return false;
     var i = cur, old = info;
     trying = true; homeAt = Date.now() + stay * (1 + Math.random()) * 1000;
-    fetch(address(i)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
+    fetch(address(i, "", true)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
       if (d.spare || !alike(d)) throw d;
       return sample(d.base, 6000).then(function (v) {
         trying = false;
         if (cur !== i || info !== old) return;
-        if (v < needed() * 1.5) stay = Math.min(1200, stay * 2);
-        else { move(d, false); tryAt = Date.now(); }
+        // Eng yuqori sifatga yetsa, qaytiladi. Yetmasa, gap tomoshabinning o'z internetida bo'lishi mumkin: node zaxiradan ancha sekin bo'lmasa bas
+        var now = speedNow();
+        if (v < needed() * 1.5 && !(now && v >= now.v * 0.6)) { stay = Math.min(1200, stay * 2); return; }
+        bad = bad.filter(function (b) { return b.id !== d.node; });
+        move(d, false); tryAt = Date.now();
       });
     }).catch(function () { trying = false; homeAt = Date.now() + 30000 * (1 + Math.random()); });      // hali yonib ulgurmagan: tezroq qayta so'raladi
     return true;
@@ -224,8 +242,8 @@
     if (Date.now() - nudged > 6000) { alive = Date.now(); resumeAt = video.currentTime; again(); }
   }
   setInterval(function () {
-    if (!info || !(info.more > 0 || info.spare) || trying || hopping || turning || tv.on() || video.paused && !wantPlay || document.hidden) return;
-    if (goHome() || !(info.more > 0)) return;
+    if (!info || !(info.more > 0 || info.spare) || trying || hopping || turning || tv.on() || video.paused && !wantPlay && !info.spare || document.hidden) return;
+    if (goHome() || video.paused && !wantPlay || !(info.more > 0)) return;
     var wait = tryAt + gap * 1000 - Date.now(), s, left;
     if (!hls) {                                              // eski iPhone'ning o'z playeri: tezligi bilinmaydi, qotib qolsa solishtiriladi
       stuck = video.readyState < 3 ? stuck + 1 : 0;

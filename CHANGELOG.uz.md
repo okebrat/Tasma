@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.3
+
+- Tomoshabinlar node serverlarda qoladi: zaxiradagi panel serveriga faqat ular rostdan javob bermasa yoki to'lsa o'tiladi. Tomoshabinning o'z internetidagi qisqa uzilish endi uni panelga yubormaydi
+- Interneti sekin tomoshabin ham endi paneldan node'ga qaytadi, odatda bir daqiqada. Ilgari bir marta o'tgan bo'lsa, film oxirigacha panelda qolib ketishi mumkin edi
+
 ## 1.23.2
 
 - Yangilanish yarmida uzilsa (tok o'chishi, xotira yetmasligi, SSH uzilishi), endi avvalgi versiya o'zi qaytadi, server qayta yoqilganda ham. Yangi versiya joyiga bitta amal bilan qo'yiladi, server hech qachon dastursiz qolmaydi
