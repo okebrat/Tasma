@@ -663,7 +663,7 @@
   "Play videos right in Yandex results": "Прайграваць відэа проста ў выніках Яндэкса",
   "Without this Yandex may not show the video. The viewer watches there and may not come to your site. In Yandex the next episode does not start by itself, and at most one ad is shown before the film and one in the middle.": "Без гэтага Яндэкс можа не паказваць відэа. Глядач глядзіць там і можа не зайсці на ваш сайт. У Яндэксе наступная серыя не ўключаецца сама, а рэклама паказваецца не больш за адну перад фільмам і адну ў сярэдзіне.",
   "Site name in the player corner": "Імя сайта ў куце плэера",
-  "Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is hidden during ads and in iPhone full screen.": "Паказвае імя сайта, дзе адкрыты плэер: па запісе экрана відаць, адкуль яна. Надпіс дробны і бляды, раз у дзве хвіліны пераходзіць у іншы кут. Падчас рэкламы і ў поўным экране iPhone не бачны.",
+  "Shows the name of the site where the player is opened, so a screen recording reveals where it came from. The text is small and faint and moves to another corner every two minutes. It is not shown during ads, in iPhone full screen and in the panel.": "Паказвае імя сайта, дзе адкрыты плэер: па запісе экрана відаць, адкуль яна. Надпіс дробны і бляды, раз у дзве хвіліны пераходзіць у іншы кут. Падчас рэкламы, у поўным экране iPhone і ў самой панэлі не бачны.",
   "Other text": "Іншы тэкст",
   "Type here if you want different text": "Упішыце, калі патрэбны іншы тэкст",
   "Qualities to make": "Якія якасці рыхтаваць",

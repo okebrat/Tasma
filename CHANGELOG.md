@@ -2,6 +2,14 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.5
+
+- If an update is cut off, the base may be taken from the backup only once: a second cut-off no longer replaces it again and loses what was added in between
+- iPhone: touching a field in the panel no longer enlarges the page and moves it to the left
+- The site name in the player corner is no longer shown in the panel, only on sites
+- Search engines: if the panel did not answer once, the description of the video appears the next time the player is opened on the page
+- P2P: the call of a viewer who has already left is no longer delivered to others
+
 ## 1.25.4
 
 - “Technical information” in the player is now off by default and is turned on in the panel settings when it is needed. When you open a video in the panel, it is always there

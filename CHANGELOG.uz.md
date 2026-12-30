@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.5
+
+- Yangilash uzilib, baza zaxiradan qaytarilsa, bu endi faqat bir marta bo'ladi: tiklashning o'zi ham uzilsa, baza qayta almashtirilmaydi va oradagi yozuvlar yo'qolmaydi
+- iPhone'da paneldagi maydonga tegilganda sahifa kattalashib, chapga surilib qolmaydi
+- Player burchagidagi sayt nomi endi panelda chiqmaydi, faqat saytlarda ko'rinadi
+- Qidiruv tizimlari: panel bir marta javob bermasa ham, player sahifada qayta ochilganda video tavsifi qo'yiladi
+- P2P: chiqib ketgan tomoshabinning chaqiruvi endi boshqalarga yetkazilmaydi
+
 ## 1.25.4
 
 - Playerdagi "Texnik ma'lumot" endi boshida o'chiq, kerak bo'lganda panel sozlamalaridan yoqiladi. Videoni panelda ochganingizda u doim bor

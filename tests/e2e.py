@@ -781,6 +781,8 @@ def main():
         fr.click("#big")
         dim = wait(lambda: float(fr.eval_on_selector("#mark", "e => getComputedStyle(e).opacity")) > 0.3, 20)
         check("burchakda sayt nomi chiqdi", dim and fr.inner_text("#mark") == "film.test", fr.inner_text("#mark"))
+        own = panel.evaluate("async u => (await fetch(u)).text()", fr.url.split("?")[0].replace(fr.url.split("/v/")[0], BASE))
+        check("panelning o‘zidagi playerda sayt nomi chiqmaydi", "window.CFG" in own and '"mark"' not in own.split("window.CFG")[1].split("</script>")[0], own[:300])
         pg.close()
         mark_(False)
 
@@ -805,6 +807,28 @@ def main():
         panel.reload()
         ads.panel(check, wait, panel)
         check("reklama: panelda xato yo‘q", not perrs, perrs)
+
+        # iPhone yozuvi 16 pikseldan kichik maydonga tegilganda sahifani kattalashtiradi va shunday qoldiradi
+        hand = browser.new_context(ignore_https_errors=True, viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True, storage_state=panel.context.storage_state())
+        tel, small, fields = hand.new_page(), [], 0
+        for at in ("sozlamalar", "videolar", "seriallar", "serverlar", "domenlar"):
+            tel.goto(BASE + "/#" + at)
+            tel.reload()
+            tel.wait_for_selector("main *")
+            for opened in ("", ".item"):
+                if opened and not tel.locator("main " + opened).count():
+                    continue
+                if opened:
+                    tel.click("main " + opened)
+                time.sleep(.7)
+                sizes = tel.evaluate("""() => [...document.querySelectorAll('input,select,textarea')].filter(x => !/^(checkbox|radio|range|color|file|hidden)$/.test(x.type) && x.getClientRects().length)
+                    .map(x => [x.id || x.getAttribute('aria-label') || x.placeholder || x.tagName, parseFloat(getComputedStyle(x).fontSize)])""")
+                fields += len(sizes)
+                small += [(at, opened, *x) for x in sizes if x[1] < 16]
+                wide = tel.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                small += [(at, opened, "sahifa eniga sig‘maydi", wide)] if wide > 0 else []
+        check("telefonda maydonga tegilganda sahifa kattalashmaydi (%d ta maydon)" % fields, not small and fields > 15, small)
+        hand.close()
 
         # ---- paneldan yangilash
         if os.environ.get("UPDATE_TO"):

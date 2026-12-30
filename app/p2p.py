@@ -145,15 +145,15 @@ def meet(room, d, now=None):
         if old and not secrets.compare_digest(old["secret"], secret):
             con.execute("ROLLBACK")
             return None
-        if d.get("bye"):
+        if d.get("bye"):                               # yuborgan xatlari ham o'chadi: endi unga javob beradigan odam yo'q, joy esa bekorga band bo'lardi
             con.execute("DELETE FROM peers WHERE id=?", (me,))
-            con.execute("DELETE FROM mail WHERE target=?", (me,))
+            con.execute("DELETE FROM mail WHERE target=? OR source=?", (me, me))
             con.execute("DELETE FROM calls WHERE target=? OR source=?", (me, me))
         else:
             con.execute("INSERT INTO peers VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room, level=excluded.level, seen=excluded.seen, "
                         "first=excluded.first, last=excluded.last, free=excluded.free, links=excluded.links",
                         (me, secret, room, level, now, whole(d.get("first"), 99999), whole(d.get("last"), 99999), whole(d.get("free"), 8), whole(d.get("links"), 20)))
-        for x in d["send"][:8] if isinstance(d.get("send"), list) else []:
+        for x in d["send"][:8] if isinstance(d.get("send"), list) and not d.get("bye") else []:
             to, text = (str(x[0]), str(x[1])) if isinstance(x, list) and len(x) == 2 else ("", "")
             if len(text) <= 12000 and con.execute("SELECT 1 FROM peers WHERE id=? AND room=? AND seen>?", (to, room, now - FRESH)).fetchone() \
                     and con.execute("SELECT COUNT(*) FROM mail WHERE target=?", (to,)).fetchone()[0] < 20:

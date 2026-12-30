@@ -290,22 +290,30 @@ restore_files() { # restore_files PAPKA : birorta qadam bajarilmasa, 1 qaytadi. 
     cp -a "$b"/units/* "$UNITS/" && put "$b/env" "$ENVF" && put "$b/site" "$SITE"
 }
 
-restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joyida qoladi. 2 = fayllar qo'yilmadi, qayta urinish kerak; 1 = qo'yildi, lekin ishlamayapti
-  local b="$1" s
+restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joyida qoladi. 2 = hammasi qo'yilmadi, qayta urinish kerak; 1 = qo'yildi, lekin ishlamayapti
+  local b="$1" new="$DATA/tasma.db.tiklash" s r=0
   restore_files "$b" || return 2
   systemctl daemon-reload
   if nginx -t; then systemctl reload-or-restart nginx; fi
   for s in "${SERVICES[@]}"; do
     if [ "$s" = tasma-worker ]; then restart_worker; elif [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi
   done
-  if wait_web && /usr/local/bin/tasma test; then return 0; fi
+  if wait_web && /usr/local/bin/tasma test; then
+    if [ -e "$new" ]; then rm -f "$b/baza-tayyor" && rm -f "$new"; fi      # baza almashtirilmasdan uzilgan edi, endi kerak emas
+    return 0
+  fi
   [ "$ROLE" = main ] || return 1
-  # Dastur eski bo'lsa ham ishlamadi: bazaning o'zi buzilgan, zaxiradagisi qo'yiladi
+  # Dastur eski bo'lsa ham ishlamadi: bazaning o'zi buzilgan, zaxiradagisi qo'yiladi. Bu faqat bir marta bo'ladi: tiklash shu yerda uzilib, qaytadan
+  # boshlansa ham, oradagi yozuvlar ustiga yana eskisi qo'yilmaydi. baza-tayyor bor, tasma.db.tiklash yo'q = baza almashtirib bo'lingan
+  if [ -e "$b/baza-tayyor" ] && [ ! -e "$new" ]; then return 1; fi
   systemctl stop "${SERVICES[@]}" || true
-  [ -e "$b/tasma-buzilgan.db" ] || cp -a "$DATA/tasma.db" "$b/tasma-buzilgan.db" || return 1      # saqlab qolinmagan baza almashtirilmaydi
-  rm -f "$DATA/tasma.db-wal" "$DATA/tasma.db-shm"
-  install -o tasma -g www-data -m 640 "$b/tasma.db" "$DATA/tasma.db"
+  if [ ! -e "$b/baza-tayyor" ]; then                      # saqlab qolinmagan baza almashtirilmaydi
+    { [ ! -e "$DATA/tasma.db" ] || put "$DATA/tasma.db" "$b/tasma-buzilgan.db"; } && put "$b/tasma.db" "$new" -o tasma -g www-data -m 640 &&
+      { sync -f "$new" || true; } && : > "$b/baza-tayyor" && { sync -f "$b" || true; } || r=2
+  fi
+  if [ $r = 0 ]; then rm -f "$DATA/tasma.db-wal" "$DATA/tasma.db-shm" && mv "$new" "$DATA/tasma.db" && { sync -f "$DATA" || true; } || r=2; fi
   for s in "${SERVICES[@]}"; do if [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi; done
+  [ $r = 0 ] || return $r
   wait_web && /usr/local/bin/tasma test
 }
 
