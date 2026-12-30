@@ -1026,6 +1026,7 @@
   "The backup was not made (is there free disk space?). Nothing has changed.": "Резервная копия не создана (есть ли место на диске?). Ничего не изменилось.",
   "The new version did not work, going back to the previous one": "Новая версия не заработала, возвращается прежняя",
   "The new version did not pass the check, so the previous one is back. Videos and settings are in place.": "Новая версия не прошла проверку, возвращена прежняя. Видео и настройки на месте.",
+  "The previous version could not be put back yet (is there free disk space?). It will be tried again by itself. Backup: %s": "Вернуть прежнюю версию пока не удалось (есть ли свободное место на диске?). Попытка повторится сама. Резервная копия: %s",
   "The new version did not work and the previous one was not fully restored. Backup: %s": "Новая версия не заработала, прежняя тоже восстановлена не полностью. Резервная копия: %s",
   "The update was cut off, so the previous version is back. Videos and settings are in place.": "Обновление оборвалось, возвращена прежняя версия. Видео и настройки на месте.",
   "The update was interrupted. Details on the server: sudo tasma logs": "Обновление прервалось. Подробности на сервере: sudo tasma logs",

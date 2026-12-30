@@ -118,6 +118,15 @@ jobs:
           docker exec server bash -c 'rm -r /run/systemd/system/tasma-update.service.d; systemctl daemon-reload'
           docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
           half; docker exec server bash -c 'pkill -HUP -f "[y]arim"; true'; back
+          echo "== uzildi, qaytarish paytida disk to'lgan: joy ochilguncha belgi turadi va o'zi yana urinadi"
+          docker exec server bash -ec 'mkdir -p /root/soxta /run/systemd/system/tasma-recover.service.d; touch /root/toldi
+            printf "#!/bin/bash\ncase \"\$*\" in *\"/opt/tasma.new\") if [ -e /root/toldi ]; then echo x >> /root/urindi; echo \"cp: No space left on device\" >&2; exit 1; fi ;; esac\nexec /usr/bin/cp \"\$@\"\n" > /root/soxta/cp; chmod 755 /root/soxta/cp; cat /root/soxta/cp
+            printf "[Service]\nEnvironment=PATH=/root/soxta:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n" > /run/systemd/system/tasma-recover.service.d/x.conf; systemctl daemon-reload'
+          docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
+          half; docker exec server bash -c 'pkill -HUP -f "[y]arim"; true'
+          docker exec server bash -ec 'for _ in $(seq 200); do [ "$(cat /root/urindi 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 1; done; [ "$(wc -l < /root/urindi)" -ge 2 ]; [ -s /var/backups/tasma/unfinished ]; [ "$(cat /opt/tasma/VERSION)" = 9.9.9 ]
+            cat /run/tasma/update.json; grep -q "tried again" /run/tasma/update.json; rm /root/toldi'
+          back; docker exec server bash -c 'rm -r /root/soxta /run/systemd/system/tasma-recover.service.d; systemctl daemon-reload'
           echo "== tok o'chdi"
           docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
           half; docker kill -s KILL server >/dev/null; docker start server >/dev/null

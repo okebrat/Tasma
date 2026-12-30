@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.4
+
+- Yangilash uzilib, avvalgi versiyani qaytarib bo'lmasa (masalan, disk to'lgan bo'lsa), server endi qaytarguncha o'zi urinib turadi va ungacha yangi yangilash boshlanmaydi. Ilgari bir marta urinib, keyin unutardi
+- Sahifadagi player sahifa qayta yuklanmasdan almashsa (keyingi qism, boshqa film), qidiruv tizimlari uchun tavsif ham almashadi. Ilgari avvalgi videoning tavsifi ham qolib ketardi
+- Minglab juda uzun tavsif bo'lsa ham, videolar sitemap'i qidiruv tizimlari qabul qiladigan 50 MB dan oshmaydi
+
 ## 1.23.3
 
 - Tomoshabinlar node serverlarda qoladi: zaxiradagi panel serveriga faqat ular rostdan javob bermasa yoki to'lsa o'tiladi. Tomoshabinning o'z internetidagi qisqa uzilish endi uni panelga yubormaydi

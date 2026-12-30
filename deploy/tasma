@@ -275,15 +275,24 @@ sys.exit(ctypes.CDLL(None).renameat2(-100, a, -100, b, 2) != 0)' "$APP.new" "$AP
 
 wait_web() { local i; if [ "$ROLE" = node ]; then sleep 3; return 0; fi; for i in $(seq 20); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then return 0; fi; sleep 1; done; return 1; }
 
-restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joyida qoladi
-  local b="$1" f n s
+put() { # put FAYL MANZIL [install kalitlari] : yozish yarmida uzilsa yoki disk to'lsa, eskisi butun qoladi
+  local from="$1" to="$2"; shift 2
+  if [ $# -gt 0 ]; then install "$@" "$from" "$to.new"; else cp -a "$from" "$to.new"; fi && mv "$to.new" "$to"
+}
+
+restore_files() { # restore_files PAPKA : birorta qadam bajarilmasa, 1 qaytadi. Boshidan takrorlash xavfsiz
+  local b="$1" f n
   for f in "$UNITS"/tasma-*.*; do
     n=$(basename "$f")
     if [ ! -e "$b/units/$n" ]; then systemctl disable --now "$n" || true; rm -f "$f"; fi
   done
-  rm -rf "$APP.new"; cp -a "$b/app" "$APP.new" || return 1; swap_app
-  install -m 755 "$b/tasma" /usr/local/bin/tasma
-  cp -a "$b"/units/* "$UNITS/"; cp -a "$b/env" "$ENVF"; cp -a "$b/site" "$SITE"
+  rm -rf "$APP.new" && cp -a "$b/app" "$APP.new" && swap_app && put "$b/tasma" /usr/local/bin/tasma -m 755 &&
+    cp -a "$b"/units/* "$UNITS/" && put "$b/env" "$ENVF" && put "$b/site" "$SITE"
+}
+
+restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joyida qoladi. 2 = fayllar qo'yilmadi, qayta urinish kerak; 1 = qo'yildi, lekin ishlamayapti
+  local b="$1" s
+  restore_files "$b" || return 2
   systemctl daemon-reload
   if nginx -t; then systemctl reload-or-restart nginx; fi
   for s in "${SERVICES[@]}"; do
@@ -293,7 +302,7 @@ restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joy
   [ "$ROLE" = main ] || return 1
   # Dastur eski bo'lsa ham ishlamadi: bazaning o'zi buzilgan, zaxiradagisi qo'yiladi
   systemctl stop "${SERVICES[@]}" || true
-  cp -a "$DATA/tasma.db" "$b/tasma-buzilgan.db" || true
+  [ -e "$b/tasma-buzilgan.db" ] || cp -a "$DATA/tasma.db" "$b/tasma-buzilgan.db" || return 1      # saqlab qolinmagan baza almashtirilmaydi
   rm -f "$DATA/tasma.db-wal" "$DATA/tasma.db-shm"
   install -o tasma -g www-data -m 640 "$b/tasma.db" "$DATA/tasma.db"
   for s in "${SERVICES[@]}"; do if [ -e "$UNITS/$s.service" ]; then systemctl restart "$s"; fi; done
@@ -305,21 +314,40 @@ restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joy
 # chaqiradi: tasma-update.service yiqilganda (OnFailure), SSH uzilganda va server yonganda. Keyingi yangilanish ham avval shundan boshlaydi.
 UNFINISHED="$BACKUPS/unfinished"
 
-go_back() { # go_back : uzilgan yangilanishdan keyin. Qulf olingan bo'lishi kerak
-  local b; b=$(cat "$UNFINISHED")
-  echo "The last update was cut off, going back to the previous version: $b"
-  if [ -d "$b/app" ] && restore_backup "$b" 9>&-; then WHY="The update was cut off, so the previous version is back. Videos and settings are in place."
-  else WHY="The new version did not work and the previous one was not fully restored. Backup: $b"; fi
+go_back() { # go_back PAPKA YAXSHI_XABAR : zaxiradan qaytadi. Fayllar qo'yilmasa (disk to'lgan), belgi qoladi va recover yana urinadi.
+  # Fayllar qo'yilgan bo'lsa, belgi o'chadi: dastur ishlamasa ham takrorlashdan foyda yo'q, bazani esa ikkinchi marta eskisiga almashtirib qo'yish mumkin
+  local BK="$1" r=0
+  restore_backup "$BK" 9>&- || r=$?
+  if [ $r = 2 ]; then WHY="The previous version could not be put back yet (is there free disk space?). It will be tried again by itself. Backup: $BK"; return 1; fi
+  if [ $r = 0 ]; then WHY="$2"; else WHY="The new version did not work and the previous one was not fully restored. Backup: $BK"; fi
   sync -f "$APP" "$UNITS" || true
   rm -f "$UNFINISHED"
 }
 
+finish_old() { # uzilgan yangilanish qolgan bo'lsa, avval o'sha tugatiladi. Qulf olingan bo'lishi kerak
+  local BK
+  [ -s "$UNFINISHED" ] || return 0
+  BK=$(cat "$UNFINISHED") || BK=""
+  if [ -z "$BK" ]; then WHY="The previous version could not be put back yet (is there free disk space?). It will be tried again by itself. Backup: $BACKUPS"; return 1; fi
+  echo "The last update was cut off, going back to the previous version: $BK"
+  if [ ! -d "$BK/app" ]; then rm -f "$UNFINISHED"; WHY="The new version did not work and the previous one was not fully restored. Backup: $BK"; return 0; fi      # qaytadigan joy yo'q
+  go_back "$BK" "The update was cut off, so the previous version is back. Videos and settings are in place."
+}
+
+try_later() { # tiklash alohida xizmatda davom etadi. Uning urinishlari tugab qolgan bo'lsa, sanoq boshidan boshlanadi
+  systemctl reset-failed tasma-recover.service || true
+  systemctl start --no-block tasma-recover.service || true
+}
+
 recover() {
+  local r=0
   [ -s "$UNFINISHED" ] || return 0
   exec 9>/run/lock/tasma-update.lock
   flock -w 60 9 || return 0                             # yangilanish hozir ketyapti
   [ -s "$UNFINISHED" ] || return 0
-  go_back; echo "$WHY"; job_status update error "" "$WHY"
+  finish_old || r=1
+  echo "$WHY"; job_status update error "" "$WHY"
+  return $r                                             # 1: tasma-recover.service bir daqiqadan keyin yana urinadi
 }
 
 # Paneldagi yangilash chizig'i. install.sh ham shu orqali xabar beradi, qo'lda yangilanganda jim turadi
@@ -329,7 +357,7 @@ run_update() { # run_update [PAPKA] : papka berilmasa, GitHub'dan
   local from="${1:-}" ref="${TASMA_REF:-main}" tmp=""
   exec 9>/run/lock/tasma-update.lock
   flock -n 9 || { WHY="An update is already running."; return 1; }
-  if [ -s "$UNFINISHED" ]; then go_back; fi
+  finish_old || { try_later; return 1; }                # avvalgi holat tiklanmasdan ustiga yangisi qo'yilmaydi
   if [ -z "$from" ]; then
     step 3 20 "Downloading the new version"
     tmp=$(mktemp -d); from="$tmp"
@@ -344,9 +372,7 @@ run_update() { # run_update [PAPKA] : papka berilmasa, GitHub'dan
   rm -rf "$tmp"
   echo; echo "The new version did not work, going back to the previous one: $BK"
   step 50 98 "The new version did not work, going back to the previous one" true
-  if restore_backup "$BK" 9>&-; then WHY="The new version did not pass the check, so the previous one is back. Videos and settings are in place."
-  else WHY="The new version did not work and the previous one was not fully restored. Backup: $BK"; fi
-  sync -f "$APP" "$UNITS" || true; rm -f "$UNFINISHED"
+  if ! go_back "$BK" "The new version did not pass the check, so the previous one is back. Videos and settings are in place."; then try_later; fi
   return 1
 }
 
@@ -392,7 +418,9 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   rollback)
     last=$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort | tail -1)
     [ -n "$last" ] || { echo "There is no backup."; exit 1; }
-    if restore_backup "$last"; then echo "Restored: $(cat "$APP/VERSION" 2>/dev/null || echo old) ($last)"; else echo "The restore failed. Backup: $last"; exit 1; fi ;;
+    exec 9>/run/lock/tasma-update.lock
+    flock -w 60 9 || { echo "An update is already running."; exit 1; }
+    if restore_backup "$last" 9>&-; then rm -f "$UNFINISHED"; echo "Restored: $(cat "$APP/VERSION" 2>/dev/null || echo old) ($last)"; else echo "The restore failed. Backup: $last"; exit 1; fi ;;
   test) if [ "$ROLE" = node ]; then as_app python3 node.py test; else as_app python3 selftest.py; fi ;;
   restart) systemctl restart "${SERVICES[@]}"; systemctl reload-or-restart nginx; echo "Restarted." ;;
   status)

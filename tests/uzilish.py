@@ -19,6 +19,7 @@ n=$(( $(/usr/bin/cat "$BOX/count") + 1 )); echo $n > "$BOX/count"
 exec 8>&-
 stop() { kill -KILL $(/usr/bin/cat "$BOX/pids") $PPID 2>/dev/null; kill -KILL $$; }
 [ "$n:before" != "$AT" ] || stop
+[ "$n:fail" != "$AT" ] || { echo "$n ${0##*/} $*" > "$BOX/failed"; exit 1; }          # no space, no memory: the command did nothing
 case "${0##*/}" in
   systemctl|nginx) true ;;
   python3) if [ -n "$NOSWAP" ] && [[ "$*" == *renameat2* ]]; then false; else "$REALPY" "$@"; fi ;;
@@ -37,7 +38,7 @@ def function(code, name):
 
 
 CLI, SETUP = (ROOT / "deploy/tasma").read_text(), (ROOT / "install.sh").read_text()
-PARTS = "\n".join(function(CLI, n) for n in ("make_backup", "restart_worker", "swap_app", "restore_backup", "go_back", "recover", "run_update"))
+PARTS = "\n".join(function(CLI, n) for n in ("make_backup", "restart_worker", "swap_app", "put", "restore_files", "restore_backup", "go_back", "finish_old", "try_later", "recover", "run_update"))
 PRELUDE = """
 set -euo pipefail
 export APP="$BOX/app" DATA="$BOX/data" ROLE=main
@@ -175,6 +176,71 @@ cp "$APP/VERSION" "$BOX/env"
         r = self.run_box(box, 'run_update "$BOX/stage"')
         self.assertEqual((r.returncode, (box / "app/VERSION").read_text()), (0, "2.0.0\n"), r.stderr)
         self.assertFalse((box / "backups/unfinished").exists())
+
+    def test_recovery_after_a_failed_command(self):
+        """Every command of the recovery fails once. Either the previous version is back, or the mark stays and the next try brings it back."""
+        at, again = self.switch(), []
+        for n in range(1, 60):
+            box = self.box()
+            old = self.state(box)
+            self.run_box(box, 'run_update "$BOX/stage"', "%d:after" % at)
+            self.assertEqual((box / "app/VERSION").read_text(), "2.0.0\n")
+            (box / "count").write_text("0")
+            r = self.run_box(box, "recover", "%d:fail" % n)
+            if not (box / "failed").exists():
+                self.assertGreater(n, 15)
+                break
+            failed, marked = (box / "failed").read_text(), (box / "backups/unfinished").exists()
+            with self.subTest(command=failed):
+                self.assertIsNotNone(self.tree(box / "app"))
+                self.assertEqual((box / "status").exists(), "flock" not in failed, r.stderr)
+                if "flock" not in failed:
+                    self.assertEqual(r.returncode, 1 if marked else 0)
+                if not marked:
+                    self.assertEqual(self.state(box), old, "the mark is gone, but the previous version is not back")
+                    continue
+                again.append(failed)
+                (box / "count").write_text("0")
+                self.assertEqual(self.run_box(box, "recover").returncode, 0)
+                self.assertEqual(self.state(box), old)
+                self.assertFalse((box / "backups/unfinished").exists())
+        self.assertGreater(len(again), 5, again)
+
+    def test_no_update_over_a_half_state(self):
+        box = self.box()
+        old = self.state(box)
+        self.run_box(box, 'run_update "$BOX/stage"', "%d:after" % self.switch())
+        copy = 'cp() { case "$*" in *"/app $APP.new") return 1 ;; *) command cp "$@" ;; esac; }; '      # the disk is full
+        for what in ('run_update "$BOX/stage"', "recover"):
+            (box / "count").write_text("0")
+            r = self.run_box(box, copy + what)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertTrue((box / "backups/unfinished").exists())
+            self.assertEqual(len(list((box / "backups").glob("20*"))), 1, "a new update began")
+        self.assertIn("tried again", (box / "status").read_text())
+        self.assertEqual(self.run_box(box, "recover").returncode, 0)
+        self.assertEqual(self.state(box), old)
+
+    def test_backup_is_gone(self):
+        box = self.box()
+        self.run_box(box, 'run_update "$BOX/stage"', "%d:after" % self.switch())
+        for d in (box / "backups").glob("20*"):
+            shutil.rmtree(d)
+        r = self.run_box(box, 'run_update "$BOX/stage"')              # nothing to go back to: the update itself is the way out
+        self.assertEqual((r.returncode, (box / "app/VERSION").read_text()), (0, "2.0.0\n"), r.stderr)
+
+    def test_base_is_not_replaced_twice(self):
+        """The files are back but the program does not start: the base is taken from the backup once, and what was there is kept."""
+        box = self.box()
+        self.run_box(box, 'run_update "$BOX/stage"', "%d:after" % self.switch())
+        (box / "data/tasma.db").write_bytes(b"newer")
+        self.run_box(box, "wait_web() { return 1; }; recover")
+        self.assertFalse((box / "backups/unfinished").exists())
+        kept = next((box / "backups").glob("20*/tasma-buzilgan.db"))
+        self.assertEqual(kept.read_bytes(), b"newer")
+        (box / "data/tasma.db").write_bytes(b"even newer")
+        self.assertEqual(self.run_box(box, "recover").returncode, 0)
+        self.assertEqual((box / "data/tasma.db").read_bytes(), b"even newer")
 
     def switch(self):
         """The number of the command that puts the new version in place."""

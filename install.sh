@@ -161,7 +161,7 @@ main() {
   # 1.17.1 gacha konvertorni kuzatib turgan xizmat: dastur almashayotgan lahzada u ketayotgan ishni uzib qo'yishi mumkin edi
   systemctl stop tasma-refresh 2>/dev/null || true
   swap_app
-  install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma
+  install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma.new; mv /usr/local/bin/tasma.new /usr/local/bin/tasma      # yarim yozilgan buyruq qolmasin
   local units=(tasma-web.service tasma-worker.service tasma-stats.service) u
   if [ "$role" = node ]; then units=(tasma-node.service); fi
   units+=(tasma-domain.path tasma-update.path)

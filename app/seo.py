@@ -21,7 +21,7 @@ ROBOTS = ((re.compile(r"google", re.I), (".googlebot.com", ".google.com")),
           (re.compile(r"bingbot|bingpreview|msnbot", re.I), (".search.msn.com",)))
 YANDEX = ("ya.ru", "yastatic.net", "yandex.ru", "yandex.com", "yandex.by", "yandex.kz", "yandex.uz")      # natijalar sahifasi va undagi oraliq ramka
 DAY = 86400
-PART = 5000                                       # bitta xaritadagi videolar soni
+PART = 2000                                       # bitta xaritadagi videolar soni: tavsifi eng uzun va eng ko'p joy oladigan belgilardan bo'lsa ham 50 MB dan oshmaydi
 NOISE = re.compile(r"utm_\w+|yclid|ysclid|gclid|fbclid|_openstat|from|ref", re.I)
 seen, noted, busy = {}, {}, threading.Lock()
 
@@ -44,7 +44,10 @@ def robot(ip, agent):
     key, now = (ip, want), time.time()
     if key in seen and seen[key][0] > now:
         return seen[key][1]
-    if not busy.acquire(blocking=False):         # DNS so'rovi bir vaqtda bitta: soxta robotlar panelni band qilib qo'ymasin
+    # DNS so'rovi bir vaqtda bitta, qolganlar navbat kutmaydi. Shuning uchun haqiqiy robot ham birinchi marta aynan shu paytda kelsa, oddiy tomoshabin
+    # hisoblanadi va keyingi kelishida taniladi. Bu ataylab: javob sekin kelsa, kutib turganlar panelning hamma oqimini egallab olardi va soxta
+    # nomli bir nechta so'rov bilan player hammaga to'xtatib qo'yilardi. Adashish esa faqat bir tomonga: begona odamga ruxsat ortiqcha berilmaydi
+    if not busy.acquire(blocking=False):
         return False
     try:
         try:
@@ -210,7 +213,7 @@ def sitemap(con, site, base, family, part=1):
         d, page = about(con, r["kind"], r["ident"], base), page_of(con, r["kind"], r["ident"], site)
         if d:
             pages.setdefault(page, []).append(d)
-    x = lambda s: escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(s)))
+    x = lambda s: escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(s)), quote=False)      # matn ichida qo'shtirnoq oddiy belgi, &quot; esa olti barobar joy oladi
     yield '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n'
     for page, found in sorted(pages.items()):
         yield "<url><loc>%s</loc>\n" % x(page)

@@ -115,6 +115,87 @@ class Web(Local):
         p.wait_for_timeout(5000)
         self.assertCountEqual(requests, expect + [("cdn.test", "/sitemap/v/qismbbbb22.json")])
 
+    def test_changes(self):
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.changes(engine)
+
+    def changes(self, engine):
+        """The player is changed without reloading the page: the words must be about the video that is there now, and the owner's own markup stays."""
+        one, two, three = "/v/qismbbbb11", "/v/qismbbbb22", SERIES
+        asked, late = [], []
+        doc = (
+            '<!doctype html><title>x</title><body><div id=own itemscope itemtype="https://schema.org/VideoObject">'
+            f'<link itemprop="embedUrl" href="{CDN}{three}"></div><main><iframe id=a src="{CDN}{FILM}"></iframe></main>'
+            f'<script src="{CDN}/sitemap/page.js"></script></body>'
+        )
+
+        def serve(r, u):
+            if r.request.resource_type == "document":
+                return r.fulfill(body=doc if u.path == "/item" else "<body></body>", content_type="text/html")
+            if u.hostname != "cdn.test" or not u.path.startswith("/sitemap/"):
+                return r.abort()
+            asked.append(u.path)
+            resp = self.open(u.path, Origin=SITE)
+            go = lambda: r.fulfill(body=resp.data, status=resp.status_code, content_type=resp.mimetype, headers={"Access-Control-Allow-Origin": SITE})
+            if u.path in late:
+                late.append(go)
+            else:
+                go()
+
+        p = self.page(engine, serve)
+        p.goto(SITE + "/item")
+        there = """Array.from(document.querySelectorAll('body > [itemscope]:not(#own) > [itemprop=embedUrl]'),x=>new URL(x.href).pathname)"""
+
+        def expect(*ids):
+            try:
+                p.wait_for_function("ids=>JSON.stringify(%s.sort())===JSON.stringify(ids)" % there, arg=sorted(ids))
+            except Exception:
+                self.assertEqual(sorted(p.evaluate(there)), sorted(ids))
+            self.assertEqual(p.locator("#own").count(), 1, "the owner's own markup is gone")
+
+        put = "([id,src])=>document.getElementById(id).src=src"
+        expect(FILM)
+        p.evaluate(put, ["a", CDN + one])                       # the next episode in the same frame
+        expect(one)
+        p.evaluate(put, ["a", "https://other.test" + FILM])     # a player from another place
+        expect()
+        p.evaluate(put, ["a", CDN + FILM])                      # and back: nothing is asked again
+        expect(FILM)
+        self.assertEqual(asked.count("/sitemap" + FILM + ".json"), 1)
+        p.evaluate("""src=>{let f=document.createElement('iframe');f.id='b';f.src=src;document.querySelector('main').appendChild(f)}""", CDN + FILM)
+        p.evaluate(put, ["a", CDN + one])                       # another frame still shows the first one
+        expect(FILM, one)
+        p.evaluate("document.getElementById('b').remove()")
+        expect(one)
+        p.evaluate(put, ["a", CDN + three])                     # described by the owner
+        expect()
+        # a frame that waits: the address is in data-src until another player is put in it
+        p.evaluate("""src=>{let f=document.getElementById('a');f.removeAttribute('src');f.setAttribute('data-src',src)}""", CDN + FILM)
+        expect(FILM)
+        p.evaluate(put, ["a", "https://other.test/x"])
+        expect()
+        # the next page of a site that does not reload: another address, another body
+        p.evaluate("""src=>{history.pushState({},'','/next');let b=document.createElement('body');b.innerHTML='<div id=own></div><main><iframe id=a></iframe></main>';
+          document.body.replaceWith(b);document.getElementById('a').src=src}""", CDN + FILM)
+        expect(FILM)
+        self.assertEqual(p.get_attribute("body > [itemscope] > [itemprop=url]", "href"), SITE + "/next")
+        p.evaluate("""()=>{history.pushState({},'','/third');document.querySelector('main').appendChild(document.createElement('p'))}""")
+        p.wait_for_function("document.querySelector('[itemprop=url]').getAttribute('href').endsWith('/third')")
+        # the answer comes when the player is already another one
+        late.append("/sitemap" + two + ".json")
+        p.evaluate(put, ["a", CDN + two])
+        for _ in range(50):
+            if len(late) > 1:
+                break
+            p.wait_for_timeout(100)
+        p.evaluate(put, ["a", CDN + one])
+        expect(one)
+        late.pop()()
+        p.wait_for_timeout(1000)
+        expect(one)
+        print(engine, "changed players OK", flush=True)
+
     def static(self, r, u):
         if u.path == "/static/hls.min.js":
             return r.fulfill(path=ROOT / "tests/media21.js")

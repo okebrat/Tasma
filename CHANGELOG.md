@@ -2,6 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.23.4
+
+- If the previous version cannot be put back after a cut-off update (for example the disk is full), the server now keeps trying by itself until it succeeds, and no new update starts before that. Earlier it tried once and forgot about it
+- When the player on a page changes without reloading the page (the next episode, another film), the words for search engines change with it. Earlier the previous video stayed described too
+- A video sitemap no longer gets larger than the 50 MB that search engines accept, even when there are thousands of very long descriptions
+
 ## 1.23.3
 
 - Viewers stay on the other servers: the panel server as a spare is used only when they really do not answer or are full. A short error in the viewer's own internet no longer sends them to the panel

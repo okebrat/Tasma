@@ -15,31 +15,58 @@
     return m && ours.indexOf(h) >= 0 ? m[1] : "";
   }
 
+  // Which of our players a frame shows. A frame that is waiting to be loaded keeps the address in data-src: that counts only until another player is put in it
+  function shown(f) {
+    var src = f.getAttribute("src") || "", id = mine(src), host = "";
+    try { host = new URL(src, location.href).hostname; } catch (e) { /* not an address */ }
+    return id || (host && host !== location.hostname ? "" : mine(f.getAttribute("data-src") || ""));
+  }
+
+  function address() {
+    var own = document.querySelector("link[rel=canonical]");
+    return own && own.href || location.href.split("#")[0];
+  }
+
+  // The words about one video: on the page while a player with this video is there. Only what this script itself has added is ever changed or removed
+  function put(id) {
+    var box = done[id].box, url = box && box.querySelector('[itemprop="url"]');
+    if (!box) return;
+    if (url.getAttribute("href") !== address()) url.setAttribute("href", address());
+    if (document.documentElement.contains(box)) return;
+    if (document.querySelector('[itemprop="embedUrl"][href="' + base + "/" + id + '"]')) return;      // already described in the page itself
+    document.body.appendChild(box);
+  }
+
   function tell(id) {
     var x = new XMLHttpRequest();
     x.open("GET", base + "/sitemap/" + id + ".json");
     x.onload = function () {
-      var own = document.querySelector("link[rel=canonical]"), box = document.createElement("div");
-      if (x.status !== 200 || document.querySelector('[itemprop="embedUrl"][href="' + base + "/" + id + '"]')) return;      // already described in the page itself
+      var box = document.createElement("div");
+      if (x.status !== 200) return;
       box.setAttribute("itemscope", "");
       box.setAttribute("itemtype", "https://schema.org/VideoObject");
       box.style.position = "absolute";                      // invisible anyway, and this way it cannot move anything on the page
       box.innerHTML = JSON.parse(x.responseText).html;
-      box.querySelector('[itemprop="url"]').setAttribute("href", own && own.href || location.href.split("#")[0]);
-      document.body.appendChild(box);
+      done[id].box = box;
+      look();                                               // the player may have been changed while the answer was on its way
     };
     x.send();
   }
 
   function look() {
-    var all = document.querySelectorAll("iframe"), i, id;
-    for (i = 0; i < all.length; i++) {
-      id = mine(all[i].getAttribute("src") || "") || mine(all[i].getAttribute("data-src") || "");
-      if (id && !done[id]) { done[id] = true; tell(id); }
+    var all = document.querySelectorAll("iframe"), now = {}, i, id, box;
+    for (i = 0; i < all.length; i++) if ((id = shown(all[i]))) now[id] = true;
+    for (id in done) {
+      box = done[id].box;
+      if (!now[id] && box && box.parentNode) box.parentNode.removeChild(box);
+    }
+    for (id in now) {
+      if (done[id]) put(id);
+      else { done[id] = {}; tell(id); }
     }
   }
   look();
-  // The player may appear at any time: a tab, a slow script, the next page of a site that does not reload. Many changes in a row are looked at once
+  // The player may appear, change or go away at any time: a tab, a slow script, the next page of a site that does not reload. Many changes in a row are looked at once
   var soon = 0;
   new MutationObserver(function () {
     if (!soon) soon = setTimeout(function () { soon = 0; look(); }, 300);
