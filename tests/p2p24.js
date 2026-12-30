@@ -61,5 +61,27 @@ function viewer(reply) {
   await v.until(120000);
   assert.equal(v.made.length, 1, "the one who does not answer was called again");
   assert(v.posts.length < 24, "too many letters: " + v.posts.length);
+
+  // a panel of an earlier version says no time at all, a broken one says a day: the call waits for one round and is not left hanging
+  for (const wait of [{}, { wait: 86400 }, { wait: null }, { wait: -5 }]) {
+    v = viewer((now, d) => ({ mail: [], peers: now < 6000 && !d.known.length ? [B] : [], next: 50, ...wait }));
+    await v.until(70000);
+    assert.equal(v.peers.state().known, 1, "given up too early: " + JSON.stringify(wait));
+    assert(v.posts.length < 10, "the panel is asked too often: " + JSON.stringify(wait));
+    await v.until(78000);
+    assert.deepEqual([v.peers.state().known, v.made[0].closed], [0, true], "left hanging: " + JSON.stringify(wait));
+    v = viewer((now, d) => ({ mail: now > 45000 && d.known.includes(B) ? [[B, JSON.stringify({ r: "v=0\r\n" })]] : [], peers: now < 6000 && !d.known.length ? [B] : [], next: 50, ...wait }));
+    await v.until(60000);
+    assert.equal(v.peers.state().links, 1, "the answer was not waited for: " + JSON.stringify(wait));
+  }
+
+  // a long evening: dozens did not answer. Those linked now must still be in the list, otherwise the panel offers them again and holds their places for nothing
+  let id = 0;
+  v = viewer((now, d) => ({ mail: now > 400000 && d.known.includes(B) ? [[B, JSON.stringify({ r: "v=0\r\n" })]] : [], next: 10, wait: 10,
+    peers: now < 400000 ? Array.from({ length: d.want }, () => (++id).toString(16).padStart(16, "c")) : d.known.includes(B) ? [] : [B] }));
+  await v.until(500000);
+  assert.equal(v.peers.state().links, 1);
+  const tail = v.posts[v.posts.length - 1].d.known;
+  assert(id > 45 && tail.length === 40 && tail.includes(B), "the linked one is missing from the list");
   console.log("p2p.js: waiting for an answer, late answer, no answer, addresses OK");
 })().catch(e => { console.error(e); process.exit(1); });

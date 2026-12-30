@@ -258,6 +258,17 @@ def main():
         h = wait(lambda: now.evaluate("() => document.querySelector('video').videoHeight") == 360, 30)
         now.evaluate("() => { document.querySelector('video').play() }")
         check("yangi sifat shu joydan davom etdi", h and wait(lambda: at + 1 < now.evaluate(TIME) < at + 15, 15), (at, now.evaluate(TIME)))
+        size = now.viewport_size
+        now.set_viewport_size({"width": 390, "height": 219})      # telefondagi player: hamma sifat menyuga sig'maydi
+        now.hover("video")
+        now.click("#qual")
+        low = now.evaluate("""() => ['.extra', '.x'].map(x => { const b = document.querySelector('#menu ' + x), r = b.getBoundingClientRect();
+            return r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) })""")
+        full = now.evaluate("() => { const r = document.querySelector('#menu .rows'); return r.scrollHeight > r.clientHeight }")
+        check("kichik playerda menyuning pastki qatori ko‘rinib turadi", low == [True, True] and full, (low, full))
+        now.click("#menu .extra")
+        check("texnik ma’lumot panelda yoqilmasdan ham ochiladi", now.locator("#tech").is_visible() and "360" in now.inner_text("#tech"), now.inner_text("#tech"))
+        now.set_viewport_size(size)
         now.close()
         page.bring_to_front()
         v = [x for x in videos if x["filename"].startswith("Film")][0]
@@ -349,6 +360,7 @@ def main():
             h = wait(lambda: fr.evaluate("() => document.querySelector('video').videoHeight") == int(q[:-1]), 40)
             fr.hover("video")
             fr.click("#qual")
+            check("tomoshabinga texnik ma’lumot faqat yoqilganda chiqadi", not fr.locator("#menu .extra").count())
             check("menyu: tanlangan sifat " + q, fr.inner_text("#menu [aria-checked=true]") == q and fr.inner_text("#menu button >> nth=0") == "Avto", fr.inner_text("#menu"))
             fr.click("#menu .x", force=True) if fr.locator("#menu .x").is_visible() else fr.press("#menu button >> nth=0", "Escape")
             check("sifat almashdi: " + q, h and fr.inner_text("#qual") == q,

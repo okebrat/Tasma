@@ -837,6 +837,8 @@
   "Install the driver on the server with this command and restart the server: {0}": "Встановіть драйвер на сервері цією командою і перезавантажте сервер: {0}",
   "Check again": "Перевірити ще раз",
   "Technical information": "Технічна інформація",
+  "Technical information in the player": "Технічна інформація в плеєрі",
+  "Adds a line to the quality menu: codec, bitrate, the viewer’s internet speed and the server the video comes from. All viewers see it, so turn it on while you are looking for the cause of a problem. When you open a video in the panel, it is always there.": "Додає рядок у меню якості: кодек, бітрейт, швидкість інтернету в глядача і сервер, з якого йде відео. Його бачать усі глядачі, тому вмикайте на час, коли шукаєте причину несправності. Коли ви відкриваєте відео в панелі, він є завжди.",
   "Frame size": "Розмір кадру",
   "{0} frames/s": "{0} кадр/с",
   "Codec": "Кодек",

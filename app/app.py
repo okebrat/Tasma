@@ -1511,6 +1511,7 @@ def player_extra():
         out["guest"], out["look"] = True, dict(st["look"], next=False)
     if st["p2p"]["on"] and not guest() and not robot():
         out["p2p"] = True
+    out["tech"] = st["tech"] or is_admin()        # panelda ochilganda doim: egasi uni yoqmasdan ham ko'ra oladi
     if mark["on"]:
         first = g.db.execute("SELECT domain FROM domains ORDER BY domain").fetchone()      # panelda yoki manzil kelmasa
         out["mark"] = mark["text"] or c.allowed_site(g.db, host_of(request.headers.get("Referer") or "")) or (first["domain"] if first else own_host())
@@ -1619,6 +1620,8 @@ def settings_save():
         c.set_setting(g.db, "search", {k: bool(s.get(k, old[k])) for k in old})
     if "p2p" in d:
         c.set_setting(g.db, "p2p", {"on": bool(d["p2p"].get("on")) if isinstance(d["p2p"], dict) else False})
+    if "tech" in d:
+        c.set_setting(g.db, "tech", bool(d["tech"]))
     if "mark" in d:
         m = d["mark"] if isinstance(d["mark"], dict) else {}
         c.set_setting(g.db, "mark", {"on": bool(m.get("on")), "text": " ".join(str(m.get("text") or "").split())[:40]})
