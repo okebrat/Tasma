@@ -26,6 +26,7 @@ def read(path):
 
 used = {json.loads('"%s"' % k) for f in glob.glob(APP + "/static/*.js") for k in re.findall(r'\btr\("((?:[^"\\]|\\.)*)"', read(f))}
 used |= {k for f in glob.glob(APP + "/templates/*.html") for k in re.findall(r'\bt\("([^"]+)"\)', read(f))}
+used |= {k for f in glob.glob(APP + "/static/*.js") for pair in re.findall(r'\btr\([\w.]+ \? "([^"]*)" : "([^"]*)"', read(f)) for k in pair}
 strings = set()
 for f in glob.glob(APP + "/*.py"):
     strings |= {n.value for n in ast.walk(ast.parse(read(f))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
@@ -40,6 +41,7 @@ for code, book in i18n.BOOK.items():
             a, b = re.findall(hole, en), re.findall(hole, text)
             check(sorted(a) == sorted(b) if part == "ui" else a == b, "%s: placeholders: %r -> %r" % (code, en, text))
             check(text.strip() != "", "%s: empty: %r" % (code, en))
+            check(not re.search(r"\s[.,:;!?](\s|$)", text), "%s: a space before the punctuation mark: %r" % (code, text))
             if part == "server":
                 check(i18n.tr(en, "en") == en or "%" in en, "not recognised: %r" % en)
     check(not used - book["ui"].keys(), "%s: no translation: %s" % (code, sorted(used - book["ui"].keys())))
@@ -103,6 +105,20 @@ for f in glob.glob(APP + "/static/*.js"):
         for text in re.findall(r'"((?:[^"\\\n]|\\.)*)"', code):
             lost = set(re.findall(r"(?<![\w‘’#/.-])[a-z‘’]{2,}(?![\w‘’=-])", text.lower())) & foreign
             check(not lost, "%s: not translated: %r" % (os.path.basename(f), text))
+
+# the panel shows the list of changes in its own language: the versions with translations have the same number of points everywhere
+def points(path):
+    return {p.split("\n")[0].strip(): len(re.findall(r"^- ", p, re.M)) for p in re.split(r"^## ", read(path), flags=re.M)[1:]}
+
+
+english = points(ROOT + "/CHANGELOG.md")
+check(read(APP + "/VERSION").strip() == next(iter(english)), "VERSION is not the first in CHANGELOG.md")
+for code in i18n.LANGS:
+    if code != "en":
+        mine = points(ROOT + "/CHANGELOG.%s.md" % code)
+        for v, n in english.items():
+            if common.version_key(v) >= (1, 22, 0):
+                check(mine.get(v) == n, "CHANGELOG.%s.md: %s has %s of %s points" % (code, v, mine.get(v), n))
 
 print("\n".join("ERROR " + e for e in errors) or "Languages: %d interface and %d server texts in %d languages, all in place" % (len(base["ui"]), len(base["server"]), len(i18n.LANGS)))
 sys.exit(1 if errors else 0)

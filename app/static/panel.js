@@ -1374,12 +1374,12 @@
   }, 250);
   function loadUpdate(fresh) { return api("GET", "/api/update" + (fresh ? "?fresh=1" : "")).then(function (d) { U = d; if (d.job.state === "running" && !upd.busy) follow(0); draw(); return d; }); }
   function updateNote() {
-    return U && U.newer ? el("div", { className: "note" }, el("span", {}, tr("A new version is available: {0}", U.latest)), el("a", { href: "#sozlamalar" }, tr("Play"))) : null;
+    return U && U.newer ? el("div", { className: "note" }, el("span", {}, tr("A new version is available: {0}", U.latest)), el("a", { href: "#sozlamalar" }, tr("Details"))) : null;
   }
   function versionBlock() {
     if (!U) return null;
     return el("div", { className: "field", id: "version" }, el("h2", {}, U.newer ? tr("New version: {0}", U.latest) : tr("Version")),
-      el("p", { className: "small mute" }, tr("You have Tasma {0}{1}", U.version, U.newer ? tr(" installed.") : U.error ? "." : tr(", the latest version."))),
+      el("p", { className: "small mute" }, U.newer || U.error ? tr("You have Tasma {0}.", U.version) : tr("You have Tasma {0}, the latest version.", U.version)),
       U.newer && U.notes.length ? el("ul", { className: "notes" }, U.notes.map(function (n) { return el("li", {}, n); })) : null,
       U.newer ? el("p", { className: "small mute" }, tr("Videos, series, domains and the password stay in place. A backup is made first; if the new version fails, the previous one comes back by itself.")) : null,
       (upd.error || U.error) && el("p", { className: "err small", role: "alert" }, upd.error || U.error),
@@ -1724,7 +1724,7 @@
       var on = S.settings.ads[kind].on, name = kind === "vast" ? "VAST" : "Yandex";
       return el("div", { className: "rollcard", id: "roll-" + kind },
         el("label", { className: "check" }, el("input", { type: "checkbox", checked: on, on: { change: function () {
-          var box = this; save(kind, box.checked, name + (box.checked ? tr(" ads turned on") : tr(" ads turned off"))).catch(function () { box.checked = on; });
+          var box = this; save(kind, box.checked, tr(box.checked ? "{0} ads turned on" : "{0} ads turned off", name)).catch(function () { box.checked = on; });
         } } }), el("h3", {}, title), el("span", { className: "small " + (on ? "on" : "mute") }, on ? tr("On") : tr("Off"))),
         el("p", { className: "small mute" }, text), fields,
         el("div", { className: "btns" }, btn(tr("Save"), function () { save(kind, on, tr("Saved")).catch(quiet); }, "main"),

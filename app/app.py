@@ -1067,7 +1067,7 @@ REF = os.environ.get("TASMA_REF") or "main"
 RAW = "https://raw.githubusercontent.com/okebrat/Tasma/%s/" % REF
 
 
-NOTES = {"en": "CHANGELOG.md", "uz": "CHANGELOG.uz.md"}
+NOTES = "CHANGELOG%s.md"                                       # "" inglizcha, qolganlari ".ru" kabi
 
 
 def fetch(url):
@@ -1075,15 +1075,26 @@ def fetch(url):
         return r.read(200000).decode("utf-8", "replace")
 
 
-def new_notes(text, have):
-    """CHANGELOG.md dan hozirgi versiyadan keyingi o'zgarishlar."""
-    out = []
+def changes(text):
+    """CHANGELOG matni -> {versiya: [o'zgarishlar]}"""
+    out = {}
     for part in re.split(r"^## ", text, flags=re.M)[1:]:
         head, _, rest = part.partition("\n")
-        if c.version_key(head) <= c.version_key(have):
-            continue
-        out += [l[2:].strip() for l in rest.splitlines() if l.startswith("- ")]
-    return out[:30]
+        out[c.version_key(head)] = [l[2:].strip() for l in rest.splitlines() if l.startswith("- ")]
+    return out
+
+
+def new_notes(text, have, own=""):
+    """Hozirgi versiyadan keyingi o'zgarishlar. own: panel tilidagi ro'yxat, unda yo'q versiya inglizcha ko'rsatiladi."""
+    mine = changes(own)
+    return [l for v, lines in changes(text).items() if v > c.version_key(have) for l in mine.get(v) or lines][:30]
+
+
+def own_notes(lang):
+    try:
+        return fetch(RAW + NOTES % ("." + lang)) if lang != "en" else ""
+    except (OSError, ValueError):                             # tarjimasi hali yo'q yoki ochilmadi: inglizchasi yetadi
+        return ""
 
 
 @app.route("/api/update", methods=["GET", "POST"])
@@ -1096,22 +1107,23 @@ def update():
             return bad("An update is running. Wait for it to finish.", 409)
         ask_root("update", "yangila\n")
         return jsonify(ok=True)
-    error = None
-    if request.args.get("fresh") or seen.get("at", 0) < now - 6 * 3600 or seen.get("have") != have:
+    error, lang = None, tongue()
+    known = seen["notes"] if isinstance(seen.get("notes"), dict) else {}
+    if request.args.get("fresh") or seen.get("at", 0) < now - 6 * 3600 or seen.get("have") != have or known and lang not in known:
         try:
             latest = fetch(RAW + "app/VERSION").strip()
             if not c.version_key(latest):
                 raise ValueError(latest)
             newer = c.version_key(latest) > c.version_key(have)
-            seen = {"at": now, "have": have, "latest": latest,
-                    "notes": {k: new_notes(fetch(RAW + f), have) for k, f in NOTES.items()} if newer else {}}
+            text = fetch(RAW + NOTES % "") if newer else ""
+            known = {"en": new_notes(text, have), lang: new_notes(text, have, own_notes(lang))} if newer else {}
+            seen = {"at": now, "have": have, "latest": latest, "notes": known}
             c.set_setting(g.db, "update_check", seen)
         except (OSError, ValueError):
             error = "Could not check GitHub for a new version. Try again a little later."
     latest = seen.get("latest") or have
-    notes = seen["notes"] if isinstance(seen.get("notes"), dict) else {}
     return jsonify(version=have, latest=latest, newer=c.version_key(latest) > c.version_key(have),
-                   notes=notes.get(tongue()) or notes.get("en") or [], checked=seen.get("at"), error=say(error), job=root_job("update", 1800))
+                   notes=known.get(lang) or known.get("en") or [], checked=seen.get("at"), error=say(error), job=root_job("update", 1800))
 
 
 # ---- node serverlar ------------------------------------------------------------

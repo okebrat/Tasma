@@ -67,6 +67,27 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(self.send(vid, 0, b"AAAA").json["received"], 4)
         return vid
 
+    def test_changes_in_the_panel_language(self):
+        """The list before an update is in the language of the panel; a version without a translation is shown in English."""
+        pages = {"app/VERSION": "9.2.0\n", "CHANGELOG.md": "# C\n\n## 9.2.0\n\n- two\n\n## 9.1.0\n\n- one\n\n## 0.0.1\n\n- old\n",
+                 "CHANGELOG.ru.md": "# C\n\n## 9.1.0\n\n- раз\n", "CHANGELOG.uz.md": "# C\n\n## 9.2.0\n\n- ikki\n\n## 9.1.0\n\n- bir\n"}
+        asked = []
+
+        def fetch(url):
+            asked.append(url[len(app.RAW):])
+            if asked[-1] not in pages:
+                raise OSError("404")
+            return pages[asked[-1]]
+        self.enter_patch(app, "fetch", fetch)
+        get = lambda: self.client.get("/api/update", headers={"X-Panel": "1"}).json
+        for lang, notes in (("ru", ["two", "раз"]), ("uz", ["ikki", "bir"]), ("kk", ["two", "one"]), ("en", ["two", "one"])):
+            c.set_setting(self.db, "lang", lang)
+            got = get()
+            self.assertEqual((got["latest"], got["newer"], got["notes"], got["error"]), ("9.2.0", True, notes, None), lang)
+            before = len(asked)
+            self.assertEqual(get()["notes"], notes)
+            self.assertEqual(len(asked), before, "asked GitHub again: " + lang)
+
     def test_resume_original(self):
         vid = self.partial()
         self.assertEqual(self.start(resume=vid).json["received"], 4)

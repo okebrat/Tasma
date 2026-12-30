@@ -1,6 +1,11 @@
 # Changelog
 
-[O‘zbekcha](CHANGELOG.uz.md)
+**English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
+
+## 1.22.6
+
+- The list of changes shown before an update is in the language of the panel; it used to be only in English and Uzbek
+- An extra space before the full stop and the colon is removed in a few texts in Russian, Kazakh, Belarusian and Ukrainian
 
 ## 1.22.5
 

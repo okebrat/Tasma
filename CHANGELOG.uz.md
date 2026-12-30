@@ -1,6 +1,11 @@
 # O'zgarishlar
 
-[English](CHANGELOG.md)
+[English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
+
+## 1.22.6
+
+- Yangilashdan oldin chiqadigan o'zgarishlar ro'yxati panel tilida ko'rsatiladi, ilgari u faqat inglizcha va o'zbekcha edi
+- Ruscha, qozoqcha, belaruscha va ukraincha bir nechta yozuvda nuqta va ikki nuqta oldidagi ortiqcha bo'sh joy olib tashlandi
 
 ## 1.22.5
 
