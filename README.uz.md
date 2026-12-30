@@ -2,7 +2,7 @@
 
 # Tasma
 
-[English](README.md)
+[English](README.md) · **O‘zbekcha** · [Қазақша](README.kk.md) · [Русский](README.ru.md) · [Беларуская](README.be.md) · [Українська](README.uk.md)
 
 O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma uni m3u8 (HLS) formatda uzatadi, istasangiz bir nechta sifatga ham ajratadi. Video faqat siz ruxsat bergan saytlarda ochiladi.
 

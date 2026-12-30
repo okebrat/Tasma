@@ -2,7 +2,7 @@
 
 # Tasma
 
-[O‘zbekcha](README.uz.md)
+**English** · [O‘zbekcha](README.uz.md) · [Қазақша](README.kk.md) · [Русский](README.ru.md) · [Беларуская](README.be.md) · [Українська](README.uk.md)
 
 Video hosting that runs on your own server. Upload a film or a series and Tasma streams it as m3u8 (HLS), in several qualities if you want. Videos open only on the sites you allow.
 
