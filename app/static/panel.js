@@ -76,10 +76,11 @@
   var quiet = function () {};
 
   function num(x, d) { return x.toFixed(d).replace(".", COMMA); }
+  function whole(t) { return t.replace(/ /g, "\u00a0").replace("/", "/\u2060"); }        // son va birligi ikki qatorga bo'linmaydi
   function speed(b) {
-    return b >= 1e9 ? tr("{0} Gbit/s", num(b / 1e9, 2).replace(/[.,]?0+$/, "")) : b >= 1e7 ? tr("{0} Mbit/s", Math.round(b / 1e6)) : b >= 1e5 ? tr("{0} Mbit/s", num(b / 1e6, 1)) : tr("{0} Kbit/s", Math.round(b / 1e3));
+    return whole(b >= 1e9 ? tr("{0} Gbit/s", num(b / 1e9, 2).replace(/[.,]?0+$/, "")) : b >= 1e7 ? tr("{0} Mbit/s", Math.round(b / 1e6)) : b >= 1e5 ? tr("{0} Mbit/s", num(b / 1e6, 1)) : tr("{0} Kbit/s", Math.round(b / 1e3)));
   }
-  function size(b) { return b >= 1099511627776 ? tr("{0} TB", num(b / 1099511627776, 2)) : b >= 1073741824 ? tr("{0} GB", (b / 1073741824).toFixed(1).replace(".", COMMA)) : tr("{0} MB", Math.max(1, Math.round(b / 1048576))); }
+  function size(b) { return whole(b >= 1099511627776 ? tr("{0} TB", num(b / 1099511627776, 2)) : b >= 1073741824 ? tr("{0} GB", num(b / 1073741824, 1)) : tr("{0} MB", Math.max(1, Math.round(b / 1048576)))); }
   function percent(p) { return p < 0.1 ? num(Math.floor(p * 1000) / 10, 1) + "%" : Math.floor(p * 100) + "%"; }       // uzoq ishda 1% ham ancha vaqt: boshida o'ndan biri ham ko'rinadi
   function span(s) {
     s = Math.round(s || 0); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
@@ -1468,7 +1469,7 @@
   }
   // Protsessor va xotira. Server javob bermayotgan yoki hali yangilanmagan bo'lsa, chiziqcha turadi
   function diskText(d) {                                      // telefonda bir qatorga sig'sin: 61 GB bo'sh / 100 GB
-    function short(b) { return b >= 1099511627776 ? tr("{0} TB", num(b / 1099511627776, 1)) : b >= 10737418240 ? tr("{0} GB", Math.round(b / 1073741824)) : size(b); }
+    function short(b) { return b >= 1099511627776 ? whole(tr("{0} TB", num(b / 1099511627776, 1))) : b >= 10737418240 ? whole(tr("{0} GB", Math.round(b / 1073741824))) : size(b); }
     return tr("{0} free / {1}", short(d.free), short(d.total));
   }
   function loadGauges(l) {
@@ -1517,14 +1518,14 @@
         n.state === "new" ? null : el("span", { className: "gauges" }, channel(L, n),
           gauge(tr("Disk"), n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)),
         n.online ? limitNote(n, true) : null,
-        n.state === "new" ? null : el("span", { className: "small mute wide" }, tr("Viewers: {0}, permanent copies: {1}{2}{3}", L.viewers, n.ready, n.coming ? tr(", {0} more being copied (tap to see)", n.coming) : "", n.failed ? tr(", errors in {0}: {1}", n.failed, n.error) : ""))),
+        n.state === "new" ? null : el("span", { className: "small mute wide" }, tr("Viewers: {0}, permanent copies: {1}{2}{3}", (L.viewers || 0).toLocaleString(LOCALE), n.ready, n.coming ? tr(", {0} more being copied (tap to see)", n.coming) : "", n.failed ? tr(", errors in {0}: {1}", n.failed, n.error) : ""))),
         n.online ? measureLine(n, n.id, tr("Panel server")) : null);
     }).concat(el("div", { className: "node" }, el("b", {}, tr("Panel server")),
       el("span", { className: "state " + (N.nodes.length && m.role !== "stream" ? "wait" : "good") }, !N.nodes.length || m.role === "stream" ? tr("Working") : m.role === "none" ? tr("Management and processing only") : N.copies < 0 ? tr("The files are here, streaming in reserve") : tr("In reserve")),
       el("span", { className: "gauges" }, channel(live, m),
         gauge(tr("Disk"), 1 - d.free / d.total, diskText(d)), loadGauges(m.load)), limitNote(m, N.nodes.some(function (n) { return n.online && n.state === "active"; })),
       m.load && m.load.cpu > 85 && S.videos.some(function (v) { return v.status === "processing"; }) ? el("span", { className: "small mute wide" }, tr("A video is being processed, so the CPU is busy. This is normal and hardly affects viewing.")) : null,
-      el("span", { className: "small mute wide" }, tr("Viewers: {0}, videos: {1}", live.viewers, m.videos)),
+      el("span", { className: "small mute wide" }, tr("Viewers: {0}, videos: {1}", (live.viewers || 0).toLocaleString(LOCALE), m.videos)),
       m.alone || m.role === "none" ? null : measureLine(m, "main", tr("Another server")))));
   }
   function addNode() {
@@ -1604,7 +1605,7 @@
     var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
     box.replaceChildren(el("p", { className: "state " + st[0] }, st[1]));
     if (n.state !== "new") box.append(channel(L, n), (n.strain || n.far || n.limit) && limitNote(n, true) || "", n.online ? measureLine(n, n.id, tr("Panel server")) : "", gauge(tr("Disk"), n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
-      el("p", { className: "small mute" }, tr("{0}, Tasma {1}. Viewers: {2}, permanent copies: {3}{4}.", n.domain, n.version || "?", L.viewers, n.ready, n.coming ? tr(", being copied: {0}", n.coming) : "")));
+      el("p", { className: "small mute" }, tr("{0}, Tasma {1}. Viewers: {2}, permanent copies: {3}{4}.", n.domain, n.version || "?", (L.viewers || 0).toLocaleString(LOCALE), n.ready, n.coming ? tr(", being copied: {0}", n.coming) : "")));
     if (n.state !== "new") { var c = $("command"); if (c && n.online) c.remove(); nodeVideos(n.id); }
   }
   sheet.addEventListener("close", function () { delete sheet.dataset.node; });

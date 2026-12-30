@@ -159,7 +159,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 
 /* Qidiruv: ro'yxat bo'ylab pastga tushganda ham tepada turadi */
 .find{position:sticky;top:0;z-index:3;display:flex;gap:8px;padding:8px 0;margin-bottom:6px;background:var(--paper)}
-form.inline+.find{margin-top:10px}.find select{width:auto;flex:none;max-width:44%}
+form.inline+.find{margin-top:10px}.find select{width:auto;flex:none;max-width:44%}.find input,.find select{text-overflow:ellipsis}
 .seek{position:relative;flex:1;min-width:0}.seek input[type=search]{appearance:none;-webkit-appearance:none;padding-right:44px}
 .seek input::-webkit-search-cancel-button{display:none}
 .seek button,.ep .seek button{position:absolute;right:0;top:0;width:42px;min-height:42px;padding:0;border:0;background:none;color:var(--mute);font-size:1.25rem;line-height:1}
@@ -212,7 +212,7 @@ body.stale{padding-top:var(--linkh)}.stale .find,.stale #sheetbody .bar{top:var(
 #theme svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #theme:hover{color:var(--ink)}
 @media(min-width:820px){header strong{display:none}#theme{position:fixed;top:17px;left:158px}}
-@media(max-width:819px){header{display:flex;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 7px 8px 16px;border-bottom:1px solid var(--line);background:var(--sheet)}header strong{font-size:1.1rem}header+main{padding-top:18px}}
+@media(max-width:819px){header{display:flex;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 7px 8px 16px;border-bottom:1px solid var(--line);background:var(--sheet)}header strong{font-size:1.1rem}header+main{padding-top:18px}.top>div:has(>:nth-child(3)){width:100%}.top>div:has(>:nth-child(3))>*{flex:1 1 auto;padding-inline:8px}}
 .login nav.langs{position:static;display:flex;flex-wrap:wrap;gap:4px 14px;padding:0;border:0;width:auto;background:none;flex-direction:row;justify-content:center}
 .login .langs a{padding:6px 2px;border:0;margin:0;font-size:.9rem;font-weight:400;background:none}
 .login .langs a[aria-current]{font-weight:600;color:var(--ink)}

@@ -5,6 +5,7 @@
 ## 1.22.3
 
 - Telefonda ham panel tepasida belgi va nom ko'rinadi
+- Telefonda: yuklash tugmalari qatorni to'ldiradi, uzun yozuvlar "…" bilan qisqaradi, son birligidan ajralib qolmaydi
 
 ## 1.22.2
 

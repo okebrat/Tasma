@@ -5,6 +5,7 @@
 ## 1.22.3
 
 - On a phone the icon and the name are shown at the top of the panel too
+- On a phone: upload buttons fill their row, long hints are shortened with "…", and a number is not separated from its unit
 
 ## 1.22.2
 

@@ -329,7 +329,7 @@ def main():
         pg2, fr2 = site("http://film.test:9000/v.html")
         fr2.click("#big")
         check("statistika: 2 tomoshabin", wait(lambda: live(v["id"])[0] == 2, 25), live(v["id"]))
-        check("statistika sahifasi: 2 va kanal", wait(lambda: panel.inner_text("[data-k=n]") == "2" and "bit/s" in panel.inner_text("[data-k=bps]"), 12),
+        check("statistika sahifasi: 2 va kanal", wait(lambda: panel.inner_text("[data-k=n]") == "2" and "bit/" in panel.inner_text("[data-k=bps]"), 12),
               (panel.inner_text(".figs"),))
         check("kontent ro‘yxatida ham bor", "Film 2024 1080p" in panel.inner_text("#content") and "\n2" in panel.inner_text("#content"), panel.inner_text("#content"))
         fr2.evaluate("() => document.querySelector('video').pause()")
