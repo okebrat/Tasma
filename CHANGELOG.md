@@ -2,6 +2,11 @@
 
 [O‘zbekcha](CHANGELOG.uz.md)
 
+## 1.22.4
+
+- Belarusian: thousands are separated by a space in Chrome too (1 912, not 1,912)
+- Kazakh and Belarusian: country names are no longer in English in Chrome
+
 ## 1.22.3
 
 - On a phone the icon and the name are shown at the top of the panel too

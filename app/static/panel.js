@@ -2,6 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var L = window.L || {}, LANG = window.LANG, LOCALE = { en: "en-GB", uz: "ru", kk: "ru", be: "be", uk: "uk", ru: "ru" }[LANG], COMMA = LANG === "en" ? "." : ",";
+  try { if (!Intl.NumberFormat.supportedLocalesOf(LOCALE).length) LOCALE = "ru"; } catch (e) { /* eski brauzer */ }        // Chrome belaruscha son va sanani bilmaydi: inglizcha emas, ruscha yozuvi yaqin
   // Tarjima: kalit – inglizcha matnning o'zi, {0} o'rniga qiymat qo'yiladi. "::2" bir xil yozilib, boshqa ma'noli matnlarni ajratadi
   function tr(s) {
     var a = arguments;
@@ -763,9 +764,11 @@
   // ---- hudud cheklovi: umumiy sozlamada (parent yo'q) va har bir videoda ----------------------
   var geoEdit = null;                                         // saqlanmagan tanlov sahifa yangilanganda yo'qolmasin
   var NEAR = ["UZ", "KZ", "KG", "TJ", "TM", "RU", "AZ", "TR"], CIS = ["UZ", "KZ", "KG", "TJ", "TM", "RU", "BY", "AZ", "AM", "MD"];
-  var lands = null;
-  try { if (LANG !== "uz") lands = new Intl.DisplayNames([LANG], { type: "region" }); } catch (e) { /* eski brauzer: o'zbekcha nomlar */ }
-  function land(x) { try { return lands && lands.of(x) || DAVLATLAR[x] || x; } catch (e) { return DAVLATLAR[x] || x; } }
+  var lands = [];
+  try { if (LANG !== "uz") lands = [LANG, "ru"].map(function (l) { return new Intl.DisplayNames([l], { type: "region" }); }); } catch (e) { /* eski brauzer: o'zbekcha nomlar */ }
+  function land(x) {                                                                       // Chrome qozoqcha va belaruscha nomlarni bilmaydi va inglizchasini beradi: o'rniga ruschasi
+    try { var n = lands[0].of(x); return LANG === "en" || !/[a-z]/i.test(n) ? n : lands[1].of(x); } catch (e) { return DAVLATLAR[x] || x; }
+  }
   function geoText(r) {
     var names = r.list.slice(0, 4).map(land).join(", ") + (r.list.length > 4 ? tr(" and {0} more", r.list.length - 4) : "");
     return r.mode === "only" ? tr("open only in: {0}", names) : r.mode === "except" ? tr("closed in: {0}", names) : tr("open everywhere");

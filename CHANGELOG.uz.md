@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md)
 
+## 1.22.4
+
+- Belaruscha panelda mingliklar Chrome'da ham bo'shliq bilan ajraladi (1,912 emas, 1 912)
+- Qozoqcha va belaruscha panelda davlat nomlari Chrome'da inglizcha chiqmaydi
+
 ## 1.22.3
 
 - Telefonda ham panel tepasida belgi va nom ko'rinadi
