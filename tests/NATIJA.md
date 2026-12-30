@@ -1,3 +1,13 @@
+# Tasma 1.25.5 — qayta tekshiruv
+
+[Asos e284734](https://github.com/okebrat/Tasma/commit/e284734) · [PR #1 topshirig'i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8235457420) · Mahalliy qayta sinovda yangi topilma yo'q.
+
+- Baza ikkinchi marta tiklanib, yangi yozuv yo'qolishi — **tuzatilgan, 1.25.5**. restart234 ikkala uzilish nuqtasida o'tdi.
+- 503 dan keyin sahifa tanasi almashtirilganda tavsif kelmasligi — **tuzatilgan, 1.25.5**. body234 Chromium, Firefox va WebKit da o'tdi.
+- Chiqib ketgan tomoshabinning taklifi yetkazilishi — **tuzatilgan, 1.25.5**. calls254 6/6, bye ning ikkala holati ham o'tdi.
+
+Nazoratlar — meet252 7/7, wait252 5/5, rollback254 va tech254 o'tdi. rollback254 eski 1.25.1 va joriy 1.25.5 modulini bitta vaqtinchalik bazada sinadi. Ochiq player uchun RTC va vaqt taqlid qilindi. tech254 uch brauzerda tekshirildi. Sinovlar o'zgartirilmadi. Bu bo'lim PR #1 dagi birinchi bandni qamraydi.
+
 # Tasma 1.25.4 — mustaqil tekshiruv
 
 Asos [78e46f6](https://github.com/okebrat/Tasma/commit/78e46f6), codex/tests [fe1a093](https://github.com/okebrat/Tasma/commit/fe1a093). [Qo'shimcha CI](https://github.com/okebrat/Tasma/actions/runs/52837298440). Dastur kodi o'zgartirilmadi.
@@ -27,7 +37,7 @@ Qo'shimcha CI 5/8. Yuqoridagi calls254 dan tashqari quyidagi ikkita job yiqildi.
 - **Yuqori.** [restart234](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769191) — `python3 tests/restart234.py`. Tiklashni qayta uzib, xizmat tekshiruvi yana xato bersa, ikkala nuqtada ham 1 tiklash va 42 o'rniga 2 tiklash va yo'qolgan yozuv. deploy/tasma:300–309,317–324.
 - **O'rta.** [body234](https://github.com/okebrat/Tasma/actions/runs/52837298440/job/163561769284) — `CHROME=$(command -v google-chrome) python3 tests/body234.py`. 503 dan so'ng body almashib, o'sha video qaytsa, uch brauzerda ham 2 so'rov va 1 tavsif o'rniga 1 so'rov va 0 tavsif. app/templates/page.js:32–38,45–50,64–65.
 
-[Asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52837298428) qo'shimcha sinovlardan alohida ishlaydi.
+[Asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52837298428) 8/8 o'tdi. [Panel va ikki node](https://github.com/okebrat/Tasma/actions/runs/52837298428/job/163561771169) sinovida birinchi tomoshabin 8,6 s da topdi va 17,4 s da ulandi, ikkinchisi 7,3 s da topdi va 17,3 s da ulandi. Oynadagi hisoblagichlar mos. 60 s talabi saqlandi. Bu run qo'shimcha sinovlardan alohida.
 
 # Tasma 1.25.2 — GitHub Actions natijalari
 
