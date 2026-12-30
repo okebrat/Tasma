@@ -17,11 +17,12 @@
   var touch = matchMedia("(hover: none)").matches;
   var hls = null, cur = 0, info = null, loadedAt = 0, resumeAt = 0, dragging = false, wantPlay = false, idleT, mediaFix = 0, refreshes = 0,
       started = false, shown = -1, fromStart = true, picked = mem("quality"), pinged = 0,
+      LIVE = !!CFG.live,                                    // jonli efir: vaqt chizig'i o'rnida "LIVE", orqaga qaytarish yoqilgan bo'lsa (info.back), oxirgi daqiqalar chizig'i
       who = (Math.random().toString(36) + Math.random().toString(36)).replace(/[^a-z0-9]/g, "").slice(1, 15);
 
   // Boshqa sayt ichida brauzer xotirasi yopiq bo'lishi mumkin
   function mem(key, val) {
-    if (CFG.demo) return null;                               // paneldagi namuna hech narsani eslab qolmaydi
+    if (CFG.demo || LIVE && key.indexOf("pos:") === 0) return null;                               // paneldagi namuna hech narsani eslab qolmaydi
     try {
       if (val === undefined) return JSON.parse(localStorage.getItem("tasma:" + key));
       localStorage.setItem("tasma:" + key, JSON.stringify(val));
@@ -104,8 +105,9 @@
       if (alike(d)) return move(d, true);
       info = d; loadedAt = Date.now(); resumeAt = spot();
       start(d.src, again);
-    }).catch(function () {                                   // o'z interneti uzilgan bo'lishi mumkin: bufer tugaguncha kutiladi
+    }).catch(function (e) {                                  // o'z interneti uzilgan bo'lishi mumkin: bufer tugaguncha kutiladi
       hopping = false; trouble = 0; bad.pop();
+      if (LIVE && e && e.status === 503) return off(again);
       if (fatal) note(tr("Internet connection lost. Check it and try again."));
     });
   }
@@ -253,7 +255,7 @@
   function goHome() {
     if (!info.spare) { spared = null; return false; }
     if (spared !== info.node) { spared = info.node; homeAt = Date.now() + stay * (1 + Math.random()) * 1000; }
-    if (Date.now() < homeAt || !hls || !hls.levels || !hls.levels.length || ahead() < 12) return false;
+    if (Date.now() < homeAt || !hls || !hls.levels || !hls.levels.length || ahead() < (LIVE ? 4 : 12)) return false;
     var i = cur, old = info;
     trying = true; homeAt = Date.now() + stay * (1 + Math.random()) * 1000;
     fetch(address(i, "", true)).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(probe).then(function (d) {
@@ -290,7 +292,7 @@
       return;
     }
     s = speedNow(); left = ahead();
-    if (left < 20 && started && video.currentTime + left < (video.duration || 0) - 3) revive(left);
+    if (!LIVE && left < 20 && started && video.currentTime + left < (video.duration || 0) - 3) revive(left);
     if (!s || !hls.levels || !hls.levels.length || s.v >= needed() * 1.3 || pace.length < 2 && s.ms < 4000) { stuck = 0; return; }
     stuck++;
     // Zaxira ko'p bo'lsa, hamma tomoshabin bir soniyada ko'chib, ikkinchi serverni ham to'ldirib qo'ymasin
@@ -302,7 +304,7 @@
   // turning: keyingi qism so'ralgan, lekin videoda hali avvalgisi turibdi. Uning vaqti, xatosi va ijrosi yangi qismga tegishli emas.
   // placed: videodagi vaqt rostdan shu qismniki (ulanayotgan paytda u bir lahza 0 bo'ladi). ready: hls.js ro'yxatni ham, videoni ham ulab bo'ldi
   var turning = false, placed = false, ready = false, requests = 0, asking = false;
-  function spot() { return !turning && video.currentTime || resumeAt; }
+  function spot() { return LIVE ? 0 : !turning && video.currentTime || resumeAt; }
   function open(i, at, autoplay) {
     cur = i;
     var it = CFG.items[i];
@@ -328,6 +330,7 @@
       if (r.status === 403) throw new Error(tr("This page is out of date. Refresh it."));
       if (r.status === 404) throw new Error(tr("This video has been deleted."));
       if (r.status === 451) throw new Error(tr("{0} is not available in your region. If a VPN is on, try turning it off.", CFG.series ? tr("This episode") : tr("This video")));
+      if (r.status === 503 && LIVE) throw { off: true };
       if (r.status === 503) throw new Error(tr("The server with this video is temporarily down. Try again a little later."));
       if (!r.ok) throw new Error(tr("The server did not respond. Check your internet and try again."));
       return r.json();
@@ -344,9 +347,48 @@
     }).catch(function (e) {
       if (mine !== requests) return;
       asking = false;
+      if (e.off) return off(autoplay);
       note(e instanceof TypeError ? tr("The server did not respond. Check your internet and try again.") : e.message);
     });
   }
+
+  // Efir hozir yo'q: yozuv turadi va har 8-14 soniyada so'raladi, boshlangach o'zi ochiladi. play – tomoshabin ko'rayotgan edi
+  var offT;
+  function off(play) {
+    if (hls) { hls.destroy(); hls = null; }
+    clearTimeout(offT); turning = false; wantPlay = false; info = null; $("spin").hidden = true;
+    if ($("note").hidden) note(tr("The broadcast is off now. It will open here by itself when it starts."));
+    $("note").classList.add("quiet");
+    offT = setTimeout(function () {
+      if (document.hidden) return off(play);
+      fetch(address(cur)).then(function (r) { if (r.ok) open(cur, 0, play); else off(play); }, function () { off(play); });
+    }, 8000 + Math.random() * 6000);
+  }
+  // Efirning oxirgi nuqtasi va undan qancha orqada ekani. back: orqaga qaytarsa bo'ladigan soniyalar
+  function dvr() { return LIVE && info && info.back > 0; }
+  function range() {
+    var L = hls && hls.levels, d = L && (L[hls.currentLevel] || L[hls.loadLevel] || {}).details, f = d && d.fragments, s = video.seekable, n = s.length;
+    var a = f && f.length ? f[0].start : n ? s.start(0) : 0, b = f && f.length ? hls.liveSyncPosition || d.edge - 12 : n ? s.end(n - 1) - 12 : 0;
+    return { a: a, b: Math.max(a, b) };
+  }
+  function lag() { return started || !hls ? Math.max(0, range().b - video.currentTime) : 0; }
+  function toEdge() { var r = range(); if (r.b) video.currentTime = r.b; wake(); }
+  function paintLive() {
+    var r = range(), d = r.b - r.a, t = dragging ? seek.value / 1000 * d : Math.min(d, video.currentTime - r.a), late = dragging ? d - t : lag(), p = d > 0 ? Math.max(0, t / d * 100) : 100;
+    var far = !box.classList.contains("fresh") && (late > 10 || video.paused && !wantPlay);
+    box.classList.toggle("dvr", !!dvr()); box.classList.toggle("late", far);
+    if (!dragging) seek.value = p * 10;
+    seek.style.setProperty("--p", p + "%"); seek.style.setProperty("--b", p + "%");
+    $("time").textContent = dvr() && late > 10 ? "−" + clock(late) : "";
+    seek.setAttribute("aria-valuetext", $("time").textContent || tr("LIVE"));
+  }
+  var thirst = 0;
+  if (LIVE) setInterval(function () {                       // tasvir tugab qoldi: efir uzilganmi yoki internetmi
+    if (!info || turning || video.paused && !wantPlay || document.hidden || ads && ads.on() || tv.on() || ahead() > 0.5) { thirst = 0; return; }
+    if (++thirst % 8) return;
+    if (thirst === 24 && info.more > 0) return hop(false);    // efir bor, bo'laklar esa kelmayapti: server manbasi bilan bog'lana olmayapti
+    fetch(address(cur)).then(function (r) { if (r.status === 503) off(true); }).catch(function () {});
+  }, 1000);
 
   function halfway(on) { $("resume").hidden = !on; box.classList.toggle("halfway", on); }      // "Davom etish" chiqsa, kichik oynada katta tugma unga joy beradi
   // Paneldagi namuna: tugmalar, menyular va qismlar haqiqiy, faqat video yo'q
@@ -430,7 +472,7 @@
     if (tv.on()) {                                          // film televizorda: bu yerda yuklanmaydi
       var it = CFG.items[cur], full = function (u) { return new URL(u, location.href).href; };
       wantPlay = false;
-      if (autoplay) tv.load({ id: it.id, url: full(src), at: resumeAt, title: CFG.title, sub: CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "", poster: full(info.poster), audio: mem("audio"),
+      if (autoplay) tv.load({ live: LIVE, id: it.id, url: full(src), at: resumeAt, title: CFG.title, sub: CFG.series ? epName(it) + (it.title ? " – " + it.title : "") : "", poster: full(info.poster), audio: mem("audio"),
         subs: texts().map(function (s) { return { url: s.pics ? null : full(s.url), name: s.name, lang: s.lang, on: s === wantSub() }; }) });
       return drawButtons();
     }
@@ -446,7 +488,8 @@
       started = !!(autoplay || load);
       var retry = { default: { maxTimeToFirstByteMs: 8000, maxLoadTimeMs: 60000,
         timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 6000 } } };
-      hls = new Hls({ loader: Detour, fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, startPosition: resumeAt || -1 });
+      hls = new Hls({ loader: Detour, fragLoadPolicy: retry, playlistLoadPolicy: retry, manifestLoadPolicy: retry, autoStartLoad: started, capLevelToPlayerSize: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30,
+        liveSyncDurationCount: 3, liveMaxLatencyDurationCount: dvr() ? Infinity : 12, liveDurationInfinity: LIVE, startPosition: resumeAt || -1 });
       // Ijro buyrug'i ikkalasi ham tayyor bo'lgach beriladi. Ro'yxat keshdan tez kelib, video hali ulanmagan bo'lsa, brauzer buyruqni jimgina bekor qiladi
       ready = false;
       var parsed = false, joined = false, once = function () { if (parsed && joined && go) { ready = true; go(); go = null; } };
@@ -500,6 +543,8 @@
       : tr("The video did not play. Try again."));
   }
   function refresh(play) { return open(cur, spot(), play); }
+  $("live").hidden = !LIVE; $("live").onclick = function () { if (!info) return; toEdge(); if (video.paused) toggle(); };
+  box.classList.toggle("live", LIVE);
 
   // ---- ovoz va sifat ---------------------------------------------------------
   function tracks() {
@@ -874,7 +919,9 @@
     if (!info) return;
     if (turning) { if (!asking) refresh(true); return; }      // qism hali ochilmagan: avvalgisi ijro etilib ketmasin
     wantPlay = false;
-    if (!video.paused) return video.pause();
+    if (!video.paused) { stopped = Date.now(); return video.pause(); }
+    // Pauzadan keyin orqaga qaytarish yoqilgan bo'lsa, o'sha joyidan, bo'lmasa hozirgi efirdan davom etadi
+    if (LIVE && stopped && (!dvr() ? Date.now() - stopped > 8000 : video.currentTime < range().a + 2)) toEdge();
     // Uzoq pauzadan keyin havola eskirgan bo'lsa, avval yangilanadi
     if (Date.now() - loadedAt > info.ttl * 900) { box.classList.remove("fresh"); return refresh(true); }
     box.classList.remove("fresh");
@@ -883,8 +930,8 @@
     var p = video.play(); if (p && p.catch) p.catch(function () {});
     adBreak(spot(), fromStart); fromStart = false;
   }
-  var played = false;
-  function skip(d) { if (demo) return wake(); if (ads && ads.on()) return; if (tv.on()) return tv.seek(tv.time() + d); video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
+  var played = false, stopped = 0;
+  function skip(d) { if (demo) return wake(); if (ads && ads.on()) return; if (LIVE) { var r = range(); if (dvr()) video.currentTime = Math.min(Math.max(r.a + 1, video.currentTime + d), r.b); return wake(); } if (tv.on()) return tv.seek(tv.time() + d); video.currentTime = Math.min(Math.max(0, video.currentTime + d), (video.duration || 1) - 0.5); wake(); }
   function mute() { if (ads && ads.on()) return ads.mute(); if (tv.on()) return tv.mute(); video.muted = !video.muted; if (!video.muted && !video.volume) video.volume = 0.5; }
   function full() {
     var el = document.fullscreenElement || document.webkitFullscreenElement;
@@ -904,6 +951,7 @@
   vol.oninput = function () { if (tv.on()) return tv.volume(+vol.value); video.volume = +vol.value; video.muted = !+vol.value; };
 
   function paint() {
+    if (LIVE) return paintLive();
     var far = tv.on(), d = (far ? tv.length() : video.duration) || CFG.items[cur].duration || 0, t = dragging ? seek.value / 1000 * d : far ? tv.time() : video.currentTime, b = 0;
     if (video.currentTime) lastT = video.currentTime;
     if (!far && (!info || turning || (!video.currentTime && resumeAt))) t = dragging ? t : resumeAt;
@@ -939,7 +987,7 @@
     $("leap").hidden = true;
   };
   seek.oninput = function () { dragging = true; paint(); wake(); };
-  seek.onchange = function () { dragging = false; if (demo) { resumeAt = seek.value / 1000 * CFG.items[cur].duration; return paint(); } if (tv.on()) return tv.seek(seek.value / 1000 * (tv.length() || CFG.items[cur].duration || 0)); resumeAt = 0; if (video.duration) video.currentTime = seek.value / 1000 * video.duration; paint(); };
+  seek.onchange = function () { dragging = false; if (LIVE) { var r = range(); video.currentTime = seek.value > 990 ? r.b : r.a + 1 + seek.value / 1000 * (r.b - r.a - 1); return paint(); } if (demo) { resumeAt = seek.value / 1000 * CFG.items[cur].duration; return paint(); } if (tv.on()) return tv.seek(seek.value / 1000 * (tv.length() || CFG.items[cur].duration || 0)); resumeAt = 0; if (video.duration) video.currentTime = seek.value / 1000 * video.duration; paint(); };
 
   function state() {
     var p = tv.on() ? tv.paused() : demo ? !played : video.paused;
@@ -959,6 +1007,7 @@
     if (video.paused ? !wantPlay : t !== still.t) { still = { t: t, at: now, n: 0 }; return; }
     idle = now - still.at;
     if (idle < 2000 || still.n > 2) return;
+    if (LIVE && ahead() <= 0.5) return;                    // yangi bo'lak hali yozilmagan
     if (ahead() <= 0.5 && (!hls || !started || cargo || now - alive < 2500)) return;      // internet sekin, bo'lak kelyapti: kutiladi
     still.at = now; still.n++;
     if (hls && ahead() < 0.5) hls.startLoad(t || resumeAt || -1);
@@ -1093,7 +1142,7 @@
     });
     tellPage("inited");
   })();
-  function hideNote() { $("note").hidden = true; }
+  function hideNote() { $("note").hidden = true; $("note").classList.remove("quiet"); clearTimeout(offT); }
   $("note").querySelector("button").onclick = function () { mediaFix = refreshes = 0; box.classList.remove("fresh"); refresh(true); };
 
   // ---- boshlash ---------------------------------------------------------------

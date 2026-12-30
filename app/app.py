@@ -27,6 +27,7 @@ import fetch as links
 import geo
 import gpu
 import i18n
+import live
 import seo
 import subs
 from langs import NAMES
@@ -247,14 +248,16 @@ def state():
     for s in g.db.execute("SELECT * FROM series ORDER BY created DESC"):
         series.append({"id": s["id"], "title": s["title"], "about": s["about"], "created": s["created"], "poster": c.series_poster(s, hours), "episodes": eps.get(s["id"], [])})
     domains = [r["domain"] for r in g.db.execute("SELECT domain FROM domains ORDER BY domain")]
+    air = live.state()
+    channels = [channel_json(r, air, hours) for r in g.db.execute("SELECT * FROM channels ORDER BY created DESC")]
     st = c.get_settings(g.db)
     st.pop("password")
     st.pop("update_check")
-    live = live_stats()
+    now = live_stats()
     disk = shutil.disk_usage(c.DATA)
-    return jsonify(videos=videos, series=series, domains=domains, settings=st, looks=c.LOOKS, server=server_info(),
+    return jsonify(videos=videos, series=series, channels=channels, air=live.alive(), domains=domains, settings=st, looks=c.LOOKS, server=server_info(),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
-                   live=live and {"viewers": live["viewers"], "bps": live["bps"], "videos": live["videos"]},
+                   live=now and {"viewers": now["viewers"], "bps": now["bps"], "videos": now["videos"]},
                    disk={"free": disk.free, "total": disk.total}, vault=vault_state(), measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
 
 
@@ -982,6 +985,117 @@ def series_add(sid):
 
 # ---- domenlar va sozlamalar -------------------------------------------------
 
+# ---- jonli efir ------------------------------------------------------------------
+
+def channel_row(vid):
+    return g.db.execute("SELECT * FROM channels WHERE id=?", (vid,)).fetchone()
+
+
+def channel_poster(r, hours, who="0"):
+    """Yuklangan rasm yoki efirdan har daqiqada olinadigan kadr: manzili ham har daqiqada yangilanadi."""
+    return "%s/%s.jpg?v=%d-%d-%d" % (c.hls_base(r["id"], r["version"], hours, who), "cover" if r["cover"] else "poster", r["version"], r["cover"],
+                                     0 if r["cover"] else int(time.time()) // 60)
+
+
+def channel_json(r, air, hours=6):
+    s = air.get(r["id"]) if r["active"] else None
+    on = live.on_air(s)
+    return {"id": r["id"], "title": r["title"], "back": r["back"], "created": r["created"], "active": bool(r["active"]), "cover": bool(r["cover"]),
+            "sources": json.loads(r["sources"]), "qualities": json.loads(r["qualities"]), "geo": json.loads(r["geo"]) if r["geo"] else None,
+            "on": on, "state": s["state"] if s else "wait" if r["active"] else "off", "source": s["source"] if s else 0, "since": int(s["since"]) if on else 0,
+            "error": say(s["error"]) if s else "", "checks": [say(x) for x in (s or {}).get("sources") or []],
+            "levels": [{"q": l["q"], "fps": l["fps"], "avg": round(l.get("avg") or 0, -5), "copy": l["copy"]} for l in s["levels"]] if s else [], "info": s.get("info") if s else None, "asis": bool(r["asis"]), "slow": bool(on and s.get("slow")),
+            "poster": channel_poster(r, hours) if on or r["cover"] else ""}
+
+
+def channel_fields(d, row=None):
+    """Paneldan kelgan maydonlar tekshirilib, bazaga yoziladigan holda qaytadi. Xato bo'lsa, ValueError."""
+    out = {}
+    if "title" in d or not row:
+        out["title"] = str(d.get("title") or "").strip()[:200]
+        if not out["title"]:
+            raise ValueError("The title must not be empty.")
+    if "sources" in d or not row:
+        out["sources"] = json.dumps(live.clean(d.get("sources")))
+    if "qualities" in d or not row:
+        out["qualities"] = json.dumps(sorted({int(q) for q in d.get("qualities") or [] if q in QUALITIES}, reverse=True))
+    if "back" in d or not row:
+        out["back"] = int(d.get("back") or 0)
+        if out["back"] not in live.BACK:
+            raise ValueError("Wrong value.")
+    if "geo" in d:
+        out["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""
+    if "asis" in d:
+        out["asis"] = int(bool(d["asis"]))
+    if "active" in d:
+        out["active"] = int(bool(d["active"]))
+    return out
+
+
+@app.route("/api/channels", methods=["POST"])
+@admin_api
+def channel_new():
+    try:
+        new = channel_fields(body())
+    except (ValueError, TypeError) as e:
+        return bad(str(e))
+    new.update(id=c.new_id(), created=time.time())
+    g.db.execute("INSERT INTO channels(%s) VALUES(%s)" % (",".join(new), ",".join("?" * len(new))), list(new.values()))
+    return jsonify(channel_json(channel_row(new["id"]), {}))
+
+
+@app.route("/api/channels/<cid>", methods=["PATCH", "DELETE"])
+@admin_api
+def channel_edit(cid):
+    row = channel_row(cid)
+    if not row:
+        abort(404)
+    if request.method == "DELETE":
+        g.db.execute("DELETE FROM channels WHERE id=?", (cid,))
+        forget_stats(cid)
+        shutil.rmtree(os.path.join(c.HLS, cid), ignore_errors=True)
+        return jsonify(ok=True)
+    try:
+        new = channel_fields(body(), row)
+    except (ValueError, TypeError) as e:
+        return bad(str(e))
+    # Papkasi boshqacha tuziladigan bo'lsa, versiyasi ham yangi: node'lar keshidagi eskisi bilan aralashmaydi
+    if any(k in new and new[k] != row[k] for k in ("qualities", "back", "asis")) or new.get("active") and not row["active"]:
+        new["version"] = row["version"] + 1
+    if new:
+        g.db.execute("UPDATE channels SET %s WHERE id=?" % ",".join(k + "=?" for k in new), (*new.values(), cid))
+    return jsonify(channel_json(channel_row(cid), live.state()))
+
+
+@app.route("/api/channels/<cid>/cover", methods=["PUT", "DELETE"])
+@admin_api
+def channel_cover(cid):
+    row, folder = channel_row(cid), os.path.join(c.HLS, cid)
+    if not row:
+        abort(404)
+    if request.method == "DELETE":
+        g.db.execute("UPDATE channels SET cover=0 WHERE id=?", (cid,))
+        shutil.rmtree(folder, ignore_errors=True)
+        return jsonify(ok=True)
+    os.makedirs(folder, exist_ok=True)
+    error = save_picture(os.path.join(folder, "cover.jpg"))
+    if error:
+        return bad(error)
+    g.db.execute("UPDATE channels SET cover=? WHERE id=?", (max(int(time.time()), row["cover"] + 1), cid))
+    return jsonify(ok=True)
+
+
+@app.route("/api/channels/check", methods=["POST"])
+@admin_api
+def channel_check():
+    """Manba ochiladimi va ichida nima bor: saqlashdan oldin tekshirib ko'rish uchun."""
+    try:
+        info = live.look(live.clean([body()])[0], 20)
+    except (ValueError, live.Bad) as e:
+        return bad(str(e))
+    return jsonify(**{k: info[k] for k in ("codec", "w", "h", "fps", "acodec", "ch")}, q=live.worker.nominal(info["w"], info["h"]), copy=live.ready(info))
+
+
 @app.route("/api/domains", methods=["POST"])
 @admin_api
 def domain_add():
@@ -1400,15 +1514,15 @@ def stats():
     views = {r[0]: r[1] for r in g.db.execute("SELECT vid, SUM(n) FROM (SELECT vid, SUM(views) n FROM stats_video GROUP BY vid "
                                               "UNION ALL SELECT vid, views FROM stats_past) GROUP BY vid")}
     st, ns = c.get_settings(g.db), g.db.execute("SELECT * FROM nodes WHERE state='active'").fetchall()
-    live = live_stats()
+    now = live_stats()
     see = cluster.picture(g.db, time.time(), ns)
     parts = [(cluster.capacity(n["cap"], x), n["cap"] or x.get("measured")) for n in ns if cluster.online(n) for x in [see(n["id"], cluster.loads(n["live"], {}))]]
-    mine = see("main", (live or {}).get("main") or {})
+    mine = see("main", (now or {}).get("main") or {})
     if not parts or st["main_role"] == "stream":
         parts.append((cluster.main_capacity(st, mine), st["channel_mbps"] or mine.get("measured")))
     # Birortasining tezligi hali noma'lum bo'lsa, foiz ko'rsatilmaydi: taxminiy raqam chalg'itardi
     cap = sum(p[0] for p in parts) if all(p[1] for p in parts) else 0
-    return jsonify(live=live, day=day, views=views, capacity=round(cap / 1e6), nodes=len(ns))
+    return jsonify(live=now, day=day, views=views, capacity=round(cap / 1e6), nodes=len(ns))
 
 
 @app.route("/api/stats/history")
@@ -1735,6 +1849,8 @@ def watch_video(vid):
     if not viewer_allowed():
         return denied()
     r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
+    if not r and channel_row(vid):
+        return watch_channel(channel_row(vid))
     if not r:
         return viewer_page("message.html", 404, title="Video not found", text="It may have been deleted.")
     note_page("v", vid)
@@ -1745,6 +1861,16 @@ def watch_video(vid):
     return viewer_page("player.html", title=r["title"], cfg={
         "title": r["title"], "token": c.page_token("v", vid),
         "items": [{"id": vid, "title": r["title"], "duration": r["duration"]}], **player_extra()})
+
+
+def watch_channel(r):
+    """Efir hozir uzilgan yoki o'chirilgan bo'lsa ham player ochiladi: u kutib turadi va efir boshlanganda o'zi davom etadi."""
+    if away(r):
+        return not_here()
+    more = player_extra()
+    more.pop("p2p", None)
+    return viewer_page("player.html", title=r["title"], cfg={
+        "title": r["title"], "token": c.page_token("v", r["id"]), "live": True, "items": [{"id": r["id"], "title": r["title"], "duration": 0}], **more})
 
 
 @app.route("/s/<sid>")
@@ -1789,7 +1915,8 @@ def play(kind, ident, vid):
     if kind == "s" and not g.db.execute("SELECT 1 FROM episodes WHERE series_id=? AND video_id=?",
                                         (ident, vid)).fetchone():
         abort(404)
-    r = video_row(vid)
+    air = kind == "v" and channel_row(vid)
+    r = air or video_row(vid)
     if not r["version"]:
         abort(404)
     if away(r):
@@ -1803,6 +1930,8 @@ def play(kind, ident, vid):
         return "", 204
     if cluster.known(g.db, request.args.get("try", "")):      # hozir solishtiryapti: bo'lak shu serverning o'zidan olib berilmasin
         cluster.complain(g.db, request.args["try"] + "?", who)
+    if air:
+        return play_live(r, hours, who)
     server, more = cluster.pick(g.db, r, c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]))
     if server == "none":
         return bad("The server with this video is temporarily down. Try again a little later.", 503)
@@ -1826,6 +1955,19 @@ def play(kind, ident, vid):
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and bool(g.db.execute("SELECT 1 FROM nodes WHERE state='active'").fetchone()),
                    poster=poster, audio=audio, subs=play_subs(r), frame=None if r["whole"] else json.loads(r["frame"] or "[]") or None, skips={k: [s["a"], s["b"]] for k, s in json.loads(r["skips"]).items() if s.get("b")}, partial=r["partial"] == 1, ttl=hours * 3600,
                    levels=[{"q": l["q"], "w": l["w"], "fps": l.get("fps"), "avg": l.get("avg", 0)} for l in json.loads(r["levels"])])
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def play_live(r, hours, who):
+    st = live.state().get(r["id"])
+    if not r["active"] or not live.on_air(st):
+        return jsonify(error=say("The broadcast is off now."), wait=10), 503
+    server, more = cluster.pick(g.db, live.row(r, st), c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]), live.able)
+    base = cluster.base_url(server, r["id"], r["version"], hours, who)
+    resp = jsonify(base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
+                   spare=not server and c.get_settings(g.db)["main_role"] != "stream" and more > 0, poster=channel_poster(r, hours, who),
+                   audio=[], subs=[], frame=None, skips={}, partial=False, ttl=hours * 3600, levels=[{k: l.get(k) for k in ("q", "w", "fps", "avg")} for l in st["levels"]])
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -1883,16 +2025,21 @@ def direct_m3u8(vid):
     if not (is_admin() or host == own_host() or c.host_allowed(g.db, host)):
         return bad("This domain is not allowed.", 403)
     r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
+    air = not r and channel_row(vid)
+    r = r or air
     if not r or not r["version"]:
         abort(404)
     if away(r):
         return bad("This video is not available in your region.", 451)
-    server, _ = cluster.pick(g.db, r, c.get_settings(g.db))
+    st = air and live.state().get(vid)
+    if air and not (air["active"] and live.on_air(st)):
+        return bad("The broadcast is off now.", 503)
+    server, _ = cluster.pick(g.db, live.row(r, st) if air else r, c.get_settings(g.db), able=live.able if air else None)
     if server == "none":
         return bad("The server with this video is temporarily down.", 503)
     who = "0" if is_admin() else "x" + secrets.token_hex(8)
     resp = redirect(cluster.base_url(server, vid, r["version"], c.get_settings(g.db)["link_hours"], who)
-                    + "/master.m3u8?v=%d-%s" % (r["version"], cluster.rev(r)))
+                    + "/master.m3u8?v=%d-%s" % (r["version"], "" if air else cluster.rev(r)))
     if request.headers.get("Origin"):
         resp.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
     resp.headers["Vary"] = "Origin, Referer"
@@ -1993,8 +2140,10 @@ def direct_poster(vid):
 
 
 def poster_of(vid):
-    r = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone()
-    return c.poster_path(r, c.get_settings(g.db)["link_hours"]) if r and r["version"] else ""
+    r, hours = g.db.execute("SELECT * FROM videos WHERE id=?", (vid,)).fetchone(), c.get_settings(g.db)["link_hours"]
+    if not r and channel_row(vid):
+        return channel_poster(channel_row(vid), hours)
+    return c.poster_path(r, hours) if r and r["version"] else ""
 
 
 def send_poster(path):
@@ -2038,10 +2187,13 @@ if os.environ.get("TASMA_DEV") == "1":
         if name in ("ping", "bye"):
             resp, size = make_response("", 204), 0
         else:
-            path = os.path.join(c.HLS, vid, name)
+            home = next((d for d in (c.HLS, live.DIR) if os.path.exists(os.path.join(d, vid, name))), c.HLS)
+            path = os.path.join(home, vid, name)
             size = os.path.getsize(path) if os.path.exists(path) else 0
-            resp = send_from_directory(os.path.join(c.HLS, vid), name, mimetype={
+            resp = send_from_directory(os.path.join(home, vid), name, mimetype={
                 "m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t", "m4s": "video/mp4", "mp4": "video/mp4"}.get(name.rsplit(".", 1)[-1]))
+            if name.endswith("m3u8"):
+                resp.headers["Cache-Control"] = "no-cache"
         _udp.sendto(("<190>tasma: %.3f %s %s %s %d 0.100 %d" % (time.time(), vid, who, name, size, resp.status_code)).encode(),
                     ("127.0.0.1", int(os.environ.get("TASMA_STATS_PORT", 8098))))
         resp.headers["Access-Control-Allow-Origin"] = "*"

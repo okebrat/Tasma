@@ -283,6 +283,8 @@ class Origin:
                         text = origin.source(vid, ver).get(name[:-5])
                         return self.end(200, text.encode(), 10) if text else self.end(404)
                     base, conn, r = origin.open(vid, ver, name)
+                    # Jonli efir: ro'yxat har bo'lakda yangilanadi, bo'laklarning o'zi ham bir necha daqiqadan keyin keraksiz
+                    keep = 30 * 86400 if not origin.source(vid, ver).get("live") else 1 if name.endswith("m3u8") else 60 if name.endswith("jpg") else 600
                 except urllib.error.HTTPError as e:
                     return self.end(404 if e.code == 404 else 502)
                 except (OSError, ValueError, KeyError, c.Broken) as e:
@@ -293,7 +295,7 @@ class Origin:
                 self.send_header("Content-Type", "application/vnd.apple.mpegurl" if name.endswith("m3u8") else
                                  "image/jpeg" if name.endswith("jpg") else "video/mp2t" if name.endswith("ts") else "video/mp4")
                 self.send_header("Content-Length", str(size))
-                self.send_header("X-Accel-Expires", str(30 * 86400))
+                self.send_header("X-Accel-Expires", str(keep))
                 self.end_headers()
                 sent, begun = 0, time.time()
                 try:

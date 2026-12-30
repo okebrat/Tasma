@@ -477,7 +477,8 @@
 
   var STEP = 40, find = { q: "", state: "", n: STEP, keep: false };
   var SORTS = { videolar: [["new", tr("Newest")], ["old", tr("Oldest")], ["name", tr("Title")], ["views", tr("Most viewed")], ["size", tr("Largest")]],
-    seriallar: [["new", tr("Recently updated")], ["name", tr("Title")], ["views", tr("Most viewed")], ["count", tr("Most episodes")]] };
+    seriallar: [["new", tr("Recently updated")], ["name", tr("Title")], ["views", tr("Most viewed")], ["count", tr("Most episodes")]],
+    efir: [["new", tr("Newest")], ["name", tr("Title")], ["views", tr("Most viewed")]] };
   function sortOf(page) { var k = ""; try { k = localStorage.getItem("saralash-" + page); } catch (e) {} return SORTS[page].some(function (x) { return x[0] === k; }) ? k : "new"; }
   function views(id) { return T && T.views[id] || 0; }
   function byName(a, b) { return a.title.localeCompare(b.title, "uz", { numeric: true, sensitivity: "base" }); }
@@ -503,7 +504,7 @@
     return el("div", { className: "find" }, seekBox(label, find.q, function (q) { find.q = q; find.n = STEP; relist(true); }, "find"), pick);
   }
   function clearFind() { find.q = find.state = ""; find.n = STEP; draw(true); }
-  var LISTS = { videolar: foundVideos, seriallar: foundSeries };
+  var LISTS = { videolar: foundVideos, seriallar: foundSeries, efir: foundChannels };
   function relist(typed) {
     var box = $("found"), page = box && box.dataset.page;
     if (!box) return;
@@ -776,17 +777,19 @@
       img.src = url;
     });
   }
-  function coverEditor(v) {
+  function coverEditor(v, url, again) {                       // url, again: jonli kanalda o'ziniki
+    var air = !!url;
+    url = url || "/api/videos/" + v.id; again = again || function () { openVideo(v.id); };
     var pic = el("div", { className: "cover" }), input = el("input", { type: "file", accept: "image/*", hidden: true });
     pic.style.backgroundImage = "url('" + v.poster + "')";
-    function save(p, text) { act(p, text).then(function () { openVideo(v.id); }).catch(quiet); }
+    function save(p, text) { act(p, text).then(again).catch(quiet); }
     input.addEventListener("change", function () {
-      if (input.files[0]) save(shrink(input.files[0]).then(function (b) { return api("PUT", "/api/videos/" + v.id + "/cover", b); }), tr("Picture saved"));
+      if (input.files[0]) save(shrink(input.files[0]).then(function (b) { return api("PUT", url + "/cover", b); }), tr("Picture saved"));
     });
     return el("section", { id: "cover" }, el("h2", {}, tr("Picture")),
-      el("p", { className: "small mute" }, v.cover ? tr("The picture you uploaded. It is shown until playback starts.") : tr("A frame from the video. It is shown until playback starts.")), pic, input,
+      el("p", { className: "small mute" }, v.cover ? tr("The picture you uploaded. It is shown until playback starts.") : air ? tr("A frame from the broadcast, renewed every minute. It is shown until playback starts.") : tr("A frame from the video. It is shown until playback starts.")), v.poster ? pic : null, input,
       el("div", { className: "btns" }, btn(tr("Upload picture"), function () { input.click(); }, "main"),
-        v.cover && btn(tr("Go back to the video frame"), function () { save(api("DELETE", "/api/videos/" + v.id + "/cover"), tr("The video frame is back")); })));
+        v.cover && btn(air ? tr("Go back to the frame from the broadcast") : tr("Go back to the video frame"), function () { save(api("DELETE", url + "/cover"), air ? tr("Saved") : tr("The video frame is back")); })));
   }
 
   // ---- hudud cheklovi: umumiy sozlamada (parent yo'q) va har bir videoda ----------------------
@@ -1212,6 +1215,147 @@
     }, "main"), btn(tr("Back"), function () { openSeries(sid); }))) : el("section", {}, el("p", {}, tr("There are no videos outside the series.")), el("div", { className: "btns" }, btn(tr("Back"), function () { openSeries(sid); })))]);
   }
 
+  // ---- jonli efir -----------------------------------------------------------------------
+  function airLine(x) {                                       // [belgi, matn]
+    var l = x.levels[0];
+    if (x.state === "off") return ["", tr("Turned off")];
+    if (x.slow) return ["bad", tr("The processor cannot convert this channel in time: the picture will stutter. Choose fewer qualities.")];
+    if (x.on && x.state === "on") return ["on", tr("On air") + (l ? ": " + l.q + "p" + (l.fps >= 49 ? Math.round(l.fps) : "") + (l.avg ? ", " + speed(l.avg) : "") : "") + (x.source ? tr(". Now from spare source {0}", x.source) : "")];
+    if (x.on) return ["bad", tr("The source was lost, reconnecting")];
+    if (x.state === "bad") return ["bad", x.error + " " + tr("It is tried again automatically.")];
+    return ["wait", S.air ? tr("Connecting to the source") : tr("The live service is not responding")];
+  }
+  function airNode(x) { var a = airLine(x); return el("span", { className: "small air " + a[0] }, el("i"), el("span", {}, a[1] + (x.on ? stale() : ""))); }
+  function channelRow(x) {
+    var pic = el("div", { className: "pic" });
+    if (x.poster) pic.style.backgroundImage = "url('" + x.poster + "')";
+    return el("button", { type: "button", className: "item", on: { click: function () { openChannel(x.id); } } }, pic, el("b", {}, x.title), airNode(x), el("div", {}, liveLine(x.id)));
+  }
+  function foundChannels() {
+    var q = find.q.trim(), m = seek(q), how = sortOf("efir"), list = S.channels.filter(function (x) { return !q || m(x.title); });
+    if (how === "name") list.sort(byName); else if (how === "views") list.sort(function (a, b) { return views(b.id) - views(a.id); });
+    var left = list.length - find.n;
+    return [list.length ? el("div", { className: "rows" }, list.slice(0, find.n).map(channelRow))
+        : el("div", { className: "none", role: "status" }, el("p", {}, tr("No channels found for “{0}”.", q)), btn(tr("Show all"), clearFind)),
+      left > 0 ? el("div", { className: "btns more" }, btn(tr("Show more ({0} left)", left), function () { find.n += STEP; relist(); })) : null];
+  }
+  function pageLive() {
+    return [el("div", { className: "top" }, el("h1", {}, tr("Live")), el("div", {}, btn(tr("Add a channel"), newChannel, "main"))),
+      S.channels.length && !S.air ? el("p", { className: "small err" }, tr("The live service is not responding. If this does not pass in a minute, run this on the server: sudo tasma restart")) : null,
+      S.channels.length ? null : el("div", { className: "empty" }, el("h2", {}, tr("Add your first channel")),
+        el("p", { className: "mute" }, tr("A TV channel, an IP camera or any other stream. Tasma takes it from the link and shows it to viewers in its player, on your site.")), el("p", { className: "small mute" }, "HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT")),
+      S.channels.length > 1 ? finder("efir", tr("Search channels")) : null,
+      S.channels.length ? el("div", { id: "found", "data-page": "efir" }, foundChannels()) : null];
+  }
+  // Manbalar: birinchisi asosiy, qolganlari zaxira. checks: hozir ishlamayotganlarining sababi
+  function sourcesBox(from, checks) {
+    var list = from.map(function (s) { return Object.assign({ url: "" }, s); }), wrap = el("div", { className: "srcs" });
+    if (!list.length) list.push({ url: "" });
+    function paint(focus) {
+      wrap.replaceChildren.apply(wrap, list.map(function (s, i) {
+        var said = el("p", { className: "small", role: "status", hidden: true }), more, name = i ? tr("Spare source {0}", i) : tr("Main source");
+        function say(text, bad) { said.textContent = text; said.hidden = !text; said.className = "small" + (bad ? " err" : ""); }
+        function field(key, label, hint) {
+          return el("label", { className: "small" }, label, el("input", { value: s[key] || "", placeholder: hint, maxLength: 400, spellcheck: false, autocapitalize: "off", autocomplete: "off", on: { input: function () { s[key] = this.value.trim(); say(""); } } }));
+        }
+        function fits() { more.hidden = /^\s*(udp|rtp|srt):/i.test(s.url); }
+        more = el("details", { open: !!(s.agent || s.referer) }, el("summary", { className: "small" }, tr("User-Agent and Referer")),
+          el("p", { className: "small mute" }, tr("Fill in only if the source opens just for a certain program or site.")),
+          field("agent", "User-Agent", tr("Chosen automatically")), field("referer", "Referer", "https://…"));
+        if (checks && checks[i]) say(checks[i], true);
+        var url = el("input", { value: s.url, maxLength: 2000, placeholder: "https://…/index.m3u8", inputMode: "url", spellcheck: false, autocapitalize: "off", autocomplete: "off", "aria-label": name, on: { input: function () { s.url = this.value.trim(); say(""); fits(); } } });
+        if (focus === i) setTimeout(function () { url.focus(); });
+        fits();
+        return el("div", { className: "src" }, el("b", { className: "small" }, name), url, more, said, el("div", { className: "btns" },
+          btn(tr("Check"), function () {
+            var me = this;
+            if (!s.url) return url.focus();
+            me.disabled = true; say(tr("Opening the source. This can take up to 20 seconds."));
+            api("POST", "/api/channels/check", s).then(function (d) {
+              say(tr("It works: {0}.", [d.q + "p" + (d.fps >= 49 ? Math.round(d.fps) : ""), { h264: "H.264", hevc: "H.265", mpeg2video: "MPEG-2" }[d.codec] || String(d.codec).toUpperCase(), d.acodec ? { aac: "AAC", mp2: "MP2", mp3: "MP3", ac3: "AC-3", eac3: "E-AC-3" }[d.acodec] || String(d.acodec).toUpperCase() : tr("no sound")].join(", ")) +
+                (d.copy ? "" : " " + tr("The picture will be converted to H.264, which loads the processor all the time.")));
+            }, function (e) { say(e.message, true); }).finally(function () { me.disabled = false; });
+          }),
+          i ? btn(tr("Make it the main one"), function () { list.splice(i, 1); list.unshift(s); checks = null; paint(); }) : null,
+          list.length > 1 ? btn(tr("Remove"), function () { list.splice(i, 1); checks = null; paint(); }, "danger") : null));
+      }).concat(list.length < 5 ? btn(tr("+ Add a spare source"), function () { list.push({ url: "" }); paint(list.length - 1); }, "link") : []));
+    }
+    paint();
+    return { node: wrap, get: function () { return list.filter(function (s) { return s.url; }); } };
+  }
+  var SPARE = function () { return tr("If the main source stops, the next one is used in a few seconds. When the main one is back, the channel returns to it by itself."); };
+  function newChannel() {
+    var name = el("input", { maxLength: 200, "aria-label": tr("Channel title"), placeholder: tr("Channel title") }), src = sourcesBox([]);
+    show(tr("New channel"), [el("section", {}, el("h2", {}, tr("Title")), name),
+      el("section", {}, el("h2", {}, tr("Source")), el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node),
+      el("div", { className: "btns" }, btn(tr("Add"), function () {
+        act(api("POST", "/api/channels", { title: name.value, sources: src.get() }), tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
+      }, "main"))]);
+    name.focus();
+  }
+  function openChannel(id) {
+    var x = byId(S.channels, id), was = "", own = 0, cover = channelCover(id);
+    if (!x) return;
+    function put(d, text) { return act(api("PATCH", "/api/channels/" + id, d), text || tr("Saved")).catch(quiet); }
+    var view = el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: x.title }), air = el("section", { className: "airnow" }), levels = el("section"), src = sourcesBox(x.sources, x.checks);
+    var back = el("select", { "aria-label": tr("Rewinding"), on: { change: cost } }, [[0, tr("Off")], [30, tr("30 minutes")], [60, tr("1 hour")], [180, tr("3 hours")], [360, tr("6 hours")]].map(function (o) { return el("option", { value: o[0], selected: o[0] === x.back }, o[1]); })), price = el("p", { className: "small mute" });
+    function cost() {
+      var sum = x.levels.reduce(function (a, l) { return a + (l.avg || 0); }, 0) || 4e6;
+      price.textContent = +back.value ? tr("Viewers can go back this far. The recording of this time takes about {0} on disk and is replaced continuously.", size(sum * back.value * 60 / 8)) : tr("Viewers see only the live moment. The disk is not used.");
+    }
+    function drawAir() {
+      var on = x.active, key = JSON.stringify([airLine(x), on]);
+      if (key === was) return;
+      was = key;
+      air.replaceChildren(airNode(x), el("div", { className: "btns" }, btn(on ? tr("Turn off") : tr("Turn on"), function () {
+        if (on && x.on && !confirm(tr("Turn off “{0}”? The broadcast stops for everyone watching now.", x.title))) return;
+        put({ active: !on }, on ? tr("The channel is off") : tr("The channel is on"));
+      }, on ? "" : "main")));
+    }
+    function drawLevels() {
+      var l = x.levels[0], lines = x.info && x.info.laced && x.info.codec === "h264", asis = x.asis, can = LOWER.filter(function (q) { return q < 1440 && (!l || q <= l.q * 0.87); }), on = x.qualities.slice();
+      own = l ? l.q : 0;
+      levels.replaceChildren.apply(levels, [el("h2", {}, tr("Qualities")),
+        el("p", { className: "small mute" }, (l ? l.copy ? tr("The source is shown in its original quality, {0}p, without converting.", l.q) : tr("This source cannot be opened on all devices, so it is converted to H.264 ({0}p).", l.q) : tr("The channel is shown in the quality of the source.")) + " " +
+          (can.length ? tr("If viewers with slow internet need lower qualities, tick them. They are converted all the time while the channel is on and load the processor.") : tr("No lower quality is needed."))),
+        can.length ? el("div", { className: "checks" }, can.map(function (q) { return el("label", {}, el("input", { type: "checkbox", checked: on.indexOf(q) >= 0, on: { change: function () { on = on.filter(function (y) { return y !== q; }).concat(this.checked ? q : []); } } }), q + "p"); })) : null,
+        lines ? el("label", { className: "check" }, el("input", { type: "checkbox", checked: asis, on: { change: function () { asis = this.checked; } } }), tr("Do not convert the interlaced picture")) : null,
+        lines ? el("p", { className: "small mute" }, tr("The source is interlaced. Without converting the processor rests, but moving edges look jagged in browsers.")) : null,
+        can.length || lines ? el("div", { className: "btns" }, btn(tr("Save qualities"), function () { put({ qualities: on, asis: asis }); }, "main")) : null].filter(Boolean));
+    }
+    drawAir(); drawLevels(); cost();
+    show(x.title, [view, air,
+      el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
+      codeBox(tr("Embed code"), frame("/v/" + id), embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts."))),
+      el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () { put({ sources: src.get() }); }, "main"))),
+      levels,
+      el("section", {}, el("h2", {}, tr("Rewinding")), back, price, el("div", { className: "btns" }, btn(tr("Save"), function () { put({ back: +back.value }); }, "main"))),
+      el("section", {}, el("h2", {}, tr("Title")), titleForm(x.title, function (t) { return api("PATCH", "/api/channels/" + id, { title: t }); })),
+      cover,
+      el("section", {}, el("h2", {}, tr("Countries where it is shown")), geoEditor(x.geo, S.settings.geo, function (r) { put({ geo: r }); })),
+      codeBox(tr("m3u8 link"), publicUrl("/v/" + id + ".m3u8"), tr("For your own player. It also works only on allowed domains.")),
+      codeBox(tr("Picture link"), publicUrl("/v/" + id + ".jpg"), tr("To show the picture on your site or in your own player. It is taken from the broadcast every minute if you have not uploaded your own.")),
+      el("div", { className: "btns" }, btn(tr("Delete channel"), function () {
+        if (confirm(tr("Delete “{0}” permanently? This cannot be undone.", x.title))) act(api("DELETE", "/api/channels/" + id), tr("Channel deleted")).then(function () { sheet.close(); }).catch(quiet);
+      }, "danger"))
+    ], { id: "c:" + id, title: x.title, again: function () { openChannel(id); } });
+    sheetSync = function () {                                 // holati yangilanib turadi, to'ldirilayotgan maydonlarga tegilmaydi
+      var y = byId(S.channels, id), on = x.on;
+      if (!y) return;
+      x = y; drawAir(); cover.fresh();
+      if (x.on && !on) view.src = view.src;                   // player o'zi ham ochadi, bu esa darhol
+      if (((x.levels[0] || {}).q || 0) !== own) { drawLevels(); cost(); }
+    };
+  }
+  function channelCover(id) {
+    var box = el("div", { className: "slot" });
+    function paint() { var x = byId(S.channels, id); if (!x) return; shown = x.poster; box.replaceChildren(coverEditor(x, "/api/channels/" + id, paint)); }
+    var shown = "";
+    box.fresh = function () { var x = byId(S.channels, id); if (x && x.poster.split("?")[1] !== shown.split("?")[1]) paint(); };
+    paint();
+    return box;
+  }
+
   // ---- statistika -----------------------------------------------------------------------
   var T = null;                                               // /api/stats javobi
   function loadStats() { return api("GET", "/api/stats").then(function (d) { T = d; paintLive(); }); }
@@ -1361,6 +1505,7 @@
     var inSeries = {}, list = [];
     S.series.forEach(function (s) { s.episodes.forEach(function (e) { inSeries[e.video_id] = 1; }); if (s.episodes.length) list.push({ id: "s:" + s.id, title: s.title, open: function () { openSeries(s.id); }, kind: tr("Series, episodes: {0}", s.episodes.length) }); });
     S.videos.forEach(function (v) { if (v.playable && !inSeries[v.id]) list.push({ id: v.id, title: v.title, open: function () { openVideo(v.id); }, kind: "" }); });
+    S.channels.forEach(function (x) { list.push({ id: x.id, title: x.title, open: function () { openChannel(x.id); }, kind: tr("Live channel") }); });
     list.forEach(function (x) { var a = now(x.id) || { n: 0, bps: 0 }; x.n = a.n; x.bps = a.bps; x.day = (T.day[x.id] || [0])[0]; x.views = T.views[x.id] || 0; });
     list.sort(function (a, b) { return b.n - a.n || b.bps - a.bps || b.day - a.day || b.views - a.views || (a.title < b.title ? -1 : 1); });
     $("seekcontent").hidden = list.length < 9 && !conQ;
@@ -2001,11 +2146,11 @@
   }
 
   // ---- chizish ----------------------------------------------------------------------------
-  var PAGES = { statistika: pageStats, videolar: pageVideos, seriallar: pageSeries, serverlar: pageServers, domenlar: pageDomains, sozlamalar: pageSettings }, drawn = "";
+  var PAGES = { statistika: pageStats, videolar: pageVideos, seriallar: pageSeries, efir: pageLive, serverlar: pageServers, domenlar: pageDomains, sozlamalar: pageSettings }, drawn = "";
   function draw(force) {
     if (!S || (sheet.open && force !== true)) return;
     var page = PAGES[location.hash.slice(1)] ? location.hash.slice(1)
-      : S.videos.some(function (v) { return v.playable; }) ? "statistika" : "videolar";
+      : S.videos.some(function (v) { return v.playable; }) || S.channels.length ? "statistika" : "videolar";
     // Statistika sahifasi qayta chizilmaydi, raqamlari joyida yangilanadi
     var key = page + JSON.stringify(page === "statistika" ? [S.settings.channel_mbps, S.measured > 0, U && U.newer] : page === "serverlar" ? [U && U.newer] : page === "sozlamalar" ? [S.vault, S.settings, S.measured > 0, S.geo, S.disk, U, upd, spare().length] : [link.down, S, Object.keys(shelf), ups.map(function (u) { return [u.file.name, u.state, u.wait, u.error]; })]);
     // Maydon to'ldirilayotganda sahifa qayta chizilmaydi
@@ -2028,7 +2173,7 @@
       if (!d.videos) throw new Error(tr("The response did not arrive in full."));   // aloqa javob o'rtasida uzilgan
       d.disk.free = Math.round(d.disk.free / 1e8) * 1e8;       // mayda o'zgarishda qayta chizilmasin
       // Rasm manzilidagi muddat har safar yangilanadi. Rasmning o'zi almashmagan bo'lsa, eski manzil qoladi: qayta yuklanmaydi va miltillamaydi
-      if (S) [[S.videos, d.videos], [S.series, d.series]].forEach(function (p) {
+      if (S) [[S.videos, d.videos], [S.series, d.series], [S.channels, d.channels]].forEach(function (p) {
         p[1].forEach(function (v) { var o = byId(p[0], v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
       });
       delete d.live;                                          // jonli raqamlar /api/stats dan olinadi
@@ -2043,7 +2188,7 @@
   var tickT, shelfSeen = false;
   function later() {
     clearTimeout(tickT);
-    var hot = S && S.videos.some(function (v) { return v.moving.length || /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); });
+    var hot = S && S.videos.some(function (v) { return v.moving.length || /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); }) || S && S.channels.some(function (x) { return x.active && !x.on; });
     tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : link.miss || link.down ? 2000 : hot || busy ? 3000 : 10000);
   }
   load().catch(quiet);

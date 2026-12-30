@@ -85,7 +85,7 @@ window.TasmaTv = function (o) {
     if (!s) return leave();
     id = d.id; last = d.at || 0; busy = true; want = d.audio || null; media = null;
     i = new M.MediaInfo(d.url, "application/x-mpegURL");
-    i.streamType = M.StreamType.BUFFERED; i.customData = { tasma: d.id };
+    i.streamType = d.live ? M.StreamType.LIVE : M.StreamType.BUFFERED; i.customData = { tasma: d.id };
     if (M.HlsSegmentFormat) i.hlsSegmentFormat = M.HlsSegmentFormat.TS_AAC;
     if (M.HlsVideoSegmentFormat) i.hlsVideoSegmentFormat = M.HlsVideoSegmentFormat.MPEG2_TS;
     g = i.metadata = new M.GenericMediaMetadata();

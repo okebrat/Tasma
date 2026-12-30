@@ -20,7 +20,7 @@ function route(node) {
 function player(initial = "node01") {
   const s = {
     now: 1000000, cur: 0, info: route(initial), target: "main", bad: [], who: "user",
-    CFG: {items: [{id: "film1"}]}, Math: Object.create(Math),
+    CFG: {items: [{id: "film1"}]}, LIVE: false, Math: Object.create(Math),
     tv: {on: () => false}, document: {hidden: false}, started: false, hopping: false, trouble: 0, excused: 0, fled: 0,
     note: () => { s.told = true; }, tr: x => x, moved: (from, to, why) => { s.trace = [from.node, to.node, why]; }, spot: () => s.video.currentTime,
     wantPlay: true, bases: [], orig: null, abs: x => x, probe: d => d, calls: [],

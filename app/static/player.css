@@ -232,3 +232,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 @media(max-height:200px){.skin-lenta.series #tv{top:0;height:31px}.skin-tanlov.series .jump.ep{display:none!important}}
 @media(max-width:380px){.halfway #epsbig span{display:none}.halfway #epsbig{padding:0 10px}}
 @media(max-width:310px){.halfway #resume{left:8px;gap:4px}.halfway #resume button{padding:0 7px;font-size:12px;height:34px}.halfway #epsbig{right:8px;height:34px;padding:0 8px}}
+/* Jonli efir: vaqt chizig'i faqat orqaga qaytarish yoqilgan bo'lsa bor. Belgi efirning o'zida qizil, orqada qolganda xira: bosilsa, efirga qaytadi */
+.row>#live{display:flex;align-items:center;max-width:none}#live{gap:7px;font-weight:700;letter-spacing:.04em;font-size:13px}#live i{width:8px;height:8px;border-radius:50%;background:#ff3b30;flex:none}
+.late #live{opacity:.7}.late #live i{background:currentColor;opacity:.6}
+.live:not(.dvr) #seek,.live:not(.dvr) #back,.live:not(.dvr) #fwd,.live:not(.dvr) .jump,.live #time:empty,#note.quiet button{display:none!important}

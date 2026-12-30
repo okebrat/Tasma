@@ -46,6 +46,7 @@ if(CFG.look)dress(CFG.look);</script>
       <button id="mute" type="button" aria-label="{{ t("Turn sound off") }}"></button>
       <input id="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="{{ t("Volume") }}">
       <span id="time">0:00</span>
+      <button id="live" type="button" class="txt" aria-label="{{ t("Go to the live broadcast") }}" hidden><i></i>{{ t("LIVE") }}</button>
       <span class="gap"></span>
       <button id="eps" type="button" class="txt" hidden aria-haspopup="true" aria-label="{{ t("Episodes") }}"><svg viewBox="0 0 24 24"><path class="l" d="M4 6h16M4 12h16M4 18h10"/></svg><span>{{ t("Episodes") }}</span></button>
       <button id="aud" type="button" class="txt" hidden aria-haspopup="true"></button>
