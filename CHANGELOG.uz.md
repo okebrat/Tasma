@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.25.3
+
+- P2P: tomoshabinlar endi joyi band bo'lgan odamni chaqirmaydi. Xuddi shu 1500 kishilik hisobda javobsiz qolgan chaqiruvlar 22% dan 6% ga tushdi, tomoshabinlarning yarmi esa 30 emas, 20 soniyada ulanadi
+- P2P: avvalgi versiyaga qaytilganda ochiq turgan playerlar endi panelga ortiqcha tez-tez murojaat qilmaydi
+
 ## 1.25.2
 
 - P2P: tomoshabin ko'p bo'lganda almashinuvning o'zi panelni band qilmaydi. Bitta filmni 1500 kishi ko'rayotgan holat hisoblab ko'rilganda so'rovlar soniyasiga taxminan 600 tadan 40 taga tushdi, tomoshabinlarning bir-biriga chaqiruvlari ham endi asosan javobsiz qolmaydi

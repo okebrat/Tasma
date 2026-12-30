@@ -104,7 +104,7 @@ window.TasmaPeers = function (o) {
     var first = mine.length ? mine.length - 1 : 0;
     while (first > 0 && mine[first - 1] === mine[first] - 1) first--;                                  // oxirgi uzluksiz qismi
     var d = { id: me, secret: secret, level: level, at: o.at(), first: mine.length ? mine[first] : 0, last: mine.length ? mine[mine.length - 1] : 0, free: o.share ? Math.max(0, MAX - count()) : 0,
-      links: count(function (l) { return l.on; }), known: Object.keys(links).concat(Object.keys(foes)).slice(-40), want: Math.max(0, OUT - count(function (l) { return l.mine; })), send: box.splice(0, 8), peers: got, servers: plain };
+      links: count(function (l) { return l.on; }), known: Object.keys(foes).concat(Object.keys(links)).slice(-40), want: Math.max(0, Math.min(MAX - count(), OUT - count(function (l) { return l.mine; }))), send: box.splice(0, 8), peers: got, servers: plain };
     got = plain = 0;
     for (var k in more) d[k] = more[k];
     return d;
@@ -123,7 +123,9 @@ window.TasmaPeers = function (o) {
       busy = false;
       x.mail.forEach(function (m) { var v; try { v = JSON.parse(m[1]); } catch (e) { return; } letter(m[0], v); });
       // Chaqirilgan odam xatini o'zining navbatdagi so'rovida oladi. U qachonligini panel aytadi (wait): shungacha qayta-qayta so'rab turishdan foyda yo'q
-      x.peers.forEach(function (id) { if (!links[id] && !foes[id] && count() < MAX) { call(id, x.wait + 20); due = Date.now() + x.wait * 1000; } });
+      // U aytilmagan yoki juda katta bo'lsa (avvalgi versiyadagi panel), odatdagi davr olinadi: chaqiruv na erta uziladi, na joyni band qilib yotadi
+      var wait = Math.min(x.wait > 0 ? x.wait : Infinity, x.next + 2);
+      x.peers.forEach(function (id) { if (!links[id] && !foes[id] && count() < MAX) { call(id, wait + 20); due = Date.now() + wait * 1000; } });
       var waiting = count(function (l) { return l.mine && !l.on; }), left = due - Date.now();
       soon(box.length ? 200 : waiting ? Math.min(x.next * 1000, left > 0 ? left : 4000) : x.next * 1000);
     }).catch(function () { busy = false; got += d.peers; plain += d.servers; soon(20000 + Math.random() * 20000); });

@@ -22,6 +22,8 @@ SUMS = os.path.join(c.DATA, "sums")
 BOOK = os.path.join(c.DATA, "p2p.db")
 STUN = int(os.environ.get("TASMA_STUN_PORT", "3478"))
 FRESH = 60                                         # shuncha soniya so'ramagan tomoshabin ketgan hisoblanadi
+HOLD = 6                                           # tanishtirilgan odam chaqiruv xatini shuncha soniyada yuborib ulguradi (odatda 1-3 soniya)
+SOON = 3                                           # xatini bundan tezroq o'qiydigan odamga yangi chaqiruv ulgurmaydi
 HEX = re.compile(r"[0-9a-f]{16}")
 LEVEL = re.compile(r"v\d{3,4}")
 _made = set()
@@ -115,6 +117,7 @@ def book():
             CREATE INDEX IF NOT EXISTS peers_room ON peers(room, level);
             CREATE TABLE IF NOT EXISTS mail(n INTEGER PRIMARY KEY, target TEXT, source TEXT, body TEXT, at REAL);
             CREATE INDEX IF NOT EXISTS mail_target ON mail(target);
+            CREATE TABLE IF NOT EXISTS calls(target TEXT, source TEXT, at REAL, PRIMARY KEY(target, source)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS shared(minute INT PRIMARY KEY, peers INT, servers INT);""")
         _made.add(BOOK)
     return con
@@ -134,6 +137,7 @@ def meet(room, d, now=None):
     me, secret, level = str(d.get("id")), str(d.get("secret")), str(d.get("level"))
     if not HEX.fullmatch(me) or not re.fullmatch(r"[0-9a-f]{32}", secret) or not LEVEL.fullmatch(level):
         return None
+    known = {str(x) for x in d["known"][:40]} if isinstance(d.get("known"), list) else set()
     con = book()
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -144,6 +148,7 @@ def meet(room, d, now=None):
         if d.get("bye"):
             con.execute("DELETE FROM peers WHERE id=?", (me,))
             con.execute("DELETE FROM mail WHERE target=?", (me,))
+            con.execute("DELETE FROM calls WHERE target=? OR source=?", (me, me))
         else:
             con.execute("INSERT INTO peers VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room, level=excluded.level, seen=excluded.seen, "
                         "first=excluded.first, last=excluded.last, free=excluded.free, links=excluded.links",
@@ -158,24 +163,39 @@ def meet(room, d, now=None):
             con.execute("INSERT INTO shared VALUES(?,?,?) ON CONFLICT(minute) DO UPDATE SET peers=peers+excluded.peers, servers=servers+excluded.servers", (int(now // 60), got, plain))
         mail = con.execute("SELECT n, source, body FROM mail WHERE target=? AND at>? ORDER BY n", (me, now - FRESH)).fetchall()
         con.execute("DELETE FROM mail WHERE target=? OR at<?", (me, now - FRESH))
-        # Hisobot yuborilgan payt u hali bilmagan chaqiruvlar shu javobda ketyapti: ularning joyi ham band
-        con.execute("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", (sum(m["body"].startswith('{"o"') for m in mail), me))
+        # Hisobotdagi bo'sh joylar soni u hali bilmagan chaqiruvlarni hisobga olmaydi: biri shu javobda ketyapti, boshqasining xati hali yo'lda
+        asks = {m["source"] for m in mail if m["body"].startswith('{"o"')}
+        way = {r["source"] for r in con.execute("SELECT source FROM calls WHERE target=? AND at>?", (me, now - HOLD))}
+        coming, free = len((asks | way) - known), whole(d.get("free"), 8)
+        con.execute("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", (coming, me))
+        con.execute("DELETE FROM calls WHERE target=? AND at<=?", (me, now - HOLD))
+        con.executemany("DELETE FROM calls WHERE target=? AND source=?", [(me, x) for x in asks | (way & known)])      # keyingi hisobotida ularni o'zi sanaydi
         if secrets.randbelow(50) == 0:
             con.execute("DELETE FROM peers WHERE seen<?", (now - 3 * FRESH,))
+            con.execute("DELETE FROM calls WHERE at<?", (now - FRESH,))
             con.execute("DELETE FROM shared WHERE minute<?", (int(now // 60) - 1500,))
         # Ming kishida ham soniyasiga 20-30 so'rovdan oshmasin: odam ko'paygan sari har biri siyrakroq murojaat qiladi
         step = max(10, min(50, con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0] // 20))
         # Avval hozir kerak bo'lgan bo'lagi borlar. Filmning deyarli shu joyidagilar ham bo'ladi: ma'lumot eskirgan, u orada oldinga o'tgan bo'lishi mumkin.
         # Orqaroqdagisi esa bo'laklarni bizdan oladi, shuning uchun o'zi uzatmaydigan telefonga taklif qilinmaydi
         got, wait, want, at = [], 0, whole(d.get("want"), 4), whole(d.get("at"), 99999)
+        if free:                                       # o'ziga kelayotganlar joyini to'ldirsa, baribir hech kimni chaqira olmaydi: birovning joyi bekorga band bo'lmasin
+            want = min(want, max(0, free - coming))
         if want and not d.get("bye"):
-            known, near = {str(x) for x in d["known"][:40]} if isinstance(d.get("known"), list) else set(), 2 if whole(d.get("free"), 8) else 1
-            rows = con.execute("SELECT id, seen FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? AND last>0 ORDER BY last<?, seen LIMIT 48",
-                               (room, level, me, now - max(FRESH / 2, step + 15), at + 3, at - near, at)).fetchall()      # seen: xatini tezroq oladigani birinchi
+            near = 2 if free else 1
+            rows = con.execute("SELECT id, seen FROM peers WHERE room=? AND level=? AND id<>? AND seen>? AND free>0 AND first<=? AND last>=? AND last>0 "
+                               "ORDER BY last<?, seen<?, seen LIMIT 48", (room, level, me, now - max(FRESH / 2, step + 15), at + 3, at - near, at, now - step + SOON)).fetchall()
+            # Tartibi: xatini tezroq oladigani birinchi. Hozir o'qiyotgani esa oxirida: chaqiruv unga ulgurmaydi va butun bir davr kutib qoladi
             got = [r for r in rows if r["id"] not in known][:want]
-            # Joyi band qilinadi: aks holda bir odamni yuzlab kishi birdan chaqirardi, u esa sakkiztasiga javob bera oladi. Keyingi so'rovida soni yangilanadi
-            con.executemany("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", [(1, r["id"]) for r in got] + [(len(got), me)])      # o'zi chaqirganlari ham joy oladi
-            wait = max((r["seen"] + step - now for r in got), default=0) + 2      # shungacha ular xatni o'qib, javob yozib bo'ladi
+            # Joyi band qilinadi: aks holda bir odamni yuzlab kishi birdan chaqirardi, u esa sakkiztasiga javob bera oladi.
+            # Kim uchun bandligi ham yoziladi: uning navbatdagi hisoboti xat yetib bormasdan kelsa, joy yana bo'sh ko'rinib qolmasin
+            for r in got:
+                again = con.execute("DELETE FROM calls WHERE target=? AND source=?", (r["id"], me)).rowcount
+                con.execute("INSERT INTO calls VALUES(?,?,?)", (r["id"], me, now))
+                con.execute("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", (0 if again else 1, r["id"]))
+            con.execute("UPDATE peers SET free=MAX(0, free-?) WHERE id=?", (len(got), me))      # o'zi chaqirganlari ham joy oladi
+            left = [r["seen"] + step - now for r in got]
+            wait = max((x if x >= SOON else step for x in left), default=0) + 2      # shungacha ular xatni o'qib, javob yozib bo'ladi
         con.execute("COMMIT")                          # tanlash va band qilish bitta amalda: bir lahzada kelgan ikki so'rov bitta joyni olib qo'ymasin
         return {"mail": [[m["source"], m["body"]] for m in mail], "peers": [r["id"] for r in got], "next": step, "wait": round(max(2, min(step + 2, wait)))}
     finally:
@@ -202,6 +222,7 @@ def tidy(now=None):
         return
     now, con = now or time.time(), book()
     try:
+        con.execute("DELETE FROM calls WHERE at<?", (now - FRESH,))
         if con.execute("DELETE FROM mail WHERE at<?", (now - FRESH,)).rowcount + con.execute("DELETE FROM peers WHERE seen<?", (now - 3 * FRESH,)).rowcount:
             con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     except sqlite3.OperationalError:               # shu lahzada band: keyingi safar o'chadi

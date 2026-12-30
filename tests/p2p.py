@@ -111,7 +111,7 @@ class Meet(unittest.TestCase):
         self.assertEqual(ask(A)["next"], 30)
 
     def test_crowd_at_once(self):
-        """Many requests in the same instant: no error, and the eight places are given exactly once."""
+        """Many requests in the same instant: no error, and the eight places go to eight different people."""
         ask(A, first=0, last=50, free=8)
         lost, given = [], []
 
@@ -119,13 +119,14 @@ class Meet(unittest.TestCase):
             try:
                 me = "%016x" % (i + 1000)
                 for _ in range(5):
-                    given.extend(ask(me, at=5)["peers"])
+                    given.extend((me, x) for x in ask(me, at=5)["peers"])
             except Exception as e:
                 lost.append(repr(e))
         t = [threading.Thread(target=one, args=(i,)) for i in range(16)]
         [x.start() for x in t]
         [x.join() for x in t]
-        self.assertEqual((lost, given), ([], [A] * 8))
+        self.assertEqual(lost, [])
+        self.assertEqual(len({me for me, _ in given}), 8)
 
 
 class Sums(search.Search):
@@ -290,6 +291,47 @@ class Crowd(unittest.TestCase):
         ask(A, now=1010, first=0, last=31, free=3, at=32)                    # his own next report says how many places are left
         self.assertEqual(sum(len(ask("%016x" % i, now=1011, at=12)["peers"]) for i in range(20, 40)), 3)
 
+    def test_place_is_kept_while_the_letter_is_on_its_way(self):
+        """Eight are introduced to him just before his report. The report knows nothing about them: the same places must not be given to eight more."""
+        ids = ["%016x" % i for i in range(40)]
+        ask(A, now=1000, last=30, free=8, at=31)
+        got = [x for x in ids[:8] if ask(x, now=1009.9, at=12)["peers"]]
+        self.assertEqual(ask(A, now=1010, last=31, free=8, at=32)["mail"], [])
+        got += [x for x in ids[8:16] if ask(x, now=1010.1, at=12)["peers"]]
+        for x in got:
+            ask(x, now=1011, at=12, known=[A], want=0, send=[[A, '{"o":1}']])
+        self.assertEqual(len(ask(A, now=1020, last=32, free=8, at=33)["mail"]), 8)
+        self.assertEqual([ask(x, now=1021, at=12)["peers"] for x in ids[16:20]], [[]] * 4, "the eight have been delivered, but not answered yet")
+        ask(A, now=1030, last=33, free=0, at=34, known=ids[:8])
+        self.assertEqual(ask(ids[20], now=1031, at=12)["peers"], [])
+        ask(A, now=1040, last=34, free=2, at=35, known=ids[:6])             # two have left: exactly two places are free again
+        self.assertEqual(sum(len(ask(x, now=1041, at=12)["peers"]) for x in ids[21:30]), 2)
+
+    def test_place_of_the_silent_comes_back(self):
+        ask(A, now=1000, last=30, free=1, at=31)
+        self.assertEqual(ask(B, now=1002, at=12)["peers"], [A])              # and closed the page without a word
+        self.assertEqual(ask(C, now=1003, at=12)["peers"], [])
+        ask(A, now=1010, last=31, free=1, at=32)
+        self.assertEqual(ask(C, now=1011, at=12)["peers"], [A])
+
+    def test_the_full_do_not_take_places(self):
+        """Four are on their way to him and he has four places: he cannot call anybody, so he must not hold a place of others."""
+        ids = ["%016x" % i for i in range(4)]
+        ask(A, now=1000, last=30, free=4, at=31)
+        self.assertEqual([ask(x, now=1009, at=12)["peers"] for x in ids], [[A]] * 4)
+        ask(B, now=1009.5, last=40, free=1, at=41)
+        self.assertEqual(ask(A, now=1010, last=31, free=4, at=32)["peers"], [])
+        self.assertEqual(ask(C, now=1010.5, at=35)["peers"], [B])
+
+    def test_who_reads_right_now_comes_last(self):
+        """A letter needs a second or two: the one who writes in a second would get it only after a whole round."""
+        ask(A, now=1000, last=30, free=8, at=31)
+        ask(C, now=1003, last=30, free=8, at=31)
+        self.assertEqual(ask(B, now=1005, at=12, want=1)["peers"], [A])
+        x = ask("d" * 16, now=1009, at=12, want=1)
+        self.assertEqual((x["peers"], x["wait"]), ([C], 6))
+        self.assertEqual(ask("e" * 16, now=1009, at=12, known=[C])["wait"], 12, "if there is nobody else, his next round is waited for")
+
     def test_wait_is_when_the_other_one_reads(self):
         ask(A, now=1000, last=30, free=8, at=31)
         self.assertEqual(ask(B, now=1004, at=12)["wait"], 8)                 # he writes at 1010
@@ -313,7 +355,7 @@ class Crowd(unittest.TestCase):
                 v["foes"].add(k)
             n = self.last(t, v["start"], 6)
             x = ask(me, now=t, at=n + 1, first=max(0, n - 24), last=n if v["share"] else 0, free=max(0, 8 - len(links)) if v["share"] else 0, known=[*links, *v["foes"]][-40:],
-                    want=max(0, 4 - sum(y["mine"] for y in links.values())), send=[v["box"].pop(0) for _ in range(min(8, len(v["box"])))])
+                    want=max(0, min(8 - len(links), 4 - sum(y["mine"] for y in links.values()))), send=[v["box"].pop(0) for _ in range(min(8, len(v["box"])))])
             for who, body in x["mail"]:
                 kind, there = json.loads(body), links.get(who)
                 if "o" in kind and there and there["mine"] and not there["on"] and me < who:
@@ -334,7 +376,7 @@ class Crowd(unittest.TestCase):
         met, top = sum(v["met"] for v in people.values()), max(hits.values()) / 10
         print("  400 viewers: %d linked, %d calls, %d%% without an answer, at most %.0f requests a second" % (met, calls, 100 * lost / calls, top))
         self.assertGreater(met, 370)
-        self.assertLess(lost / calls, 0.2)
+        self.assertLess(lost / calls, 0.03)
         self.assertLess(top, 40, "P2P itself loads the panel")
 
 
