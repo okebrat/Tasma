@@ -1,3 +1,78 @@
+# Tasma 1.25.2 — P2P mustaqil sinovi
+
+Asos 594a914, mahalliy codex/tests, testlar ecb8437. GitHub Actions 52823266124 da 8/8 job o'tgan. Quyidagi yangi sinovlar mahalliy bajarildi. Yangi 12 sinovdan 9 tasi o'tdi, 3 tasi yiqildi.
+
+## Tasdiqlangan holat — o'rta daraja
+
+1. Hisobot almashganda 8 joyga 16 chaqiruv yetib keladi. Uch marta takrorlandi.
+   app/p2p.py:148–150, 159–162, 175–178 va app/static/p2p.js:91,106.
+   python3 tests/meet252.py Meet.test_delayed_offers_cross_report
+   t=1000 da tarqatuvchi 8 joy bildiradi. 1009.9 da 8 kishi uni oladi. Taklif xatlari kelishidan oldin 1010 da tarqatuvchi yana 8 bo'sh joy bildiradi. 1010.1 da yana 8 kishiga shu tarqatuvchi beriladi. 1010.3 da hamma taklifini jo'natadi.
+   Kutilgan — bir vaqtda javob kutayotgan takliflar 8 tadan oshmaydi. Olingan — 1020 da bitta javobda 16 ta taklif. Yangi free oldingi bandlarni bosib ketadi, faqat kelib ulgurgan xatlar hisoblanadi. Bu 16 ta faol WebRTC ulanishi degani emas. Klient chegarasi 8. Tekshirish uchun avvalgi bandni xat kelguncha qisqa muddat saqlash va shu xat kelganda ikki marta ayirmaslikni ko'rib chiqing.
+
+## Sun'iy javob bilan tasdiqlandi — past daraja
+
+Ikkalasi uchun node --test tests/wait252.js. app/static/p2p.js:56,126–128. app/p2p.py:167,178–180 odatda wait ni 2–52 soniya oralig'ida beradi. Panelning o'zi quyidagi javoblarni yuborgani kuzatilmadi. Kutilmalar klientning nosoz javobga chidamliligi uchun tanlandi.
+
+2. next=50, wait=86400, javob yo'q. Kutilgan — chaqiruv 52+20 soniyada bo'shaydi. Olingan — chaqiruvdan 73 soniya o'tganda ham known=1, ulanish yopilmagan. Nazoratda wait=52 bilan known=0.
+3. next=50, wait yo'q. Javob chaqiruvdan 40 soniya keyin tayyor. Kutilgan — kamida navbatdagi so'rovgacha kutib, javobni qabul qilish. Olingan — 4 soniyada bir so'rov, 30 soniyada ulanish yopiladi, 60-soniyada links=0. Nazoratda wait=42 bilan links=1. Javob butunlay yo'q bo'lsa joy bo'shaydi.
+
+## Muammo kuzatilmagan sinovlar va chegaralar
+
+- python3 tests/meet252.py uch marta. Har safar 6/7. Tayyor SQLite bazasida 15 guruhning har birida 96 parallel so'rovdan 8 tasi joy oldi (0.236–0.899 s). Yangi bazada 30 guruh x 32 so'rovda SQLite xatosi yo'q. Yozish qulfi 0.4 s ushlab turilgach 32 so'rov yakunlandi va 8 joy berildi.
+- Chaqiruvchi xat yubormay ketsa joy tarqatuvchining keyingi hisobotida qaytdi. 10 va 50 soniyalik davrlar sinaldi. Xat kelgan bo'lsa shu hisobotda joy band, keyingi hisobotda tarqatuvchi bo'sh deb bildirganda qaytdi. Bu qat'iy taymer emas.
+- python3 tests/p2p.py Meet Crowd — 12/12. node tests/p2p24.js o'tdi. Yangi JS sinovlari shu fayldagi virtual vaqt va RTC modelidan foydalanadi.
+- Taxmin — ortiqcha chaqiruvlar javobsiz qolish ulushini ko'paytirishi mumkin. Jonli trafikdagi chastotasi o'lchanmadi. Haqiqiy server, ko'p brauzer va videokarta ishlatilmadi.
+
+# Tasma 1.23.4 — ikkinchi uzilish va body almashishi
+
+2026-12-30 · main 314d61360d215ddfebccefcee5f8568c1de13d1d · mahalliy codex/tests 82a5a97 → 1971084 (merge) → 8d820bc (sinovlar)
+
+Avvalgi GitHub Actions 8/8 muvaffaqiyatli. Quyidagi yangi sinovlar mahalliy bajarildi, bu yugurishga kirmaydi.
+https://github.com/okebrat/Tasma/actions/runs/52785981756
+
+## 1. Yuqori — ikkinchi uzilishdan keyin yangi SQLite yozuvi yo‘qolishi takrorlandi
+
+Joy — deploy/tasma:300–309, 317–324. Sinov — tests/restart234.py, Restart.test_database_retry.
+https://github.com/okebrat/Tasma/blob/314d61360d215ddfebccefcee5f8568c1de13d1d/deploy/tasma#L300-L324
+
+Takrorlash uchun repo ildizida: python3 tests/restart234.py -v
+
+1. tests/uzilish.py yaratadigan vaqtinchalik muhitda dastur almashgach yangilash jarayonini to‘xtatish. Sinov bazasini buzilgan holatga keltirish va xizmat sinovini muvaffaqiyatsiz qilish. Shunda tiklash bazani zaxiradan oladi.
+2. Faqat sinov jarayoniga ikkinchi SIGKILL yuborish. Ikki alohida nuqta tekshirildi. Birinchisi bazani qaytargach xizmatni qayta ishga tushirishda. Ikkinchisi xizmat tekshiruvi o‘tgach, unfinished belgisini o‘chirishdan darhol oldin.
+3. SQLite integrity_check natijasi ok ekanini tekshirish. Yangi yozuvni taqlid qilish uchun domains jadvaliga new.test, created=42 qatorini qo‘shib commit qilish. recover ni yana ishga tushirish.
+
+Kutilgani — baza bir martadan ko‘p almashtirilmaydi. Yangi qator qoladi.
+Olingani — ikkinchi urinishda xizmat tekshiruvi muvaffaqiyatli bo‘lsa ikkala nuqtada ham 1 nusxalash va qator mavjud. Xizmat tekshiruvi yana yiqilsa ikkala nuqtada ham 2 nusxalash va qator yo‘q. Natija 4 holatdan 2 tasi muvaffaqiyatli.
+
+Sabab — tasma-buzilgan.db mavjudligi eski bazani alohida saqlashni takrorlamaslikka xizmat qiladi. 307-qatordagi install yana bajariladi. Avvalgi testda birinchi recover oxirigacha tugaydi va belgi o‘chadi. Bu yerda belgi saqlanib qoladi.
+
+Chegara — bazadagi o‘zgarish ataylab ikki urinish orasida yozildi. Amaldagi xizmat aynan shu vaqtda yozishga ulgurishi tekshirilmadi. Haqiqiy server yoki elektr ta’minoti o‘chirilmagan. Tizim xizmatlari taqlid qilindi. Vaqtinchalik bazani ko‘chirishda faqat tizim foydalanuvchisi va guruhini o‘rnatish parametrlari olib tashlandi.
+
+## 2. O‘rta — vaqtinchalik 503 dan keyin o‘sha videoning tavsifi yangi body da ham yo‘q
+
+Joy — app/templates/page.js:32–38, 45, 64–65. Sinov — tests/body234.py, Body.test_swap.
+https://github.com/okebrat/Tasma/blob/314d61360d215ddfebccefcee5f8568c1de13d1d/app/templates/page.js#L31-L66
+
+Takrorlash uchun repo ildizida: python3 tests/body234.py -v
+
+1. Sahifani to‘liq qayta yuklamay history.pushState va document.body.replaceWith orqali boshqa videoga o‘tish. Shu ID uchun birinchi metadata so‘roviga mahalliy 503 berish. Keyingi so‘rovga 200 javobi tayyor.
+2. Playersiz body ga, so‘ng yana shu ID bo‘lgan yangi body ga o‘tish. Oxirgi almashuvdan keyin jami 2,25 s kutish.
+
+Kutilgani — yangi body da yana bir urinish va bitta embedUrl. Olingani — jami 1 so‘rov, 0 tavsif. Chrome for Testing Headless Shell 159.0.8154.112, Firefox 153 va WebKit 26.5 da bir xil. done[id] birinchi so‘rovdan oldin yaratiladi, 503 da box qo‘yilmaydi. Keyingi look faqat put chaqiradi, u box yo‘qligi sabab qaytadi.
+
+Oddiy almashuv muvaffaqiyatli. Har uch brauzerda bir ID ni yangi body ga ko‘chirish, sahifa manzilini yangilash, sayt egasining belgisini saqlash, playersiz body, boshqa serialga o‘tish va eski javob kech kelishi tekshirildi. Videoning ijrosida nosozlik yoki qidiruv reytingi pasayishi tasdiqlanmadi.
+
+## Nazorat sinovlari
+
+- tests/uzilish.py dan CutOff.test_recovery_is_cut_off_too, test_no_update_over_a_half_state, test_backup_is_gone va test_base_is_not_replaced_twice — 4/4 o‘tdi.
+- python3 tests/web23.py Web.test_changes -v — uchala brauzerda o‘tdi.
+- python3 tests/seo23.py -v — 6/6 o‘tdi. 50 001 video 26 xaritada. Uzun tavsif sinovidagi eng katta XML 29 115 062 bayt.
+
+Linux, Python 3.12, Flask, Bash, util-linux va Playwright ishlatildi. CHROME o‘zgaruvchisi Chrome Headless Shell fayliga yo‘naltirildi. Tarmoq so‘rovlari brauzerda mahalliy javob bilan almashtirildi yoki bekor qilindi. DNS, reklama yoki jonli sayt xizmatlari ishlatilmadi. Yangi sinovlar 1.23.4 da xato bilan tugashi kutiladi.
+
+---
+
 # Tasma 1.23.1 · Mustaqil sinov
 
 > **Holati:** shu hisobotdagi to‘rtta topilma ham 1.23.2 da tuzatilgan. 1.23.2 bo‘yicha keyingi hisobotdagi uchta topilma 1.23.4 da tuzatilgan, tafsiloti [CHANGELOG](../CHANGELOG.uz.md)’da.
