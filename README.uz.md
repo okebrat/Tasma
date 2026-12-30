@@ -127,3 +127,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov
 
 Player [hls.js](https://github.com/video-dev/hls.js) kutubxonasidan foydalanadi, u o'rnatish paytida yuklab olinadi.
+
+## Litsenziya
+
+Tasma'dan bepul foydalanish, uni o'zgartirish va tarqatish mumkin: [MIT litsenziyasi](LICENSE).

@@ -128,3 +128,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 - `tests/` – tests, including a real Chrome against an installed server
 
 The player uses [hls.js](https://github.com/video-dev/hls.js), which is downloaded during installation.
+
+## License
+
+Tasma is free to use, change and distribute under the [MIT license](LICENSE).
