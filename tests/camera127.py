@@ -33,10 +33,15 @@ def networks():
             return sum(f.stat().st_size for f in Path(BOX).glob("out.*.ts"))
         start()
         test.add(vid, ["/a.m3u8", "/b.m3u8"], pushes=json.dumps(xs))
+        samples = []
         def ready(index, before):
             n = size()
             s = test.st(vid)
             states = [(s.get("pushes", {}).get(x["id"]) or {}).get("state") for x in xs]
+            info = (s.get("source"), s.get("state"), *states, len(receivers))
+            if not samples or samples[-1] != info:
+                samples.append(info)
+                print("transition", round(time.monotonic(), 1), *info, n, flush=True)
             return s.get("source") == index and states == ["on", "bad"] and n > before+50000
         assert until(lambda: ready(0, 0), 110)
         before = size()
@@ -44,11 +49,12 @@ def networks():
         Service.a.kill()
         for f in Path(BOX, "src").glob("a*"):
             f.unlink(missing_ok=True)
-        assert until(lambda: ready(1, before), 150)
+        assert until(lambda: ready(1, before), 150), "backup"
         second = size()
         time.sleep(8)
-        assert ready(1, second)
-        assert all(x["key"] not in Path(live.STATE).read_text() for x in xs)
+        print("size check", second, size(), flush=True)
+        assert ready(1, second), "growth"
+        assert all(x["key"] not in Path(live.STATE).read_text() for x in xs), "state"
         print("backup H265 advancing", second, size(), "connections", len(receivers), flush=True)
     finally:
         for rx in receivers:
@@ -119,7 +125,8 @@ http {
                               "media.navigator.permission.disabled": True,
                               "media.peerconnection.ice.obfuscate_host_addresses": False})
                     browser = getattr(pw, name).launch(**opts)
-                    page = browser.new_page(viewport={"width": 390, "height": 780})
+                    permissions = {"permissions": ["camera", "microphone"]} if name == "webkit" else {}
+                    page = browser.new_page(viewport={"width": 390, "height": 780}, **permissions)
                     stage = "link"
                     res = page.goto("http://127.0.0.1:18090/"+ingest.path(vid, key))
                     assert res.status == 200
@@ -172,13 +179,13 @@ if __name__ == "__main__":
         try:
             networks()
         except Exception as e:
-            print("network test failed", type(e).__name__, flush=True)
+            print("network test failed", type(e).__name__, str(e) if str(e) in ("backup", "growth", "state") else "", flush=True)
             sys.exit(1)
     else:
         result = subprocess.run([sys.executable, "tests/camera127.py", "networks"],
-            cwd=ROOT/"preview", capture_output=True, timeout=330)
+            cwd=ROOT/"preview" if (ROOT/"preview").is_dir() else ROOT, capture_output=True, timeout=330)
         for line in result.stdout.decode(errors="replace").splitlines():
-            if line.startswith(("healthy receiver", "backup H265", "network test failed")):
+            if line.startswith(("healthy receiver", "backup H265", "network test failed", "transition ", "size check")):
                 print(line, flush=True)
         print("network result", result.returncode, flush=True)
         sys.exit(int(cameras() or result.returncode != 0))
