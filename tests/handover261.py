@@ -37,7 +37,7 @@ class Handover(unittest.TestCase):
         self.assertTrue((box / "committed").exists(), first.stderr)
         db = box / "new/tasma.db"
 
-        def records():
+        def records(db=db):
             with closing(sqlite3.connect(db)) as c:
                 return c.execute("select n from videos order by n").fetchall()
 
@@ -55,11 +55,23 @@ class Handover(unittest.TestCase):
             [x for x in state.splitlines() if x.startswith("STATE=")],
             flush=True,
         )
+        if mode != ":":
+            self.assertTrue((box / "old-on").exists())
+            self.assertFalse((box / "new-on").exists())
+            with closing(sqlite3.connect(box / "old.db")) as old:
+                old.execute("insert into videos values (77)")
+                old.commit()
         second = move255.run(box, script)
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn("STATE=done", (box / "state").read_text())
         self.assertTrue((box / "disabled").exists())
-        self.assertEqual(records(), [(1,), (42,)])
+        if mode == ":":
+            self.assertEqual(records(), [(1,), (42,)])
+        else:
+            self.assertEqual(records(), [(1,), (77,)])
+            backups = list(db.parent.glob("tasma.db.yangi-*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(records(backups[0]), [(1,), (42,)])
 
     def test_relay_retry(self):
         self.cycle(":")
