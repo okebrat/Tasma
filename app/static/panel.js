@@ -646,7 +646,7 @@
   sheet.addEventListener("click", function (e) { if (e.target === sheet) sheet.close(); });
 
   function codeBox(title, text, hint) {
-    return el("section", {}, el("h2", {}, title), hint && el("p", { className: "small mute" }, hint),
+    return el("section", {}, el("h2", {}, title), hint && (hint.nodeType ? hint : el("p", { className: "small mute" }, hint)),
       el("textarea", { readOnly: true, rows: text.length > 90 ? 4 : 2, value: text, "aria-label": title, on: { focus: function () { this.select(); } } }),
       el("div", { className: "btns" }, btn(tr("Copy"), function () { copy(text); }, "main")));
   }
@@ -1227,18 +1227,22 @@
     var l = x.levels[0];
     if (x.state === "off") return ["", tr("Turned off")];
     if (x.slow) return ["bad", tr("The processor cannot convert this channel in time: the picture will stutter. Choose fewer qualities.")];
-    if (x.on && x.state === "on") return ["on", tr("On air") + (l ? ": " + l.q + "p" + (l.fps >= 49 ? Math.round(l.fps) : "") + (l.avg ? ", " + speed(l.avg) : "") : "") + (x.source ? tr(". Now from spare source {0}", x.source) : "")];
+    var ev = x.event || {}, soon = ev.on && ev.at * 1000 > Date.now();     // vebinar vaqtigacha tomoshabin sanoqni ko'radi
+    if (x.on && x.state === "on") return ["on", tr("On air") + (l ? ": " + l.q + "p" + (l.fps >= 49 ? Math.round(l.fps) : "") + (l.avg ? ", " + speed(l.avg) : "") : "") + (x.source ? tr(". Now from spare source {0}", x.source) : "") + (soon ? tr(". Viewers see a countdown until {0}", clock(ev.at * 1000)) : "")];
     if (x.on) return ["bad", tr("The source was lost, reconnecting")];
     if (x.state === "bad") return ["bad", x.error + " " + tr("It is tried again automatically.")];
+    if (S.air && x.list && x.list.items.length && ev.on && ev.at) return ["wait", soon ? tr("The webinar starts at {0}. Until then viewers see a countdown.", clock(ev.at * 1000)) : tr("The webinar is over: the programme was shown once. To show it again, set a new start time.")];
     if (S.air && x.list && x.sources[x.source] && x.sources[x.source].url === "list") return ["wait", x.list.items.length ? tr("The programme is being prepared") : tr("Add videos to the programme, and the channel starts by itself")];
-    if (S.air && x.door && x.sources[x.source] && x.sources[x.source].url === "push") return ["wait", x.door.ready ? tr("Waiting for the broadcast from OBS, a camera or a phone") : tr("The program for receiving is not installed yet. It is downloaded again at the next update.")];
+    if (S.air && x.door && x.sources[x.source] && x.sources[x.source].url === "push") return ["wait", x.door.ready ? tr("Waiting for the broadcast from OBS, a camera or a phone") : tr("The program for receiving is not installed. Run on the server: sudo tasma live on")];
     return ["wait", S.air ? tr("Connecting to the source") : tr("The live service is not responding")];
   }
   function airNode(x) { var a = airLine(x); return el("span", { className: "small air " + a[0] }, el("i"), el("span", {}, a[1] + (x.on ? stale() : ""))); }
   function channelRow(x) {
     var pic = el("div", { className: "pic" });
     if (x.poster) pic.style.backgroundImage = "url('" + x.poster + "')";
-    return el("button", { type: "button", className: "item", on: { click: function () { openChannel(x.id); } } }, pic, el("b", {}, x.title), airNode(x), el("div", {}, liveLine(x.id)));
+    var ev = x.event || {};
+    return el("button", { type: "button", className: "item", on: { click: function () { openChannel(x.id); } } }, pic, el("b", {}, x.title,
+      ev.on ? el("span", { className: "tag" }, ev.at ? tr("Webinar, {0}", clock(ev.at * 1000)) : tr("Webinar")) : null), airNode(x), el("div", {}, liveLine(x.id)));
   }
   function foundChannels() {
     var q = find.q.trim(), m = seek(q), how = sortOf("efir"), list = S.channels.filter(function (x) { return !q || m(x.title); });
@@ -1248,11 +1252,32 @@
         : el("div", { className: "none", role: "status" }, el("p", {}, tr("No channels found for “{0}”.", q)), btn(tr("Show all"), clearFind)),
       left > 0 ? el("div", { className: "btns more" }, btn(tr("Show more ({0} left)", left), function () { find.n += STEP; relist(); })) : null];
   }
+  // Efir bo'limi yangi serverda o'chiq: nima o'rnatilishi, qancha joy olishi va qaysi portlar ochilishi aytiladi, rozilikdan keyin server o'zi o'rnatadi
+  function liveOffer() {
+    var job = S.live_job || {}, busy = job.state === "running";
+    return [el("div", { className: "top" }, el("h1", {}, tr("Live"))),
+      el("section", { className: "block", id: "liveoffer" }, el("h2", {}, tr("Turn on live broadcasts")),
+        el("p", {}, tr("Live channels by link, broadcasts from OBS, a camera or a phone with recording, 24/7 channels from your videos, sending to social networks and webinars.")),
+        el("p", {}, tr("This section is off now, so nothing extra is installed or running on the server. To turn it on, the server will install:")),
+        el("ul", {}, el("li", {}, tr("MediaMTX: receives broadcasts from OBS, cameras and phones and sends them to social networks. About 60 MB on disk."))),
+        el("p", {}, tr("These ports will be opened in the server firewall: 1935 (TCP), 8890 (UDP), 8189 (UDP and TCP). If your hosting has a firewall of its own, open them there too.")),
+        el("p", { className: "small mute" }, tr("It is downloaded from GitHub, and its checksum is checked. Recordings take most of the space, not the programs.")),
+        job.state === "error" ? el("p", { className: "err", role: "alert" }, job.message || tr("The live section was not turned on.")) : null,
+        busy ? el("p", { role: "status" }, tr("Installing. It takes up to a minute, the page updates by itself.")) : null,
+        el("div", { className: "btns" }, el("button", { type: "button", className: "main", disabled: busy, on: { click: function () {
+          this.disabled = true;
+          api("POST", "/api/live").then(function (d) { S.live_job = d.job; S.settings.live_on = d.on; draw(true); later(); }).catch(function (e) { toast(e.message); draw(true); });
+        } } }, busy ? tr("Installing…") : job.state === "error" ? tr("Try again") : tr("Install and turn on"))))];
+  }
   function pageLive() {
+    if (!S.settings.live_on) return liveOffer();
     return [el("div", { className: "top" }, el("h1", {}, tr("Live")), el("div", {}, btn(tr("Add a channel"), newChannel, "main"))),
       S.channels.length && !S.air ? el("p", { className: "small err" }, tr("The live service is not responding. If this does not pass in a minute, run this on the server: sudo tasma restart")) : null,
       S.channels.length ? null : el("div", { className: "empty" }, el("h2", {}, tr("Add your first channel")),
-        el("p", { className: "mute" }, tr("A TV channel, an IP camera or any other stream. Tasma takes it from the link and shows it to viewers in its player, on your site.")), el("p", { className: "small mute" }, "HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT")),
+        el("p", { className: "mute" }, tr("Press “Add a channel” and choose what it shows:")),
+        el("ul", { className: "small mute" }, el("li", {}, tr("A TV channel, an IP camera or another stream by a link.")), el("li", {}, tr("Your own broadcast from OBS, a camera or a phone, with recording.")),
+          el("li", {}, tr("Your uploaded videos around the clock, by a programme.")), el("li", {}, tr("A webinar: a page with a countdown, chat, questions and polls."))),
+        el("p", { className: "small mute" }, tr("Any of them can also be sent to social networks."))),
       S.channels.length > 1 ? finder("efir", tr("Search channels")) : null,
       S.channels.length ? el("div", { id: "found", "data-page": "efir" }, foundChannels()) : null];
   }
@@ -1305,20 +1330,36 @@
     var name = el("input", { maxLength: 200, "aria-label": tr("Channel title"), placeholder: tr("Channel title") }), src = sourcesBox([], null, true), kind = "link", body = el("div");
     var kinds = [["link", tr("By a link"), tr("A TV channel, an IP camera or another stream on the internet: HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT.")],
       ["push", tr("From OBS, a camera or a phone"), tr("You send the broadcast to Tasma yourself: from OBS Studio, an encoder, or the camera of a phone or computer straight in the browser.")],
-      ["list", tr("Your own videos, around the clock"), tr("Videos and series you have uploaded, one after another by a programme.")]];
+      ["list", tr("Your own videos, around the clock"), tr("Videos and series you have uploaded, one after another by a programme.")],
+      ["webinar", tr("Webinar"), tr("A page of its own with a countdown to the start, chat, questions, polls and raised hands. You go live from OBS, a camera or a phone, or show your videos.")]];
+    var web = { at: "", about: "", way: "push", open: false };
+    function webForm() {           // vebinar: vaqti, mavzusi, qanday efirga chiqiladi va sahifa havola bilan ham ochiladimi
+      function radio(v, t, d) { return el("label", { className: "kind" }, el("input", { type: "radio", name: "way", value: v, checked: web.way === v, on: { change: function () { web.way = v; } } }), el("span", {}, el("b", {}, t), el("span", { className: "small mute" }, d))); }
+      return el("div", {}, el("label", { className: "small" }, tr("Start time"), el("input", { type: "datetime-local", value: web.at, "aria-label": tr("Start time"), on: { input: function () { web.at = this.value; } } })),
+        el("p", { className: "small mute" }, tr("Viewers see a countdown until this time. It can be left empty and set later.")),
+        el("label", { className: "small" }, tr("About the webinar"), el("textarea", { rows: 3, maxLength: 2000, value: web.about, "aria-label": tr("About the webinar"), on: { input: function () { web.about = this.value; } } })),
+        el("h3", {}, tr("How you go on air")), el("div", { className: "kinds", role: "radiogroup" },
+          radio("push", tr("From OBS, a camera or a phone"), tr("After “Add”, the window shows the server and the key for OBS and the link for the camera of a phone or computer.")),
+          radio("list", tr("Your uploaded videos"), tr("They are shown once, one after another from the first, starting at the set time. Choose them after “Add”, under “Programme”."))),
+        el("label", { className: "check" }, el("input", { type: "checkbox", checked: web.open, on: { change: function () { web.open = this.checked; } } }), tr("It also opens by its link, not only on your site")),
+        el("p", { className: "small mute" }, tr("Then anyone who has the link can open the page. Without it the page opens only inside your site, with the embed code. Do not turn it on for a closed event.")));
+    }
     function paint() {
+      if (kind === "webinar") return fill(body, webForm());
       fill(body, kind === "link" ? el("div", {}, el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node)
         : el("p", { className: "small mute" }, kind === "push" ? tr("No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.")
           : tr("No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.")));
     }
     paint();
     show(tr("New channel"), [el("section", {}, el("h2", {}, tr("Title")), name),
-      el("section", {}, el("h2", {}, tr("Where the channel comes from")), el("div", { className: "kinds", role: "radiogroup" }, kinds.map(function (k) {
+      el("section", {}, el("h2", {}, tr("Channel type")), el("div", { className: "kinds", role: "radiogroup" }, kinds.map(function (k) {
         return el("label", { className: "kind" }, el("input", { type: "radio", name: "kind", value: k[0], checked: k[0] === kind, on: { change: function () { kind = this.value; paint(); } } }),
           el("span", {}, el("b", {}, k[1]), el("span", { className: "small mute" }, k[2])));
       })), body),
       el("div", { className: "btns" }, btn(tr("Add"), function () {
-        act(api("POST", "/api/channels", { title: name.value, sources: kind === "link" ? src.get() : [{ url: kind }] }), tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
+        var d = { title: name.value, sources: kind === "link" ? src.get() : [{ url: kind === "webinar" ? web.way : kind }] };
+        if (kind === "webinar") d.event = { on: true, at: web.at ? Math.round(new Date(web.at).getTime() / 1000) : 0, about: web.about, public: web.open, chat: true, ask: true, hands: true };
+        act(api("POST", "/api/channels", d), kind === "webinar" ? tr("The webinar is added") : tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
       }, "main"))]);
     name.focus();
   }
@@ -1338,7 +1379,7 @@
       if (key === was) return;
       was = key;
       fill(air, el("div", { className: "says" }, airNode(x), x.record && on ? el("span", { className: "small " + (x.full ? "err" : "mute") }, x.full ? tr("Not recording: there is too little free space on the disk.")
-          : x.rec ? tr("Recording: {0}, {1}", toClock(x.rec.secs), size(x.rec.size)) : tr("Recording starts with the broadcast.")) : null),
+          : x.rec ? tr("Recording: {0}, {1}", toClock(x.rec.secs), size(x.rec.size)) : x.event && x.event.on && x.event.at * 1000 > Date.now() ? tr("Recording starts at {0}.", clock(x.event.at * 1000)) : tr("Recording starts with the broadcast.")) : null),
         el("div", { className: "btns" }, btn(x.record ? tr("Stop recording") : tr("Record"), function () {
           put({ record: !x.record }, x.record ? tr("The recording will appear under “Videos” in a minute") : tr("The broadcast is being recorded"));
         }), btn(on ? tr("Turn off") : tr("Turn on"), function () {
@@ -1359,9 +1400,13 @@
     }
     drawAir(); drawLevels(); cost();
     var nets = networks(id, put), web = webinar(id, put);
-    show(x.title, [view, air, door, plan && plan.node, nets.node, web.node,
+    var first = x.event && x.event.on;                       // vebinar kanalida vebinar bo'limi tepada turadi
+    // Saytga qo'yish kodi holatdan keyinoq: kanal qo'shgan odam keyin aynan shuni izlaydi. Vebinarda uning kodi vebinar bo'limida, bu yerdagisi faqat player
+    var embed = codeBox(first ? tr("Embed code of the player only") : tr("Embed code"), frame("/v/" + id), first ? tr("Only the player, without the chat and questions. For the webinar page use the code in the webinar section above.")
+      : embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts.")));
+    show(x.title, [view, air, first ? web.node : embed, door, plan && plan.node, nets.node, first ? null : web.node,
       el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
-      codeBox(tr("Embed code"), frame("/v/" + id), embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts."))),
+      first ? embed : null,
       el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () {
         put({ sources: src.get() }).then(function (d) { if (d && (!d.door !== !x.door || !d.list !== !x.list)) openChannel(id); });      // qabul qilish qo'shildi yoki olib tashlandi: manzillari ham
       }, "main"))),
@@ -1436,39 +1481,75 @@
     var x = byId(S.channels, id), ev = Object.assign({}, x.event), body = el("div"), talkBox = el("div", { id: "talkbox" }), last = 0, was = "", T = null;
     function local(t) { if (!t) return ""; var d = new Date(t * 1000 - new Date(t * 1000).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
     function hm(t) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+    function over() { return x.event.on && x.event.end && x.event.end >= x.event.at; }
+    function state() {                                         // vebinar hozir qaysi holatda: boshlovchi bir qarashda bilsin
+      if (!x.event.on) return null;
+      if (over()) return ["", tr("The webinar is over. Viewers see that it has ended. To hold another one, set a new start time and save.")];
+      if (x.event.at * 1000 > Date.now()) return ["wait", tr("Starts at {0}. Until then viewers see a countdown.", clock(x.event.at * 1000))];
+      return x.on ? ["on", tr("The webinar is on. Viewers see the broadcast.")] : ["wait", tr("Viewers are waiting: start the broadcast. They see that the host has not started yet.")];
+    }
     function paint() {
+      var list = x.sources.some(function (s) { return s.url === "list"; });
       var when = el("input", { type: "datetime-local", value: local(ev.at), "aria-label": tr("Start time") }), about = el("textarea", { rows: 3, maxLength: 2000, value: ev.about || "", "aria-label": tr("About the webinar") });
+      var timed = el("p", { className: "small mute" }, list ? tr("Viewers see a countdown until this time. Then the videos of the programme are shown one after another from the first, once, and the broadcast ends. The times set in the programme are not used.") : tr("Viewers see a countdown until this time. You can check the picture here beforehand. Recording and social networks start at this time.")),
+        untimed = el("p", { className: "small mute" }, list ? tr("No start time: the videos of the programme go round the clock, as on an ordinary channel.") : tr("No start time: the page opens at once, and viewers see the broadcast as soon as you go live."));
+      function timeHint() { timed.hidden = !when.value; untimed.hidden = !!when.value; }
+      when.addEventListener("input", timeHint); timeHint();
       function flag(k, text) { return el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev[k], on: { change: function () { ev[k] = this.checked; } } }), text); }
-      body.replaceChildren.apply(body, [el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev.on, on: { change: function () { ev.on = this.checked; paint(); } } }), tr("Turn on the webinar page")),
+      var st = state(), link = publicUrl("/e/" + id);
+      fill(body, el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev.on, on: { change: function () { ev.on = this.checked; paint(); } } }), tr("Turn on the webinar page")),
         el("p", { className: "small mute" }, tr("The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.")),
-        ev.on ? el("div", { className: "evform" }, el("label", { className: "small" }, tr("Start time"), when), el("label", { className: "small" }, tr("About the webinar"), about),
+        st ? el("p", { className: "small air " + st[0], id: "webstate" }, el("i"), el("span", {}, st[1])) : null,
+        ev.on ? el("div", { className: "evform" }, el("label", { className: "small" }, tr("Start time"), when), timed, untimed,
+          el("label", { className: "small" }, tr("About the webinar"), about),
           flag("chat", tr("Chat")), flag("ask", tr("Questions")), flag("hands", tr("Raising a hand")),
           flag("public", tr("It also opens by its link, not only on your site")), el("p", { className: "small mute" }, tr("Then anyone who has the link can open the page. Do not turn it on for a closed event."))) : null,
         el("div", { className: "btns" }, btn(tr("Save"), function () {
-          ev.at = when.value ? Math.round(new Date(when.value).getTime() / 1000) : 0; ev.about = about.value;
-          put({ event: { on: ev.on, at: ev.at, about: ev.about, chat: ev.chat, ask: ev.ask, hands: ev.hands, public: ev.public } }).then(function (d) { if (d && d.event) { x.event = d.event; ev = Object.assign({}, d.event); paint(); } });
-        }, "main")),
-        x.event.on ? codeBox(tr("Embed code"), '<iframe src="' + publicUrl("/e/" + id) + '" style="width:100%;height:760px;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture"></iframe>') : null,
-        x.event.on && x.event.public ? codeBox(tr("Page link"), publicUrl("/e/" + id)) : null,
-        x.event.on ? talkBox : null].filter(Boolean));
+          var at = when.value ? Math.round(new Date(when.value).getTime() / 1000) : 0, before = x.event;
+          var used = T && (T.items.length || T.polls.length || T.hands.length), again = ev.on && at && at !== before.at && used && (over() || before.at && before.at * 1000 < Date.now());
+          var clean = again && confirm(tr("Start the new webinar with an empty chat? The messages, questions, raised hands and polls of the previous one will be deleted for everyone. Press “Cancel” to keep them."));
+          ev.at = at; ev.about = about.value;
+          put({ event: { on: ev.on, at: ev.at, about: ev.about, chat: ev.chat, ask: ev.ask, hands: ev.hands, public: ev.public } }).then(function (d) {
+            if (!d || !d.event) return;
+            x.event = d.event; ev = Object.assign({}, d.event); paint();
+            if (clean) act2({ do: "fresh" }, tr("The chat is empty for the new webinar"));
+          });
+        }, "main"), st && !over() && (x.on || x.event.at * 1000 <= Date.now()) ? btn(tr("Finish the webinar"), function () {
+          if (!confirm(tr("Finish the webinar? Viewers will see that it has ended, writing in the chat stops, and so do recording and social networks."))) return;
+          act2({ do: "finish" }, tr("The webinar is finished")).then(function () { x.event = Object.assign({}, x.event, { end: Math.round(Date.now() / 1000) }); ev.end = x.event.end; paint(); load(); });
+        }, "danger") : null),
+        x.event.on ? codeBox(tr("Page link"), link, x.event.public ? null : el("p", { className: "small err" }, tr("This link does not open yet: the page opens only inside your site, with the embed code. To open it by the link too, tick “{0}” above and save.", tr("It also opens by its link, not only on your site")))) : null,
+        x.event.on ? codeBox(tr("Embed code"), '<iframe src="' + link + '" style="width:100%;height:760px;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture"></iframe>', embedHint()) : null,
+        x.event.on ? talkBox : null);
       if (x.event.on) { was = ""; load(); }
     }
     function act2(d, text) { return act(api("POST", "/api/channels/" + id + "/talk", d), text).then(function (r) { T = r; draw(); }).catch(quiet); }
     function draw() {
       if (!T) return;
-      var key = JSON.stringify(T);
+      var key = JSON.stringify(T), a = document.activeElement;
       if (key === was) return;
+      if (a && talkBox.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.value) return;      // yozilayotgan javob yoki so'rovnoma o'chib ketmasin
       was = key;
       var shown = T.items.filter(function (m) { return m.state !== "hidden"; }), asks = shown.filter(function (m) { return m.kind === "ask" && m.state !== "answered"; });
       var question = el("input", { maxLength: 300, placeholder: tr("Question"), "aria-label": tr("Question") }), options = el("textarea", { rows: 3, placeholder: tr("Each answer on its own line"), "aria-label": tr("Answers") });
-      function row(m) {
-        return el("div", { className: "talkrow" + (m.state === "hidden" ? " gone" : "") }, el("div", {}, el("b", {}, m.name), " ", el("span", { className: "small mute" }, hm(m.at) + (m.kind === "ask" ? " · " + tr("question") + (m.likes ? " · ▲" + m.likes : "") : "") + (m.state === "answered" ? " · " + tr("answered") : m.state === "hidden" ? " · " + tr("hidden") : "") + (m.banned ? " · " + tr("blocked") : "")),
-            el("p", {}, m.text)),
-          el("div", { className: "btns" }, m.kind === "ask" && m.state !== "hidden" ? btn(m.state === "answered" ? tr("Not answered") : tr("Answered"), function () { act2({ do: "mark", id: m.id, state: m.state === "answered" ? "" : "answered" }); }, "link") : null,
-            btn(m.state === "hidden" ? tr("Show") : tr("Hide"), function () { act2({ do: "mark", id: m.id, state: m.state === "hidden" ? "" : "hidden" }); }, "link"),
-            m.banned ? null : btn(tr("Block"), function () { if (confirm(tr("Block “{0}”? They will not be able to write here, and their messages will be hidden.", m.name))) act2({ do: "ban", id: m.id }, tr("Blocked")); }, "link")));
+      var note = el("textarea", { rows: 2, maxLength: 500, placeholder: tr("A message or a link for everyone"), "aria-label": tr("Write to viewers") });
+      function answerBox(m, btns) {                       // savolga yozib javob berish: tomoshabinlar uni savol ostida "Boshlovchining javobi" deb ko'radi
+        var t = el("textarea", { rows: 2, maxLength: 500, value: m.answer || "", "aria-label": tr("Answer to “{0}”", m.text) });
+        fill(btns, t, btn(tr("Send the answer"), function () { act2({ do: "answer", id: m.id, text: t.value }, tr("The answer is shown under the question")); }, "main"), btn(tr("Cancel"), function () { was = ""; draw(); }, "link"));
+        t.focus();
       }
-      fill(talkBox, 
+      function row(m) {
+        var btns = el("div", { className: "btns" });
+        return el("div", { className: "talkrow" + (m.state === "hidden" ? " gone" : "") + (m.host ? " host" : "") }, el("div", {}, el("b", {}, m.host ? tr("You (host)") : m.name), " ", el("span", { className: "small mute" }, hm(m.at) + (m.kind === "ask" ? " · " + tr("question") + (m.likes ? " · ▲" + m.likes : "") : "") + (m.state === "answered" ? " · " + tr("answered") : m.state === "hidden" ? " · " + tr("hidden") : "") + (m.banned ? " · " + tr("blocked") : "")),
+            el("p", {}, m.text), m.answer ? el("p", { className: "small" }, el("b", {}, tr("Your answer:")), " ", m.answer) : null),
+          fill(btns, m.kind === "ask" && m.state !== "hidden" ? btn(m.answer ? tr("Change the answer") : tr("Answer in writing"), function () { answerBox(m, btns); }, "link") : null,
+            m.kind === "ask" && m.state !== "hidden" ? btn(m.state === "answered" ? tr("Not answered") : tr("Answered"), function () { act2({ do: "mark", id: m.id, state: m.state === "answered" ? "" : "answered" }); }, "link") : null,
+            btn(m.state === "hidden" ? tr("Show") : tr("Hide"), function () { act2({ do: "mark", id: m.id, state: m.state === "hidden" ? "" : "hidden" }); }, "link"),
+            m.banned || m.host ? null : btn(tr("Block"), function () { if (confirm(tr("Block “{0}”? They will not be able to write here, and their messages will be hidden.", m.name))) act2({ do: "ban", id: m.id }, tr("Blocked")); }, "link")));
+      }
+      fill(talkBox,
+        over() ? null : el("h3", {}, tr("Write to viewers")), over() ? null : el("div", { className: "evform" }, note, el("p", { className: "small mute" }, tr("Viewers see it in the chat marked “Host”. A link in it can be clicked.")),
+          el("div", { className: "btns" }, btn(tr("Send"), function () { act2({ do: "say", text: note.value }, tr("Sent to the chat")); }, "main"))),
         el("h3", {}, tr("Questions waiting for an answer: {0}", asks.length)), asks.length ? el("div", { className: "talklist" }, asks.sort(function (a, b) { return b.likes - a.likes; }).map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
         T.hands.length ? el("h3", {}, tr("Raised hands: {0}", T.hands.length)) : null,
         T.hands.length ? el("div", { className: "talklist" }, T.hands.map(function (h) { return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, h.name), " ", el("span", { className: "small mute" }, hm(h.at))), el("div", { className: "btns" }, btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
@@ -1516,11 +1597,11 @@
     function send(rows, text) { return put({ pushes: rows }, text); }
     function plain(p) { return { id: p.id, kind: p.kind, name: p.name, url: p.url, on: p.on }; }
     function fresh() {
-      var x = byId(S.channels, id), key = JSON.stringify([all(), x && x.on]);
+      var x = byId(S.channels, id), ev = x && x.event || {}, soon = ev.on && ev.at * 1000 > Date.now(), key = JSON.stringify([all(), x && x.on, soon, ev.at]);
       if (key === was) return;
       was = key;
       list.replaceChildren.apply(list, all().map(function (p) {
-        var line = p.state === "on" ? ["on", tr("Broadcasting, {0}", speed(p.bps))] : p.state === "bad" ? ["bad", p.error + " " + tr("It is tried again automatically.")] : p.state === "off" ? ["", tr("Turned off")] : ["wait", x.on ? tr("Connecting") : tr("Starts together with the channel")];
+        var line = p.state === "on" ? ["on", tr("Broadcasting, {0}", speed(p.bps))] : p.state === "bad" ? ["bad", p.error + " " + tr("It is tried again automatically.")] : p.state === "off" ? ["", tr("Turned off")] : ["wait", soon ? tr("Starts at the webinar time, {0}", clock(ev.at * 1000)) : x.on ? tr("Connecting") : tr("Starts together with the channel")];
         return el("div", { className: "netrow" }, el("div", {}, el("b", {}, named(p)), el("span", { className: "small air " + line[0] }, el("i"), el("span", {}, line[1]))),
           el("div", { className: "btns" }, btn(p.on ? tr("Turn off") : tr("Turn on"), function () { send(all().map(function (q) { var o = plain(q); if (q.id === p.id) o.on = !p.on; return o; }), p.on ? tr("Broadcasting there has stopped") : tr("Broadcasting there is starting")); }, p.on ? "" : "main"),
             btn(tr("Edit"), function () { edit(p); })));
@@ -2417,7 +2498,7 @@
   var tickT, shelfSeen = false;
   function later() {
     clearTimeout(tickT);
-    var hot = S && S.videos.some(function (v) { return v.moving.length || /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); }) || S && S.channels.some(function (x) { return x.active && !x.on; });
+    var hot = S && S.videos.some(function (v) { return v.moving.length || /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); }) || S && S.channels.some(function (x) { return x.active && !x.on; }) || S && S.live_job && S.live_job.state === "running";
     tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : link.miss || link.down ? 2000 : hot || busy ? 3000 : 10000);
   }
   load().catch(quiet);

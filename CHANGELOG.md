@@ -2,6 +2,21 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.31.0
+
+- The live section is now optional and off on a new server: nothing for it is installed, no live service runs and its ports stay closed. Under “Live” the panel says what will be installed, how much space it takes and which ports open, and installs it after you agree
+- Servers that were updated to a version with live broadcasts but never used them (no channel and no unfinished recording) turn the section off on this update, and MediaMTX, its ports, its service and leftover files are removed. Servers that have a channel keep everything as it is, and later updates do not change your choice
+- Moving the panel to a new server and restoring it from a backup keep the live section as it was on the old server
+- New command: sudo tasma live on (or off)
+- Webinar: an open page shows a changed start time, description, and chat or questions turned off, without a refresh
+- Webinar settings in the panel say what happens at the start time
+- “Webinar” is now a channel type of its own in the “New channel” window: it asks for the start time, the topic, how you go on air (OBS, a camera or a phone, or your videos) and whether the page also opens by its link. Right after “Add” the window shows the page link and the embed code, the webinar section stands at the top of the channel window, and the channel list marks it as a webinar with its time
+- Webinar: the host can write to viewers and answer a question in writing. Viewers see these marked “Host”, which nobody can imitate by choosing a name, and a link in them can be clicked
+- Webinar: the “Finish the webinar” button. Viewers then see that it has ended, writing stops, and so do recording and social networks. When the start time has passed and the host is not on air yet, viewers see that the host has not started
+- Webinar: when a new start time is set after a webinar, the panel offers to start with an empty chat and deletes nothing without your word
+- Webinar: the page link is always shown in the panel, with what to do if it does not open by link yet. The panel says what happens when the start time is empty
+- The empty “Live” page lists every kind of channel. In the webinar section, messages or a poll being typed are no longer wiped by new messages
+
 ## 1.30.2
 
 - Webinar start time: until the start, viewers see only the countdown in place of the video, on the webinar page and in the plain player, and the server does not give out the broadcast early. At the start time it begins by itself on open pages. A channel of finished videos starts at that moment from the beginning of the first video, shows the list once and ends. Recording and social networks also begin at the start time. You can still check the picture in the panel beforehand

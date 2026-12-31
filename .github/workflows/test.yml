@@ -110,7 +110,7 @@ jobs:
           all() { docker exec server bash -c 'find /opt/tasma /etc/systemd/system/tasma-* /usr/local/bin/tasma /etc/tasma/env /etc/nginx/sites-available -type f ! -path "*/__pycache__/*" | sort | xargs sha256sum'; }
           half() { docker exec server bash -ec 'for _ in $(seq 120); do [ -e /root/almashdi ] && break; sleep 1; done; rm /root/almashdi; [ "$(cat /opt/tasma/VERSION)" = 9.9.9 ]; [ -s /var/backups/tasma/unfinished ]'; }
           back() {
-            docker exec server bash -ec 'for _ in $(seq 150); do [ -e /var/backups/tasma/unfinished ] || break; sleep 1; done; [ ! -e /var/backups/tasma/unfinished ]; sleep 2; cat /run/tasma/update.json; grep -q "previous version is back" /run/tasma/update.json; systemctl is-active tasma-web tasma-worker tasma-stats tasma-live nginx; tasma test'
+            docker exec server bash -ec 'for _ in $(seq 150); do [ -e /var/backups/tasma/unfinished ] || break; sleep 1; done; [ ! -e /var/backups/tasma/unfinished ]; sleep 2; cat /run/tasma/update.json; grep -q "previous version is back" /run/tasma/update.json; systemctl is-active tasma-web tasma-worker tasma-stats nginx; ! systemctl is-active --quiet tasma-live; tasma test'
             all > /tmp/keyin; diff /tmp/oldin /tmp/keyin
             [ "$(docker exec server ls /var/lib/tasma/hls | wc -l)" -ge 4 ]
           }
@@ -205,18 +205,20 @@ jobs:
           docker exec server tasma status || true
           docker exec server tasma logs || true
 
-  eskidan:                                                    # efirsiz eski versiyadan panelning o'z yangilash buyrug'i bilan: qabul qilish dasturi ham o'rnatilishi kerak
-    name: 1.26.0 dan yangilash
+  eskidan:                                                    # efir bor, lekin ishlatilmagan versiyadan: bo'lim o'chadi va tozalanadi, ishlatilganida joyida qoladi
+    name: 1.30.1 dan yangilash
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - name: 1.26.0 ni o'rnatish, keyin tasma update
+      - name: 1.30.1 ni o'rnatish (ufw yoqiq), keyin tasma update
         run: |
           docker build -q --build-arg VER=24.04 -t server tests
           docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server
           for _ in $(seq 30); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
-          docker exec server bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/3210950/install.sh | TASMA_REF=3210950 bash"
+          docker exec server bash -c "apt-get update -q >/dev/null; apt-get install -yq ufw >/dev/null && ufw allow 22/tcp >/dev/null && ufw --force enable" || echo "ufw konteynerda yoqilmadi"
+          docker exec server bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/f3ddc03/install.sh | TASMA_REF=f3ddc03 bash"
+          docker exec server bash -c '[ -x /opt/tasma-mtx/mediamtx ] && systemctl is-active tasma-live'      # eski versiya efirni doim o'rnatardi
           docker exec server cat /opt/tasma/VERSION
           docker cp . server:/root/yangi
           docker exec server tasma update /root/yangi
@@ -256,13 +258,13 @@ jobs:
       - name: MediaMTX - o'rnatgichdagi nazorat yig'indilari GitHub'dagi fayllarga mos
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          eval "$(grep '^MTX=' install.sh)"; bad=0
+          eval "$(grep '^MTX=' deploy/tasma)"; bad=0
           for a in amd64:$MTX_AMD64 arm64:$MTX_ARM64; do
             f=mediamtx_v${MTX}_linux_${a%%:*}.tar.gz; curl -fsSL --retry 5 -O "https://github.com/bluenviron/mediamtx/releases/download/v$MTX/$f"
             got=$(openssl dgst -sha256 -binary $f | base64); echo "$f $got"; [ "$got" = "${a#*:}" ] || { echo "::error::$f: $got"; bad=1; }
             gh attestation verify $f --repo bluenviron/mediamtx
           done
-          docker exec panel bash -c 'cat /opt/tasma-mtx/version; ls -la /opt/tasma-mtx' || bad=1
+          docker exec panel bash -c '[ ! -e /opt/tasma-mtx ]' || { echo "::error::efir bo'limi yangi serverda o'chiq bo'lishi kerak edi"; bad=1; }
           [ $bad = 0 ]
       - name: Manbalar, zaxira, orqaga qaytarish, node
         run: |

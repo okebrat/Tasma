@@ -574,9 +574,10 @@ class Channel(threading.Thread):
         super().__init__(daemon=True)
         self.id, self.ver, self.title = row["id"], row["version"], row["title"]
         self.sources, self.qualities, self.back = json.loads(row["sources"]), json.loads(row["qualities"]), row["back"]
-        self.asis, self.settings, self.record, self.rec = bool(row["asis"]), settings, bool(row["record"]) and not talk.starts(row), None
+        self.asis, self.settings, self.record, self.rec = bool(row["asis"]), settings, bool(row["record"]) and not talk.starts(row) and not talk.ended(row), None
         ev = talk.read(row)
-        self.begins = ev["at"] if ev["on"] else 0              # vebinar vaqti: tayyor videolar shu lahzadan birinchisidan boshlanadi va bir marta ko'rsatiladi
+        self.begins = ev["at"] if ev["on"] else 0
+        self.over = bool(talk.ended(row))                  # boshlovchi vebinarni tugatgan              # vebinar vaqti: tayyor videolar shu lahzadan birinchisidan boshlanadi va bir marta ko'rsatiladi
         self.key = row["key"]
         self.quit, self.proc, self.tail = threading.Event(), None, collections.deque(maxlen=25)
         self.state = {"state": "wait", "source": 0, "since": 0, "error": "", "levels": [], "info": None, "drops": 0, "slow": False}
@@ -843,6 +844,8 @@ class Channel(threading.Thread):
         count, first, checked, bad, old = 0, 0, time.time(), 0, None              # old: tugayotgan video, oxirgi bo'lagi olinguncha turadi
         self.tail.clear()
         self.home_ok = self.wrote = 0
+        if self.over:
+            raise Bad(ENDED)
         if self.begins:                                    # vebinar: vaqti kelguncha hech narsa ko'rsatilmaydi, so'ng birinchi videodan
             if time.time() + LEAD < self.begins:
                 raise Bad(SOON)
@@ -1140,7 +1143,7 @@ def main():
                 bad, tried = door.health(), door.guard.refused.get(vid)
                 ch.set(inbox={"error": bad, "said": door.said if bad == ingest.FALLING else "", "refused": [round(tried[0]), tried[1]] if tried and now - tried[0] < 900 else None})
             if r:                                          # bular uchun kanal qayta ulanmaydi
-                ch.record, ch.title = bool(r["record"]) and not talk.starts(r, now), r["title"]      # vebinar boshlanmaguncha yozilmaydi
+                ch.record, ch.title = bool(r["record"]) and not talk.starts(r, now) and not talk.ended(r), r["title"]      # vebinar boshlanmaguncha va tugagach yozilmaydi
                 if now - ch.listed > 10 or ch.playlist != r["playlist"]:
                     ch.programme(con, r, now)
             if not r or not r["active"] or ch.sign != sign(r) or not ch.is_alive():
@@ -1162,7 +1165,7 @@ def main():
             xs = [x for x in json.loads(rows[vid]["pushes"] or "[]") if x["on"]] if ch and vid in rows else []
             if not xs and vid not in pushers:
                 continue
-            p, on = pushers.setdefault(vid, push.Pusher(vid)), bool(ch and ch.state["levels"] and on_air(ch.state) and not talk.starts(rows[vid], now))
+            p, on = pushers.setdefault(vid, push.Pusher(vid)), bool(ch and ch.state["levels"] and on_air(ch.state) and not talk.starts(rows[vid], now) and not talk.ended(rows[vid]))
             kind, size = ch.outgoing() if on else (None, None)
             try:
                 p.tick(xs, on, os.path.join(DIR, vid, "v0", "index.m3u8"), kind, size, gpu.chosen(settings) if on and kind is None else None)
@@ -1195,7 +1198,7 @@ def main():
 def sign(r):
     """Shu narsalar o'zgarsa, kanal qayta ulanadi. Nomi yoki rasmi o'zgarsa, yo'q. Tayyor videolar kanalida vebinar vaqti ham: dastur shundan hisoblanadi."""
     ev = talk.read(r)
-    begins = ev["at"] if ev["on"] and any(s["url"] == "list" for s in json.loads(r["sources"])) else 0
+    begins = (ev["at"], bool(talk.ended(r))) if ev["on"] and any(s["url"] == "list" for s in json.loads(r["sources"])) else 0
     return r["version"], r["sources"], r["qualities"], r["back"], r["asis"], r["key"], begins
 
 

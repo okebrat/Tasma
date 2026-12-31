@@ -49,7 +49,7 @@ Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va ikkita subdomen, ikkalasini
 - `panel.sayt.uz` – panel, tomoshabinlar bu manzilni ko'rmaydi
 - `video.sayt.uz` yoki `cdn.sayt.uz` – saytlarga qo'yiladigan havolalar (ixtiyoriy: bo'lmasa, havolalar ham panel domenida bo'ladi)
 
-Hostingning alohida himoyasi (firewall) bo'lsa, u yerda TCP 80 va 443-portlarni oching. Tomoshabinlar almashinuvi (P2P) uchun UDP 3478 ham kerak, node serverlarda ham. Panel serverida efir qabul qilish uchun: TCP 1935 (OBS), UDP 8890 (SRT) va TCP hamda UDP 8189 (telefon va brauzer).
+Hostingning alohida himoyasi (firewall) bo'lsa, u yerda TCP 80 va 443-portlarni oching. Tomoshabinlar almashinuvi (P2P) uchun UDP 3478 ham kerak, node serverlarda ham. Panel serverida efir qabul qilish uchun: TCP 1935 (OBS), UDP 8890 (SRT) va TCP hamda UDP 8189 (telefon va brauzer). Yangi serverda efir bo'limi o'chiq: uni paneldagi «Efir» bo'limida yoqmaguningizcha, uning uchun hech narsa o'rnatilmaydi va bu portlar yopiq turadi.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash

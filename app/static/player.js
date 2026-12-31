@@ -381,7 +381,7 @@
       if (r.status === 403) throw new Error(tr("This page is out of date. Refresh it."));
       if (r.status === 404) throw new Error(tr("This video has been deleted."));
       if (r.status === 451) throw new Error(tr("{0} is not available in your region. If a VPN is on, try turning it off.", CFG.series ? tr("This episode") : tr("This video")));
-      if (r.status === 503 && LIVE) return r.json().catch(function () { return {}; }).then(function (d) { throw { off: true, soon: d.soon }; });
+      if (r.status === 503 && LIVE) return r.json().catch(function () { return {}; }).then(function (d) { throw { off: true, soon: d.soon, why: d }; });
       if (r.status === 503) throw new Error(tr("The server with this video is temporarily down. Try again a little later."));
       if (!r.ok) throw new Error(tr("The server did not respond. Check your internet and try again."));
       return r.json();
@@ -398,7 +398,7 @@
     }).catch(function (e) {
       if (mine !== requests) return;
       asking = false;
-      if (e.off) return off(autoplay, e.soon);
+      if (e.off) return off(autoplay, e.soon, e.why);
       note(e instanceof TypeError ? tr("The server did not respond. Check your internet and try again.") : e.message);
     });
   }
@@ -406,7 +406,7 @@
   // Efir hozir yo'q: yozuv turadi va har 8-14 soniyada so'raladi, boshlangach o'zi ochiladi. play – tomoshabin ko'rayotgan edi
   var offT, soonT;
   // Efir yo'q. soon: vebinarning boshlanish vaqti – unda qolgan vaqt sanaladi va o'sha lahzada o'zi ochiladi
-  function off(play, soon) {
+  function off(play, soon, why) {      // why: server javobi – vebinar tugagan (ended) yoki boshlovchi hali chiqmagan (host)
     if (hls) { hls.destroy(); hls = null; }
     clearTimeout(offT); clearInterval(soonT); turning = false; wantPlay = false; info = null; $("spin").hidden = true;
     var wait = 8000 + Math.random() * 6000;
@@ -418,13 +418,15 @@
       };
       paint(); soonT = setInterval(paint, 1000);
       wait = Math.max(1000, Math.min(60000, soon * 1000 - Date.now() + 500 + Math.random() * 2500));     // hamma bir lahzada so'ramasin; vaqt surilsa, bir daqiqada bilinadi
-    } else if ($("note").hidden) note(tr("The broadcast is off now. It will open here by itself when it starts."));
+    } else if (why && why.ended) { note(tr("The webinar is over. Thank you for watching!")); wait = 60000 + Math.random() * 30000; }
+    else if (why && why.host) note(tr("The host has not started yet. The broadcast opens here by itself."));
+    else if ($("note").hidden) note(tr("The broadcast is off now. It will open here by itself when it starts."));
     $("note").classList.add("quiet");
     offT = setTimeout(function () {
       if (document.hidden && !soon) return off(play);
       fetch(address(cur)).then(function (r) {
         if (r.ok) { clearInterval(soonT); return open(cur, 0, play || !!soon); }      // vebinar vaqti keldi: o'zi boshlanadi (brauzer ruxsat bermasa, katta tugma chiqadi)
-        return r.json().catch(function () { return {}; }).then(function (d) { off(play || !!soon, d.soon); });
+        return r.json().catch(function () { return {}; }).then(function (d) { off(play || !!soon, d.soon, d); });
       }, function () { off(play, soon); });
     }, Math.min(wait, 2147483000));
   }

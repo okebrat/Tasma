@@ -49,7 +49,7 @@ You need a clean Ubuntu 22.04, 24.04 or 26.04 server and two subdomains whose DN
 - `panel.example.com` – the panel, viewers never see this address
 - `video.example.com` or `cdn.example.com` – links placed on sites (optional: without it, links use the panel domain)
 
-If your hosting has its own firewall, open TCP ports 80 and 443 there. The exchange between viewers (P2P) also needs UDP port 3478, on the nodes too. To receive broadcasts on the panel server: TCP 1935 (OBS), UDP 8890 (SRT) and TCP and UDP 8189 (phone and browser).
+If your hosting has its own firewall, open TCP ports 80 and 443 there. The exchange between viewers (P2P) also needs UDP port 3478, on the nodes too. To receive broadcasts on the panel server: TCP 1935 (OBS), UDP 8890 (SRT) and TCP and UDP 8189 (phone and browser). The live section is off on a new server: nothing for it is installed and these ports stay closed until you turn it on in the panel, under “Live”.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash

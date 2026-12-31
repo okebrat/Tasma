@@ -28,7 +28,7 @@ TEXT, NAME, OPTIONS, KEEP = 500, 40, 8, 5000
 PER_IP, IP_KEEP = 60, 600            # bitta manzildan daqiqasiga (ofis, mobil operator ortida ko'p odam bo'ladi); manzil belgisi 10 daqiqadan keyin o'chadi
 GONE = ("hidden", "cleared")         # cleared: suhbat tozalangan, yozganning o'zida ham yo'qoladi
 WHO = re.compile(r"^[a-z0-9]{8,24}$")
-DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False}
+DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False, "end": 0}      # end: boshlovchi vebinarni tugatgan vaqt
 
 
 def clean(new, old=None):
@@ -50,6 +50,8 @@ def clean(new, old=None):
         if new["about"] is not None and not isinstance(new["about"], str):
             raise ValueError("The webinar settings are wrong.")
         out["about"] = (new["about"] or "").strip()[:2000]
+    if out["at"] != (old or DEFAULT).get("at", 0) or out["on"] and not (old or DEFAULT).get("on"):
+        out["end"] = 0                                     # yangi vaqt yoki qayta yoqildi: yangi vebinar
     return out
 
 
@@ -58,6 +60,51 @@ def read(row):
         return dict(DEFAULT, **json.loads(row["event"])) if row["event"] else dict(DEFAULT)
     except (ValueError, TypeError, KeyError, IndexError):     # eski nusxadan qolgan yoki qo'lda yozilgan qatorda ustun bo'lmasligi mumkin
         return dict(DEFAULT)
+
+
+def ended(row):
+    """Boshlovchi vebinarni tugatgan: yangi boshlanish vaqti qo'yilmaguncha tomoshabin "tugadi" yozuvini ko'radi -> tugagan vaqti yoki 0"""
+    ev = read(row) if row else DEFAULT
+    return ev["end"] if ev["on"] and ev["end"] and ev["end"] >= ev["at"] else 0
+
+
+def finish(con, cid):
+    """Vebinarni tugatish: efir tomoshabinga berilmaydi, yozib olish va tarmoqlar to'xtaydi, suhbatga yozilmaydi."""
+    row = con.execute("SELECT event FROM channels WHERE id=?", (cid,)).fetchone()
+    ev = read(row)
+    if not ev["on"]:
+        raise ValueError("The webinar page is off.")
+    ev["end"] = int(max(time.time(), ev["at"]))
+    con.execute("UPDATE channels SET event=? WHERE id=?", (json.dumps(ev), cid))
+
+
+def fresh(con, cid):
+    """Yangi vebinar toza boshlanadi: oldingisining suhbati, savollari, qo'llari va so'rovnomalari o'chadi. Bloklanganlar bloklangan qoladi."""
+    with tx(con):
+        con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=?)", (cid,))
+        _restamp(con, cid, "state!='cleared'", (), "cleared")       # ochiq sahifalardan ham yo'qolsin
+        con.execute("DELETE FROM hands WHERE cid=?", (cid,))
+        con.execute("DELETE FROM votes WHERE poll IN (SELECT id FROM polls WHERE cid=?)", (cid,))
+        con.execute("DELETE FROM polls WHERE cid=?", (cid,))
+
+
+def host_say(con, cid, text):
+    """Boshlovchining xabari suhbatga. Matnidagi havola sahifada bosiladigan bo'ladi."""
+    text = _text(text)
+    if not text:
+        raise ValueError("Write a message.")
+    with tx(con):
+        return con.execute("INSERT INTO talk(cid,kind,who,name,text,at,ip,rev,host) VALUES(?,?,?,?,?,?,?,?,1)",
+                           (cid, "chat", "host", "", text, time.time(), "", _next(con, cid))).lastrowid
+
+
+def answer(con, cid, mid, text):
+    """Boshlovchi savolga yozib javob beradi: savol "javob berildi" bo'ladi."""
+    text = _text(text)
+    with tx(con):
+        if not con.execute("UPDATE talk SET answer=?, state=CASE WHEN ?='' THEN state ELSE 'answered' END, rev=? WHERE id=? AND cid=? AND kind='ask'",
+                           (text, text, _next(con, cid), mid, cid)).rowcount:
+            raise LookupError("The message was not found.")
 
 
 def starts(row, now=None):
@@ -114,6 +161,8 @@ def say(con, cid, ev, kind, who, name, text, ip, now=None):
     now = now or time.time()
     if kind not in KINDS or not ev[kind]:
         raise ValueError("This is turned off.")
+    if ev["on"] and ev["end"] and ev["end"] >= ev["at"]:
+        raise ValueError("The webinar is over.")
     if not WHO.match(who or ""):
         raise ValueError("Refresh the page and try again.")
     name, text = _name(name), _text(text)
@@ -161,7 +210,7 @@ def mark(con, cid, mid, state):
 def ban(con, cid, mid):
     """Xabar yozganini bu kanalda yozishdan to'xtatadi va uning hamma xabarini yashiradi."""
     with tx(con):
-        row = con.execute("SELECT who FROM talk WHERE id=? AND cid=?", (mid, cid)).fetchone()
+        row = con.execute("SELECT who FROM talk WHERE id=? AND cid=? AND host=0", (mid, cid)).fetchone()
         if not row:
             raise LookupError("The message was not found.")
         con.execute("INSERT OR REPLACE INTO banned(cid, who, ip, at) VALUES(?,?,'',?)", (cid, row["who"], time.time()))
@@ -238,7 +287,8 @@ def polls(con, cid, who=None):
 
 
 def _row(r, admin=False):
-    d = {"id": r["id"], "kind": r["kind"], "name": r["name"], "text": r["text"], "at": r["at"], "state": "hidden" if r["state"] == "cleared" else r["state"], "likes": r["likes"]}
+    d = {"id": r["id"], "kind": r["kind"], "name": r["name"], "text": r["text"], "at": r["at"], "state": "hidden" if r["state"] == "cleared" else r["state"], "likes": r["likes"],
+         "host": bool(r["host"]), "answer": r["answer"]}
     if admin:
         d["banned"] = r["banned"]
     return d

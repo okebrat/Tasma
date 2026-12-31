@@ -158,7 +158,7 @@ finish() {
   # switched: yangi panel ishga tushirilgan, uning bazasida yangi yozuvlar bo'lishi mumkin. Takrorlanganda eski baza qaytadan olinmaydi, faqat qolgan qadamlar bajariladi
   if [ "$STATE" = switched ]; then
     say "The new panel was already started, finishing the remaining steps"
-    systemctl start "${SERVICES[@]}" tasma-live "${WATCH[@]}"
+    systemctl start "${SERVICES[@]}" "${WATCH[@]}"; live_here
     tasma nginx
     for _ in $(seq 30); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
     tasma test || die "The new panel does not pass the check. The old server is stopped and has not been changed. To see the reason: tail -40 $LOG"
@@ -212,7 +212,7 @@ P
   merge_env /etc/tasma/env.move; rm -f /etc/tasma/env.move
   printf '# tasma move: for requests passed on by the old server, the viewer’s own address is used\nset_real_ip_from %s;\nreal_ip_header X-Forwarded-For;\n' "$(ip_of "$OLD")" > "$REALIP"
   note STATE switched
-  systemctl start "${SERVICES[@]}" tasma-live "${WATCH[@]}"
+  systemctl start "${SERVICES[@]}" "${WATCH[@]}"; live_here
   tasma nginx
   for _ in $(seq 30); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
   tasma test
@@ -263,6 +263,12 @@ clean() {
   echo "The temporary key and settings are removed."
 }
 
+live_here() { # efir bo'limi ko'chib kelgan bazaga qarab: eski serverda ishlatilgan bo'lsa (yoki yoqilgan bo'lsa), bu yerda ham o'rnatiladi
+  local live; live=$(tasma live-decide | tail -1)
+  [ "$live" = off ] || live=on                            # faqat aniq "off" bo'lsa o'chiriladi
+  tasma live-apply "$live" || echo "Channels from OBS, cameras and phones will not receive until it is downloaded: run sudo tasma live on"
+}
+
 restore() {
   [ "$(. "$ENVF"; echo "${TASMA_ROLE:-main}")" = main ] || die "This is a node. Run the command on the new panel server."
   [ -z "$STATE" ] || [ "$STATE" = done ] || die "Finish the move first: tasma move"
@@ -279,7 +285,7 @@ restore() {
   install -o tasma -g www-data -m 600 "$file" "$DATA/restore.tar.gz"; [ -z "$got" ] || rm -f "$got"
   ( cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 TASMA_DATA="$DATA" python3 vault.py restore "$DATA/restore.tar.gz" ) || rc=1
   rm -f "$DATA/restore.tar.gz"
-  systemctl start "${SERVICES[@]}" tasma-live
+  systemctl start "${SERVICES[@]}"; live_here
   [ $rc = 0 ] || exit 1
   echo; echo "The panel password is also as in the backup. Now change the A records of the panel and video domains to this server and connect them:"
   echo "  sudo tasma domain PANEL_DOMAIN"; echo "  sudo tasma video-domain VIDEO_DOMAIN"; echo "After that the nodes connect by themselves."

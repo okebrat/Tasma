@@ -262,7 +262,8 @@ def state():
     st.pop("update_check")
     now = live_stats()
     disk = shutil.disk_usage(c.DATA)
-    return jsonify(videos=videos, series=series, channels=channels, air=live.alive(), domains=domains, settings=st, looks=c.LOOKS, server=server_info(),
+    st["live_on"] = live_on()
+    return jsonify(videos=videos, series=series, channels=channels, air=live.alive(), domains=domains, settings=st, looks=c.LOOKS, server=server_info(), live_job=root_job("live", 900),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=now and {"viewers": now["viewers"], "bps": now["bps"], "videos": now["videos"]},
                    disk={"free": disk.free, "total": disk.total}, vault=vault_state(), measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
@@ -1070,9 +1071,25 @@ def channel_fields(d, row=None):
     return out
 
 
+def live_on():
+    """Efir bo'limi yoqilganmi. Kanali bor server doim yoqiq hisoblanadi: dasturi keyingi yangilanishda qaytadan o'rnatiladi."""
+    return c.get_settings(g.db)["live_on"] is True or c.live_used(g.db)
+
+
+@app.route("/api/live", methods=["GET", "POST"])
+@admin_api
+def live_section():
+    """Efir bo'limini yoqish: root xizmati dasturini yuklab oladi, portlarini ochadi va xizmatni ishga tushiradi."""
+    if request.method == "POST" and not live_on() and root_job("live", 900)["state"] != "running":
+        ask_root("live", "yoq\n")
+    return jsonify(on=live_on(), job=root_job("live", 900))
+
+
 @app.route("/api/channels", methods=["POST"])
 @admin_api
 def channel_new():
+    if not live_on():
+        return bad("Turn on the live section first.", 409)
     try:
         new = channel_fields(body())
     except (ValueError, TypeError) as e:
@@ -1150,6 +1167,14 @@ def talk_do(cid):
             talk.set_poll(g.db, cid, int(d.get("id") or 0), d.get("open"))
         elif act == "drop":
             talk.drop_poll(g.db, cid, int(d.get("id") or 0))
+        elif act == "say":
+            talk.host_say(g.db, cid, d.get("text"))
+        elif act == "answer":
+            talk.answer(g.db, cid, int(d.get("id") or 0), d.get("text"))
+        elif act == "finish":
+            talk.finish(g.db, cid)
+        elif act == "fresh":
+            talk.fresh(g.db, cid)
         else:
             return bad("Wrong value.")
     except (ValueError, TypeError) as e:
@@ -1977,7 +2002,7 @@ def event_page(cid):
     if away(r):
         return not_here()
     resp = viewer_page("event.html", title=r["title"], cfg={
-        "id": cid, "title": r["title"], "at": ev["at"], "about": ev["about"], "chat": ev["chat"], "ask": ev["ask"], "hands": ev["hands"],
+        "id": cid, "title": r["title"], "at": ev["at"], "about": ev["about"], "chat": ev["chat"], "ask": ev["ask"], "hands": ev["hands"], "end": talk.ended(r),
         "t": i18n.player_book(tongue(), i18n.EVENT), "lang": tongue(), "token": c.page_token("e", cid), "look": c.get_settings(g.db)["look"]})
     resp.headers["Content-Security-Policy"] = frame_policy()
     return resp
@@ -1995,10 +2020,13 @@ def event_call(cid):
 
 @app.route("/e/<cid>/feed")
 def event_feed(cid):
-    event_call(cid)
+    _, ev = event_call(cid)
     who = request.args.get("w", "")
     since = request.args.get("since", "0")
-    resp = jsonify(talk.feed(g.db, cid, who if talk.WHO.match(who) else "", int(since) if re.fullmatch(r"[0-9]{1,15}", since) else 0))
+    d = talk.feed(g.db, cid, who if talk.WHO.match(who) else "", int(since) if re.fullmatch(r"[0-9]{1,15}", since) else 0)
+    d["ev"] = {k: ev[k] for k in ("at", "about", "chat", "ask", "hands")}
+    d["ev"]["end"] = talk.ended({"event": json.dumps(ev)})      # boshlovchi sozlamani o'zgartirsa, ochiq sahifa ham o'zgaradi
+    resp = jsonify(d)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -2143,9 +2171,13 @@ def play_live(r, hours, who):
         resp = jsonify(error=say("The broadcast has not started yet."), soon=soon)
         resp.headers["Cache-Control"] = "no-store"
         return resp, 503
+    if talk.ended(r) and not is_admin():
+        resp = jsonify(error=say("The webinar is over."), ended=True)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 503
     st = live.state().get(r["id"])
     if not r["active"] or not live.on_air(st):
-        return jsonify(error=say("The broadcast is off now."), wait=10), 503
+        return jsonify(error=say("The broadcast is off now."), wait=10, host=talk.read(r)["on"]), 503     # host: vebinar vaqti o'tgan, boshlovchi hali efirga chiqmagan
     server, more = cluster.pick(g.db, live.row(r, st), c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]), live.able)
     base = cluster.base_url(server, r["id"], r["version"], hours, who)
     resp = jsonify(now=st.get("now"), next=(st.get("next") or [])[:30], base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
@@ -2215,8 +2247,8 @@ def direct_m3u8(vid):
     if away(r):
         return bad("This video is not available in your region.", 451)
     st = air and live.state().get(vid)
-    if air and talk.starts(air) and not is_admin():
-        return bad("The broadcast has not started yet.", 503)
+    if air and (talk.starts(air) or talk.ended(air)) and not is_admin():
+        return bad("The broadcast has not started yet." if talk.starts(air) else "The webinar is over.", 503)
     if air and not (air["active"] and live.on_air(st)):
         return bad("The broadcast is off now.", 503)
     server, _ = cluster.pick(g.db, live.row(r, st) if air else r, c.get_settings(g.db), able=live.able if air else None)

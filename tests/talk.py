@@ -22,6 +22,7 @@ SITE = "https://sayt.test/sahifa"
 
 class Talk(Base):
     def channel(self, **event):
+        c.set_setting(self.db, "live_on", True)
         cid = self.client.post("/api/channels", json={"title": "Dars", "sources": [{"url": "push"}]}, headers=H).json["id"]
         if event:
             r = self.client.patch("/api/channels/" + cid, json={"event": event}, headers=H)
@@ -144,6 +145,15 @@ class Talk(Base):
             self.assertEqual(self.feed(v, cid, token, who=who, since=f["rev"])["items"], [{"id": f["items"][0]["id"], "gone": True}], who)
             self.assertEqual(self.feed(v, cid, token, who=who)["items"], [{"id": f["items"][0]["id"], "gone": True}], who)
 
+    def test_open_page_learns_changed_settings(self):
+        cid = self.channel(on=True, at=2000000000, chat=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.assertEqual(self.feed(v, cid, token)["ev"]["at"], 2000000000)
+        self.client.patch("/api/channels/" + cid, json={"event": {"at": 2000003600, "chat": False, "about": "Yangi"}}, headers=H)
+        ev = self.feed(v, cid, token)["ev"]
+        self.assertEqual((ev["at"], ev["chat"], ev["about"]), (2000003600, False, "Yangi"))
+
     def test_settings_of_a_wrong_type_are_refused(self):
         cid = self.channel(on=True, chat=True)
         for bad in ({"chat": "false"}, {"chat": 0}, {"on": "yes"}, {"at": True}, {"at": []}, {"about": {}}, {"about": 5}, {"public": None}):
@@ -181,6 +191,82 @@ class Talk(Base):
         r = self.client.post("/api/password", json={"old": self.password, "new": "yangi-parol-2027"}, headers=dict(H, **far, **{"X-Forwarded-Proto": "https"}))
         self.assertEqual(r.status_code, 200, r.json)
         self.assertFalse(self.client.get("/api/state").json["settings"]["plain_login"])
+
+    # ---- 1.31.0: boshlovchi yozadi, javob beradi, vebinarni tugatadi va yangisini toza boshlaydi
+    def test_host_writes_answers_finishes_and_starts_clean(self):
+        import time
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        talkapi = lambda **d: self.client.post("/api/channels/%s/talk" % cid, json=d, headers=H)
+        self.assertEqual(talkapi(do="say", text="  ").status_code, 400)
+        self.assertEqual(talkapi(do="say", text="Salom, havola: https://sayt.test/dars").status_code, 200)
+        self.do(v, cid, token, do="ask", name="Boshlovchi", text="Yozuv bo'ladimi?")                 # ism bilan boshlovchiga o'xshab bo'lmaydi
+        items = self.feed(v, cid, token)["items"]
+        host = [m for m in items if m["host"]]
+        self.assertEqual([(m["kind"], m["text"]) for m in host], [("chat", "Salom, havola: https://sayt.test/dars")])
+        ask = next(m for m in items if m["kind"] == "ask")
+        self.assertFalse(ask["host"])
+        self.assertEqual(talkapi(do="ban", id=host[0]["id"]).status_code, 404)                        # boshlovchining o'zi bloklanmaydi
+        self.assertEqual(talkapi(do="answer", id=ask["id"], text="Ha, ertaga").status_code, 200)
+        a = next(m for m in self.feed(v, cid, token)["items"] if m["id"] == ask["id"])
+        self.assertEqual((a["answer"], a["state"]), ("Ha, ertaga", "answered"))
+        r = v.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"})
+        self.assertTrue(r.json.get("host"))                                                           # boshlovchi hali chiqmagan
+        self.db.execute("UPDATE channels SET version=1 WHERE id=?", (cid,))
+        self.assertEqual(talkapi(do="finish").status_code, 200)
+        r = v.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"})
+        self.assertEqual((r.status_code, r.json.get("ended")), (503, True))
+        self.assertTrue(self.feed(v, cid, token)["ev"]["end"])
+        time.sleep(2.1)
+        self.assertEqual(self.do(v, cid, token, do="chat", name="Ali", text="yana").status_code, 400)
+        self.assertNotIn("ended", self.client.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"}).json)      # boshlovchi ko'ra oladi
+        at = int(time.time()) + 3600
+        self.client.patch("/api/channels/" + cid, json={"event": {"at": at}}, headers=H)               # yangi vebinar: tugagan emas
+        self.assertFalse(self.feed(v, cid, token)["ev"]["end"])
+        self.assertEqual(len(self.feed(v, cid, token)["items"]), 2)                                  # so'ralmaguncha hech narsa o'chmaydi
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "poll", "question": "Q?", "options": ["A", "B"]}, headers=H)
+        f = self.feed(v, cid, token)
+        self.assertEqual(talkapi(do="fresh").status_code, 200)
+        f2 = self.feed(v, cid, token, since=f["rev"])
+        self.assertTrue(all(m.get("gone") for m in f2["items"]) and f2["items"], f2["items"])
+        self.assertEqual((f2["polls"], self.client.get("/api/channels/%s/talk" % cid).json["hands"]), ([], []))
+
+    # ---- 1.31.0: efir bo'limi sukut bo'yicha o'chiq
+    def test_live_section_is_off_until_turned_on(self):
+        import json as j, shutil, time
+        self.db.execute("DELETE FROM channels")
+        c.set_setting(self.db, "live_on", None)
+        self.assertEqual(c.live_decide(), "off")                                     # yangi server yoki hech ishlatilmagan
+        self.assertIs(c.get_settings(self.db)["live_on"], False)
+        st = self.client.get("/api/state").json
+        self.assertFalse(st["settings"]["live_on"])
+        r = self.client.post("/api/channels", json={"title": "X", "sources": [{"url": "push"}]}, headers=H)
+        self.assertEqual(r.status_code, 409)
+        req = os.path.join(c.DATA, "live.request")
+        r = self.client.post("/api/live", headers=H)
+        self.assertEqual((r.json["on"], r.json["job"]["state"]), (False, "running"))
+        self.assertTrue(os.path.exists(req))
+        os.remove(req)
+        self.assertEqual(c.live_decide(), "off")                                     # keyingi yangilanish ham o'chiq qoldiradi
+        c.set_setting(self.db, "live_on", True)
+        self.assertEqual(c.live_decide(), "on")                                      # rozilik berilgan: o'chirilmaydi
+        self.assertTrue(self.client.get("/api/live").json["on"])
+        cid = self.client.post("/api/channels", json={"title": "X", "sources": [{"url": "push"}]}, headers=H).json["id"]
+        c.set_setting(self.db, "live_on", False)
+        self.assertEqual(c.live_decide(), "on")                                      # kanali bor server doim yoqiq
+        self.db.execute("DELETE FROM channels WHERE id=?", (cid,))
+        c.set_setting(self.db, "live_on", None)
+        os.makedirs(os.path.join(c.DATA, "rec", "kanal-1"), exist_ok=True)           # tugallanmagan yozuv
+        self.assertEqual(c.live_decide(), "on")
+        shutil.rmtree(os.path.join(c.DATA, "rec", "kanal-1"))
+        real = c.get_settings
+        c.get_settings = lambda con: (_ for _ in ()).throw(OSError("disk"))         # tekshirib bo'lmadi: hech narsa o'chirilmaydi
+        try:
+            c.set_setting(self.db, "live_on", None)
+            self.assertEqual(c.live_decide(), "on")
+        finally:
+            c.get_settings = real
 
     # ---- 1.30.1: qayta ko'rib chiqishda topilganlar
     def fill(self, cid, n, who=None):
@@ -266,6 +352,7 @@ class Talk(Base):
         self.assertIn("rtmp://tarmoq.test/live/sirli-kalit-123", row)
 
     def test_two_videos_at_the_same_time_are_refused(self):
+        c.set_setting(self.db, "live_on", True)
         cid = self.client.post("/api/channels", json={"title": "Kino", "sources": [{"url": "list"}]}, headers=H).json["id"]
         self.db.execute("INSERT INTO videos(id,title,filename,status,created) VALUES('v1','A','a','ready',1),('v2','B','b','ready',1)")
         r = self.client.patch("/api/channels/" + cid, json={"list": {"items": [{"v": "v1", "at": "20:00"}, {"v": "v2", "at": "20:00"}]}}, headers=H)
