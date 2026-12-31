@@ -220,6 +220,21 @@ class TapeTest(unittest.TestCase):
         self.assertFalse(t.parts)                          # o'n daqiqa oldingi bo'laklar yangi efir boshida chiqmaydi
 
 
+class TapeBreak(TapeTest):
+    def test_new_broadcast_after_a_stop(self):
+        """Efir tugab, keyin yangisi boshlansa, yangi tomoshabin eskisining oxirini ko'rmaydi; qisqa uzilishda va orqaga qaytarish yoqiq kanalda eskisi qoladi."""
+        for minutes, gap, kept in ((0, 40, False), (0, 6, True), (30, 40, True)):
+            self.box, self.now = tempfile.mkdtemp(dir=BOX), time.time() - gap - 12
+            t = self.tape(minutes=minutes)
+            self.feed(t, 3)
+            self.again(t)
+            self.assertEqual(bool(t.parts), kept, (minutes, gap))
+            self.now = time.time()
+            self.feed(t, 1)
+            text = Path(self.box, "v0", "index.m3u8").read_text()
+            self.assertEqual(text.count(".ts"), 4 if kept else 1, text)
+
+
 class Networks(unittest.TestCase):
     """Ijtimoiy tarmoqlar: kalit saqlanadi, lekin panelga ham, jurnalga ham chiqmaydi."""
 

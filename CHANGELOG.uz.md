@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.1
+
+- Vebinar: ko‘p yozgan odamni bloklash yoki suhbatni tozalash endi faqat birinchi 300 ta xabarga emas, barcha ochiq sahifalarga yetadi. Suhbat tozalanganda yozganning o‘z xabarlari ham yo‘qoladi
+- Vebinar: ko‘p tomoshabin bir paytda yozgan xabarlar endi sahifa yangilanmaguncha yo‘qolib qolmaydi
+- Vebinar: tomoshabinlarning IP manzili endi saqlanmaydi. Daqiqalik cheklov uchun faqat o‘qib bo‘lmaydigan belgi 10 daqiqa turadi. Bloklash endi faqat o‘sha odamni to‘xtatadi, bitta ofis yoki mobil tarmoq ortidagi boshqalarni emas. Bitta tarmoqdan daqiqasiga 60 tagacha xabar kelishi mumkin
+- Ijtimoiy tarmoqlar: kalit server manziliga qo‘shib yozilgan bo‘lsa, panel uni u yerda ham yashiradi
+- 24/7 kanal: aynan bir xil boshlanish soatli ikki video tushunarli xabar bilan rad etiladi. Avval ikkinchisi hech qachon ko‘rsatilmasdi
+- Jonli kanal: oldingi efir tugab, yangisi boshlanganda, uni ochgan tomoshabin endi avval eski efirning oxirgi soniyalarini ko‘rmaydi
+
 ## 1.30.0
 
 - Vebinar sahifasi: kanal oynasidagi “Vebinar sahifasi” bo‘limida efirga o‘z sahifasi beriladi: boshlanish vaqti va qolgan vaqt, tavsif, suhbat, tomoshabinlar qo‘llab-quvvatlay oladigan savollar, so‘rovnomalar va qo‘l ko‘tarish. Uni saytingizga kodi bilan qo‘yasiz, ruxsat bersangiz, o‘z havolasi bilan ham ochiladi

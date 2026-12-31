@@ -1368,6 +1368,7 @@
   "The poll was not found.": "Сауалнама табылмады.",
   "The poll is closed.": "Сауалнама жабық.",
   "Choose an answer.": "Жауапты таңдаңыз.",
-  "The page was not found": "Бет табылмады"
+  "The page was not found": "Бет табылмады",
+  "Two videos cannot start at the same exact time. Choose different times.": "Екі бейне дәл бір уақытта басталмайды. Әртүрлі уақыт таңдаңыз."
  }
 }

@@ -1368,6 +1368,7 @@
   "The poll was not found.": "Опитування не знайдено.",
   "The poll is closed.": "Опитування закрите.",
   "Choose an answer.": "Виберіть відповідь.",
-  "The page was not found": "Сторінку не знайдено"
+  "The page was not found": "Сторінку не знайдено",
+  "Two videos cannot start at the same exact time. Choose different times.": "Два відео не можуть починатися в один і той самий час. Виберіть різний час."
  }
 }

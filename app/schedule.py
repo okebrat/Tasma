@@ -13,7 +13,7 @@ DAY = 86400
 
 def clean(con, d):
     """Paneldan kelgan ro'yxat -> saqlanadigan holi. Xato bo'lsa, ValueError."""
-    out = []
+    out, times = [], set()
     items = d.get("items") if isinstance(d, dict) else None
     for x in items if isinstance(items, list) else []:
         if not isinstance(x, dict):
@@ -27,6 +27,9 @@ def clean(con, d):
             if not m:
                 raise ValueError("The time must look like 20:00.")
             one["at"] = "%02d:%s" % (int(m[1]), m[2])
+            if one["at"] in times:                             # bir paytda faqat bittasi ko'rsatila oladi: ikkinchisi hech qachon chiqmasdi
+                raise ValueError("Two videos cannot start at the same exact time. Choose different times.")
+            times.add(one["at"])
         out.append(one)
     if len(out) > 2000:
         raise ValueError("The list is too long.")
