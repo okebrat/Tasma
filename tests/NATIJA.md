@@ -1,3 +1,40 @@
+# Tasma 1.26.1 — tuzatishlarni qayta tekshirish
+
+Asos [8e59cc7](https://github.com/okebrat/Tasma/commit/8e59cc7), codex/tests [0db64a7](https://github.com/okebrat/Tasma/commit/0db64a7). [Mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52877271665) va [asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52877271647) avvalgi sinovlarni bajaradi. Birinchi mustaqil run 11/12. Qo'shimcha tekshiruvlar [cb400ba](https://github.com/okebrat/Tasma/commit/cb400ba) da, [ikkinchi mustaqil run](https://github.com/okebrat/Tasma/actions/runs/52877744607) 10/13. Ikkala commitda dastur kodi bir xil.
+
+## Yuqori — SIGTERM yoki xizmat tekshiruvi xatosidan keyin yangi yozuv yo'qoladi
+
+Mahalliy sinovda uch marta va [GitHub Actions](https://github.com/okebrat/Tasma/actions/runs/52877744607/job/163698651253) da takrorlandi. [app/move.sh:173–180](https://github.com/okebrat/Tasma/blob/8e59cc7/app/move.sh#L173-L180) va [204–214](https://github.com/okebrat/Tasma/blob/8e59cc7/app/move.sh#L204-L214). Takrorlash uchun `python3 tests/handover261.py`.
+
+1. Eski panelda 1 yozuvi bor. Ko'chirishda yangi panel ishga tushadi va holat switched bo'ladi. Xizmatni tekshirish vaqtida yangi SQLite bazasiga 42 yozuvini qo'shib, commit qilish.
+2. Birinchi holatda finish jarayoniga SIGTERM yuborish. Ikkinchi holatda tasma test xato qaytaradi. Har safar qayta urinishdan oldin yangi bazada 1 va 42 borligi tekshirildi.
+3. finish ni yana chaqirish. Kutilgan — ikkala yozuv saqlanadi yoki xavfsiz birlashtirish imkonigacha takrorlash to'xtaydi. Olingan — undo holatni copied ga qaytaradi. Takroriy finish eski bazani qayta olib, 42 yozuvini yo'qotadi. Faqat 1 qoladi.
+
+Nazorat — oxirgi yo'naltirish buyrug'i xato qaytarganida switched saqlandi. Takrorlashdan keyin ikkala yozuv qoldi va eski xizmatlarni o'chirish bosqichi bajarildi. Haqiqiy SQLite va Bash ishlatildi. SSH, xizmatlar, fayl uzatish va yangi panel yozuvni qabul qilishi sinov muhitida taqlid qilindi. Real serverda bu vaqt oralig'ida so'rov kelish ehtimoli o'lchanmadi.
+
+## O'rta — yangi P2P bazasi ba'zan qulflanadi
+
+[meet252 logi](https://github.com/okebrat/Tasma/actions/runs/52877744607/job/163698651295). [app/p2p.py:108–115](https://github.com/okebrat/Tasma/blob/8e59cc7/app/p2p.py#L108-L115), 141. `python3 tests/meet252.py Meet.test_cold` ni bir necha marta ishga tushirish. Har sinovda o'nta yangi SQLite faylining har biriga 32 ta parallel so'rov beriladi.
+
+Kutilgan — barcha so'rovlar javob oladi. Olingan — birinchi CI o'tdi, ikkinchisida i=8 guruhida bitta so'rov database is locked bilan tugadi. Mahalliy takrorda avvalgi beshta sinov o'tdi, oltinchisida ikki guruh yiqildi. Traceback book() ichidagi PRAGMA journal_mode=WAL ni ko'rsatdi. Tayyor bazadagi 96 parallel so'rov sinovi o'tdi. Bu alohida p2p.db fayliga tegishli.
+
+## O'rta — qozoqcha panelda sozlamalar belgisi ekrandan chiqadi
+
+[WebKit logi](https://github.com/okebrat/Tasma/actions/runs/52877744607/job/163698651309). app/static/panel.css:31–37,209 va app/templates/panel.html:12. `python3 tests/mobile255.py Panel.test_kazakh_settings`. WebKit 27.2, kk, 320 va 390 px.
+
+Kutilgan — 32 px tugma ko'rinadi. Olingan — tugma markazi 332,08 va 400,56 px da. Ekranga 3,92 va 5,44 px qismi sig'di. Playwright tap bilan sozlamalarni ochdi, markazning ekran ichida bo'lishi talabi yiqildi. Tugma umuman ishlamaydi degan dalil yo'q. Boshqa besh til o'tdi. Mahalliy WebKit 26.5 da ikkala kenglikda ham 32 px to'liq ko'rindi.
+
+## Taxminlar
+
+P2P da bir nechta ishchi WAL rejimini bir paytda yoqayotgani ehtimol. Mobil farq shrift yoki brauzer muhitiga bog'liq bo'lishi mumkin. Sabablar ajratib isbotlanmadi, fizik iPhone ishlatilmadi.
+
+## Oldingi topilmalar
+
+- **Tuzatilgan, 1.26.1.** [move255](https://github.com/okebrat/Tasma/actions/runs/52877271665/job/163697072226) — SIGKILL dan keyingi qayta urinishda yangi yozuv saqlandi. start 8, copy 2, finish 26, restore 5 ta nuqtada tekshirildi. Yangilangan main testi hand_over bosqichini ham qamraydi.
+- **Tuzatilgan, 1.26.1.** Eski xizmatlarni o'chirish bosqichi tugashidan oldin done yozilishi takrorlanmadi. Haqiqiy ikki serverni birga qayta yuklash sinalmadi.
+- **Tuzatilgan, 1.26.1.** [disk255](https://github.com/okebrat/Tasma/actions/runs/52877271665/job/163697072327) — avariya nusxasidan WAL dagi 42 o'qildi. Alohida fayl tizimlari, joy yetishmasligi va rollback nazorati ham o'tdi.
+- **Tuzatilgan, 1.26.1.** [rtc255](https://github.com/okebrat/Tasma/actions/runs/52877271665/job/163697072281) va [takroriy sinov](https://github.com/okebrat/Tasma/actions/runs/52877744607/job/163698650903) — alohida Linux tarmog'ida Chrome → Firefox va Chrome → WebKit. Har safar 65 792 bayt to'liq yetdi, gave = got = 65 792. Ilgari gave = 81 920 edi.
+
 # Tasma 1.26.0 va 1.25.5 — PR #1, 2–5-bandlar
 
 Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](https://github.com/okebrat/Tasma/commit/e284734). [1.25.5 mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52867100197) testi [f8fe583](https://github.com/okebrat/Tasma/commit/f8fe583). [1.25.5 asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52867100187) 8/8. Mustaqil CI 9/12. Uchta job xatoni ko'rsatdi. Oldingi yettita qayta sinov o'tdi. 1.26.0 da disk, ko'chirish va kengaytirilgan mobil sinovlar mahalliy takrorlandi. Ilova kodiga o'zgartirish kiritilmadi.
