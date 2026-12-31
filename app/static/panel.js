@@ -1223,6 +1223,7 @@
     if (x.on && x.state === "on") return ["on", tr("On air") + (l ? ": " + l.q + "p" + (l.fps >= 49 ? Math.round(l.fps) : "") + (l.avg ? ", " + speed(l.avg) : "") : "") + (x.source ? tr(". Now from spare source {0}", x.source) : "")];
     if (x.on) return ["bad", tr("The source was lost, reconnecting")];
     if (x.state === "bad") return ["bad", x.error + " " + tr("It is tried again automatically.")];
+    if (S.air && x.list && x.sources[x.source] && x.sources[x.source].url === "list") return ["wait", x.list.items.length ? tr("The programme is being prepared") : tr("Add videos to the programme, and the channel starts by itself")];
     if (S.air && x.door && x.sources[x.source] && x.sources[x.source].url === "push") return ["wait", x.door.ready ? tr("Waiting for the broadcast from OBS, a camera or a phone") : tr("The program for receiving is not installed yet. It is downloaded again at the next update.")];
     return ["wait", S.air ? tr("Connecting to the source") : tr("The live service is not responding")];
   }
@@ -1255,8 +1256,8 @@
     function paint(focus) {
       wrap.replaceChildren.apply(wrap, list.map(function (s, i) {
         var said = el("p", { className: "small", role: "status", hidden: true }), more, name = i ? tr("Spare source {0}", i) : tr("Main source");
-        if (s.url === "push") return el("div", { className: "src" }, el("b", { className: "small" }, name), el("p", {}, tr("OBS, a camera or a phone")),
-          el("p", { className: "small mute" }, tr("Tasma does not take the stream itself: it is sent here. The addresses for that are shown in the channel window.")),
+        if (s.url === "push" || s.url === "list") return el("div", { className: "src" }, el("b", { className: "small" }, name), el("p", {}, s.url === "list" ? tr("Your own videos, around the clock") : tr("OBS, a camera or a phone")),
+          el("p", { className: "small mute" }, s.url === "list" ? tr("Videos follow one another and start again from the first. The order and times are set in the channel window, under “Programme”.") : tr("Tasma does not take the stream itself: it is sent here. The addresses for that are shown in the channel window.")),
           el("div", { className: "btns" }, i ? btn(tr("Make it the main one"), function () { list.splice(i, 1); list.unshift(s); checks = null; paint(); }) : null,
             btn(list.length > 1 ? tr("Remove") : tr("Use a link instead"), function () { list.splice(i, 1); if (!list.length) list.push({ url: "" }); checks = null; paint(); }, list.length > 1 ? "danger" : "")));
         function say(text, bad) { said.textContent = text; said.hidden = !text; said.className = "small" + (bad ? " err" : ""); }
@@ -1284,8 +1285,9 @@
           i ? btn(tr("Make it the main one"), function () { list.splice(i, 1); list.unshift(s); checks = null; paint(); }) : null,
           list.length > 1 ? btn(tr("Remove"), function () { list.splice(i, 1); checks = null; paint(); }, "danger") : null));
       }).concat(el("div", { className: "btns adds" }, list.length < 5 ? btn(tr("+ Add a spare source"), function () { list.push({ url: "" }); paint(list.length - 1); }, "link") : null,
-        list.length < 5 && !list.some(function (s) { return s.url === "push"; }) ? btn(tr("+ Receive from OBS, a camera or a phone"), function () {
-          list = list.filter(function (s) { return s.url; }).concat({ url: "push" }); checks = null; paint(); }, "link") : null)));
+        [["push", tr("+ Receive from OBS, a camera or a phone")], ["list", tr("+ Show your own videos, around the clock")]].map(function (k) {
+          return list.length < 5 && !list.some(function (s) { return s.url === k[0]; }) ? btn(k[1], function () {
+            list = list.filter(function (s) { return s.url; }).concat({ url: k[0] }); checks = null; paint(); }, "link") : null; }))));
     }
     paint();
     return { node: wrap, get: function () { return list.filter(function (s) { return s.url; }); } };
@@ -1304,7 +1306,7 @@
     var x = byId(S.channels, id), was = "", own = 0, cover = channelCover(id);
     if (!x) return;
     function put(d, text) { return act(api("PATCH", "/api/channels/" + id, d), text || tr("Saved")).catch(quiet); }
-    var door = x.door && el("section", { id: "door" }, doorNodes(x));
+    var door = x.door && el("section", { id: "door" }, doorNodes(x)), plan = x.list && programme(id, put);
     var view = el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: x.title }), air = el("section", { className: "airnow" }), levels = el("section"), src = sourcesBox(x.sources, x.checks);
     var back = el("select", { "aria-label": tr("Rewinding"), on: { change: cost } }, [[0, tr("Off")], [30, tr("30 minutes")], [60, tr("1 hour")], [180, tr("3 hours")], [360, tr("6 hours")]].map(function (o) { return el("option", { value: o[0], selected: o[0] === x.back }, o[1]); })), price = el("p", { className: "small mute" });
     function cost() {
@@ -1336,11 +1338,12 @@
         can.length || lines ? el("div", { className: "btns" }, btn(tr("Save qualities"), function () { put({ qualities: on, asis: asis }); }, "main")) : null].filter(Boolean));
     }
     drawAir(); drawLevels(); cost();
-    show(x.title, [view, air, door,
+    var nets = networks(id, put);
+    show(x.title, [view, air, door, plan && plan.node, nets.node,
       el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
       codeBox(tr("Embed code"), frame("/v/" + id), embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts."))),
       el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () {
-        put({ sources: src.get() }).then(function (d) { if (d && !d.door !== !x.door) openChannel(id); });      // qabul qilish qo'shildi yoki olib tashlandi: manzillari ham
+        put({ sources: src.get() }).then(function (d) { if (d && (!d.door !== !x.door || !d.list !== !x.list)) openChannel(id); });      // qabul qilish qo'shildi yoki olib tashlandi: manzillari ham
       }, "main"))),
       levels,
       el("section", {}, el("h2", {}, tr("Rewinding")), back, price, el("div", { className: "btns" }, btn(tr("Save"), function () { put({ back: +back.value }); }, "main"))),
@@ -1356,10 +1359,103 @@
     sheetSync = function () {                                 // holati yangilanib turadi, to'ldirilayotgan maydonlarga tegilmaydi
       var y = byId(S.channels, id), on = x.on;
       if (!y) return;
-      x = y; drawAir(); cover.fresh();
+      x = y; drawAir(); cover.fresh(); nets.fresh(); if (plan) plan.fresh();
       if (x.on && !on) view.src = view.src;                   // player o'zi ham ochadi, bu esa darhol
       if (((x.levels[0] || {}).q || 0) !== own) { drawLevels(); cost(); }
     };
+  }
+  // 24/7 kanal dasturi: videolar va seriallar tartibi, ayrimlariga aniq soat, pastda bugungi jadval
+  function programme(id, put) {
+    var x = byId(S.channels, id), list = x.list.items.map(function (i) { return Object.assign({}, i); }), rows = el("div", { className: "prog" }), table = el("div", { className: "prognow" }), add = el("div"), was = "";
+    function named(i) {
+      var v = i.v && byId(S.videos, i.v), s = i.s && byId(S.series, i.s);
+      return v ? [v.title, v.playable ? span(v.duration) : tr("not ready yet, it is skipped")] : s ? [tr("Series “{0}”", s.title), tr("all episodes in order: {0}", s.episodes.length)] : null;
+    }
+    function move(k, d) { list.splice(k + d, 0, list.splice(k, 1)[0]); paint(); }
+    function hm(t) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+    function paint() {
+      list = list.filter(named);
+      rows.replaceChildren.apply(rows, list.length ? list.map(function (i, k) {
+        var n = named(i);
+        return el("div", { className: "progrow" }, el("span", { className: "small mute" }, String(k + 1)), el("div", {}, el("b", {}, n[0]), el("span", { className: "small mute" }, n[1]),
+            i.v ? el("label", { className: "small" }, tr("Starts exactly at"), el("input", { type: "time", value: i.at || "", "aria-label": tr("{0}: start time", n[0]), on: { change: function () { if (this.value) i.at = this.value; else delete i.at; } } })) : null),
+          el("div", { className: "btns" }, btn("↑", function () { move(k, -1); }, "", { disabled: !k, "aria-label": tr("Up") }), btn("↓", function () { move(k, 1); }, "", { disabled: k === list.length - 1, "aria-label": tr("Down") }),
+            btn("×", function () { list.splice(k, 1); paint(); }, "danger", { "aria-label": tr("Remove “{0}”", n[0]) })));
+      }) : [el("p", { className: "mute" }, tr("The programme is empty. Add videos or series."))]);
+    }
+    function choose(kind) {
+      var picked = {}, all = kind === "s" ? S.series.filter(function (s) { return s.episodes.length; }) : S.videos.filter(function (v) { return v.playable; });
+      var picks = all.map(function (a) { return { text: a.title + " " + (a.filename || ""), node: el("label", { className: "pick" }, el("input", { type: "checkbox", on: { change: function () { picked[a.id] = this.checked; } } }), el("span", {}, a.title)) }; });
+      add.replaceChildren.apply(add, all.length ? [el("div", { className: "picker" }, sifter(picks, true).filter(Boolean), el("div", { className: "picklist" }, picks.map(function (r) { return r.node; }))),
+        el("div", { className: "btns" }, btn(tr("Add to the programme"), function () { all.forEach(function (a) { if (picked[a.id]) { var o = {}; o[kind] = a.id; list.push(o); } }); add.replaceChildren(); paint(); }, "main"), btn(tr("Cancel"), function () { add.replaceChildren(); }))]
+        : [el("p", { className: "small mute" }, kind === "s" ? tr("There are no series with episodes yet.") : tr("There are no finished videos yet."))]);
+      add.scrollIntoView({ block: "nearest" });
+    }
+    function fresh() {
+      var c = byId(S.channels, id), key = JSON.stringify([c.now, c.next]);
+      if (key === was) return;
+      was = key;
+      table.replaceChildren.apply(table, c.now ? [el("p", {}, el("b", {}, tr("Now: {0}", c.now.title)), " ", el("span", { className: "small mute" }, tr("until {0}", hm(c.now.end)))),
+        c.next.length ? el("details", {}, el("summary", {}, tr("What is next")), el("table", {}, c.next.map(function (n) { return el("tr", {}, el("td", {}, hm(n.at)), el("td", {}, n.title)); }))) : null].filter(Boolean) : []);
+    }
+    paint(); fresh();
+    var node = el("section", { id: "programme" }, el("h2", {}, tr("Programme")), el("p", { className: "small mute" }, tr("Videos follow one another by the clock and start again from the first. A video with an exact time comes on at that time every day, interrupting the one before it.")),
+      table, rows, el("div", { className: "btns" }, btn(tr("Add videos"), function () { choose("v"); }), btn(tr("Add series"), function () { choose("s"); }),
+        btn(tr("Shuffle"), function () { for (var k = list.length - 1; k > 0; k--) { var j = Math.floor(Math.random() * (k + 1)), t = list[k]; list[k] = list[j]; list[j] = t; } paint(); })), add,
+      el("div", { className: "btns" }, btn(tr("Save the programme"), function () { put({ list: { items: list, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } }); }, "main")));
+    return { node: node, fresh: fresh };
+  }
+  // Ijtimoiy tarmoqlarga uzatish. server: manzili ma'lum bo'lganlari oldindan qo'yiladi, qolganlarida ikkalasini ham tarmoqning o'zi beradi
+  var NETS = { telegram: ["Telegram"], youtube: ["YouTube", "rtmp://a.rtmp.youtube.com/live2"], vk: ["VK Video"], ok: ["OK"], instagram: ["Instagram"], tiktok: ["TikTok"], rutube: ["Rutube"], twitch: ["Twitch", "rtmp://live.twitch.tv/app"],
+    facebook: ["Facebook", "rtmps://live-api-s.facebook.com:443/rtmp"], other: [""] };
+  function netHelp(kind) {
+    return { telegram: tr("In your channel or group: Live stream, “Start with…”. Telegram shows the server and the key. They stay the same."),
+      youtube: tr("YouTube Studio, Create, Go live. Copy the stream key. It stays the same."),
+      vk: tr("VK Video, create a live broadcast through a program. Copy the server address and the key."),
+      ok: tr("In OK, open Video, Live broadcast, and choose a program for broadcasting. Copy the server address and the key."),
+      instagram: tr("instagram.com on a computer, Create, Live video. Only for professional accounts. The key is new for every broadcast, so enter it again each time."),
+      tiktok: tr("TikTok LIVE Studio or the LIVE Center on the site. TikTok gives a server and a key not to every account."),
+      rutube: tr("Rutube Studio, create a live broadcast. Copy the server address and the key."),
+      twitch: tr("Twitch, Creator Dashboard, Settings, Stream. Copy the primary stream key. It stays the same."),
+      facebook: tr("facebook.com/live/producer, “Streaming software”. Turn on the persistent key so that it does not change."),
+      other: tr("Any service that accepts RTMP. If the key is already in the address, leave the key empty.") }[kind];
+  }
+  function networks(id, put) {
+    var list = el("div", { className: "nets" }), form = el("div"), was = "";
+    function all() { return (byId(S.channels, id) || {}).pushes || []; }
+    function named(p) { return p.name || NETS[p.kind][0] || p.url.split("/")[2]; }
+    function send(rows, text) { return put({ pushes: rows }, text); }
+    function plain(p) { return { id: p.id, kind: p.kind, name: p.name, url: p.url, on: p.on }; }
+    function fresh() {
+      var x = byId(S.channels, id), key = JSON.stringify([all(), x && x.on]);
+      if (key === was) return;
+      was = key;
+      list.replaceChildren.apply(list, all().map(function (p) {
+        var line = p.state === "on" ? ["on", tr("Broadcasting, {0}", speed(p.bps))] : p.state === "bad" ? ["bad", p.error + " " + tr("It is tried again automatically.")] : p.state === "off" ? ["", tr("Turned off")] : ["wait", x.on ? tr("Connecting") : tr("Starts together with the channel")];
+        return el("div", { className: "netrow" }, el("div", {}, el("b", {}, named(p)), el("span", { className: "small air " + line[0] }, el("i"), el("span", {}, line[1]))),
+          el("div", { className: "btns" }, btn(p.on ? tr("Turn off") : tr("Turn on"), function () { send(all().map(function (q) { var o = plain(q); if (q.id === p.id) o.on = !p.on; return o; }), p.on ? tr("Broadcasting there has stopped") : tr("Broadcasting there is starting")); }, p.on ? "" : "main"),
+            btn(tr("Edit"), function () { edit(p); })));
+      }));
+    }
+    function edit(p) {
+      var d = p ? plain(p) : { kind: "telegram", name: "", url: "", on: true }, key = el("input", { type: "password", autocomplete: "off", maxLength: 1000, placeholder: p && p.key ? p.key : "", "aria-label": tr("Stream key") });
+      var url = el("input", { value: d.url, inputMode: "url", spellcheck: false, autocapitalize: "off", autocomplete: "off", placeholder: "rtmp://…" }), name = el("input", { value: d.name, maxLength: 80, placeholder: tr("For example, the name of the page") }), help = el("p", { className: "small mute" });
+      var kind = el("select", { "aria-label": tr("Network"), on: { change: function () { d.kind = this.value; url.value = NETS[d.kind][1] || ""; help.textContent = netHelp(d.kind); } } }, Object.keys(NETS).map(function (k) { return el("option", { value: k, selected: k === d.kind }, NETS[k][0] || tr("Another service (RTMP)")); }));
+      help.textContent = netHelp(d.kind);
+      if (!p) url.value = NETS[d.kind][1] || "";
+      form.replaceChildren(el("div", { className: "picker" }, el("label", { className: "small" }, tr("Network"), kind), help, el("label", { className: "small" }, tr("Server"), url), el("label", { className: "small" }, tr("Stream key"), key, p && p.key ? el("span", { className: "small mute" }, tr("The saved key is not shown. Leave it empty to keep it.")) : null),
+        el("label", { className: "small" }, tr("Name, if there are several"), name),
+        el("div", { className: "btns" }, btn(p ? tr("Save") : tr("Add"), function () {
+          var one = Object.assign(d, { url: url.value.trim(), key: key.value.trim(), name: name.value.trim() });
+          act(api("PATCH", "/api/channels/" + id, { pushes: p ? all().map(function (q) { return q.id === p.id ? one : plain(q); }) : all().map(plain).concat(one) }), tr("Saved")).then(function () { form.replaceChildren(); }).catch(quiet);
+        }, "main"), btn(tr("Cancel"), function () { form.replaceChildren(); }), p ? btn(tr("Remove"), function () {
+          if (confirm(tr("Remove “{0}”? Its key will be deleted.", named(p)))) send(all().filter(function (q) { return q.id !== p.id; }).map(plain)).then(function () { form.replaceChildren(); });
+        }, "danger") : null)));
+      form.scrollIntoView({ block: "nearest" });
+    }
+    fresh();
+    return { node: el("section", { id: "networks" }, el("h2", {}, tr("Social networks")), el("p", { className: "small mute" }, tr("The channel is broadcast to all of them at once while it is on air. If one breaks off, the others go on.")), list,
+      el("div", { className: "btns" }, btn(tr("Add a network"), function () { edit(null); })), form), fresh: fresh };
   }
   // Efirga chiqish yo'llari: shu qurilma kamerasi (havola), OBS, SRT
   function doorNodes(x) {

@@ -3,6 +3,7 @@
     python3 tests/efir.py
 """
 import atexit
+import datetime
 import functools
 import http.server
 import json
@@ -29,6 +30,8 @@ sys.path.insert(0, str(ROOT / "app"))
 import common as c
 import ingest
 import live
+import push
+import schedule
 
 INFO = {"v": 0, "a": 1, "codec": "h264", "w": 1920, "h": 1080, "fps": 25.0, "profile": "High", "level": 40, "pix": "yuv420p", "laced": False,
         "acodec": "aac", "aprof": "LC", "ch": 2, "square": True}
@@ -95,7 +98,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(live.dial({"url": "udp://@239.0.0.1:1234?fifo_size=5"})[1].count("fifo_size"), 1)
 
     def test_plan(self):
-        self.assertEqual([(l["dir"], l["q"], l["copy"]) for l in live.plan(INFO, [1080, 720, 360])], [("v0", 1080, True), ("v1", 720, False), ("v2", 360, False)])
+        self.assertEqual([(l["dir"], l["q"], l["copy"], l.get("same")) for l in live.plan(INFO, [1080, 720, 360])], [("v0", 1080, True, None), ("v1", 1080, True, 0), ("v2", 720, False, None), ("v3", 360, False, None)])
+        self.assertEqual([l["q"] for l in live.own(live.plan(dict(INFO, w=1024, h=576), [720, 480]))], [576, 480])
         for change in ({"codec": "hevc"}, {"codec": "mpeg2video"}, {"laced": True}, {"pix": "yuv420p10le"}, {"profile": "High 10"}, {"pix": "yuv422p"}):
             self.assertFalse(live.plan(dict(INFO, **change), [])[0]["copy"], change)
         self.assertTrue(live.plan(dict(INFO, laced=True), [], True)[0]["copy"])
@@ -116,18 +120,21 @@ class TapeTest(unittest.TestCase):
 
     def tape(self, dirs=("v0",), minutes=0):
         t = live.Tape(self.box, list(dirs), minutes)
-        t.begin()
-        self.run_ = -1
+        self.again(t)
         return t
+
+    def again(self, t, same=None):
+        t.begin(t.space(0, [d for d in t.dirs if d not in (same or {})]), same)
+        self.run_ = -1
 
     def feed(self, t, n=1, secs=4.0, dirs=None):
         for _ in range(n):
             self.run_ += 1
             self.now += secs
-            for d in dirs or t.dirs:
-                with open(os.path.join(self.box, d, "r%09d.ts" % self.run_), "wb") as f:
+            for d in dirs or [d for d in t.dirs if d not in t.same]:
+                with open(os.path.join(t.run, d, "r%09d.ts" % self.run_), "wb") as f:
                     f.write(b"x" * 1000)
-                with open(os.path.join(self.box, d, "run.m3u8"), "a") as f:
+                with open(os.path.join(t.run, d, "run.m3u8"), "a") as f:
                     f.write("#EXTINF:%.6f,\nr%09d.ts\n" % (secs, self.run_))
             t.collect(self.now)
 
@@ -151,7 +158,7 @@ class TapeTest(unittest.TestCase):
         t = self.tape()
         self.feed(t, 5)
         n = self.list()[1][-1]
-        t.begin(); self.run_ = -1
+        self.again(t)
         self.feed(t, 3)
         first, names, gone, cuts, _ = self.list()
         self.assertEqual((names, cuts, gone), (list(range(n - 4, n + 4)), [n + 1], 0))
@@ -189,6 +196,15 @@ class TapeTest(unittest.TestCase):
         self.assertEqual(self.list("v0")[1], self.list("v1")[1])
         self.assertEqual(len(self.list("v0")[1]), 3)
 
+    def test_same_level_twice(self):
+        """Zaxira manbada pastroq sifat yo'q: u sifatning ro'yxati ham davom etadi."""
+        t = self.tape(("v0", "v1"))
+        self.feed(t, 3)
+        self.again(t, {"v1": "v0"})
+        self.feed(t, 40)
+        self.assertEqual(self.list("v0")[:4], self.list("v1")[:4])
+        self.assertEqual(sorted(os.listdir(self.box + "/v0")), sorted(os.listdir(self.box + "/v1")))      # eskilari ikkalasida ham o'chgan
+
     def test_rewind(self):
         t = self.tape(minutes=30)
         self.feed(t, 500)
@@ -202,6 +218,45 @@ class TapeTest(unittest.TestCase):
         t.write()
         t = self.tape()
         self.assertFalse(t.parts)                          # o'n daqiqa oldingi bo'laklar yangi efir boshida chiqmaydi
+
+
+class Networks(unittest.TestCase):
+    """Ijtimoiy tarmoqlar: kalit saqlanadi, lekin panelga ham, jurnalga ham chiqmaydi."""
+
+    def test_clean_and_keys(self):
+        one = push.clean([{"kind": "youtube", "key": "abcd-efgh-ijkl", "on": True}], [])[0]
+        self.assertEqual((one["url"], one["key"], one["on"]), (push.SERVERS["youtube"], "abcd-efgh-ijkl", True))
+        again = push.clean([{"id": one["id"], "kind": "youtube", "url": one["url"], "key": "", "on": False}], [one])[0]
+        self.assertEqual((again["id"], again["key"], again["on"]), (one["id"], "abcd-efgh-ijkl", False))      # kalit bo'sh qoldirilsa, avvalgisi
+        self.assertEqual(push.shown(one)["key"], "••••jkl")
+        self.assertNotIn("abcd", json.dumps(push.shown(one)))
+        for bad in ({"kind": "telegram", "url": "http://x/y", "key": "k"}, {"kind": "telegram", "url": "rtmp://x/s", "key": "a b"}, {"kind": "telegram", "url": "rtmps://x/s", "key": ""}):
+            with self.assertRaises(ValueError):
+                push.clean([bad], [])
+        self.assertEqual(push.clean([{"kind": "other", "url": "rtmp://x/live/kalit", "key": ""}], [])[0]["key"], "")
+        with self.assertRaises(ValueError):
+            push.clean([{"kind": "other", "url": "rtmp://x/a"}] * 13, [])
+        x = {"url": "rtmps://dc4-1.rtmp.t.me/s", "key": "123:XyZ"}
+        self.assertEqual(push.target(x), "rtmps://dc4-1.rtmp.t.me/s/123:XyZ")
+        self.assertEqual(push.hide("Error opening rtmps://dc4-1.rtmp.t.me/s/123:XyZ: refused 123:XyZ", x), "Error opening rtmps://dc4-1.rtmp.t.me/*** refused ***")
+
+    def test_commands(self):
+        f = push.feed("/x/v0/index.m3u8", "kanal12345", True, None)
+        self.assertEqual(f[f.index("-c:v") + 1], "copy")
+        self.assertTrue(f[-1].endswith("/chiqish/kanal12345"))
+        f = " ".join(push.feed("/x/v0/index.m3u8", "kanal12345", False, (1280, 720, 3200)))
+        self.assertIn("pad=1280:720", f)
+        self.assertIn("-g 60", f)
+        s = push.send("kanal12345", {"url": "rtmp://a/live", "key": "k"})
+        self.assertEqual(s[-1], "rtmp://a/live/k")
+        self.assertIn("copy", s)
+
+    def test_guard_lets_only_this_server_send_inside(self):
+        g = ingest.Guard()
+        g.outs = {"kanal12345"}
+        self.assertTrue(g.allows({"action": "publish", "path": "chiqish/kanal12345", "ip": "127.0.0.1"}))
+        self.assertFalse(g.allows({"action": "publish", "path": "chiqish/kanal12345", "ip": "203.0.113.9"}))
+        self.assertFalse(g.allows({"action": "publish", "path": "chiqish/boshqakanal", "ip": "127.0.0.1"}))
 
 
 class Recording(unittest.TestCase):
@@ -229,6 +284,56 @@ class Recording(unittest.TestCase):
         self.assertTrue(rows[0]["title"].startswith("Studiya ") and "(" not in rows[0]["title"])
         con.execute("DELETE FROM videos WHERE id=?", (rows[0]["id"],))
         os.remove(c.source_path(rows[0]["id"]))
+
+
+class Programme(unittest.TestCase):
+    """24/7 kanal dasturi: tartib, belgilangan soat, xizmat to'xtab turgandan keyin."""
+    ZONE = "Asia/Tashkent"
+
+    def items(self, *rows):
+        return [{"v": v, "title": v, "dur": d * 60.0, "at": at} for v, d, at in rows]
+
+    def t(self, h, m=0, day=1):
+        return datetime.datetime(2027, 1, day, h, m, tzinfo=schedule.ZoneInfo(self.ZONE)).timestamp()
+
+    def show(self, rows):
+        return [(x["v"], datetime.datetime.fromtimestamp(x["at"], schedule.ZoneInfo(self.ZONE)).strftime("%H:%M")) for x in rows]
+
+    def test_order_and_fixed_time(self):
+        items = self.items(("a", 60, None), ("b", 90, None), ("yangilik", 20, "20:00"), ("c", 50, None))
+        i, begun = schedule.place(items, {"v": "a", "i": 0, "begun": self.t(18)}, self.t(18, 30), self.ZONE)
+        self.assertEqual((i, begun), (0, self.t(18)))
+        self.assertEqual(self.show(schedule.ahead(items, i, begun, self.ZONE, 6)), [("a", "18:00"), ("b", "19:00"), ("yangilik", "20:00"), ("c", "20:20"), ("a", "21:10"), ("b", "22:10")])
+
+    def test_after_a_break(self):
+        items = self.items(("a", 60, None), ("b", 30, None))
+        i, begun = schedule.place(items, {"v": "a", "i": 0, "begun": self.t(10)}, self.t(13, 10), self.ZONE)
+        self.assertEqual((items[i]["v"], begun), ("a", self.t(13)))                  # 10:00 a, 11:00 b, 11:30 a, 12:30 b, 13:00 a
+        self.assertEqual(schedule.place(items, None, self.t(9), self.ZONE), (0, self.t(9)))
+        self.assertEqual(schedule.place(items, {"v": "a", "i": 0, "begun": self.t(9)}, self.t(9, 0, 9), self.ZONE), (0, self.t(9, 0, 9)))      # bir haftadan keyin yangidan
+
+    def test_first_start_with_fixed_time(self):
+        items = self.items(("a", 60, None), ("kino", 120, "21:00"))
+        i, begun = schedule.place(items, None, self.t(21, 30), self.ZONE)
+        self.assertEqual((items[i]["v"], begun), ("kino", self.t(21)))
+        only = self.items(("x", 60, "08:00"), ("y", 60, "20:00"))                   # hammasining soati bor: oralig'ini ham shular to'ldiradi
+        self.assertEqual(self.show(schedule.ahead(only, 0, self.t(8), self.ZONE, 4)), [("x", "08:00"), ("y", "09:00"), ("x", "10:00"), ("y", "11:00")])
+
+    def test_removed_video(self):
+        items = self.items(("a", 60, None), ("c", 60, None))
+        i, begun = schedule.place(items, {"v": "b", "i": 1, "begun": self.t(10)}, self.t(10, 20), self.ZONE)
+        self.assertEqual((items[i]["v"], begun), ("c", self.t(10, 20)))
+
+    def test_clean(self):
+        c.init()
+        con = c.db()
+        con.execute("INSERT OR IGNORE INTO videos(id,title,filename,status,created) VALUES('dasturvid1','x','x','ready',1)")
+        d = json.loads(schedule.clean(con, {"items": [{"v": "dasturvid1", "at": "9:05"}, {"v": "yo'q"}, {"v": "dasturvid1"}, {"s": "yoq"}], "tz": "Asia/Tashkent"}))
+        self.assertEqual(d, {"items": [{"v": "dasturvid1", "at": "09:05"}, {"v": "dasturvid1"}], "tz": "Asia/Tashkent"})
+        self.assertEqual(json.loads(schedule.clean(con, {"items": [], "tz": "Yo/q"}))["tz"], "UTC")
+        with self.assertRaises(ValueError):
+            schedule.clean(con, {"items": [{"v": "dasturvid1", "at": "25:00"}]})
+        con.execute("DELETE FROM videos WHERE id='dasturvid1'")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -372,6 +477,92 @@ class Service(unittest.TestCase):
         self.assertTrue(until(lambda: self.st("kanalaaaa2").get("state") == "bad" and self.st("kanalaaaa3").get("state") == "bad", 40))
         self.assertEqual(self.st("kanalaaaa2")["error"], live.LOST)
         self.assertEqual(self.st("kanalaaaa3")["error"], live.SHUT)
+
+    def film(self, vid, secs, levels=(480, 240), channels=2):
+        """Tayyor video: papkalari worker yozganidek."""
+        for q in levels:
+            os.makedirs("%s/%s/v%d" % (c.HLS, vid, q))
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=%dx%d:r=25:d=%s" % (live.worker.even(q * 16 / 9), q, secs), "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-pix_fmt", "yuv420p",
+                            "-force_key_frames", "expr:gte(t,n_forced*6)", "-f", "hls", "-hls_time", "6", "-hls_playlist_type", "vod", "-hls_segment_filename", "%s/%s/v%d/%%05d.ts" % (c.HLS, vid, q), "%s/%s/v%d/index.m3u8" % (c.HLS, vid, q)], check=True)
+        if channels:
+            os.makedirs("%s/%s/a0" % (c.HLS, vid))
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=440:r=48000:d=%s" % secs, "-ac", str(channels), "-c:a", "aac", "-f", "hls", "-hls_time", "6", "-hls_playlist_type", "vod",
+                            "-hls_segment_filename", "%s/%s/a0/%%05d.ts" % (c.HLS, vid), "%s/%s/a0/index.m3u8" % (c.HLS, vid)], check=True)
+        self.con.execute("INSERT INTO videos(id,title,filename,status,created,version,duration,levels,audio) VALUES(?,?,?,'ready',1,1,?,?,?)", (vid, "Film " + vid, vid, secs,
+                         json.dumps([{"q": q, "w": live.worker.even(q * 16 / 9), "h": q, "fps": 25, "avg": 500000} for q in levels]), json.dumps([{"n": 0, "name": "x", "default": True, "ch": channels}] if channels else [])))
+
+    def test_3b_ready_videos(self):
+        """Videolar orasida uzilish yo'q, vaqt soatdan chetga chiqmaydi, har xil sifatli va ovozsiz video ham sig'adi."""
+        self.film("videoaaaa1", 21)
+        self.film("videoaaaa2", 14, (360,), 6)
+        self.film("videoaaaa3", 13, (480, 240), 0)
+        vid = "kanalaaaa5"
+        self.add(vid, [{"url": "list"}], qualities="[240]", playlist=json.dumps({"items": [{"v": "videoaaaa1"}, {"v": "videoaaaa2"}, {"v": "videoaaaa3"}], "tz": "UTC"}))
+        self.assertTrue(until(lambda: live.on_air(self.st(vid)), 20), self.st(vid))
+        t0, first = time.time(), self.names(vid)[0][-1]
+        self.assertEqual(self.st(vid)["now"]["v"], "videoaaaa1")
+        self.assertEqual([x["v"] for x in self.st(vid)["next"][:4]], ["videoaaaa2", "videoaaaa3", "videoaaaa1", "videoaaaa2"])
+        seen, gaps, last, secs = set(), [], time.time(), {}
+        while time.time() - t0 < 75:                       # 48 soniyalik aylana bir yarim marta
+            names, _ = self.names(vid)
+            if names[-1] not in seen:
+                gaps.append(time.time() - last)
+                last = time.time()
+                with open("%s/live/%s/tape.json" % (c.DATA, vid)) as f:
+                    secs.update({x["n"]: x["s"][0] for x in json.load(f)["parts"]})
+            seen |= set(names)
+            time.sleep(0.2)
+        names, text = self.names(vid)
+        self.assertEqual(sorted(seen), list(range(min(seen), max(seen) + 1)))
+        self.assertLess(max(gaps), 10, gaps)
+        with open("%s/live/%s/tape.json" % (c.DATA, vid)) as f:
+            tape = json.load(f)
+        made = sum(s for n, s in secs.items() if n > first)
+        self.assertLess(abs(made - (last - t0)), 7, (made, last - t0))      # dastur soatdan orqada qolmaydi ham, oldinga ketmaydi ham
+        self.assertGreaterEqual(text.count("#EXT-X-DISCONTINUITY\n"), 2)
+        self.assertEqual(names, self.names(vid, "v1")[0])
+        master = live.master_text(vid)
+        self.assertEqual(master.count("STREAM-INF"), 2)
+        for x in tape["parts"]:                            # hamma bo'lakda tasvir ham, ovoz ham bor
+            for d in ("v0", "v1"):
+                got = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,channels", "-of", "csv=p=0", "%s/live/%s/%s/%d.ts" % (c.DATA, vid, d, x["n"])], capture_output=True, text=True).stdout.split()
+                self.assertEqual(sorted(set(got)), ["aac,2", "h264"], (x, d, got))
+        # Xizmat o'chib yonsa, dastur soat bo'yicha davom etadi
+        self.stop()
+        time.sleep(6)
+        self.start()
+        self.assertTrue(until(lambda: live.on_air(self.st(vid)) and self.st(vid)["state"] == "on", 20))
+        now = self.st(vid)["now"]
+        self.assertLess(abs(time.time() + live.LEAD - now["at"] - (now["end"] - now["at"]) / 2), 40)
+        print("kanal: %.0f s da %.0f s tayyorlandi, eng uzun oraliq %.1f s" % (last - t0, made, max(gaps)), flush=True)
+        # Ro'yxat bo'shab qolsa, sababi aytiladi
+        self.con.execute("UPDATE channels SET playlist='' WHERE id=?", (vid,))
+        self.assertTrue(until(lambda: self.st(vid).get("state") == "wait" and self.st(vid)["sources"] == [live.EMPTY], 60), self.st(vid))
+
+    @unittest.skipUnless(os.access(ingest.PROGRAM, os.X_OK), "MediaMTX is not installed")
+    def test_3c_networks(self):
+        """Ikki tarmoq: biri qabul qiladi, ikkinchisining serveri yo'q. Birinchisi to'xtamaydi, kalit jurnalga chiqmaydi."""
+        vid, got = "kanalaaaa1", BOX + "/tarmoq.ts"
+        rx = subprocess.Popen(["bash", "-c", 'while true; do ffmpeg -nostdin -loglevel error -y -listen 1 -i rtmp://127.0.0.1:19350/live/sir-kalit-2026 -c copy -f mpegts "$0"; sleep 0.3; done', got], start_new_session=True)
+        self.addCleanup(lambda: os.killpg(rx.pid, signal.SIGKILL))
+        nets = push.clean([{"kind": "telegram", "url": "rtmp://127.0.0.1:19350/live", "key": "sir-kalit-2026", "on": True},
+                           {"kind": "youtube", "url": "rtmp://127.0.0.1:19351/live2", "key": "yoq-kalit-77", "on": True}], [])
+        self.con.execute("UPDATE channels SET pushes=? WHERE id=?", (json.dumps(nets), vid))
+        told = lambda: self.st(vid).get("pushes") or {}
+        self.assertTrue(until(lambda: (told().get(nets[0]["id"]) or {}).get("state") == "on", 90), told())
+        size = lambda: os.path.getsize(got) if os.path.exists(got) else 0
+        a = size()
+        time.sleep(6)
+        self.assertGreater(size(), a + 50000)
+        streams = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width", "-of", "csv=p=0", got], capture_output=True, text=True).stdout.split()
+        self.assertEqual(sorted(set(streams)), ["aac", "h264,1280"], streams)
+        self.assertTrue(until(lambda: (told().get(nets[1]["id"]) or {}).get("state") == "bad", 60), told())
+        self.assertEqual(told()[nets[1]["id"]]["error"], push.FAR)
+        self.assertEqual(told()[nets[0]["id"]]["state"], "on")
+        self.assertNotIn("kalit", json.dumps(live.state()))
+        self.con.execute("UPDATE channels SET pushes='' WHERE id=?", (vid,))
+        self.assertTrue(until(lambda: not told(), 20), told())
+        self.assertFalse(subprocess.run(["pgrep", "-f", "chiqish/" + vid], capture_output=True, text=True).stdout)
 
     def test_4_rewind_on_disk_then_off(self):
         self.add("kanalaaaa4", [{"url": self.root + "/yopiq/b.m3u8", "agent": "MeningTV/1"}], back=30)

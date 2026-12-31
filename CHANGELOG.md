@@ -2,6 +2,14 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.28.0
+
+- 24/7 channels from your own videos: choose videos and series in the channel’s “Programme”, set the order, and the channel shows them one after another around the clock. A video can be given an exact time, and then it comes on at that time every day. Viewers see what is on now and what is next
+- The programme follows the clock: after a restart of the service the channel goes on from where it should be by then, and there is no break between videos
+- Social networks: a channel can be broadcast to Telegram, YouTube, VK Video, OK, Instagram, TikTok, Rutube, Twitch, Facebook and any other service that accepts RTMP, to several at once. If one breaks off, the others go on, and it is tried again by itself. Stream keys are not shown in the panel or written to the logs
+- If a spare source has no lower quality, viewers watching that quality keep watching after the switch
+- Moving the panel: if the new panel fails its check and the old server is started again, what the new panel wrote in those seconds is kept in a separate file next to the base
+
 ## 1.27.0
 
 - Live channels can receive a broadcast: from OBS and other programs (RTMP), from cameras and encoders (SRT), and from a phone or computer camera straight in the browser, by a link that the panel gives. Each channel has its own secret key, and it can be changed at any time
