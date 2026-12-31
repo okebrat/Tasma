@@ -1,3 +1,65 @@
+# Tasma 1.27.0 va 1.28.0 — efir, yozuv va ko'chirish
+
+Asos [main 1.27.0](https://github.com/okebrat/Tasma/commit/d2d54ac), [codex/tests ga qo'shildi](https://github.com/okebrat/Tasma/commit/0df7121). 1.28.0 — [efir-dastur b1526ba](https://github.com/okebrat/Tasma/commit/b1526ba) ning alohida sinov nusxasi. U branchga yozilmadi. Keyin aynan b1526ba main ga o'tdi va [codex/tests ga qo'shildi](https://github.com/okebrat/Tasma/commit/12b79fa). Mahalliy Linux, SQLite, Bash va FFmpeg. 1.28.0 da takrorlash uchun b1526ba arxiviga faqat shu hisobot bilan kelgan tests/live127.py, tests/programme128.py, tests/net128.py va tests/handover261.py ni nusxalang. Har birini alohida python3 jarayonida ishlating.
+
+## Tasdiqlangan muammolar
+
+### 1. Yuqori — yozuv ikki marta navbatga tushadi (ikkala versiyada)
+
+[1.27.0 app/live.py 440–446](https://github.com/okebrat/Tasma/blob/d2d54ac/app/live.py#L440-L446), 1.28.0 da 485–491. `python3 tests/live127.py Capture.test_after_insert`. Ikki soniyali haqiqiy MPEG-TS yozuvni .tugadi ga o'tkazib finish chaqiriladi. INSERT dan keyin, katalog o'chirilishidan oldin bolaga SIGKILL beriladi. Xuddi shu papkada yana finish ishlatiladi. Kutilgan — bitta video. Olingan — ikkita alohida qator va ikkita ID. Ikkita nazoratda (tayyor .yarim fayl nomini almashtirishdan oldin va manba faylini ko'chirishdan oldin) SIGKILL dan keyin bitta video va 50 kadr saqlandi.
+
+### 2. Yuqori — yozuvning oxirgi segmenti ikki marta qo'shiladi (ikkala versiyada)
+
+[1.27.0 app/live.py 383–403](https://github.com/okebrat/Tasma/blob/d2d54ac/app/live.py#L383-L403), 1.28.0 da 428–448. `python3 tests/live127.py Capture.test_kill_take Capture.test_disk_full Capture.test_clean_restart`. FFmpeg bilan 25 kadr/s tezlikda ikkita 2 soniyali segment yaratiladi. Tape.collect ikkinchi bo'lakni saqlaydi. Recorder.take uni faylga yozib flush qilgach, info.json saqlanishida SIGKILL yoki ENOSPC beriladi. Tape va Recorder diskdan tiklanadi, take va finish takrorlanadi. Kutilgan — 100 kadr. Olingan — ffprobe ikkala holatda 150 kadr sanadi. Oddiy qayta ishga tushirishda 100. SIGKILL haqiqiy, ENOSPC faqat metadata yozish nuqtasiga kiritilgan, disk to'liq to'ldirilmadi.
+
+### 3. O'rta — aniq soatdagi video o'tkazib yuboriladi (1.28.0)
+
+[app/schedule.py 88–91](https://github.com/okebrat/Tasma/blob/b1526ba/app/schedule.py#L88-L91). `python3 tests/programme128.py Clock.test_exact_boundary`. A soat 01:00 da boshlanadi va 3600 soniya davom etadi. B erkin, C soat 02:00 ga qo'yilgan. Soat 02:00 da kutilgan C. Oldingi holat bilan place B ni, toza boshlanganda C ni tanladi. step faqat keyingi vaqt tugashdan qat'iy oldinda bo'lsa uni tanlaydi.
+
+### 4. O'rta — manzil ichidagi uzatish kaliti panel javobida to'liq qoladi (1.28.0)
+
+[app/push.py 35–50](https://github.com/okebrat/Tasma/blob/b1526ba/app/push.py#L35-L50), [app/app.py 1028](https://github.com/okebrat/Tasma/blob/b1526ba/app/app.py#L1028). `python3 tests/programme128.py Output`. Mahalliy RTMP manzili va tasodifiy belgi bilan ikki holat. Alohida key maydonida bo'lsa panel javobida to'liq qiymat yo'q. Boshqa server uchun URL oxirida kiritilsa, key bo'sh bo'lsa ham, channel_json qaytargan pushes[].url ichida belgi to'liq qoldi. Kutilgan — ikkala usulda ham to'liq qiymat qaytmasin. push.hide ikkala holatda ham jurnal matnidan belgini olib tashladi. Bu panel javobini tuzuvchi funksiya sinovi. Begona foydalanuvchi uni o'qigani aniqlanmadi.
+
+### 5. Yuqori — kamera sahifasi manzili Nginx combined jurnaliga kalit bilan tushadi
+
+[deploy/tasma 48–58](https://github.com/okebrat/Tasma/blob/d2d54ac/deploy/tasma#L48-L58), [71–91](https://github.com/okebrat/Tasma/blob/d2d54ac/deploy/tasma#L71-L91), app/app.py 1.27.0 da 1896, 1.28.0 da 1911. [Ajratilgan GitHub sinovi](https://github.com/okebrat/Tasma/actions/runs/52882115205/job/163713128468). Nginx da deploy/tasma dan olingan whip_block va panel proxy_to qoidalarini qo'llab, meros bo'ladigan combined access_log ni vaqtinchalik mahalliy UDP tinglovchiga yo'naltiring. Kamera sahifasini brauzerda oching. Kutilgan — kalit jurnalga chiqmasligi. Uchala brauzerda ham sahifani ochishning o'zi bilan belgi xotiradagi access logda topildi. WHIP uchun access_log off mavjud, oddiy sahifa esa umumiy proxy qoidasi orqali o'tadi. Panel xizmatining ushlangan chiqishi va state.json da topilmadi. Sinovda hosil qilingan qiymatlar hisobot yoki GitHub logiga yozilmadi. Haqiqiy server sozlamalari tekshirilmadi.
+
+## O'tgan sinovlar va chegaralar
+
+- 1.27.0 va 1.28.0, `python3 tests/live127.py Admission`. Guard to'g'ri kanalni qabul qildi. Xato, boshqa kanal, kalitsiz, tashqi read, tashqi chiqish/ publish va yangilangandan keyingi eski kalit rad etildi. Ichki IPv6 read ishladi. Ingest.hear namunaviy satrni tozaladi.
+- `python3 tests/handover261.py` — 1.28.0 da 3/3. [app/move.sh 173–185](https://github.com/okebrat/Tasma/blob/b1526ba/app/move.sh#L173-L185). TERM va xizmat tekshiruvi xatosida yangi xizmat to'xtadi, eski xizmat qaytdi. Eski serverga 77 yozildi. Ikkinchi finish dan keyin asosiy bazada 1 va 77, yagona tasma.db.yangi-* zaxirasida 1 va 42. Relay xatosida asosiy bazada 1 va 42 saqlandi. 1.27.0 da ikkita zaxira tekshiruvi kutilganidek yiqildi. Oldingi hisobotdagi 42 aynan asosiy bazada qolishi sharti yangilandi. Xizmatlar va SSH taqlid qilingan, real trafik bo'yicha xulosa yo'q.
+- 1.27.0 da efir.py Rules Recording 8/8, 1.28.0 da efir.py Programme Networks Recording 9/9. O'lcham va ovoz borligi almashganda 4+3+2 soniyadan bitta 9 soniyali video chiqdi.
+- 1.28.0 da programme128.py Clock bilan Kyiv bahorgi va kuzgi vaqt o'tishi (23 va 25 soat), kesishuvchi vaqtlar, hamma bandga soat belgilangan holat, joriy videoni o'chirish, qayta tartiblash va yetti soatdan keyin davom etish o'tdi.
+- 1.28.0 da net128.py o'tdi. Mahalliy FFmpeg qabul qiluvchilardan biri mavjud bo'lmaganda ikkinchisi 10 soniyada yana 50 000 baytdan ko'p oldi. H.264 va H.265 alohida kirishlardan H.264/AAC chiqdi. Ichki MediaMTX o'rnida takroriy FLV ishlatildi. Bu sinovning o'zi uzluksiz manba almashishini isbotlamaydi.
+
+## GitHub Actions — kamera va zaxira manba
+
+[1.27.0 kamera sinovi](https://github.com/okebrat/Tasma/actions/runs/52882115205/job/163713128468) va [1.28.0 takroriy sinov](https://github.com/okebrat/Tasma/actions/runs/52882704082/job/163715086137). Ikkala job ham qizil. Ikkinchi sinovda uchala kamera tasvir uzatdi, lekin jurnal va RTMP tekshiruvlari o'tmadi. Alohida Linux tarmog'i, tashqi manzilsiz, STUN siz, Playwright sinov qurilmalari, 390×780, haqiqiy kamera sahifasi, MediaMTX va FFmpeg. Vaqt Go tugmasini bosishdan boshlab o'lchandi. Tomoshabin o'rnida FFmpeg mahalliy HLS ro'yxatidan 10 ta video kadrni o'qidi. Bu fizik telefon yoki brauzer playeridagi birinchi kadr vaqti emas.
+
+| Brauzer | 1.27 ulanish | 1.27 HLS | 1.28 ulanish | 1.28 HLS |
+|---|---:|---:|---:|---:|
+| Chrome | 1,27 s | 10,38 s | 1,33 s | 10,03 s |
+| Firefox | 0,18 s | 8,49 s | 0,28 s | 8,78 s |
+| WebKit | kamera ochilmadi | — | 0,23 s | 9,34 s |
+
+Birinchi WebKit sinovida kamera ruxsati berilmagan edi. Mahalliy nazoratda NotAllowedError, test qurilmalari ruxsati bilan tasvir va ovoz oqimlari ochildi. Ikkinchi CI da ruxsat berildi. Bu ilova xatosi sifatida hisoblanmadi. 1.28.0 da ham uch brauzerning Nginx natijasi yuqoridagi 5-band bilan bir xil.
+
+### 6. O'rta — H.265 zaxirasiga o'tganda RTMP sessiyasi uzildi (1.28.0)
+
+[app/push.py 165–200](https://github.com/okebrat/Tasma/blob/b1526ba/app/push.py#L165-L200), [app/live.py 748–752](https://github.com/okebrat/Tasma/blob/b1526ba/app/live.py#L748-L752). Takrorlash muhiti va testi [cda0369](https://github.com/okebrat/Tasma/commit/cda0369) dagi tests/camera127.py va shu commitning vaqtinchalik test.yml faylida. Umumiy workflow'lar keyin to'liq tiklandi. Ikki sinovda ham tarmoq uchun b1526ba ishlatildi.
+
+1. H.264 asosiy va H.265 zaxira manba, MediaMTX, ikkita mahalliy RTMP manzil. Biriga ffmpeg -listen 1 qo'yiladi, ikkinchisida qabul qiluvchi yo'q. Birinchi tarmoq on bo'lib 2 883 584 bayt qabul qildi, ikkinchisi bad.
+2. Asosiy oqim to'xtatildi. Kutilgan — kanal zaxiraga o'tadi va birinchi RTMP sessiyasi uzilmaydi. Ikkinchi sinovda 113,2 s da manba 1, kanal again, tarmoqlar on/bad edi. 121,2 s da kanal on, ikkala tarmoq bad. Birinchi tinglovchi tugab, ikkinchi tinglovchi ochildi. Qabul qilingan hajm 3 670 016 dan 4 571 972 baytgacha oshgan, lekin uzluksiz ulanish saqlanmagan.
+3. Tasdiqlangan holat — qabul qiluvchi jarayon tugadi va panel holati bad bo'ldi. Uzilish qancha davom etgani, keyin o'zi qayta ulangani va aniq sabab o'lchanmadi. Tashqi ijtimoiy tarmoqlarga so'rov yuborilmadi.
+
+## Taxminlar va tekshirilmagan tomonlar
+
+- RTMP uzilishi tasvir turi o'zgarganda feed qayta ochilishi bilan bog'liq bo'lishi mumkin. Qabul qiluvchi xatosini alohida istisno qilish uchun yetarli ma'lumot yo'q.
+- Nginx xulosasi combined jurnali meros bo'ladigan muhitga tegishli. Haqiqiy paneldagi global jurnal sozlamasi, fizik kamera va real tomoshabinlar tekshirilmadi.
+- SIGKILL sinovlari fayl yozish va bazaga kiritish chegaralarida bajarildi. To'liq diskning barcha bosqichlari, real serverga trafik kelishi va apparat kodlagichi tekshirilmadi.
+
+---
+
 # Tasma 1.26.1 — tuzatishlarni qayta tekshirish
 
 Asos [8e59cc7](https://github.com/okebrat/Tasma/commit/8e59cc7), codex/tests [0db64a7](https://github.com/okebrat/Tasma/commit/0db64a7). [Mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52877271665) va [asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52877271647) avvalgi sinovlarni bajaradi. Birinchi mustaqil run 11/12. Qo'shimcha tekshiruvlar [cb400ba](https://github.com/okebrat/Tasma/commit/cb400ba) da, [ikkinchi mustaqil run](https://github.com/okebrat/Tasma/actions/runs/52877744607) 10/13. Ikkala commitda dastur kodi bir xil.

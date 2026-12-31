@@ -53,13 +53,31 @@ class Capture(unittest.TestCase):
         self.vid = c.new_id()
         self.r = live.Recorder.begin(self.vid, self.vid, 0)
         self.addCleanup(self.r.close)
+        self.folder = Path(BOX, self.vid)
+        self.tape = live.Tape(str(self.folder), ["v0"])
+        self.begin(self.tape)
         self.take(self.r, 1)
         self.r.close()
 
+    def begin(self, tape):
+        if hasattr(tape, "space"):
+            tape.begin(tape.space(0, ["v0"]))
+        else:
+            tape.begin()
+
     def take(self, r, n):
-        src = self.src.with_name(f"part{n-1}.ts")
-        part = dict(n=n, cut=False, s=[2], size=[src.stat().st_size])
-        tape = SimpleNamespace(parts=[part], path=lambda *_: src)
+        tape = self.tape
+        if n > len(tape.parts):
+            v = Path(getattr(tape, "run", self.folder)) / "v0"
+            name = "r%09d.ts" % (n-1)
+            (v / name).write_bytes(self.src.with_name(f"part{n-1}.ts").read_bytes())
+            with (v / "run.m3u8").open("a") as index:
+                index.write(f"#EXTINF:2.000,\n{name}\n")
+            self.assertEqual(tape.collect(time.time()), 1)
+        if r is not self.r:
+            tape = live.Tape(str(self.folder), ["v0"])
+            self.begin(tape)
+            self.assertEqual(len(tape.parts), 2)
         r.take(tape, [False, "h264", 320, 180, "", 2], time.time())
 
     def kill(self, fn):
@@ -92,9 +110,16 @@ class Capture(unittest.TestCase):
 
     def test_kill_take(self):
         def child():
-            with patch.object(c, "write_text", side_effect=lambda *_, **kw: os.kill(os.getpid(), 9)):
+            write = c.write_text
+            def interrupt(path, text):
+                if path == self.r.file:
+                    os.kill(os.getpid(), 9)
+                write(path, text)
+            with patch.object(c, "write_text", side_effect=interrupt):
                 self.take(self.r, 2)
         self.kill(child)
+        self.tape = live.Tape(str(self.folder), ["v0"])
+        self.assertEqual(len(self.tape.parts), 2)
         r, = live.recordings(self.vid)
         self.take(r, 2)
         r.close()
@@ -102,7 +127,12 @@ class Capture(unittest.TestCase):
         self.check_video(4)
 
     def test_disk_full(self):
-        with patch.object(c, "write_text", side_effect=OSError(errno.ENOSPC, "full")):
+        write = c.write_text
+        def full(path, text):
+            if path == self.r.file:
+                raise OSError(errno.ENOSPC, "full")
+            write(path, text)
+        with patch.object(c, "write_text", side_effect=full):
             with self.assertRaises(OSError):
                 self.take(self.r, 2)
         self.r.close()
@@ -119,6 +149,22 @@ class Capture(unittest.TestCase):
             with patch.object(*hook, side_effect=lambda *_, **kw: os.kill(os.getpid(), 9)):
                 live.finish(folder)
         self.kill(child)
+        live.finish(folder)
+        self.check_video(2)
+
+    def test_mux_interrupted(self):
+        folder = self.r.folder + ".tugadi"
+        os.rename(self.r.folder, folder)
+        def child():
+            original = os.replace
+            def stop_after_mux(src, dst):
+                if str(src).endswith("tayyor.mkv.yarim"):
+                    os.kill(os.getpid(), 9)
+                return original(src, dst)
+            with patch.object(os, "replace", side_effect=stop_after_mux):
+                live.finish(folder)
+        self.kill(child)
+        self.assertGreater(Path(folder, "tayyor.mkv.yarim").stat().st_size, 0)
         live.finish(folder)
         self.check_video(2)
 
