@@ -32,6 +32,8 @@ def clean(new, old):
         prev = was.get(str(d.get("id") or "")) or {}
         kind = d.get("kind") if d.get("kind") in KINDS else "other"
         url, key = str(d.get("url") or "").strip().rstrip("/") or SERVERS.get(kind, ""), str(d.get("key") or "").strip() or prev.get("key", "")
+        if prev and url == cut(prev["url"]):                  # panel yashirilgan manzilni qaytardi: o'zgartirilmagan
+            url = prev["url"]
         if not re.fullmatch(r"rtmps?://[^\s/\"'<>]+(/[^\s\"'<>]*)?", url):
             raise ValueError("The server address must start with rtmp:// or rtmps://.")
         if re.search(r"[\s\"'<>\\]", key) or len(key) > 1000:
@@ -44,9 +46,15 @@ def clean(new, old):
     return out
 
 
+def cut(url):
+    """Server manzilining birinchi bo'limidan keyingisi yashiriladi: kalitni ko'pincha manzil oxiriga qo'shib qo'yishadi."""
+    m = re.match(r"(rtmps?://[^/]+(?:/[^/]*)?)(/.+)?$", url)
+    return url if not m or not m.group(2) else m.group(1) + "/••••" + url[-3:]
+
+
 def shown(x):
-    """Panelga: kalitning o'zi emas, faqat oxirgi belgilari."""
-    return dict({k: x[k] for k in ("id", "kind", "name", "url", "on")}, key="••••" + x["key"][-3:] if len(x["key"]) > 8 else "••••" if x["key"] else "")
+    """Panelga: kalitning o'zi emas, faqat oxirgi belgilari. Manzilga qo'shib yozilgan kalit ham."""
+    return dict({k: x[k] for k in ("id", "kind", "name", "on")}, url=cut(x["url"]), key="••••" + x["key"][-3:] if len(x["key"]) > 8 else "••••" if x["key"] else "")
 
 
 def target(x):

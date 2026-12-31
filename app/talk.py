@@ -6,6 +6,7 @@ O'zgarishlar `rev` raqami bilan uzatiladi: player oxirgi ko'rganidan keyingilari
 import json
 import re
 import time
+from contextlib import contextmanager
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS talk(
@@ -24,6 +25,8 @@ CREATE TABLE IF NOT EXISTS banned(cid TEXT NOT NULL, who TEXT NOT NULL, ip TEXT 
 
 KINDS = ("chat", "ask")
 TEXT, NAME, OPTIONS, KEEP = 500, 40, 8, 5000
+PER_IP, IP_KEEP = 60, 600            # bitta manzildan daqiqasiga (ofis, mobil operator ortida ko'p odam bo'ladi); manzil belgisi 10 daqiqadan keyin o'chadi
+GONE = ("hidden", "cleared")         # cleared: suhbat tozalangan, yozganning o'zida ham yo'qoladi
 WHO = re.compile(r"^[a-z0-9]{8,24}$")
 DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False}
 
@@ -62,12 +65,38 @@ def _text(text):
     return re.sub(r"\n{3,}", "\n\n", text)[:TEXT]
 
 
+@contextmanager
+def tx(con):
+    """rev o'qish va yozish bitta qulflangan amalda: bir paytda yozganlar bir xil raqam olmasin."""
+    if con.in_transaction:
+        yield
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    con.execute("COMMIT")
+
+
 def _next(con, cid):
     return (con.execute("SELECT COALESCE(MAX(rev), 0) FROM talk WHERE cid=?", (cid,)).fetchone()[0] or 0) + 1
 
 
-def blocked(con, cid, who, ip):
-    return bool(con.execute("SELECT 1 FROM banned WHERE cid=? AND (who=? OR (ip!='' AND ip=?))", (cid, who, ip)).fetchone())
+def _restamp(con, cid, where, args, state=None):
+    """Ko'p qatorni o'zgartirish: har biri o'z raqamini oladi, aks holda tomoshabin bir so'rovda 300 tadan keyingisini ko'rmay qolardi."""
+    ids = [r[0] for r in con.execute("SELECT id FROM talk WHERE cid=? AND " + where + " ORDER BY id", (cid, *args))]
+    base = _next(con, cid)
+    if state is None:
+        con.executemany("UPDATE talk SET rev=? WHERE id=?", [(base + i, x) for i, x in enumerate(ids)])
+    else:
+        con.executemany("UPDATE talk SET state=?, rev=? WHERE id=?", [(state, base + i, x) for i, x in enumerate(ids)])
+
+
+def blocked(con, cid, who, ip=""):
+    """Faqat odamning o'z belgisi bo'yicha: bitta manzil ortida boshqalar ham bo'lishi mumkin."""
+    return bool(con.execute("SELECT 1 FROM banned WHERE cid=? AND who=?", (cid, who)).fetchone())
 
 
 def say(con, cid, ev, kind, who, name, text, ip, now=None):
@@ -82,48 +111,52 @@ def say(con, cid, ev, kind, who, name, text, ip, now=None):
         raise ValueError("Write your name.")
     if not text:
         raise ValueError("Write a message.")
-    if blocked(con, cid, who, ip):
-        raise PermissionError("You cannot write here.")
-    last = con.execute("SELECT MAX(at) FROM talk WHERE cid=? AND who=?", (cid, who)).fetchone()[0] or 0
-    many = con.execute("SELECT COUNT(*) FROM talk WHERE cid=? AND ip=? AND at>?", (cid, ip, now - 60)).fetchone()[0]
-    if now - last < 2 or many >= 20:
-        raise OverflowError("Too fast. Wait a few seconds.")
-    cur = con.execute("INSERT INTO talk(cid,kind,who,name,text,at,ip,rev) VALUES(?,?,?,?,?,?,?,?)",
-                      (cid, kind, who, name, text, now, ip, _next(con, cid)))
-    old = con.execute("SELECT id FROM talk WHERE cid=? ORDER BY id DESC LIMIT 1 OFFSET ?", (cid, KEEP)).fetchone()
-    if old:
-        con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=? AND id<=?)", (cid, old[0]))
-        con.execute("DELETE FROM talk WHERE cid=? AND id<=?", (cid, old[0]))
-    return cur.lastrowid
+    with tx(con):
+        if blocked(con, cid, who):
+            raise PermissionError("You cannot write here.")
+        con.execute("UPDATE talk SET ip='' WHERE ip!='' AND at<?", (now - IP_KEEP,))
+        last = con.execute("SELECT MAX(at) FROM talk WHERE cid=? AND who=?", (cid, who)).fetchone()[0] or 0
+        many = con.execute("SELECT COUNT(*) FROM talk WHERE cid=? AND ip=? AND ip!='' AND at>?", (cid, ip, now - 60)).fetchone()[0]
+        if now - last < 2 or many >= PER_IP:
+            raise OverflowError("Too fast. Wait a few seconds.")
+        cur = con.execute("INSERT INTO talk(cid,kind,who,name,text,at,ip,rev) VALUES(?,?,?,?,?,?,?,?)",
+                          (cid, kind, who, name, text, now, ip, _next(con, cid)))
+        old = con.execute("SELECT id FROM talk WHERE cid=? ORDER BY id DESC LIMIT 1 OFFSET ?", (cid, KEEP)).fetchone()
+        if old:
+            con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=? AND id<=?)", (cid, old[0]))
+            con.execute("DELETE FROM talk WHERE cid=? AND id<=?", (cid, old[0]))
+        return cur.lastrowid
 
 
 def like(con, cid, who, mid):
     if not WHO.match(who or ""):
         raise ValueError("Refresh the page and try again.")
-    row = con.execute("SELECT 1 FROM talk WHERE id=? AND cid=? AND kind='ask' AND state!='hidden'", (mid, cid)).fetchone()
-    if not row:
-        raise LookupError("The question was not found.")
-    if con.execute("INSERT OR IGNORE INTO talk_likes(mid, who) VALUES(?,?)", (mid, who)).rowcount:
-        con.execute("UPDATE talk SET likes=likes+1, rev=? WHERE id=?", (_next(con, cid), mid))
+    with tx(con):
+        row = con.execute("SELECT 1 FROM talk WHERE id=? AND cid=? AND kind='ask' AND state NOT IN ('hidden', 'cleared')", (mid, cid)).fetchone()
+        if not row:
+            raise LookupError("The question was not found.")
+        if con.execute("INSERT OR IGNORE INTO talk_likes(mid, who) VALUES(?,?)", (mid, who)).rowcount:
+            con.execute("UPDATE talk SET likes=likes+1, rev=? WHERE id=?", (_next(con, cid), mid))
 
 
 def mark(con, cid, mid, state):
     """Panel: yashirish, javob berildi deb belgilash yoki qaytarish."""
     if state not in ("", "hidden", "answered"):
         raise ValueError("The state is wrong.")
-    if not con.execute("UPDATE talk SET state=?, rev=? WHERE id=? AND cid=?", (state, _next(con, cid), mid, cid)).rowcount:
-        raise LookupError("The message was not found.")
+    with tx(con):
+        if not con.execute("UPDATE talk SET state=?, rev=? WHERE id=? AND cid=?", (state, _next(con, cid), mid, cid)).rowcount:
+            raise LookupError("The message was not found.")
 
 
 def ban(con, cid, mid):
     """Xabar yozganini bu kanalda yozishdan to'xtatadi va uning hamma xabarini yashiradi."""
-    row = con.execute("SELECT who, ip FROM talk WHERE id=? AND cid=?", (mid, cid)).fetchone()
-    if not row:
-        raise LookupError("The message was not found.")
-    con.execute("INSERT OR REPLACE INTO banned(cid, who, ip, at) VALUES(?,?,?,?)", (cid, row["who"], row["ip"], time.time()))
-    rev = _next(con, cid)
-    con.execute("UPDATE talk SET state='hidden', rev=? WHERE cid=? AND who=?", (rev, cid, row["who"]))
-    con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, row["who"]))
+    with tx(con):
+        row = con.execute("SELECT who FROM talk WHERE id=? AND cid=?", (mid, cid)).fetchone()
+        if not row:
+            raise LookupError("The message was not found.")
+        con.execute("INSERT OR REPLACE INTO banned(cid, who, ip, at) VALUES(?,?,'',?)", (cid, row["who"], time.time()))
+        _restamp(con, cid, "who=? AND state!='cleared'", (row["who"],), "hidden")
+        con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, row["who"]))
 
 
 def hand(con, cid, ev, who, name, up, ip):
@@ -135,7 +168,7 @@ def hand(con, cid, ev, who, name, up, ip):
         name = _name(name)
         if not name:
             raise ValueError("Write your name.")
-        if blocked(con, cid, who, ip):
+        if blocked(con, cid, who):
             raise PermissionError("You cannot write here.")
         con.execute("INSERT OR REPLACE INTO hands(cid, who, name, at) VALUES(?,?,?,?)", (cid, who, name, time.time()))
     else:
@@ -176,7 +209,7 @@ def vote(con, cid, who, pid, choice, ip):
         raise ValueError("The poll is closed.")
     if not isinstance(choice, int) or not 0 <= choice < len(json.loads(row["options"])):
         raise ValueError("Choose an answer.")
-    if blocked(con, cid, who, ip):
+    if blocked(con, cid, who):
         raise PermissionError("You cannot write here.")
     con.execute("INSERT OR REPLACE INTO votes(poll, who, choice) VALUES(?,?,?)", (pid, who, choice))
 
@@ -195,7 +228,7 @@ def polls(con, cid, who=None):
 
 
 def _row(r, admin=False):
-    d = {"id": r["id"], "kind": r["kind"], "name": r["name"], "text": r["text"], "at": r["at"], "state": r["state"], "likes": r["likes"]}
+    d = {"id": r["id"], "kind": r["kind"], "name": r["name"], "text": r["text"], "at": r["at"], "state": "hidden" if r["state"] == "cleared" else r["state"], "likes": r["likes"]}
     if admin:
         d["banned"] = r["banned"]
     return d
@@ -207,7 +240,7 @@ def feed(con, cid, who, since, ip=""):
     rows = con.execute("SELECT * FROM talk WHERE cid=? AND rev>? ORDER BY rev LIMIT 300", (cid, since)).fetchall()
     out = []
     for r in rows:
-        if r["state"] == "hidden" and r["who"] != who:
+        if r["state"] == "cleared" or r["state"] == "hidden" and r["who"] != who:
             out.append({"id": r["id"], "gone": True})
         else:
             d = _row(r)
@@ -228,10 +261,16 @@ def all_for_panel(con, cid):
 
 
 def clear(con, cid):
-    con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=?)", (cid,))
-    rev = _next(con, cid)
-    con.execute("UPDATE talk SET state='hidden', rev=? WHERE cid=?", (rev, cid))
-    con.execute("DELETE FROM hands WHERE cid=?", (cid,))
+    with tx(con):
+        con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=?)", (cid,))
+        _restamp(con, cid, "state!='cleared'", (), "cleared")
+        con.execute("DELETE FROM hands WHERE cid=?", (cid,))
+
+
+def tidy(con):
+    """Har ishga tushishda: eski manzil belgilari o'chadi (1.30.0 da ular muddatsiz turardi)."""
+    con.execute("UPDATE banned SET ip='' WHERE ip!=''")
+    con.execute("UPDATE talk SET ip='' WHERE ip!='' AND at<?", (time.time() - IP_KEEP,))
 
 
 def forget(con, cid):

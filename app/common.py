@@ -180,6 +180,7 @@ def init():
                 if "duplicate" not in str(e):
                     raise
     unstick(con)
+    talk.tidy(con)
     con.close()
 
 

@@ -1995,7 +1995,7 @@ def event_feed(cid):
     event_call(cid)
     who = request.args.get("w", "")
     since = request.args.get("since", "0")
-    resp = jsonify(talk.feed(g.db, cid, who if talk.WHO.match(who) else "", int(since) if since.isdigit() else 0))
+    resp = jsonify(talk.feed(g.db, cid, who if talk.WHO.match(who) else "", int(since) if re.fullmatch(r"[0-9]{1,15}", since) else 0))
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -2003,7 +2003,8 @@ def event_feed(cid):
 @app.route("/e/<cid>/do", methods=["POST"])
 def event_do(cid):
     r, ev = event_call(cid)
-    d, ip = body(), viewer_ip()
+    # Manzilning o'zi saqlanmaydi: faqat daqiqalik cheklov uchun belgisi, u ham 10 daqiqada o'chadi
+    d, ip = body(), hmac.new(c.SECRET_KEY.encode(), viewer_ip().encode(), "sha256").hexdigest()[:16]
     who = str(d.get("w") or "")
     try:
         act = d.get("do")

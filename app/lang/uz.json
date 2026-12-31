@@ -1368,6 +1368,7 @@
   "The poll was not found.": "So‘rovnoma topilmadi.",
   "The poll is closed.": "So‘rovnoma yopilgan.",
   "Choose an answer.": "Javobni tanlang.",
-  "The page was not found": "Sahifa topilmadi"
+  "The page was not found": "Sahifa topilmadi",
+  "Two videos cannot start at the same exact time. Choose different times.": "Ikki video aynan bir vaqtda boshlana olmaydi. Boshqa-boshqa soat tanlang."
  }
 }

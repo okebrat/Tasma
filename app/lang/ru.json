@@ -1368,6 +1368,7 @@
   "The poll was not found.": "Опрос не найден.",
   "The poll is closed.": "Опрос закрыт.",
   "Choose an answer.": "Выберите ответ.",
-  "The page was not found": "Страница не найдена"
+  "The page was not found": "Страница не найдена",
+  "Two videos cannot start at the same exact time. Choose different times.": "Два видео не могут начинаться в одно и то же время. Выберите разное время."
  }
 }

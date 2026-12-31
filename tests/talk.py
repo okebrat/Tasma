@@ -12,6 +12,7 @@ for key in ("DATA", "RUN", "RUN_STATS"):
 import app
 import common as c
 import stats
+import talk
 
 regressions.app, regressions.c, regressions.stats = app, c, stats
 Base = regressions.RegressionTests
@@ -130,6 +131,97 @@ class Talk(Base):
         cid = self.channel()
         self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": {"at": "ertaga"}}, headers=H).status_code, 400)
         self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": "ha"}, headers=H).status_code, 400)
+
+    # ---- 1.30.1: qayta ko'rib chiqishda topilganlar
+    def fill(self, cid, n, who=None):
+        ev = talk.read(self.db.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone())
+        for i in range(n):
+            talk.say(self.db, cid, ev, "chat", who or "yozuvchi%05d" % i, "N", "x%d" % i, "ip%d" % i, now=1000 + i * 3)
+
+    def everything(self, v, cid, token, who, since=0):
+        got, rounds = {}, 0
+        while True:
+            f = self.feed(v, cid, token, who=who, since=since)
+            for m in f["items"]:
+                got[m["id"]] = m
+            since, rounds = f["rev"], rounds + 1
+            if not f["more"]:
+                return got, since, rounds
+
+    def test_clear_and_ban_reach_everyone_even_with_many_messages(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.fill(cid, 700)
+        self.fill(cid, 350, who="buzuvchi0001")
+        got, rev, rounds = self.everything(v, cid, token, "kuzatuvchi01")
+        self.assertEqual((len(got), rounds > 3), (1050, True))
+        one = next(m["id"] for m in got.values() if m["text"] == "x0" and m["name"] == "N")
+        bad = [m for m in self.db.execute("SELECT id FROM talk WHERE who='buzuvchi0001'")][0][0]
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "ban", "id": bad}, headers=H)
+        got2, rev, _ = self.everything(v, cid, token, "kuzatuvchi01", rev)
+        self.assertEqual(sum(1 for m in got2.values() if m.get("gone")), 350)
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "clear"}, headers=H)
+        got3, _, _ = self.everything(v, cid, token, "kuzatuvchi01", rev)
+        self.assertEqual(sum(1 for m in got3.values() if m.get("gone")), 1050)
+        own, _, _ = self.everything(v, cid, token, "yozuvchi00000", rev)            # o'z xabari ham tozalanganda yo'qoladi
+        self.assertTrue(own[one].get("gone"))
+        self.assertEqual(self.db.execute("SELECT COUNT(*), COUNT(DISTINCT rev) FROM talk").fetchone()[:], (1050, 1050))
+
+    def test_parallel_writers_get_their_own_numbers(self):
+        import threading
+        cid = self.channel(on=True)
+        ev = talk.read(self.db.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone())
+
+        def write(k):
+            con = c.db()
+            for i in range(40):
+                talk.say(con, cid, ev, "chat", "parallel%02d%04d" % (k, i), "N", "t", "ip%d-%d" % (k, i), now=5000 + i * 3)
+            con.close()
+        ts = [threading.Thread(target=write, args=(k,)) for k in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(self.db.execute("SELECT COUNT(*), COUNT(DISTINCT rev) FROM talk").fetchone()[:], (320, 320))
+
+    def test_strange_since_is_not_an_error(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        for since in ("999999999999999999999999999999", "%C2%B2", "-1", "abc"):
+            self.assertEqual(v.get("/e/%s/feed?t=%s&w=tomoshabin01&since=%s" % (cid, token, since)).status_code, 200, since)
+
+    def test_addresses_are_not_kept_and_one_block_does_not_silence_neighbours(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.do(v, cid, token, do="chat", name="A", text="bir")
+        self.assertNotIn("127.0.0.1", [r[0] for r in self.db.execute("SELECT ip FROM talk")])
+        mid = self.db.execute("SELECT id FROM talk").fetchone()[0]
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "ban", "id": mid}, headers=H)
+        self.assertEqual(self.db.execute("SELECT ip FROM banned").fetchone()[0], "")
+        self.assertEqual(self.do(v, cid, token, w="qoshni000001", do="chat", name="B", text="men ham shu tarmoqdaman").status_code, 200)
+        self.assertEqual(self.do(v, cid, token, do="chat", name="A", text="yana").status_code, 403)
+        self.db.execute("UPDATE talk SET at=at-700")
+        talk.tidy(self.db)
+        self.assertEqual([r[0] for r in self.db.execute("SELECT ip FROM talk")], ["", ""])
+
+    def test_network_key_in_the_address_is_not_shown(self):
+        r = self.client.patch("/api/channels/" + self.channel(), json={"pushes": [{"kind": "other", "url": "rtmp://tarmoq.test/live/sirli-kalit-123", "on": False}]}, headers=H).json
+        cid = r["id"]
+        self.assertNotIn("sirli-kalit", str(r["pushes"]))
+        self.assertEqual(r["pushes"][0]["url"], "rtmp://tarmoq.test/live/••••123")
+        again = self.client.patch("/api/channels/" + cid, json={"pushes": [dict(r["pushes"][0], name="Mening", key="")]}, headers=H).json
+        self.assertNotIn("sirli-kalit", str(again))
+        row = self.db.execute("SELECT pushes FROM channels WHERE id=?", (cid,)).fetchone()[0]
+        self.assertIn("rtmp://tarmoq.test/live/sirli-kalit-123", row)
+
+    def test_two_videos_at_the_same_time_are_refused(self):
+        cid = self.client.post("/api/channels", json={"title": "Kino", "sources": [{"url": "list"}]}, headers=H).json["id"]
+        self.db.execute("INSERT INTO videos(id,title,filename,status,created) VALUES('v1','A','a','ready',1),('v2','B','b','ready',1)")
+        r = self.client.patch("/api/channels/" + cid, json={"list": {"items": [{"v": "v1", "at": "20:00"}, {"v": "v2", "at": "20:00"}]}}, headers=H)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("bir vaqtda", r.json["error"]) if "bir vaqtda" in r.json["error"] else self.assertIn("same", r.json["error"])
+        self.assertEqual(self.client.patch("/api/channels/" + cid, json={"list": {"items": [{"v": "v1", "at": "20:00"}, {"v": "v2", "at": "21:00"}]}}, headers=H).status_code, 200)
 
 
 def load_tests(loader, tests, pattern):

@@ -36,6 +36,7 @@ PIECE = 4                                                          # bo'lak uzun
 WINDOW = 60                                                        # orqaga qaytarish o'chiq kanalda ro'yxatda turadigan soniyalar
 KEEP = 60                                                          # ro'yxatdan chiqqan bo'lak shuncha vaqt diskda turadi: uni hozir yuklab olayotganlar bor
 FIRST, SILENT = 30, 9                                              # birinchi bo'lak va keyingilari shuncha soniyada kelmasa, manba javob bermayapti (bo'laklari uzun manbada ko'proq kutiladi)
+BREAK = 20                                                         # shuncha soniya bo'lak kelmay, keyin yangi efir boshlansa, oldingisining oxiri ro'yxatda qolmaydi
 OLD = 90                                                           # shuncha soniyadan beri yangi bo'lak bo'lmasa, efir uzilgan
 HOME = 60                                                          # zaxiradan ko'rsatilayotganda asosiy manba shuncha soniyada bir tekshiriladi
 LEAD = 9                                                           # tayyor videolar shuncha soniya oldindan beriladi
@@ -304,6 +305,9 @@ class Tape:
         """Yangi ulanish: birinchi bo'lagi oldingisining davomi emas. same: {papka: aynan shundan nusxa olinadigan papka}"""
         while self.parts and self.parts[0]["at"] < time.time() - max(self.window, OLD):      # uzoq uzilishdan oldingisi yangi efir boshida chiqmasin
             self.shed(time.time())
+        if self.parts and self.window <= WINDOW and time.time() - self.parts[-1]["at"] > BREAK:
+            while self.parts:                              # efir tugab, yangisi boshlandi: yangi tomoshabin oldingisining oxirini ko'rmasin
+                self.shed(time.time())
         self.taken, self.cut, self.run, self.same = -1, bool(self.parts) or self.cut, run, same or {}
 
     def runs(self, d):

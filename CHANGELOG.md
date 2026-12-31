@@ -2,6 +2,15 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.1
+
+- Webinar: clearing the chat or blocking a person who wrote many messages now reaches every open page, not only the first 300 messages. When the chat is cleared, the writer’s own messages disappear too
+- Webinar: messages sent at the same moment by many viewers no longer get lost on open pages until a refresh
+- Webinar: viewers’ IP addresses are no longer stored. Only an unreadable mark is kept for 10 minutes for the per-minute limit. Blocking now stops only that person, not others behind the same office or mobile network, and up to 60 messages a minute may come from one network
+- Social networks: if the stream key is pasted into the server address, the panel hides it there too
+- 24/7 channel: two videos with the same exact start time are refused with a clear message. Before, the second one was never shown
+- Live channel: when a new broadcast starts after the previous one has ended, a viewer who opens it no longer first sees the last seconds of the old broadcast
+
 ## 1.30.0
 
 - Webinar page: in the channel window, under “Webinar page”, the broadcast gets a page of its own with the start time and a countdown, a description, chat, questions that viewers can support, polls and raised hands. You put it on your site with its embed code, and if you allow it, it also opens by its own link
