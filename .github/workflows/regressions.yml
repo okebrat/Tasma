@@ -25,14 +25,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [restart234, body234, meet252, wait252, calls254, rollback254, tech254, disk255, move255, rtc255, mobile255]
+        test: [restart234, body234, meet252, wait252, calls254, rollback254, tech254, disk255, move255, rtc255, mobile255, handover261]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           fetch-depth: ${{ matrix.test == 'rollback254' && '0' || '1' }}
       - name: Baza, disk va ko'chirish
-        if: matrix.test == 'disk255' || matrix.test == 'move255'
+        if: matrix.test == 'disk255' || matrix.test == 'move255' || matrix.test == 'handover261'
         run: python3 tests/${{ matrix.test }}.py -v
       - name: WebKit mobil panel va brauzerlararo WebRTC
         if: matrix.test == 'mobile255' || matrix.test == 'rtc255'

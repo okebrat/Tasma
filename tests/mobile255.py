@@ -65,6 +65,42 @@ class Panel(w.Local):
             )
         self.static(r, u)
 
+    def test_kazakh_settings(self):
+        w.c.set_setting(self.db, "lang", "kk")
+        for width in (320, 390):
+            with self.subTest(width=width):
+                p = self.page(
+                    "webkit",
+                    self.serve,
+                    is_mobile=True,
+                    has_touch=True,
+                    viewport={"width": width, "height": 820},
+                )
+                p.goto(w.CDN + "/#statistika")
+                p.wait_for_selector("main h1")
+                p.evaluate("document.fonts.ready")
+                self.assertEqual(p.locator("html").get_attribute("lang"), "kk")
+                gear = p.locator("nav a.gear")
+                b = gear.bounding_box()
+                center = b["x"] + b["width"] / 2
+                print(
+                    "kk",
+                    width,
+                    "button center",
+                    center,
+                    "visible width",
+                    max(0, min(b["width"], width - b["x"])),
+                    flush=True,
+                )
+                # Ask WebKit to tap the control through its normal hit testing.
+                gear.tap(timeout=3000)
+                p.wait_for_selector(
+                    "#nav a.gear[aria-current]", state="attached", timeout=3000
+                )
+                self.assertEqual(p.evaluate("location.hash"), "#sozlamalar")
+                self.assertLess(center, width)
+                p.close()
+
     def test_panel(self):
         self.db.execute(
             "INSERT INTO channels(id,title,active,created) VALUES ('samplelive','Sample Live',0,1)"
