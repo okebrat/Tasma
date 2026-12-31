@@ -38,22 +38,32 @@ def clean(new, old=None):
         raise ValueError("The webinar settings are wrong.")
     for k in ("on", "chat", "ask", "hands", "public"):
         if k in new:
-            out[k] = bool(new[k])
+            if not isinstance(new[k], bool):               # "false" matni rost bo'lib qolmasin
+                raise ValueError("The webinar settings are wrong.")
+            out[k] = new[k]
     if "at" in new:
-        at = new["at"] or 0
-        if not isinstance(at, (int, float)) or at < 0 or at > 4e9:
+        at = 0 if new["at"] is None else new["at"]
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0 or at > 4e9:
             raise ValueError("The start time is wrong.")
         out["at"] = int(at)
     if "about" in new:
-        out["about"] = str(new["about"] or "").strip()[:2000]
+        if new["about"] is not None and not isinstance(new["about"], str):
+            raise ValueError("The webinar settings are wrong.")
+        out["about"] = (new["about"] or "").strip()[:2000]
     return out
 
 
 def read(row):
     try:
         return dict(DEFAULT, **json.loads(row["event"])) if row["event"] else dict(DEFAULT)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, KeyError, IndexError):     # eski nusxadan qolgan yoki qo'lda yozilgan qatorda ustun bo'lmasligi mumkin
         return dict(DEFAULT)
+
+
+def starts(row, now=None):
+    """Vebinar boshlanmagan bo'lsa, boshlanish vaqti; aks holda 0. Shu vaqtgacha tomoshabinga efir berilmaydi, yozilmaydi, tarmoqqa ketmaydi."""
+    ev = read(row) if row else DEFAULT
+    return ev["at"] if ev["on"] and ev["at"] > (now or time.time()) else 0
 
 
 def _name(text):
@@ -238,9 +248,9 @@ def feed(con, cid, who, since, ip=""):
     """Tomoshabinga: `since` dan keyingi o'zgarishlar. Yashirilgani faqat id bilan keladi, uni sahifa o'chiradi.
     Bloklangan odam o'z xabarlarini ko'raveradi: u o'zini bloklanganini sezmaydi va qaytadan kirib urinmaydi."""
     rows = con.execute("SELECT * FROM talk WHERE cid=? AND rev>? ORDER BY rev LIMIT 300", (cid, since)).fetchall()
-    out = []
+    out, shadow = [], bool(who) and blocked(con, cid, who)    # bitta yashirilgan xabar yozganning o'zida ham yo'qoladi
     for r in rows:
-        if r["state"] == "cleared" or r["state"] == "hidden" and r["who"] != who:
+        if r["state"] == "cleared" or r["state"] == "hidden" and (r["who"] != who or not shadow):
             out.append({"id": r["id"], "gone": True})
         else:
             d = _row(r)

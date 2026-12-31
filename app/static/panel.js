@@ -22,6 +22,13 @@
     });
     return n;
   }
+  // replaceChildren null va undefined'ni matn qilib yozadi ("null"): el() kabi ular tashlab ketiladi
+  function fill(n) {
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) [].concat(arguments[i]).forEach(function (c) { if (c !== null && c !== undefined && c !== false) kids.push(c); });
+    n.replaceChildren.apply(n, kids);
+    return n;
+  }
   function btn(text, fn, cls, extra) { return el("button", Object.assign({ type: "button", className: cls || "", on: { click: fn } }, extra), text); }
   function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { $("toast").hidden = true; }, 4200); (sheet.open ? sheet : document.body).append($("toast")); }
 
@@ -60,7 +67,7 @@
     link.down = kind;
     var box = $("link") || el("div", { id: "link" });
     box.setAttribute("role", "status"); box.hidden = !kind;
-    box.replaceChildren(el("b", {}, { off: tr("No internet. "), net: tr("No connection to the server. "), server: tr("The server is not responding. ") }[kind] || ""),
+    fill(box, el("b", {}, { off: tr("No internet. "), net: tr("No connection to the server. "), server: tr("The server is not responding. ") }[kind] || ""),
       (link.at ? tr("The screen shows the state as of {0}. ", clock(link.at)) : "") + (kind === "off" ? tr("Work on the server continues; this page will refresh once the internet is back.") : tr("It will refresh once the connection is back.")));
     document.body.classList.toggle("stale", !!kind);
     placeLink(box);
@@ -625,7 +632,7 @@
     trail = (at >= 0 ? trail.slice(0, at) : me.root ? [] : trail).concat(me);
     sheetSync = null; delete sheet.dataset.video; delete sheet.dataset.node;
     var to = prior();
-    $("sheetbody").replaceChildren(el("div", { className: "bar" }, to && btn(tr("‹ Back"), goBack, "goback", { title: to.title ? tr("Back to “{0}”", to.title) : "" }), el("h2", {}, title), btn(tr("Close"), function () { sheet.close(); })));
+    fill($("sheetbody"), el("div", { className: "bar" }, to && btn(tr("‹ Back"), goBack, "goback", { title: to.title ? tr("Back to “{0}”", to.title) : "" }), el("h2", {}, title), btn(tr("Close"), function () { sheet.close(); })));
     $("sheetbody").append.apply($("sheetbody"), nodes.filter(Boolean));
     if (!sheet.open) { sheet.showModal(); placeLink(); history.pushState({ sheet: 1 }, ""); }
     sheet.scrollTop = 0;
@@ -635,7 +642,7 @@
     if (!sheet.open || history.state && history.state.sheet) return;
     if (goBack()) history.pushState({ sheet: 1 }, ""); else sheet.close();
   });
-  sheet.addEventListener("close", function () { trail = []; if (history.state && history.state.sheet) history.back(); $("sheetbody").replaceChildren(); document.body.append($("toast")); placeLink(); draw(); });
+  sheet.addEventListener("close", function () { trail = []; if (history.state && history.state.sheet) history.back(); fill($("sheetbody")); document.body.append($("toast")); placeLink(); draw(); });
   sheet.addEventListener("click", function (e) { if (e.target === sheet) sheet.close(); });
 
   function codeBox(title, text, hint) {
@@ -660,7 +667,7 @@
       last = key;
       api("GET", "/api/search/" + kind + "/" + id).then(function (d) {
         var text = '<div itemscope itemtype="https://schema.org/VideoObject">\n' + d.html + "\n" + plain + "\n</div>";
-        if (d.html && place.isConnected) place.replaceChildren(el("p", { className: "small mute" }, tr("For a site where the line from the settings cannot be added. If you change the title, description, picture or countries, copy it again.")),
+        if (d.html && place.isConnected) fill(place, el("p", { className: "small mute" }, tr("For a site where the line from the settings cannot be added. If you change the title, description, picture or countries, copy it again.")),
           el("textarea", { readOnly: true, rows: 4, value: text, "aria-label": tr("Code with the description for search engines"), on: { focus: function () { this.select(); } } }),
           el("div", { className: "btns" }, btn(tr("Copy"), function () { copy(text); })));
       }).catch(quiet);
@@ -1039,7 +1046,7 @@
       var s = byId(S.series, id), src = s && s.poster, pic = el("div", { className: "cover" });
       if (!s) return;
       if (src) pic.style.backgroundImage = "url('" + src + "')";
-      box.replaceChildren(el("h2", {}, tr("Series picture")), el("div", { className: "sidepic" }, src ? pic : null, el("div", {},
+      fill(box, el("h2", {}, tr("Series picture")), el("div", { className: "sidepic" }, src ? pic : null, el("div", {},
         el("p", { className: "small mute" }, s.poster ? tr("This picture is shown in the player for every episode. Episodes with their own picture keep it.")
           : tr("If you upload a common picture, it is shown for every episode. Right now each episode shows its own.")),
         input, el("div", { className: "btns" }, btn(s.poster ? tr("Upload another picture") : tr("Upload picture"), function () { input.click(); }),
@@ -1300,7 +1307,7 @@
       ["push", tr("From OBS, a camera or a phone"), tr("You send the broadcast to Tasma yourself: from OBS Studio, an encoder, or the camera of a phone or computer straight in the browser.")],
       ["list", tr("Your own videos, around the clock"), tr("Videos and series you have uploaded, one after another by a programme.")]];
     function paint() {
-      body.replaceChildren(kind === "link" ? el("div", {}, el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node)
+      fill(body, kind === "link" ? el("div", {}, el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node)
         : el("p", { className: "small mute" }, kind === "push" ? tr("No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.")
           : tr("No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.")));
     }
@@ -1330,7 +1337,7 @@
       var on = x.active, key = JSON.stringify([airLine(x), on, x.record, x.rec, x.full]);
       if (key === was) return;
       was = key;
-      air.replaceChildren(el("div", { className: "says" }, airNode(x), x.record && on ? el("span", { className: "small " + (x.full ? "err" : "mute") }, x.full ? tr("Not recording: there is too little free space on the disk.")
+      fill(air, el("div", { className: "says" }, airNode(x), x.record && on ? el("span", { className: "small " + (x.full ? "err" : "mute") }, x.full ? tr("Not recording: there is too little free space on the disk.")
           : x.rec ? tr("Recording: {0}, {1}", toClock(x.rec.secs), size(x.rec.size)) : tr("Recording starts with the broadcast.")) : null),
         el("div", { className: "btns" }, btn(x.record ? tr("Stop recording") : tr("Record"), function () {
           put({ record: !x.record }, x.record ? tr("The recording will appear under “Videos” in a minute") : tr("The broadcast is being recorded"));
@@ -1406,7 +1413,7 @@
       var picked = {}, all = kind === "s" ? S.series.filter(function (s) { return s.episodes.length; }) : S.videos.filter(function (v) { return v.playable; });
       var picks = all.map(function (a) { return { text: a.title + " " + (a.filename || ""), node: el("label", { className: "pick" }, el("input", { type: "checkbox", on: { change: function () { picked[a.id] = this.checked; } } }), el("span", {}, a.title)) }; });
       add.replaceChildren.apply(add, all.length ? [el("div", { className: "picker" }, sifter(picks, true).filter(Boolean), el("div", { className: "picklist" }, picks.map(function (r) { return r.node; }))),
-        el("div", { className: "btns" }, btn(tr("Add to the programme"), function () { all.forEach(function (a) { if (picked[a.id]) { var o = {}; o[kind] = a.id; list.push(o); } }); add.replaceChildren(); paint(); }, "main"), btn(tr("Cancel"), function () { add.replaceChildren(); }))]
+        el("div", { className: "btns" }, btn(tr("Add to the programme"), function () { all.forEach(function (a) { if (picked[a.id]) { var o = {}; o[kind] = a.id; list.push(o); } }); fill(add); paint(); }, "main"), btn(tr("Cancel"), function () { fill(add); }))]
         : [el("p", { className: "small mute" }, kind === "s" ? tr("There are no series with episodes yet.") : tr("There are no finished videos yet."))]);
       add.scrollIntoView({ block: "nearest" });
     }
@@ -1461,7 +1468,7 @@
             btn(m.state === "hidden" ? tr("Show") : tr("Hide"), function () { act2({ do: "mark", id: m.id, state: m.state === "hidden" ? "" : "hidden" }); }, "link"),
             m.banned ? null : btn(tr("Block"), function () { if (confirm(tr("Block “{0}”? They will not be able to write here, and their messages will be hidden.", m.name))) act2({ do: "ban", id: m.id }, tr("Blocked")); }, "link")));
       }
-      talkBox.replaceChildren(
+      fill(talkBox, 
         el("h3", {}, tr("Questions waiting for an answer: {0}", asks.length)), asks.length ? el("div", { className: "talklist" }, asks.sort(function (a, b) { return b.likes - a.likes; }).map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
         T.hands.length ? el("h3", {}, tr("Raised hands: {0}", T.hands.length)) : null,
         T.hands.length ? el("div", { className: "talklist" }, T.hands.map(function (h) { return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, h.name), " ", el("span", { className: "small mute" }, hm(h.at))), el("div", { className: "btns" }, btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
@@ -1525,13 +1532,13 @@
       var kind = el("select", { "aria-label": tr("Network"), on: { change: function () { d.kind = this.value; url.value = NETS[d.kind][1] || ""; help.textContent = netHelp(d.kind); } } }, Object.keys(NETS).map(function (k) { return el("option", { value: k, selected: k === d.kind }, NETS[k][0] || tr("Another service (RTMP)")); }));
       help.textContent = netHelp(d.kind);
       if (!p) url.value = NETS[d.kind][1] || "";
-      form.replaceChildren(el("div", { className: "picker" }, el("label", { className: "small" }, tr("Network"), kind), help, el("label", { className: "small" }, tr("Server"), url), el("label", { className: "small" }, tr("Stream key"), key, p && p.key ? el("span", { className: "small mute" }, tr("The saved key is not shown. Leave it empty to keep it.")) : null),
+      fill(form, el("div", { className: "picker" }, el("label", { className: "small" }, tr("Network"), kind), help, el("label", { className: "small" }, tr("Server"), url), el("label", { className: "small" }, tr("Stream key"), key, p && p.key ? el("span", { className: "small mute" }, tr("The saved key is not shown. Leave it empty to keep it.")) : null),
         el("label", { className: "small" }, tr("Name, if there are several"), name),
         el("div", { className: "btns" }, btn(p ? tr("Save") : tr("Add"), function () {
           var one = Object.assign(d, { url: url.value.trim(), key: key.value.trim(), name: name.value.trim() });
-          act(api("PATCH", "/api/channels/" + id, { pushes: p ? all().map(function (q) { return q.id === p.id ? one : plain(q); }) : all().map(plain).concat(one) }), tr("Saved")).then(function () { form.replaceChildren(); }).catch(quiet);
-        }, "main"), btn(tr("Cancel"), function () { form.replaceChildren(); }), p ? btn(tr("Remove"), function () {
-          if (confirm(tr("Remove “{0}”? Its key will be deleted.", named(p)))) send(all().filter(function (q) { return q.id !== p.id; }).map(plain)).then(function () { form.replaceChildren(); });
+          act(api("PATCH", "/api/channels/" + id, { pushes: p ? all().map(function (q) { return q.id === p.id ? one : plain(q); }) : all().map(plain).concat(one) }), tr("Saved")).then(function () { fill(form); }).catch(quiet);
+        }, "main"), btn(tr("Cancel"), function () { fill(form); }), p ? btn(tr("Remove"), function () {
+          if (confirm(tr("Remove “{0}”? Its key will be deleted.", named(p)))) send(all().filter(function (q) { return q.id !== p.id; }).map(plain)).then(function () { fill(form); });
         }, "danger") : null)));
       form.scrollIntoView({ block: "nearest" });
     }
@@ -1542,6 +1549,7 @@
   // Efirga chiqish yo'llari: shu qurilma kamerasi (havola), OBS, SRT
   function doorNodes(x) {
     var d = x.door, link = publicUrl(d.link), key = el("input", { value: d.key, readOnly: true, type: "password", autocomplete: "off", "aria-label": tr("Stream key") });
+    var covered = d.srt.split(d.key).join("••••••••"), srt = el("input", { value: covered, readOnly: true, autocomplete: "off", spellcheck: false, "aria-label": tr("SRT address") });     // manzil ko'rinadi, kaliti yopiq
     function line(label, input, text) { return el("label", { className: "small" }, label, el("span", { className: "inline" }, input, btn(tr("Copy"), function () { copy(text); }))); }
     var box = x.inbox || {}, when = box.refused && new Date(box.refused[0] * 1000);
     return [el("h2", {}, tr("Going live")),
@@ -1552,7 +1560,8 @@
         el("div", { className: "btns" }, el("a", { className: "button main", href: link, target: "_blank", rel: "noopener" }, tr("Open the camera")), btn(tr("Copy the link"), function () { copy(link); }))),
       el("details", { open: true }, el("summary", {}, tr("From OBS Studio or another program")), el("p", { className: "small mute" }, tr("In OBS: Settings, Stream, service “Custom”. Set the keyframe interval to 2 s in the output settings.")),
         line(tr("Server"), el("input", { value: d.server, readOnly: true }), d.server), line(tr("Stream key"), key, d.key), btn(tr("Show the key"), function () { var on = key.type === "password"; key.type = on ? "text" : "password"; this.textContent = on ? tr("Hide the key") : tr("Show the key"); }, "link")),
-      el("details", {}, el("summary", {}, tr("From a camera or a device over SRT")), line(tr("Address"), el("input", { value: d.srt, readOnly: true, type: "password", autocomplete: "off" }), d.srt)),
+      el("details", { open: true }, el("summary", {}, tr("From a camera or a device over SRT")), line(tr("Address"), srt, d.srt),
+        btn(tr("Show the key"), function () { var on = srt.value !== d.srt; srt.value = on ? d.srt : covered; this.textContent = on ? tr("Hide the key") : tr("Show the key"); }, "link")),
       el("p", { className: "small mute" }, tr("If the program does not connect, open the ports 1935 (TCP), 8890 (UDP) and 8189 (UDP and TCP) in the firewall of your hosting.")),
       el("div", { className: "btns" }, btn(tr("Change the key"), function () {
         if (!confirm(tr("Change the key? The old link, OBS and cameras with the old key will no longer be able to go live."))) return;
@@ -1561,7 +1570,7 @@
   }
   function channelCover(id) {
     var box = el("div", { className: "slot" });
-    function paint() { var x = byId(S.channels, id); if (!x) return; shown = x.poster; box.replaceChildren(coverEditor(x, "/api/channels/" + id, paint)); }
+    function paint() { var x = byId(S.channels, id); if (!x) return; shown = x.poster; fill(box, coverEditor(x, "/api/channels/" + id, paint)); }
     var shown = "";
     box.fresh = function () { var x = byId(S.channels, id); if (x && x.poster.split("?")[1] !== shown.split("?")[1]) paint(); };
     paint();
@@ -1583,7 +1592,7 @@
     document.querySelectorAll(".live[data-live]").forEach(function (n) {
       var id = n.dataset.live, a = now(id), d = T.day[id] || [0, 0, 0], v = T.views[id] || 0;
       var busy = a && !link.down && (a.n || a.bps >= 1e5);
-      n.replaceChildren(busy ? el("b", {}, tr("Now {0} viewers, {1}", a.n, speed(a.bps))) : "",
+      fill(n, busy ? el("b", {}, tr("Now {0} viewers, {1}", a.n, speed(a.bps))) : "",
         v || d[0] ? el("span", {}, tr("{0} in 24 hours, {1} views in total", size(d[0]), v.toLocaleString(LOCALE))) : busy ? "" : tr("Not watched yet"));
     });
     document.querySelectorAll(".figs[data-live]").forEach(function (n) { paintFigures(n); });
@@ -1644,7 +1653,7 @@
     }
     function rows() {
       if (!table.open || !data) return;
-      table.lastChild.replaceChildren(el("table", {}, el("tr", {}, el("th", {}, tr("Time")), el("th", {}, tr("Bandwidth in use")), el("th", {}, tr("Viewers::2")), el("th", {}, tr("Traffic"))),
+      fill(table.lastChild, el("table", {}, el("tr", {}, el("th", {}, tr("Time")), el("th", {}, tr("Bandwidth in use")), el("th", {}, tr("Viewers::2")), el("th", {}, tr("Traffic"))),
         data.slice().reverse().filter(function (p) { return p[1] || p[2]; }).map(function (p) { return el("tr", {}, el("td", {}, when(p[0], true)), el("td", {}, speed(p[1])), el("td", {}, String(p[2])), el("td", {}, p[3] ? size(p[3]) : "0")); })));
     }
     function plot(name, color, col, fmt) {
@@ -1675,7 +1684,7 @@
         var cross = s("g", { visibility: "hidden" }), rule = s("line", { class: "rule", y1: T0, y2: B }), dot = s("circle", { r: 5 });
         cross.append(rule, dot); svg.append(cross);
         if (!peak) svg.append(s("text", { x: W / 2, y: (T0 + B) / 2 + 4, "text-anchor": "middle" }, tr("Not watched in this period")));
-        holder.replaceChildren(svg);
+        fill(holder, svg);
         holder.setAttribute("aria-label", tr("{0}, peak {1}", name, fmt(peak)));
         geo = { x: x, y: y, cross: cross, rule: rule, dot: dot, vals: vals, peak: peak }; mark();
       }
@@ -1683,7 +1692,7 @@
         if (!geo) return;
         var on = hover >= 0 && hover < geo.vals.length;
         geo.cross.setAttribute("visibility", on ? "visible" : "hidden");
-        head.replaceChildren();
+        fill(head);
         if (on) {
           var X = geo.x(hover); geo.rule.setAttribute("x1", X); geo.rule.setAttribute("x2", X); geo.dot.setAttribute("cx", X); geo.dot.setAttribute("cy", geo.y(geo.vals[hover]));
           head.append(el("b", {}, fmt(geo.vals[hover])), " " + when(data[hover][0], true));
@@ -1724,7 +1733,7 @@
     var total = list.length, m = seek(conQ); if (conQ.trim()) list = list.filter(function (x) { return m(x.title); });
     var left = list.length - conN; list = list.slice(0, conN);
     var key = JSON.stringify([list, left, conQ]); if (box.dataset.key === key) return; box.dataset.key = key;
-    if (!list.length) return box.replaceChildren(el("p", { className: "mute", style: "padding:14px 0" }, total ? tr("Nothing found for “{0}”.", conQ.trim()) : tr("No finished videos yet.")));
+    if (!list.length) return fill(box, el("p", { className: "mute", style: "padding:14px 0" }, total ? tr("Nothing found for “{0}”.", conQ.trim()) : tr("No finished videos yet.")));
     box.replaceChildren.apply(box, list.map(function (x) {
       function cell(name, v, on) { return el("span", { className: on ? "on" : "" }, el("small", {}, name), v); }
       return el("button", { type: "button", className: "stat", on: { click: x.open } }, el("b", {}, x.title, x.kind ? el("small", { className: "mute" }, " " + x.kind) : null),
@@ -1759,6 +1768,9 @@
     box.querySelector(".track").setAttribute("aria-valuenow", p);
   }, 250);
   function loadUpdate(fresh) { return api("GET", "/api/update" + (fresh ? "?fresh=1" : "")).then(function (d) { U = d; if (d.job.state === "running" && !upd.busy) follow(0); draw(); return d; }); }
+  function passNote() {      // HTTPS ulanmasdan oldin parol ochiq yo'ldan yuborilgan: uni kimdir ko'rgan bo'lishi mumkin
+    return S.settings.plain_login && S.server.https ? el("div", { className: "note warn", id: "passnote" }, el("span", {}, tr("The password was used before HTTPS was connected, so it could be seen on the way. Change it.")), el("a", { href: "#sozlamalar" }, tr("Change password"))) : null;
+  }
   function updateNote() {
     return U && U.newer ? el("div", { className: "note" }, el("span", {}, tr("A new version is available: {0}", U.latest)), el("a", { href: "#sozlamalar" }, tr("Details"))) : null;
   }
@@ -1809,7 +1821,7 @@
     paintGoing(mode, wide, tight);
     if (box.dataset.key === key || box.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
     box.dataset.key = key;
-    if (!k) return box.replaceChildren(el("h2", {}, tr("Where should the videos be kept?")), el("p", { className: "small mute" }, tr("Everything is on this server for now. Once you add another server, you can choose the place here.")));
+    if (!k) return fill(box, el("h2", {}, tr("Where should the videos be kept?")), el("p", { className: "small mute" }, tr("Everything is on this server for now. Once you add another server, you can choose the place here.")));
     function save(d) { delete box.dataset.key; return act(api("PATCH", "/api/settings", d), tr("Saved")).then(loadNodes, function () { loadNodes(); }); }
     function choose(to) {
       var ask = { main: D.away ? tr("First {0} videos ({1}) are copied back to the panel server. Then the copies elsewhere ({2}) are deleted.", D.away, size(D.back), wide) : tr("{0}: permanent copies are deleted, pieces are fetched from the panel when needed.", Wide),
@@ -1992,7 +2004,7 @@
   function paintNodeSheet() {
     var n = byId(N.nodes, sheet.dataset.node), box = $("nodestate"); if (!n || !box) return;
     var st = nodeState(n), L = n.live || { viewers: 0, bps: 0 };
-    box.replaceChildren(el("p", { className: "state " + st[0] }, st[1]));
+    fill(box, el("p", { className: "state " + st[0] }, st[1]));
     if (n.state !== "new") box.append(channel(L, n), (n.strain || n.far || n.limit) && limitNote(n, true) || "", n.online ? measureLine(n, n.id, tr("Panel server")) : "", gauge(tr("Disk"), n.disk.total ? 1 - n.disk.free / n.disk.total : 0, n.disk.total ? diskText(n.disk) : "–"), loadGauges(n.load)[0], loadGauges(n.load)[1],
       el("p", { className: "small mute" }, tr("{0}, Tasma {1}. Viewers: {2}, permanent copies: {3}{4}.", n.domain, n.version || "?", (L.viewers || 0).toLocaleString(LOCALE), n.ready, n.coming ? tr(", being copied: {0}", n.coming) : "")));
     if (n.state !== "new") { var c = $("command"); if (c && n.online) c.remove(); nodeVideos(n.id); }
@@ -2010,7 +2022,7 @@
       api("GET", "/api/videos/" + id + "/copies").then(function (d) {
         if (!d.nodes) return box.remove();
         var word = { ready: tr("ready"), wait: tr("queued"), copy: tr("copying"), error: tr("error") };
-        box.replaceChildren(el("h2", {}, tr("On which servers")), el("ul", { className: "notes" }, d.copies.map(function (k) {
+        fill(box, el("h2", {}, tr("On which servers")), el("ul", { className: "notes" }, d.copies.map(function (k) {
           return el("li", {}, k.name + ": " + word[k.state] + (k.state === "copy" ? " " + Math.floor(k.progress * 100) + "%" : "") + (k.error ? " (" + k.error + ")" : ""));
         }), d.local ? el("li", {}, tr("Panel server: ready")) : null), el("p", { className: "small mute" }, d.hold ? tr("No full copy is made on other servers. They still stream this video through the cache, taking pieces from this server when needed.") : tr("These are permanent copies. Under heavy load other servers also stream this video through the cache.")),
           el("div", { className: "btns" }, d.hold ? btn(tr("Turn copying on"), function () { hold(false); }) : busy(d) ? btn(tr("Stop copying"), function () { hold(true); }, "danger") : null));
@@ -2104,7 +2116,7 @@
           el("span", { className: "small mute" }, x.pages ? tr("Pages with videos found: {0}", x.pages) : tr("No pages found yet: they appear here as viewers open videos on the site.")));
       })).filter(Boolean));
       var works = d.sites.filter(function (x) { return x.asked; }).map(function (x) { return x.site; });
-      if (d.https) line.replaceChildren(el("div", { className: "map" }, strip("Yandex", '<script src="' + d.script + '" async></' + "script>"),
+      if (d.https) fill(line, el("div", { className: "map" }, strip("Yandex", '<script src="' + d.script + '" async></' + "script>"),
         el("span", { className: "small " + (works.length ? "good" : "mute") }, works.length ? tr("The line works on: {0}", works.join(", ")) : tr("The line is not on the site yet. After adding it, open a page with a video."))));
     }).catch(quiet);
     return el("div", { className: "field", id: "search" }, box("on", el("h2", {}, tr("Show videos in search engines"))),
@@ -2122,7 +2134,7 @@
   function gpuBlock(st, select) {
     var box = el("div", { className: "field", id: "gpu" });
     function draw(d) {
-      box.replaceChildren(d.kind ? el("label", { htmlFor: "f-encoder" }, el("h2", {}, tr("Where videos are processed"))) : el("h2", {}, tr("Where videos are processed")),
+      fill(box, d.kind ? el("label", { htmlFor: "f-encoder" }, el("h2", {}, tr("Where videos are processed"))) : el("h2", {}, tr("Where videos are processed")),
         d.kind ? select("encoder", [["auto", tr("Graphics card (GPU): {0}", d.card)], ["cpu", tr("Processor (CPU)")]]) : "",
         el("p", { className: "small mute" }, d.kind ? tr("The graphics card is several times faster and leaves the processor free. If it fails during the work, the video is finished on the processor.")
           : d.card ? tr("On the processor. A graphics card was found ({0}), but it cannot be used yet: {1}", d.card, d.error) : tr("On the processor: this server has no graphics card for video.")),
@@ -2139,7 +2151,7 @@
   function peersBlock(st, save) {
     var now = el("div", { id: "peers-now" });
     if (st.p2p.on) api("GET", "/api/p2p").then(function (d) {
-      now.replaceChildren(d.ready < d.all ? el("p", { className: "small mute" }, tr("Preparing the videos for this: {0} of {1}. Until then they are streamed as usual.", d.ready, d.all)) : "",
+      fill(now, d.ready < d.all ? el("p", { className: "small mute" }, tr("Preparing the videos for this: {0} of {1}. Until then they are streamed as usual.", d.ready, d.all)) : "",
         el("p", { className: "small " + (d.linked ? "good" : "mute") }, d.linked ? tr("Exchanging now: {0} viewers. In the last 10 minutes {1}% of the video came from other viewers.", d.linked, d.share) : tr("Nobody is exchanging now: it starts when several people watch the same film at nearly the same place.")),
         d.saved > 1e8 ? el("p", { className: "small mute" }, tr("Saved server traffic in 24 hours: {0} ({1}%)", size(d.saved), d.day)) : "");
     }).catch(quiet);
@@ -2373,7 +2385,7 @@
     if (force !== true && (key === drawn || (typing && (a.value || page === "sozlamalar")))) return;
     drawn = key;
     var y = scrollY;
-    main.replaceChildren.apply(main, [page === "sozlamalar" ? null : updateNote()].concat(PAGES[page]()).filter(Boolean));
+    main.replaceChildren.apply(main, [passNote(), page === "sozlamalar" ? null : updateNote()].concat(PAGES[page]()).filter(Boolean));
     paintLive();
     scrollTo(0, y);
     document.querySelectorAll("#nav a").forEach(function (l) {
@@ -2383,7 +2395,7 @@
       if (n.scrollWidth > n.clientWidth && !l.classList.contains("gear")) n.scrollLeft = Math.max(0, l.offsetLeft - (n.clientWidth - l.offsetWidth) / 2);
     });
     var used = 1 - S.disk.free / S.disk.total, bar = el("i"); bar.style.width = used * 100 + "%";
-    $("disk").replaceChildren(el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, diskText(S.disk)));
+    fill($("disk"), el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, diskText(S.disk)));
   }
   function load() {
     return api("GET", "/api/state", undefined, 15000).then(function (d) {

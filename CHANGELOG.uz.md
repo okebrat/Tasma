@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.2
+
+- Vebinar boshlanish vaqti: vaqt kelguncha tomoshabin vebinar sahifasida ham, oddiy playerda ham video o‘rnida faqat sanoqni ko‘radi, server efirni oldinroq bermaydi. Vaqti kelganda ochiq sahifalarda efir o‘zi boshlanadi. Tayyor videolar kanali shu lahzada birinchi videoning boshidan boshlanib, ro‘yxatni bir marta ko‘rsatadi va tugaydi. Yozib olish va ijtimoiy tarmoqlar ham shu vaqtda boshlanadi. Tasvirni panelda oldindan tekshirsa bo‘ladi
+- Yozib olish: xizmat noqulay paytda to‘xtatilsa yoki disk to‘lsa, yozuv “Videolar”da ikki marta chiqmaydi, oxirgi soniyalari takrorlanmaydi
+- 24/7 kanal: oldingisi tugagan lahzaga aniq qo‘yilgan video endi o‘tkazib yuborilmaydi
+- Kanal kaliti bor kamera sahifasining manzili endi veb-server jurnaliga yozilmaydi
+- Ijtimoiy tarmoqlar: zaxira manbasi bor kanal doim bir xil ko‘rinishda uzatiladi, zaxiraga (H.265 ga ham) o‘tganda tarmoqlarga efir uzilmaydi
+- Vebinar: yashirilgan xabar yozganning o‘zida ham yo‘qoladi. Vebinar sozlamalaridagi noto‘g‘ri qiymatlar, masalan “false” matni, rad etiladi
+- OBS kanal oynasi: SRT manzili darhol ko‘rinadi, kaliti yopiq turadi
+- Panel: parol HTTPS ulanmasdan oldin ishlatilgan bo‘lsa, panel uni almashtirishni taklif qiladi
+- Panel: vebinar bo‘limida va bo‘sh qism bo‘lgan boshqa joylarda “null” degan so‘z endi chiqmaydi
+
 ## 1.30.1
 
 - Vebinar: ko‘p yozgan odamni bloklash yoki suhbatni tozalash endi faqat birinchi 300 ta xabarga emas, barcha ochiq sahifalarga yetadi. Suhbat tozalanganda yozganning o‘z xabarlari ham yo‘qoladi

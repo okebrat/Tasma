@@ -31,17 +31,8 @@
     var d = new Date(t * 1000), hm = two(d.getHours()) + ":" + two(d.getMinutes());
     return day ? two(d.getDate()) + "." + two(d.getMonth() + 1) + "." + d.getFullYear() + ", " + hm : hm;
   }
-  function left(s) {
-    var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60);
-    var hms = (d ? "" : ("0" + h).slice(-2) + ":") + ("0" + m).slice(-2) + ":" + ("0" + x).slice(-2);
-    return d ? tr("{0} d {1}", d, ("0" + h).slice(-2) + ":" + hms) : hms;
-  }
-  function tick() {
-    var s = CFG.at - Date.now() / 1000;
-    $("soon").hidden = !(CFG.at && s > 0);
-    if (s > 0) $("count").textContent = left(s);
-  }
-  if (CFG.at) { $("when").textContent = tr("Starts: {0}", clock(CFG.at, true)); $("soonlabel").textContent = tr("Starts in"); tick(); setInterval(tick, 1000); }
+  // Boshlanishigacha qolgan vaqtni playerning o'zi ko'rsatadi va vaqti kelganda o'zi ochadi: bu yerda faqat sana
+  if (CFG.at) $("when").textContent = tr("Starts: {0}", clock(CFG.at, true));
   if (CFG.about) { $("about").textContent = CFG.about; $("about").hidden = false; }
 
   // ---- bo'limlar ------------------------------------------------------------------

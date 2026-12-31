@@ -158,7 +158,10 @@ def main():
             pg.add_init_script(WATCH)
             pg.goto("%s/%s.html" % (SITE, ids[title]))
             fr = wait(lambda: next((f for f in pg.frames if f != pg.main_frame and "/v/" in f.url), None), 10)
-            fr.click("#big")
+            try:
+                fr.click("#big", timeout=15000)
+            except Exception as e:                         # vebinar vaqtigacha tugma o'rnida sanoq turadi
+                print("  katta tugma bosilmadi:", str(e).splitlines()[0], flush=True)
             return pg, fr
         hosts = lambda pg, secs=9999: {u.split("/")[2] for t, u in pg.seg if t > time.time() - secs}
         still = lambda fr: fr.evaluate("window.__w.max")
@@ -307,6 +310,9 @@ def main():
         door = page.locator("#door input").evaluate_all("x => x.map(i => i.value)")
         check("kanal oynasida OBS manzili va kalit", any(v.startswith("rtmp://") for v in door) and any(v.startswith("srt://") for v in door) and page.locator("#doorstate").count() == 0,
               (door, page.locator("#doorstate").all_inner_texts()))
+        srt = page.locator("#door input[aria-label='SRT manzili']")
+        check("SRT manzili darhol ko'rinadi, kaliti yopiq", srt.is_visible() and srt.input_value().startswith("srt://") and "••••" in srt.input_value()
+              and re.search(r"efir/•+&", srt.input_value()), srt.input_value())
         page.keyboard.press("Escape")
         door = lambda t="Qabul": channels()[t]["door"]
         ids.update({k: channels()[k]["id"] for k in ("Qabul", "Studiyam")})
@@ -475,7 +481,10 @@ def main():
         e.on("pageerror", lambda x: errors.append("vebinar: " + str(x)))
         e.goto("https://%s/e/%s" % (VIDEO, sid))
         e.wait_for_selector("#tabs button")
-        check("vebinar: boshlanishigacha vaqt ko'rinadi", e.locator("#soon").is_visible() and e.inner_text("#count").count(":") >= 2, e.inner_text("#screen"))
+        note = lambda pg: pg.frame_locator("#play").locator("#note")
+        check("vebinar: video o'rnida boshlanishigacha qolgan vaqt", wait(lambda: note(e).is_visible() and "Boshlanishiga" in note(e).inner_text(), 20), note(e).inner_text())
+        early = e.frame_locator("#play").locator("body").evaluate("(b, s) => fetch('/play/v/' + s + '/' + s + '?w=sinov&t=' + encodeURIComponent(CFG.token)).then(r => r.json().then(j => [r.status, !!j.soon, !!j.src]))", sid)
+        check("vebinar: vaqtigacha tomoshabinga efir berilmaydi (OBS kanal efirda bo'lsa ham)", early == [503, True, False], early)
         e.fill("#name", "Ali")
         e.fill("#text", "Salom hammaga")
         e.click("#send")
@@ -501,11 +510,48 @@ def main():
         t.wait_for_selector("#talkbox .talkrow", timeout=20000)
         box = t.inner_text("#webinar")
         check("vebinar: boshlovchi panelda savol, qo'l va ovozni ko'rdi", "Yozuv qachon chiqadi?" in box and "Ali" in box and "Ikkinchi — 1" in box, box[:600])
+        check("vebinar bo'limida “null” yoki “undefined” degan so'z yo'q", not re.search(r"\b(null|undefined)\b", box), box[:900])
         if shots:
             t.locator("#webinar").screenshot(path="%s/vebinar-panel.png" % shots)
         t.locator("#talkbox button", has_text="Javob berildi").first.click()
         e.click("#tabs button >> nth=1")
         check("vebinar: javob berildi deb belgilangani tomoshabinda ko'rindi", wait(lambda: e.locator(".ask.answered").count() == 1, 15), e.inner_text("#list"))
+
+        # ---- vebinar vaqti panel orqali, foydalanuvchi qilgandek: tayyor videolar kanali, vaqt bir necha daqiqa keyin, sahifa va oddiy player ochiq turadi
+        if film:
+            kid = made[1]
+            t.keyboard.press("Escape")
+            t.click(".item >> text=Kino 24/7")
+            t.wait_for_selector("#webinar")
+            t.locator("#webinar label.check", has_text="Vebinar sahifasini yoqish").locator("input").check()
+            t.locator("#webinar label.check", has_text="havolasi bilan ham ochilsin").locator("input").check()
+            start = (int(time.time()) + 100) // 60 * 60 + 60      # panel vaqtni daqiqagacha oladi
+            t.locator("#webinar input[type=datetime-local]").fill(t.evaluate("s => new Date(s * 1000 - new Date(s * 1000).getTimezoneOffset() * 60000).toISOString().slice(0, 16)", start))
+            t.locator("#webinar button.main", has_text="Saqlash").click()
+            kino = lambda: channels()["Kino 24/7"]
+            check("vebinar vaqti panelda saqlandi", wait(lambda: kino()["event"]["on"] and kino()["event"]["at"] == start, 15), (kino()["event"], start))
+            check("vaqtigacha tayyor videolar kanali efirga chiqmaydi", wait(lambda: not kino()["on"], 60, 1), (kino()["state"], kino()["sources"]))
+            kc = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 800})
+            ke = kc.new_page()
+            ke.on("pageerror", lambda x: errors.append("vebinar vaqti: " + str(x)))
+            ke.goto("https://%s/e/%s" % (VIDEO, kid))
+            kf = wait(lambda: next((f for f in ke.frames if "/v/" in f.url), None), 15)
+            check("vebinar sahifasida video o'rnida sanoq", wait(lambda: "Boshlanishiga" in look(kf)["note"], 20), look(kf))
+            pv, fv = viewer("Kino 24/7")
+            check("oddiy playerda ham sanoq", wait(lambda: "Boshlanishiga" in look(fv)["note"], 20), look(fv))
+            time.sleep(4)
+            check("vaqtigacha video ko'rsatilmaydi", look(fv)["t"] == 0 and look(kf)["t"] == 0 and not pv.seg, (look(fv), look(kf), pv.seg[:2]))
+            print("  boshlanishiga %.0f soniya" % (start - time.time()), flush=True)
+            check("vaqti kelganda efir o'zi boshlandi", wait(lambda: kino()["on"] and kino()["now"], start - time.time() + 40, 1), (kino()["state"], kino()["sources"]))
+            check("birinchi videoning boshidan, aynan belgilangan vaqtda", kino()["now"]["v"] == film["id"] and kino()["now"]["at"] == start and not kino()["next"], (kino()["now"], kino()["next"], start))
+            check("oddiy player sahifani yangilamasdan o'zi ochildi", moves(fv, 3) and not look(fv)["note"], look(fv))
+            check("vebinar sahifasi ham o'zi ochildi", moves(kf, 3) and not look(kf)["note"], look(kf))
+            if shots:
+                ke.screenshot(path="%s/vebinar-boshlandi.png" % shots)
+            check("ro'yxat bir marta ko'rsatilib, efir tugadi", wait(lambda: not kino()["on"] and kino()["state"] == "wait", film["duration"] + 60, 1), (kino()["state"], kino()["sources"]))
+            check("tomoshabinga efir tugagani yozildi", wait(lambda: look(fv)["note"] != "", 30), look(fv))
+            kc.close()
+            pv.context.close()
         evc.close()
         tall.close()
         for cid in made:
@@ -515,6 +561,7 @@ def main():
         page.click("#nav >> text=Efir")
         page.click(".item >> text=Orqaga")
         page.wait_for_selector(".airnow")
+        check("kanal oynasida “null” yoki “undefined” degan so'z yo'q", not re.search(r"\b(null|undefined)\b", page.inner_text("#sheetbody")), page.inner_text("#sheetbody")[:900])
         check("tarmoqlar bo'limi ko'rinadi", page.locator("#networks .netrow").count() == 1, page.locator("#networks").inner_text())
         page.set_input_files("#cover input[type=file]", files=[{"name": "r.png", "mimeType": "image/png", "buffer": subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=640x360:d=1", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True).stdout}])
         check("rasm yuklandi", wait(lambda: channels()["Orqaga"]["cover"], 20))

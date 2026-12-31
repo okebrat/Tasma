@@ -132,6 +132,56 @@ class Talk(Base):
         self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": {"at": "ertaga"}}, headers=H).status_code, 400)
         self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": "ha"}, headers=H).status_code, 400)
 
+    # ---- 1.30.2
+    def test_hidden_message_disappears_for_its_author_too(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.do(v, cid, token, do="chat", name="Ali", text="bir")
+        f = self.feed(v, cid, token)
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "mark", "id": f["items"][0]["id"], "state": "hidden"}, headers=H)
+        for who in ("tomoshabin01", "boshqa000001"):
+            self.assertEqual(self.feed(v, cid, token, who=who, since=f["rev"])["items"], [{"id": f["items"][0]["id"], "gone": True}], who)
+            self.assertEqual(self.feed(v, cid, token, who=who)["items"], [{"id": f["items"][0]["id"], "gone": True}], who)
+
+    def test_settings_of_a_wrong_type_are_refused(self):
+        cid = self.channel(on=True, chat=True)
+        for bad in ({"chat": "false"}, {"chat": 0}, {"on": "yes"}, {"at": True}, {"at": []}, {"about": {}}, {"about": 5}, {"public": None}):
+            self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": bad}, headers=H).status_code, 400, bad)
+        r = self.client.patch("/api/channels/" + cid, json={"event": {"chat": False, "about": None, "at": 0}}, headers=H)
+        self.assertEqual((r.status_code, r.json["event"]["chat"], r.json["event"]["about"]), (200, False, ""), r.json)
+
+    def test_stream_is_not_given_before_the_start(self):
+        import time
+        at = int(time.time()) + 3600
+        cid = self.channel(on=True, at=at)
+        self.db.execute("UPDATE channels SET version=1 WHERE id=?", (cid,))
+        v = self.viewer()
+        r = v.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"})
+        self.assertEqual((r.status_code, r.json.get("soon"), r.headers.get("Cache-Control")), (503, at, "no-store"), r.json)
+        r = v.get("/v/%s.m3u8" % cid, headers={"Referer": SITE})
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn("Location", r.headers)
+        r = self.client.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"})     # boshlovchi oldindan ko'ra oladi
+        self.assertNotIn("soon", r.json)
+        self.client.patch("/api/channels/" + cid, json={"event": {"at": int(time.time()) - 5}}, headers=H)            # vaqti o'tgan: kutilmaydi
+        r = v.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"})
+        self.assertNotIn("soon", r.json)
+        self.client.patch("/api/channels/" + cid, json={"event": {"on": False, "at": at}}, headers=H)                 # vebinar o'chiq: vaqt e'tiborsiz
+        r = v.get("/play/v/%s/%s" % (cid, cid), query_string={"t": c.page_token("v", cid), "w": "a"})
+        self.assertNotIn("soon", r.json)
+
+    def test_password_used_without_https_is_flagged_until_changed(self):
+        self.account()
+        far = {"X-Real-IP": "203.0.113.5"}
+        self.assertEqual(self.client.post("/login", data={"password": self.password}, headers=dict(far, **{"X-Forwarded-Proto": "https"})).status_code, 302)
+        self.assertFalse(self.client.get("/api/state").json["settings"]["plain_login"])
+        self.assertEqual(self.client.post("/login", data={"password": self.password}, headers=dict(far, **{"X-Forwarded-Proto": "http"})).status_code, 302)
+        self.assertTrue(self.client.get("/api/state").json["settings"]["plain_login"])
+        r = self.client.post("/api/password", json={"old": self.password, "new": "yangi-parol-2027"}, headers=dict(H, **far, **{"X-Forwarded-Proto": "https"}))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertFalse(self.client.get("/api/state").json["settings"]["plain_login"])
+
     # ---- 1.30.1: qayta ko'rib chiqishda topilganlar
     def fill(self, cid, n, who=None):
         ev = talk.read(self.db.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone())

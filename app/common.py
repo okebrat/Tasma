@@ -151,6 +151,7 @@ DEFAULTS = {
     "tech": False,                       # sifat menyusidagi "Texnik ma'lumot" hamma tomoshabinga ko'rinadi (panelda o'zi doim bor)
     "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv; matn bo'sh = player qo'yilgan sayt nomi
     "password": "",
+    "plain_login": False,                # parol HTTPS ulanmasdan oldin ishlatilgan: panel uni almashtirishni maslahat beradi
 }
 
 

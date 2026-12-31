@@ -91,7 +91,7 @@ def after(items, i):
 def step(items, i, begun, zone):
     """i-band begun da boshlandi: (tugashi, keyingi band)."""
     end, a = begun + items[i]["dur"], anchor(items, begun, zone)
-    return (a[0], a[1]) if a and a[0] < end else (end, after(items, i))
+    return (a[0], a[1]) if a and a[0] <= end else (end, after(items, i))      # aynan tugagan lahzaga qo'yilgani ham o'tkazib yuborilmaydi
 
 
 def place(items, last, now, zone):
