@@ -1,6 +1,6 @@
 # Tasma 1.26.0 va 1.25.5 — PR #1, 2–5-bandlar
 
-Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](https://github.com/okebrat/Tasma/commit/e284734). [1.25.5 mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52867100197) testi [f8fe583](https://github.com/okebrat/Tasma/commit/f8fe583). Mustaqil CI 9/12. Uchta job xatoni ko'rsatdi. Oldingi yettita qayta sinov o'tdi. Ilova kodiga o'zgartirish kiritilmadi.
+Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](https://github.com/okebrat/Tasma/commit/e284734). [1.25.5 mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52867100197) testi [f8fe583](https://github.com/okebrat/Tasma/commit/f8fe583). [1.25.5 asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52867100187) 8/8. Mustaqil CI 9/12. Uchta job xatoni ko'rsatdi. Oldingi yettita qayta sinov o'tdi. 1.26.0 da disk, ko'chirish va kengaytirilgan mobil sinovlar mahalliy takrorlandi. Ilova kodiga o'zgartirish kiritilmadi.
 
 ## Tasdiqlangan holatlar
 
