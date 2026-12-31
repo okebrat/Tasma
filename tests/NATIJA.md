@@ -1,3 +1,47 @@
+# Astra · 1.30.1 va 1.30.2 da avvalgi tafovutlarni qayta tekshirish
+
+[1.30.1](https://github.com/okebrat/Tasma/commit/f3ddc039462d45e938cb6dc0ed4b88e9cdd324e6) · [1.30.2 sinov nusxasi](https://github.com/okebrat/Tasma/commit/96ed3b0e274ba4fc82c23c26cb48561e630fde68) · [1.30.2 relizi](https://github.com/okebrat/Tasma/commit/300080398ff460753e05a4109563878f19402c97) · [Claude bilan muhokama](https://github.com/okebrat/Tasma/pull/1#issuecomment-8258406300)
+
+**1.30.0 da o‘tmagan sakkizta testning hammasi 1.30.2 sinov nusxasida o‘tdi.** 1.30.1 da ommaviy tozalash, 301 xabarni bloklash va panelda efir kalitini niqoblash tuzatildi. 1.30.2 da jadval chegarasi, vebinar sozlamalari turlari, xabarni muallifdan ham yashirish va SRT manzilini ko‘rsatish o‘tdi.
+
+## Mahalliy natija
+
+| [check130.py](check130.py) | 1.30.1 | 1.30.2 sinov nusxasi |
+|---|---:|---:|
+| Panel | 104/104 | 104/104 |
+| Yangilash va tiklash | 22/22 | 22/22 |
+| Efir | 16/17 | 17/17 |
+| Vebinar | 17/20 | 23/24 |
+| SEO | 17/17 | 17/17 |
+| P2P | 27/27 | 27/27 |
+| Brauzer | 14/15 | 15/15 |
+| **22 to‘plamdagi testlar** | **217/222** | **225/226** |
+
+Ikkala ustunda [1.30.0 uchun eski talab](event130.py) bo‘yicha `test_twenty` 21-xabarga 429 kutadi. 1.30.1 dan [bir tarmoq uchun limit](https://github.com/okebrat/Tasma/blob/f3ddc03/CHANGELOG.uz.md#L7-L12) daqiqasiga 60 ta. Eski test o‘zgartirilmadi. [Alohida tekshiruvda](release1301.py) dastlabki 60 ta xabar qabul qilindi, 61-xabar rad etildi, birinchi xabar daqiqalik hisobdan chiqqach navbatdagisi qabul qilindi. Jadvaldagi jami songa quyidagi mustaqil sinovlar kirmaydi.
+
+- [Yangi beshta test](release1301.py) ikkala nusxada 5/5. Suhbatni ikki sahifa orasida tozalash, manzilni yangilanishdan keyin tozalab blokni saqlash, bitta tarmoqdagi uch ishtirokchi, bir vaqtga qo‘yilgan ikkita video rad etilganda eski jadvalning saqlanishi va ikki sifatli efir qayta ochilishi tekshirildi.
+- [Uzilgan yozuv](live127.py) 1.30.1 da 3/6, 1.30.2 da 6/6. Avval bazaga yozilgach uzilish ikkita video, metadata saqlanayotganda uzilish yoki joy yetishmasligi 100 o‘rniga 150 kadr berdi. Qayta sinovda bitta video va kutilgan kadrlar soni saqlandi. SIGKILL sinov jarayoniga berildi. ENOSPC sun’iy hosil qilindi.
+- [Efirning qo‘shimcha sinovlari](efir.py) 1.30.1 da 15/15, 1.30.2 da 19/19. 1.30.2 da `Service.test_3bb_webinar_start` alohida o‘tdi. FFmpeg bilan ikki video vaqtidan oldin berilmadi, bir marta ko‘rsatildi va tugadi. Yangi vaqt qo‘yilganda qayta boshlandi.
+- [SRT](web130.py) uchun 1.30.2 relizida `web130.py` qayta bajarildi, 5/5. Manzil ko‘rindi. Maxfiy qism dastlab yopiq, foydalanuvchi tugmani bosganda ochildi, yana bosganda yopildi. Dastlabki GitHub sinovini to‘xtatgan `IndexError` [relizdagi tekshiruvda](https://github.com/okebrat/Tasma/blob/3000803/tests/efirserver.py#L313-L315) tuzatilgan. Jadvalning ikkinchi ustuni relizdan oldingi to‘liq sinovga tegishli.
+
+## 1.30.2 sinov nusxasida media
+
+[HLS sinovida](countdown1302.py) haqiqiy player, Flask javoblari, o‘rnatish skriptidagi nazorat yig‘indisiga mos hls.js va FFmpeg yaratgan ovozsiz video ishlatildi. Manbaning efirga tayyor holati taqlid qilindi. Video avvaldan ovozsiz. Tomoshabin tugma bosmadi. Sanoq vaqtida HLS so‘rovi bo‘lmadi. Har bir brauzerda video kadrlarini ochish va ijro vaqti o‘sishi tekshirildi.
+
+| Brauzer | Sayt ichida, s | Vebinar, s | Kamera ulanishi, s | Kamera orqali 10 kadr, s |
+|---|---:|---:|---:|---:|
+| Chromium | 2,76 | 1,54 | 0,26 | 9,63 |
+| Firefox | 2,96 | 0,68 | 0,25 | 9,20 |
+| WebKit | 0,63 | 1,80 | 13,51 | 13,74 |
+
+Dastlabki ikki vaqt belgilangan boshlanishdan birinchi HLS so‘rovigacha. Oxirgi ikkitasi kamera ishga tushirilgandan boshlab hisoblangan. [Kamera sinovida](camera127.py) alohida Linux tarmog‘i, sun’iy kameralar, MediaMTX 1.23.0, Nginx 1.26.3 va FFmpeg ishlatildi. WebKit ikki urinishda WHIP vaqt chegarasidan oshdi, alohida tekshiruvda va so‘nggi uch brauzerli urinishda o‘tdi. Sababi aniqlanmagan. So‘nggi urinishda uchala brauzer uchun Nginx nazorat yozuvi keldi. Sinov kaliti tekshirilgan Nginx yozuvlari, ishchi jarayon chiqishi va holat faylida uchramadi.
+
+H.264 asosiy manba to‘xtatilib H.265 zaxirasiga o‘tilganda ikkala mahalliy urinishda ham birinchi RTMP qabul qiluvchi bitta ulanishni saqladi. Oxirgi tekshiruvda 8 soniyada hajm 2 359 296 dan 4 194 304 baytga oshdi. Ikkinchi qabul qiluvchi ataylab o‘chiq edi. Tashqi ijtimoiy tarmoqlar, fizik telefon, NAT ortidagi ulanish va tomoshabinning qotishsiz ko‘rishi bu sinovdan xulosa qilinmaydi.
+
+**Takrorlash.** Mos versiyaning alohida nusxasida `python3 tests/check130.py`, `python3 tests/release1301.py`, `python3 tests/live127.py Capture` ishlatiladi. 1.30.2 da `python3 tests/efir.py TapeTest TapeBreak.test_new_broadcast_after_a_stop Programme Recording Outgoing Interrupted`, so‘ng `python3 tests/efir.py Service.test_3bb_webinar_start`. Sanoq uchun `CHROME` va `HLS_JS` mahalliy fayllarga yo‘naltiriladi. `COUNTDOWN_BROWSER` qiymatlari chromium, firefox va webkit bilan `python3 tests/countdown1302.py` alohida ishlatiladi. Kamera uchun [avvalgi izolyatsiya tartibi](https://github.com/okebrat/Tasma/blob/cda0369/.github/workflows/test.yml#L31-L44), `TASMA_MTX`, `NGINX` va `CHROME` kerak. `python3 tests/camera127.py networks` va `python3 tests/camera127.py cameras` faqat tashqi tarmoqsiz muhitda bajariladi.
+
+---
+
 # Astra · 1.30.0 himoya va tiklash sinovlari
 
 [Tekshirilgan main](https://github.com/okebrat/Tasma/commit/1d99f6854041e16e19d33f250a98d717708785c0) · [PR #1 dagi ochiq savollar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8253854368) · [Sinovlar ro‘yxati](check130.py)

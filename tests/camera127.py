@@ -1,5 +1,6 @@
 """Linux private network only. No request URLs or unfiltered subprocess logs in CI."""
 import contextlib
+import http.client
 import json
 import logging
 import os
@@ -56,6 +57,7 @@ def networks():
         assert ready(1, second), "growth"
         assert all(x["key"] not in Path(live.STATE).read_text() for x in xs), "state"
         print("backup H265 advancing", second, size(), "connections", len(receivers), flush=True)
+        assert len(receivers) == 1, "reconnected"
     finally:
         for rx in receivers:
             rx.kill()
@@ -63,7 +65,10 @@ def networks():
         Service.tearDownClass()
 
 
-def cameras():
+ENGINES = ("chromium", "firefox", "webkit")
+
+
+def cameras(engines=ENGINES):
     from playwright.sync_api import sync_playwright
     from werkzeug.serving import make_server
     import app
@@ -96,9 +101,10 @@ http {
     scgi_temp_path scgi;
     server {
         listen 127.0.0.1:18090;
+        location = /log-check { return 204; }
         location @tasma_wait { return 503; }
 """ + block + "\n" + proxy + "\n} }")
-    nginx = subprocess.Popen(["/usr/sbin/nginx", "-p", BOX+"/", "-c", "nginx.conf"],
+    nginx = subprocess.Popen([os.environ.get("NGINX", "/usr/sbin/nginx"), "-p", BOX+"/", "-c", "nginx.conf"],
                              stderr=subprocess.DEVNULL)
     worker = subprocess.Popen([sys.executable, "-u", "live.py"], cwd=ROOT/"app",
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -107,12 +113,13 @@ http {
     bad = []
     try:
         with sync_playwright() as pw:
-            for name in ("chromium", "firefox", "webkit"):
+            for name in engines:
                 vid, key = c.new_id(), ingest.new_key()
                 db.execute("INSERT INTO channels(id,title,created,sources,key) VALUES(?,?,0,?,?)",
                            (vid, vid, '[{"url":"push"}]', key))
                 browser = None
                 stage = "launch"
+                responses = []
                 try:
                     assert until(lambda: vid in live.state(), 15)
                     opts = {}
@@ -127,6 +134,8 @@ http {
                     browser = getattr(pw, name).launch(**opts)
                     permissions = {"permissions": ["camera", "microphone"]} if name == "webkit" else {}
                     page = browser.new_page(viewport={"width": 390, "height": 780}, **permissions)
+                    page.on("response", lambda r: responses.append(r.status)
+                            if r.request.method == "POST" and "/whip" in r.url else None)
                     stage = "link"
                     res = page.goto("http://127.0.0.1:18090/"+ingest.path(vid, key))
                     assert res.status == 200
@@ -148,15 +157,28 @@ http {
                     print(name, "viewer decoded", round(time.monotonic()-start, 2), flush=True)
                 except Exception as exc:
                     bad.append(name)
-                    print(name, stage, type(exc).__name__, flush=True)
+                    print(name, stage, type(exc).__name__, "WHIP statuses", responses, flush=True)
                 finally:
                     if browser:
                         browser.close()
                     db.execute("DELETE FROM channels WHERE id=?", (vid,))
+                    # A silent or misconfigured collector cannot prove redaction.
+                    with contextlib.closing(http.client.HTTPConnection("127.0.0.1", 18090, timeout=4)) as probe:
+                        probe.request("GET", "/log-check")
+                        assert probe.getresponse().status == 204
                     events = []
+                    sock.settimeout(1)
+                    with contextlib.suppress(TimeoutError):
+                        while not any(b"GET /log-check " in x for x in events):
+                            events.append(sock.recv(65535))
+                    sock.setblocking(False)
                     with contextlib.suppress(BlockingIOError):
                         while True:
                             events.append(sock.recv(65535))
+                    control = any(b"GET /log-check " in x for x in events)
+                    print(name, "nginx control received", control, flush=True)
+                    if not control:
+                        bad.append("log control")
                     print(name, "key present in nginx combined, panel, state",
                           any(key.encode() in x for x in events), any(key.encode() in x for x in panel),
                           key in Path(live.STATE).read_text(), flush=True)
@@ -175,11 +197,16 @@ http {
 if __name__ == "__main__":
     if not any("192.0.2.10" in line for line in subprocess.check_output(["ip", "-4", "addr"], text=True).splitlines()):
         sys.exit("isolated runner required")
+    if sys.argv[1:2] == ["cameras"]:
+        engines = sys.argv[2:] or ENGINES
+        if not all(name in ENGINES for name in engines):
+            sys.exit("Expected chromium, firefox or webkit")
+        sys.exit(int(cameras(engines)))
     if len(sys.argv) > 1:
         try:
             networks()
         except Exception as e:
-            print("network test failed", type(e).__name__, str(e) if str(e) in ("backup", "growth", "state") else "", flush=True)
+            print("network test failed", type(e).__name__, str(e) if str(e) in ("backup", "growth", "state", "reconnected") else "", flush=True)
             sys.exit(1)
     else:
         result = subprocess.run([sys.executable, "tests/camera127.py", "networks"],

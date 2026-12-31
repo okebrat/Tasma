@@ -162,6 +162,20 @@ class Browser(w.Local):
         self.assertTrue(p.evaluate("""() => [...document.querySelectorAll('#door input')].some(
             x=>x.value.startsWith('srt:') && x.getClientRects().length && x.type!=='password')"""),
             "SRT address must be visible immediately")
+        # Compare the visible and revealed values in the browser. Keep both out of logs.
+        self.assertTrue(p.evaluate("""() => {
+            const input = document.querySelector('#door input[aria-label="SRT address"]');
+            const key = document.querySelector('#door input[aria-label="Stream key"]');
+            if (!input || !key || key.type !== 'password' || !key.value) return false;
+            const button = input.closest("details").querySelector("button.link");
+            const masked = input.value;
+            if (!button || !masked.startsWith('srt://') || masked.includes(key.value)) return false;
+            button.click();
+            const revealed = input.value;
+            button.click();
+            return revealed.includes(key.value) && input.value === masked &&
+                   revealed.replace(key.value, '••••••••') === masked && key.type === 'password';
+        }"""), "SRT must start masked, reveal on request, and return to the masked value")
 
     def test_inbox(self):
         ip, vid = "192.0.2.15", "channel001"
