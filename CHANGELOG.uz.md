@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.32.0
+
+- Vebinar mehmonlari: vebinar bo‘limida «Mehmonlar brauzerdan gapiradi» ni belgilang, paneldagi studiyani oching va mehmonlar havolasini yuboring. Mehmonlar hech narsa o‘rnatmasdan istalgan brauzerdan kamera, mikrofon va ekrani bilan qo‘shiladi, tomoshabinlar hammasini bitta kadrda ko‘radi. Studiyada boshlovchi mehmonning mikrofoni yoki kamerasini o‘chira oladi, mehmonni chiqarib yuboradi va yangi havola yaratadi
+- Vebinar: qo‘l ko‘targan tomoshabinni bitta tugma bilan efirga chaqirish mumkin. Tomoshabin taklifni ko‘radi va mehmon bo‘lib qo‘shiladi
+- Studiya vebinarni siz belgilagan tugash vaqtida yoki 15 daqiqa jimlikdan keyin, 2 daqiqa ichida hech kim javob bermasa, o‘zi tugatadi
+- Mehmonlar LiveKit orqali ishlaydi. U efir bo‘limi bilan birga o‘rnatiladi (bo‘lim yoqiq serverlarga shu yangilanishda o‘rnatiladi), TCP 7881 va UDP 7882 portlarini ochadi. U faqat mehmonli vebinardan 2 soat oldin, vebinar davomida va studiya ochiq turganda ishlaydi, keyin o‘zi to‘xtaydi. Vebinar tugatilgach, mehmonlar havolasi ishlamay qoladi
+- Efir bo‘limini yoqishda endi ikkala dastur, ular egallaydigan joy va barcha portlar aytiladi
+- Vebinar: tomoshabinning o‘z savoli ostidagi «Boshlovchining javobi» belgisi yana o‘qiladi, vebinar tugagach qo‘l ko‘tarish tugmasi yo‘qoladi, paneldagi oldindan ko‘rish boshlovchining o‘ziga «boshlovchi hali boshlamadi» demaydi
+
 ## 1.31.0
 
 - Efir bo‘limi endi ixtiyoriy va yangi serverda o‘chiq: uning uchun hech narsa o‘rnatilmaydi, efir xizmati ishlamaydi, portlari yopiq turadi. Panel «Efir» bo‘limida nima o‘rnatilishi, qancha joy olishi va qaysi portlar ochilishini aytadi va rozilik berganingizdan keyin o‘rnatadi

@@ -1259,9 +1259,10 @@
       el("section", { className: "block", id: "liveoffer" }, el("h2", {}, tr("Turn on live broadcasts")),
         el("p", {}, tr("Live channels by link, broadcasts from OBS, a camera or a phone with recording, 24/7 channels from your videos, sending to social networks and webinars.")),
         el("p", {}, tr("This section is off now, so nothing extra is installed or running on the server. To turn it on, the server will install:")),
-        el("ul", {}, el("li", {}, tr("MediaMTX: receives broadcasts from OBS, cameras and phones and sends them to social networks. About 60 MB on disk."))),
-        el("p", {}, tr("These ports will be opened in the server firewall: 1935 (TCP), 8890 (UDP), 8189 (UDP and TCP). If your hosting has a firewall of its own, open them there too.")),
-        el("p", { className: "small mute" }, tr("It is downloaded from GitHub, and its checksum is checked. Recordings take most of the space, not the programs.")),
+        el("ul", {}, el("li", {}, tr("MediaMTX: receives broadcasts from OBS, cameras and phones and sends them to social networks. About 60 MB on disk.")),
+          el("li", {}, tr("LiveKit: lets webinar guests speak from their browser. About 62 MB on disk, and its browser part about 0.7 MB. It runs only around a webinar with guests."))),
+        el("p", {}, tr("These ports will be opened in the server firewall: 1935 (TCP), 8890 (UDP), 8189 (UDP and TCP), 7881 (TCP), 7882 (UDP). If your hosting has a firewall of its own, open them there too.")),
+        el("p", { className: "small mute" }, tr("The programs are downloaded from GitHub and the browser part from npm, and the checksum of each is checked. Recordings take most of the space, not the programs.")),
         job.state === "error" ? el("p", { className: "err", role: "alert" }, job.message || tr("The live section was not turned on.")) : null,
         busy ? el("p", { role: "status" }, tr("Installing. It takes up to a minute, the page updates by itself.")) : null,
         el("div", { className: "btns" }, el("button", { type: "button", className: "main", disabled: busy, on: { click: function () {
@@ -1503,13 +1504,15 @@
         ev.on ? el("div", { className: "evform" }, el("label", { className: "small" }, tr("Start time"), when), timed, untimed,
           el("label", { className: "small" }, tr("About the webinar"), about),
           flag("chat", tr("Chat")), flag("ask", tr("Questions")), flag("hands", tr("Raising a hand")),
-          flag("public", tr("It also opens by its link, not only on your site")), el("p", { className: "small mute" }, tr("Then anyone who has the link can open the page. Do not turn it on for a closed event."))) : null,
+          flag("public", tr("It also opens by its link, not only on your site")), el("p", { className: "small mute" }, tr("Then anyone who has the link can open the page. Do not turn it on for a closed event.")),
+          list ? null : flag("guests", tr("Guests speak from their browser")),
+          list ? null : el("p", { className: "small mute" }, tr("You run the broadcast from the studio in the panel, and guests join by a link from any browser, without installing anything. Viewers see what is in the studio frame. A guest can also be called on air from the raised hands."))) : null,
         el("div", { className: "btns" }, btn(tr("Save"), function () {
           var at = when.value ? Math.round(new Date(when.value).getTime() / 1000) : 0, before = x.event;
           var used = T && (T.items.length || T.polls.length || T.hands.length), again = ev.on && at && at !== before.at && used && (over() || before.at && before.at * 1000 < Date.now());
           var clean = again && confirm(tr("Start the new webinar with an empty chat? The messages, questions, raised hands and polls of the previous one will be deleted for everyone. Press “Cancel” to keep them."));
           ev.at = at; ev.about = about.value;
-          put({ event: { on: ev.on, at: ev.at, about: ev.about, chat: ev.chat, ask: ev.ask, hands: ev.hands, public: ev.public } }).then(function (d) {
+          put({ event: { on: ev.on, at: ev.at, about: ev.about, chat: ev.chat, ask: ev.ask, hands: ev.hands, public: ev.public, guests: !list && !!ev.guests } }).then(function (d) {
             if (!d || !d.event) return;
             x.event = d.event; ev = Object.assign({}, d.event); paint();
             if (clean) act2({ do: "fresh" }, tr("The chat is empty for the new webinar"));
@@ -1518,10 +1521,24 @@
           if (!confirm(tr("Finish the webinar? Viewers will see that it has ended, writing in the chat stops, and so do recording and social networks."))) return;
           act2({ do: "finish" }, tr("The webinar is finished")).then(function () { x.event = Object.assign({}, x.event, { end: Math.round(Date.now() / 1000) }); ev.end = x.event.end; paint(); load(); });
         }, "danger") : null),
+        x.event.on && x.event.guests && !list ? guestsBox() : null,
         x.event.on ? codeBox(tr("Page link"), link, x.event.public ? null : el("p", { className: "small err" }, tr("This link does not open yet: the page opens only inside your site, with the embed code. To open it by the link too, tick “{0}” above and save.", tr("It also opens by its link, not only on your site")))) : null,
         x.event.on ? codeBox(tr("Embed code"), '<iframe src="' + link + '" style="width:100%;height:760px;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture"></iframe>', embedHint()) : null,
         x.event.on ? talkBox : null);
       if (x.event.on) { was = ""; load(); }
+    }
+    function guestsBox() {                                     // mehmonlar: studiya, taklif havolasi va portlar
+      var g = x.guests || {}, url = x.event.gkey ? publicUrl("/g/" + id + "-" + x.event.gkey) : "";
+      return el("div", { className: "evform", id: "guestsbox" }, el("h3", {}, tr("Guests")),
+        g.error ? el("p", { className: "small err" }, g.error) : null,
+        el("p", { className: "small mute" }, x.active ? tr("Open the studio, check your camera and the guests, then press “Go live” there. Keep the studio open during the webinar.") : tr("The channel is turned off. Turn it on above, then open the studio.")),
+        el("div", { className: "btns" }, btn(tr("Open the studio"), function () { window.open("/studio/" + id, "_blank", "noopener"); }, "main")),
+        url ? codeBox(tr("Guest link"), url, el("p", { className: "small mute" }, tr("Send it only to the people who will speak. Anyone with this link can enter the studio."))) : null,
+        url ? el("div", { className: "btns" }, btn(tr("Make a new guest link"), function () {
+          if (!confirm(tr("Make a new guest link? The old one stops working, and guests who have not joined yet need the new one."))) return;
+          put({ event: { newkey: true } }).then(function (d) { if (d && d.event) { x.event = d.event; ev = Object.assign({}, d.event); paint(); } });
+        }, "link")) : null,
+        el("p", { className: "small mute" }, tr("Guests connect on ports 7881 (TCP) and 7882 (UDP). Tasma opens them on the server itself. If your hosting has its own firewall in its control panel, open them there too.")));
     }
     function act2(d, text) { return act(api("POST", "/api/channels/" + id + "/talk", d), text).then(function (r) { T = r; draw(); }).catch(quiet); }
     function draw() {
@@ -1552,7 +1569,9 @@
           el("div", { className: "btns" }, btn(tr("Send"), function () { act2({ do: "say", text: note.value }, tr("Sent to the chat")); }, "main"))),
         el("h3", {}, tr("Questions waiting for an answer: {0}", asks.length)), asks.length ? el("div", { className: "talklist" }, asks.sort(function (a, b) { return b.likes - a.likes; }).map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
         T.hands.length ? el("h3", {}, tr("Raised hands: {0}", T.hands.length)) : null,
-        T.hands.length ? el("div", { className: "talklist" }, T.hands.map(function (h) { return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, h.name), " ", el("span", { className: "small mute" }, hm(h.at))), el("div", { className: "btns" }, btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
+        T.hands.length ? el("div", { className: "talklist" }, T.hands.map(function (h) { return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, h.name), " ", el("span", { className: "small mute" }, hm(h.at))), el("div", { className: "btns" },
+          x.event.guests && !h.invited ? btn(tr("Call on air"), function () { act2({ do: "invite", who: h.who }, tr("“{0}” sees an invitation to join the broadcast", h.name)); }, "link") : h.invited ? el("span", { className: "small mute" }, tr("invited")) : null,
+          btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
         el("h3", {}, tr("Polls")),
         T.polls.length ? el("div", { className: "talklist" }, T.polls.slice().reverse().map(function (p) {
           var total = p.counts.reduce(function (a, b) { return a + b; }, 0);

@@ -21,6 +21,7 @@ import common as c
 import gpu
 import cluster
 import ingest
+import kit
 import push
 import schedule
 import talk
@@ -1124,7 +1125,7 @@ def main():
     for d in (DIR, SHM, REC):
         os.makedirs(d, mode=0o750, exist_ok=True)
     con, channels, told, gone, before, known = c.db(), {}, 0, {}, state(), {}
-    tidy, door, pushers = None, ingest.Ingest(DIR, c.server_ip), {}
+    tidy, door, pushers, room = None, ingest.Ingest(DIR, c.server_ip), {}, kit.Kit(DIR, c.server_ip)
     while not stop.wait(1):
         try:
             rows = {r["id"]: r for r in con.execute("SELECT * FROM channels")}
@@ -1134,6 +1135,7 @@ def main():
             continue
         known["rows"], now = rows, time.time()
         door.tick(rows.values())
+        room.tick(rows.values())
         tidy = tidy or threading.Thread(target=tidy_recordings, args=(known, stop), daemon=True)
         if not tidy.is_alive():
             tidy.start()
@@ -1142,6 +1144,8 @@ def main():
             if r and ingest.wants(r):                      # qabul qilish holati panelda: dastur ishlamasa yoki kalit noto'g'ri bo'lsa, sababi ko'rinadi
                 bad, tried = door.health(), door.guard.refused.get(vid)
                 ch.set(inbox={"error": bad, "said": door.said if bad == ingest.FALLING else "", "refused": [round(tried[0]), tried[1]] if tried and now - tried[0] < 900 else None})
+            if r and kit.wants(r):                         # vebinar mehmonlari dasturining holati
+                ch.set(guests={"error": room.health(), "said": room.said if room.health() == kit.FALLING else ""})
             if r:                                          # bular uchun kanal qayta ulanmaydi
                 ch.record, ch.title = bool(r["record"]) and not talk.starts(r, now) and not talk.ended(r), r["title"]      # vebinar boshlanmaguncha va tugagach yozilmaydi
                 if now - ch.listed > 10 or ch.playlist != r["playlist"]:

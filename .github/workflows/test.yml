@@ -255,7 +255,7 @@ jobs:
           docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash -s -- $D cdn.tasma.test sinov@tasma.test"
           docker exec panel tasma password sinov-parol-2026
           docker exec panel bash -c 'ffmpeg -version | head -1; systemctl is-active tasma-live; df -h /dev/shm | tail -1'
-      - name: MediaMTX - o'rnatgichdagi nazorat yig'indilari GitHub'dagi fayllarga mos
+      - name: MediaMTX va LiveKit - o'rnatgichdagi nazorat yig'indilari asl fayllarga mos
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           eval "$(grep '^MTX=' deploy/tasma)"; bad=0
@@ -264,7 +264,17 @@ jobs:
             got=$(openssl dgst -sha256 -binary $f | base64); echo "$f $got"; [ "$got" = "${a#*:}" ] || { echo "::error::$f: $got"; bad=1; }
             gh attestation verify $f --repo bluenviron/mediamtx
           done
-          docker exec panel bash -c '[ ! -e /opt/tasma-mtx ]' || { echo "::error::efir bo'limi yangi serverda o'chiq bo'lishi kerak edi"; bad=1; }
+          eval "$(grep '^LK=' deploy/tasma)"; eval "$(grep '^LKJS=' deploy/tasma)"
+          for a in amd64:$LK_AMD64 arm64:$LK_ARM64; do
+            f=livekit_${LK}_linux_${a%%:*}.tar.gz; curl -fsSL --retry 5 -O "https://github.com/livekit/livekit/releases/download/v$LK/$f"
+            got=$(openssl dgst -sha256 -binary $f | base64); echo "$f $got"; [ "$got" = "${a#*:}" ] || { echo "::error::$f: $got"; bad=1; }
+            tar -tzf $f | grep -qx livekit-server || { echo "::error::$f ichida livekit-server yo'q"; bad=1; }
+          done
+          for u in https://cdn.jsdelivr.net/npm https://unpkg.com; do
+            got=$(curl -fsSL --retry 5 "$u/livekit-client@$LKJS/dist/livekit-client.umd.js" | openssl dgst -sha256 -binary | base64); echo "$u $got"
+            [ "$got" = "$LKJS_SHA" ] || { echo "::error::livekit-client $u: $got"; bad=1; }
+          done
+          docker exec panel bash -c '[ ! -e /opt/tasma-mtx ] && [ ! -e /opt/tasma-livekit ] && [ ! -e /opt/tasma/static/livekit-client.umd.js ]' || { echo "::error::efir bo'limi yangi serverda o'chiq bo'lishi kerak edi"; bad=1; }
           [ $bad = 0 ]
       - name: Manbalar, zaxira, orqaga qaytarish, node
         run: |

@@ -87,6 +87,7 @@ COLUMNS = [("channels", "event", "TEXT NOT NULL DEFAULT ''"),        # vebinar s
            ("talk", "host", "INTEGER NOT NULL DEFAULT 0"),          # boshlovchining xabari: tomoshabin ismini tanlab buni soxtalashtira olmaydi
            ("talk", "answer", "TEXT NOT NULL DEFAULT ''"),          # boshlovchining savolga yozgan javobi
            ("channels", "pushes", "TEXT NOT NULL DEFAULT ''"),       # ijtimoiy tarmoqlar: push.py
+           ("hands", "invited", "INTEGER NOT NULL DEFAULT 0"),     # qo'l ko'targan efirga chaqirilgan: talk.py
            ("channels", "playlist", "TEXT NOT NULL DEFAULT ''"),     # tayyor videolardan kanal: schedule.py
            ("channels", "key", "TEXT NOT NULL DEFAULT ''"),          # efirni qabul qilish kaliti (OBS, kamera, telefon)
            ("channels", "record", "INTEGER NOT NULL DEFAULT 0"),   # efir videoga yozib borilyaptimi

@@ -5,6 +5,7 @@ O'zgarishlar `rev` raqami bilan uzatiladi: player oxirgi ko'rganidan keyingilari
 """
 import json
 import re
+import secrets
 import time
 from contextlib import contextmanager
 
@@ -28,7 +29,8 @@ TEXT, NAME, OPTIONS, KEEP = 500, 40, 8, 5000
 PER_IP, IP_KEEP = 60, 600            # bitta manzildan daqiqasiga (ofis, mobil operator ortida ko'p odam bo'ladi); manzil belgisi 10 daqiqadan keyin o'chadi
 GONE = ("hidden", "cleared")         # cleared: suhbat tozalangan, yozganning o'zida ham yo'qoladi
 WHO = re.compile(r"^[a-z0-9]{8,24}$")
-DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False, "end": 0}      # end: boshlovchi vebinarni tugatgan vaqt
+DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False, "end": 0,      # end: boshlovchi vebinarni tugatgan vaqt
+           "guests": False, "until": 0, "gkey": ""}         # mehmonlar (kit.py): yoqilganmi, efir qachon o'zi tugaydi, taklif havolasi kaliti
 
 
 def clean(new, old=None):
@@ -36,7 +38,7 @@ def clean(new, old=None):
     out = dict(DEFAULT, **(old or {}))
     if not isinstance(new, dict):
         raise ValueError("The webinar settings are wrong.")
-    for k in ("on", "chat", "ask", "hands", "public"):
+    for k in ("on", "chat", "ask", "hands", "public", "guests"):
         if k in new:
             if not isinstance(new[k], bool):               # "false" matni rost bo'lib qolmasin
                 raise ValueError("The webinar settings are wrong.")
@@ -51,7 +53,14 @@ def clean(new, old=None):
             raise ValueError("The webinar settings are wrong.")
         out["about"] = (new["about"] or "").strip()[:2000]
     if out["at"] != (old or DEFAULT).get("at", 0) or out["on"] and not (old or DEFAULT).get("on"):
-        out["end"] = 0                                     # yangi vaqt yoki qayta yoqildi: yangi vebinar
+        out["end"], out["until"] = 0, 0                    # yangi vaqt yoki qayta yoqildi: yangi vebinar, eski tugash vaqti ham ketadi
+    if "until" in new:
+        until = 0 if new["until"] is None else new["until"]
+        if isinstance(until, bool) or not isinstance(until, (int, float)) or until < 0 or until > 4e9:
+            raise ValueError("The end time is wrong.")
+        out["until"] = int(until)
+    if out["guests"] and not out["gkey"] or new.get("newkey") is True:    # yangi taklif havolasi: eskisi bilan endi kirib bo'lmaydi
+        out["gkey"] = secrets.token_hex(12)
     return out
 
 
@@ -238,6 +247,12 @@ def lower(con, cid, who):
     con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, who))
 
 
+def invite(con, cid, who):
+    """Qo'l ko'targanni efirga chaqirish: uning sahifasida mehmon bo'lib kirish tugmasi chiqadi."""
+    if not con.execute("UPDATE hands SET invited=1 WHERE cid=? AND who=?", (cid, who)).rowcount:
+        raise LookupError("The person has lowered their hand.")
+
+
 def new_poll(con, cid, question, options):
     question = _text(question)[:300]
     options = [o for o in (re.sub(r"\s+", " ", str(x or "")).strip()[:120] for x in (options or [])) if o]
@@ -308,14 +323,14 @@ def feed(con, cid, who, since, ip=""):
             out.append(d)
     rev = rows[-1]["rev"] if rows else since
     liked = [m for (m,) in con.execute("SELECT mid FROM talk_likes l JOIN talk t ON t.id=l.mid WHERE t.cid=? AND l.who=?", (cid, who))] if who else []
-    up = bool(con.execute("SELECT 1 FROM hands WHERE cid=? AND who=?", (cid, who)).fetchone()) if who else False
-    return {"items": out, "rev": rev, "more": len(rows) == 300, "liked": liked, "hand": up, "polls": polls(con, cid, who)}
+    me = con.execute("SELECT invited FROM hands WHERE cid=? AND who=?", (cid, who)).fetchone() if who else None
+    return {"items": out, "rev": rev, "more": len(rows) == 300, "liked": liked, "hand": bool(me), "invited": bool(me and me["invited"]), "polls": polls(con, cid, who)}
 
 
 def all_for_panel(con, cid):
     rows = con.execute("""SELECT t.*, EXISTS(SELECT 1 FROM banned b WHERE b.cid=t.cid AND b.who=t.who) banned
                           FROM talk t WHERE t.cid=? ORDER BY t.id DESC LIMIT 500""", (cid,)).fetchall()
-    hands_ = [{"who": h["who"], "name": h["name"], "at": h["at"]} for h in con.execute("SELECT * FROM hands WHERE cid=? ORDER BY at", (cid,))]
+    hands_ = [{"who": h["who"], "name": h["name"], "at": h["at"], "invited": bool(h["invited"])} for h in con.execute("SELECT * FROM hands WHERE cid=? ORDER BY at", (cid,))]
     return {"items": [_row(r, True) for r in reversed(rows)], "hands": hands_, "polls": polls(con, cid),
             "banned": con.execute("SELECT COUNT(*) FROM banned WHERE cid=?", (cid,)).fetchone()[0]}
 

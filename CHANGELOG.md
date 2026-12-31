@@ -2,6 +2,15 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.32.0
+
+- Webinar guests: tick “Guests speak from their browser” in the webinar section, open the studio in the panel and send the guest link. Guests join from any browser with a camera, a microphone and their screen, without installing anything, and viewers see everyone in one frame. In the studio the host can turn off a guest's microphone or camera, remove a guest and make a new link
+- Webinar: a viewer who raised a hand can be called on air with one button. The viewer sees an invitation and joins as a guest
+- The studio finishes the webinar by itself at the end time you set, or after 15 minutes of silence if nobody answers within 2 minutes
+- Guests use LiveKit. It is installed together with the live section (servers where the section is on get it with this update) and opens TCP 7881 and UDP 7882. It runs only from 2 hours before a webinar with guests, during it and while the studio is open, and stops by itself after. When the webinar is finished, the guest link no longer works
+- Turning the live section on now names both programs, the space they take and every port
+- Webinar: the label “Host's answer” under a viewer's own question is readable again, the raise-hand button disappears once the webinar is finished, and the preview in the panel no longer says to the host that the host has not started
+
 ## 1.31.0
 
 - The live section is now optional and off on a new server: nothing for it is installed, no live service runs and its ports stay closed. Under “Live” the panel says what will be installed, how much space it takes and which ports open, and installs it after you agree

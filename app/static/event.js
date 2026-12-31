@@ -23,7 +23,7 @@
   }
   var who = mem("who");
   if (!who || !/^[a-z0-9]{8,24}$/.test(who)) { who = (Math.random().toString(36) + Math.random().toString(36)).replace(/[^a-z0-9]/g, "").slice(0, 16); mem("who", who); }
-  var items = {}, rev = 0, liked = {}, polls = [], hand = false, tab = CFG.chat ? "chat" : CFG.ask ? "ask" : "polls", seen = { chat: 0, ask: 0 }, busy = false;
+  var items = {}, rev = 0, liked = {}, polls = [], hand = false, join = "", tab = CFG.chat ? "chat" : CFG.ask ? "ask" : "polls", seen = { chat: 0, ask: 0 }, busy = false;
 
   // ---- vaqt -----------------------------------------------------------------------
   function two(n) { return ("0" + n).slice(-2); }
@@ -84,9 +84,15 @@
         }), el("p", { className: "note" }, p.open ? (p.mine === null ? tr("Choose an answer.") : tr("Your answer is counted. You can change it while the poll is open.")) : tr("The poll is closed. Votes: {0}", total)));
       }));
     }
-    $("hand").hidden = !CFG.hands;
+    $("hand").hidden = !CFG.hands || !!CFG.end;                 // vebinar tugagach qo'l ko'tarishning ma'nosi yo'q
     $("hand").setAttribute("aria-pressed", String(hand));
     $("hand").textContent = hand ? tr("Lower my hand") : tr("Raise my hand");
+    $("invite").hidden = !join;                                  // boshlovchi efirga chaqirdi: mehmon sahifasi yangi varaqda ochiladi
+    if (join) {
+      $("invite").firstChild.textContent = tr("The host invites you to speak on air. You will need a camera and a microphone.");
+      $("go").textContent = tr("Join the broadcast");
+      $("go").href = join + "?n=" + encodeURIComponent(mem("name") || "");
+    }
   }
 
   // Faqat boshlovchining xabaridagi havola bosiladigan bo'ladi: tomoshabinlar yozgani oddiy matn qoladi
@@ -106,6 +112,7 @@
     $("over").hidden = !done;
     $("write").classList.toggle("closed", done);
     $("text").disabled = $("send").disabled = $("name").disabled = done;
+    if (done) say("");
   }
 
   // ---- server bilan ---------------------------------------------------------------
@@ -124,7 +131,7 @@
       return r.json();
     }).then(function (d) {
       d.items.forEach(function (m) { if (m.gone) delete items[m.id]; else items[m.id] = m; });
-      rev = d.rev; polls = d.polls; hand = d.hand;
+      rev = d.rev; polls = d.polls; hand = d.hand; join = d.join || "";
       if (d.ev && JSON.stringify(d.ev) !== JSON.stringify({ at: CFG.at, about: CFG.about, chat: CFG.chat, ask: CFG.ask, hands: CFG.hands, end: CFG.end })) {      // boshlovchi sozlamani o'zgartirdi
         Object.assign(CFG, d.ev); head(); over();
         if (tab === "chat" && !CFG.chat || tab === "ask" && !CFG.ask) tab = CFG.chat ? "chat" : CFG.ask ? "ask" : "polls";

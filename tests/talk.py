@@ -232,6 +232,76 @@ class Talk(Base):
         self.assertTrue(all(m.get("gone") for m in f2["items"]) and f2["items"], f2["items"])
         self.assertEqual((f2["polls"], self.client.get("/api/channels/%s/talk" % cid).json["hands"]), ([], []))
 
+    # ---- 1.32.0: vebinar mehmonlari
+    def test_guests_link_invite_and_end(self):
+        import time
+        import kit
+        cid = self.channel(on=True)
+        v = self.viewer()
+        talkapi = lambda **d: self.client.post("/api/channels/%s/talk" % cid, json=d, headers=H)
+        x = self.client.get("/api/state").json["channels"][0]
+        self.assertIsNone(x["guests"])                                                    # yoqilmagan: panelda bo'lim yo'q
+        self.assertEqual(self.client.get("/studio/" + cid).status_code, 400)
+        r = self.client.patch("/api/channels/" + cid, json={"event": {"guests": True}}, headers=H)
+        gkey = r.json["event"]["gkey"]
+        self.assertTrue(re.fullmatch(r"[0-9a-f]{24}", gkey))
+        self.assertIn("error", self.client.get("/api/state").json["channels"][0]["guests"])   # dastur o'rnatilmagani aytiladi
+        g = "/g/%s-%s" % (cid, gkey)
+        self.assertEqual(v.get(g).status_code, 200)
+        self.assertEqual(v.get("/g/%s-%s" % (cid, "0" * 24)).status_code, 404)
+        self.assertEqual(v.post(g + "/token", json={"name": "Ali"}, headers={"Origin": "https://begona.test"}).status_code, 403)
+        self.assertEqual(v.post(g + "/token", json={"name": " "}, headers={"Origin": "http://localhost"}).status_code, 400)
+        self.assertEqual(v.post(g + "/token", json={"name": "Ali"}, headers={"Origin": "http://localhost"}).status_code, 200)
+        self.assertEqual(v.post(g + "/alive", json={}, headers={"Origin": "http://localhost"}).status_code, 200)
+        self.assertEqual(v.get("/studio/" + cid).status_code, 302)                       # studiya faqat panel egasiga
+        self.assertEqual(self.client.get("/studio/" + cid).status_code, 200)
+        # qo'l ko'targan tomoshabinni efirga chaqirish
+        _, token = self.page(v, cid)
+        self.do(v, cid, token, do="hand", up=True, name="Vali")
+        self.assertNotIn("join", self.feed(v, cid, token))
+        self.assertEqual(talkapi(do="invite", who="tomoshabin01").status_code, 200)
+        self.assertEqual(self.feed(v, cid, token)["join"], g)
+        self.assertNotIn("join", self.feed(v, cid, token, who="boshqa000001"))
+        # yangi havola: eskisi ishlamaydi
+        new = self.client.patch("/api/channels/" + cid, json={"event": {"newkey": True}}, headers=H).json["event"]["gkey"]
+        self.assertNotEqual(new, gkey)
+        self.assertEqual(v.get(g).status_code, 404)
+        g = "/g/%s-%s" % (cid, new)
+        # vebinar tugadi: mehmon kira olmaydi, chaqiruv ko'rinmaydi, studiya yangi vaqtni so'raydi
+        talkapi(do="finish")
+        self.assertEqual(v.get(g).status_code, 404)
+        self.assertEqual(v.post(g + "/token", json={"name": "Ali"}, headers={"Origin": "http://localhost"}).status_code, 404)
+        self.assertNotIn("join", self.feed(v, cid, token))
+        self.assertEqual(self.client.get("/studio/" + cid).status_code, 400)
+        time.sleep(1.1)
+        r = self.client.patch("/api/channels/" + cid, json={"event": {"at": int(time.time()) + 3600, "until": int(time.time()) + 7200}}, headers=H)
+        self.assertGreater(r.json["event"]["until"], 0)
+        self.assertEqual(v.get(g).status_code, 200)
+        r = self.client.patch("/api/channels/" + cid, json={"event": {"at": int(time.time()) + 5400}}, headers=H)
+        self.assertEqual(r.json["event"]["until"], 0)                                    # yangi vebinarga eski tugash vaqti o'tmaydi
+
+    def test_livekit_runs_only_around_a_webinar(self):
+        import time
+        import kit
+        cid = self.channel(on=True, guests=True)
+        self.db.execute("UPDATE channels SET active=1 WHERE id=?", (cid,))
+        row = lambda: self.db.execute("SELECT * FROM channels WHERE id=?", (cid,)).fetchone()
+        now = time.time()
+        self.assertTrue(kit.needed(row(), now))                                          # vaqti yo'q: kerak bo'lishi mumkin
+        self.client.patch("/api/channels/" + cid, json={"event": {"at": int(now) + 3 * 3600}}, headers=H)
+        self.assertFalse(kit.needed(row(), now))                                         # 3 soat bor: ishlamaydi
+        self.assertTrue(kit.needed(row(), now + 3600 + 60))                              # 2 soat qoldi
+        kit.mark(cid)
+        self.assertTrue(kit.needed(row(), now))                                          # boshlovchi studiyani ochdi
+        self.assertFalse(kit.needed(row(), now + 16 * 60))
+        self.client.patch("/api/channels/" + cid, json={"event": {"guests": False}}, headers=H)
+        self.assertFalse(kit.needed(row(), now))
+        self.client.patch("/api/channels/" + cid, json={"event": {"guests": True, "at": 0}}, headers=H)
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "finish"}, headers=H)
+        self.assertFalse(kit.needed(row(), now + 5))                                     # tugagan vebinar
+        self.db.execute("UPDATE channels SET active=0 WHERE id=?", (cid,))
+        self.assertFalse(kit.needed(row(), now))
+
     # ---- 1.31.0: efir bo'limi sukut bo'yicha o'chiq
     def test_live_section_is_off_until_turned_on(self):
         import json as j, shutil, time

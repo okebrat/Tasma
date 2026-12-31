@@ -160,7 +160,7 @@ main() {
   cp -r "$here/app/." "$APP.new/"
   find "$APP.new" -name __pycache__ -prune -exec rm -rf {} +
   if [ "$role" = main ]; then
-    if [ -f "$APP/static/hls.min.js" ]; then cp "$APP/static/hls.min.js" "$APP.new/static/"; fi
+    for f in hls.min.js livekit-client.umd.js; do if [ -f "$APP/static/$f" ]; then cp "$APP/static/$f" "$APP.new/static/"; fi; done
     get_hlsjs "$APP.new/static"
   else                                                    # panel sahifalari va konvertor node'da ishlatilmaydi
     rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py,ingest.py,push.py,schedule.py}

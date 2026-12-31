@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="{{ lang }}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><title>{{ title }}</title>
+<link rel="icon" href="{{ asset('icon-64.png') }}" type="image/png">
+<link rel="stylesheet" href="{{ asset('room.css') }}"></head>
+<body class="studio">
+<header><h1>{{ title }}</h1><span id="state" role="status" aria-live="polite"></span><span id="clock"></span></header>
+<section id="hello"><p id="told">{{ t("This is the studio. You and your guests talk here, and viewers see what is in the frame below once you go live. Keep this page open during the broadcast.") }}</p>
+  <button id="open" type="button">{{ t("Turn on the camera and enter") }}</button></section>
+<div id="desk" hidden>
+  <div id="left">
+    <p class="small">{{ t("What viewers see") }}</p>
+    <canvas id="frame" width="1280" height="720"></canvas>
+    <div id="bar">
+      <button id="go" type="button" class="main">{{ t("Go live") }}</button>
+      <button id="mic" type="button" aria-pressed="true">{{ t("Microphone") }}</button>
+      <button id="cam" type="button" aria-pressed="true">{{ t("Camera") }}</button>
+      <button id="screen" type="button" aria-pressed="false">{{ t("Show the screen") }}</button>
+    </div>
+    <div id="end"></div>
+  </div>
+  <aside id="right">
+    <h2>{{ t("Guest link") }}</h2>
+    <p class="small">{{ t("Send it to the people who will speak. They join from a browser, without installing anything.") }}</p>
+    <div class="row"><input id="link" readonly><button id="copy" type="button">{{ t("Copy") }}</button></div>
+    <h2>{{ t("In the studio") }}</h2>
+    <div id="people"></div>
+    <main id="grid"></main>
+  </aside>
+</div>
+<div id="sounds" hidden></div>
+<dialog id="ask"><p id="asktext"></p><button id="stay" type="button" class="main">{{ t("Continue the broadcast") }}</button></dialog>
+<script>window.CFG={{ cfg|js|safe }};</script>
+{% if cfg.ready %}<script src="{{ asset('livekit-client.umd.js') }}"></script>{% endif %}
+<script src="{{ asset('room.js') }}"></script>
+<script src="{{ asset('studio.js') }}"></script>
+</body></html>
