@@ -2,6 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.27.0
+
+- Live channels can receive a broadcast: from OBS and other programs (RTMP), from cameras and encoders (SRT), and from a phone or computer camera straight in the browser, by a link that the panel gives. Each channel has its own secret key, and it can be changed at any time
+- If nothing is being sent, the channel shows its spare source, and when the broadcast starts it switches over by itself
+- A broadcast can be recorded: the recording appears under “Videos” and is prepared like any other video. A short break, a restart of the service or the spare source shown in between all stay in one video
+
 ## 1.26.1
 
 - Moving the panel to another server: if `tasma move finish` is cut off after the new panel has started, running it again no longer takes the old base over the new one and loses what was added in between. The move is marked finished only after the old server has been told to pass requests on and not to start its services after a restart

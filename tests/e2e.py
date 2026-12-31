@@ -522,7 +522,9 @@ def main():
         nxt = wait(lambda: "1-fasl, 2-qism" in sub() and fr.evaluate(TIME) > 1, 40)
         check("keyingi qism o‘zi boshlandi", nxt, (fr.inner_text("#sub"), fr.evaluate(TIME)))
         check("serial xatosiz", not pg.errs, pg.errs)
-        check("statistika: serialda 1 tomoshabin", wait(lambda: live("s:" + sid)[0] == 1, 15), live("s:" + sid))
+        # Yopilgan sahifaning "ketdim" xabari yetib kelmagan bo'lsa, u yana bir daqiqagacha sanaladi. Shu orada qisqa qism tugab, keyingisiga o'tib ketmasin
+        stay = "() => { const v = document.querySelector('video'); if (v.currentTime > 7) v.currentTime = 2; }"
+        check("statistika: serialda 1 tomoshabin", wait(lambda: (fr.evaluate(stay), live("s:" + sid))[1][0] == 1, 70), live("s:" + sid))
 
         # ---- Chromecast: soxta televizor. Film televizorda, player esa pult; uzilganda shu joyidan davom etadi
         tv = lambda f="() => window.__tv.loads": fr.evaluate(f)

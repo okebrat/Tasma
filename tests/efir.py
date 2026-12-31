@@ -27,6 +27,7 @@ os.makedirs(BOX + "/data")
 os.makedirs(BOX + "/src")
 sys.path.insert(0, str(ROOT / "app"))
 import common as c
+import ingest
 import live
 
 INFO = {"v": 0, "a": 1, "codec": "h264", "w": 1920, "h": 1080, "fps": 25.0, "profile": "High", "level": 40, "pix": "yuv420p", "laced": False,
@@ -55,10 +56,35 @@ class Rules(unittest.TestCase):
 
     def test_no_secrets_in_log(self):
         self.assertEqual(live.place("rtsp://admin:parol@10.0.0.5:554/ch1?key=abc"), "rtsp://10.0.0.5:554")
-        ch = live.Channel({"id": "kanalaaaa1", "version": 1, "title": "x", "sources": '[{"url": "http://a/"}]', "qualities": "[]", "back": 0, "asis": 0}, {})
+        ch = live.Channel({"id": "kanalaaaa1", "version": 1, "title": "x", "sources": '[{"url": "http://a/"}]', "qualities": "[]", "back": 0, "asis": 0, "record": 0, "key": ""}, {})
         ch.tail.append("Error opening input file rtsp://admin:parol@10.0.0.5:554/ch1?key=abc.")
         self.assertNotIn("parol", ch.last_words())
         self.assertNotIn("abc", ch.last_words("http://a.uz/live?token=abc: 403"))
+        self.assertNotIn("0123456789ab", ch.last_words("Error opening srt://127.0.0.1:8890?streamid=read:efir/kanalaaaa1-0123456789ab: gone"))
+
+    def test_push(self):
+        self.assertEqual(live.clean([{"url": "push", "agent": "x"}, {"url": "push"}, {"url": "http://a/"}]), [{"url": "push"}, {"url": "http://a/"}])
+        self.assertEqual(live.place("push"), "OBS, camera")
+        key = ingest.new_key()
+        g = ingest.Guard()
+        g.keys = {"kanalaaaa1": key}
+        ask = lambda path, action="publish", ip="8.8.8.8": g.allows({"action": action, "path": path, "ip": ip})
+        self.assertTrue(ask(ingest.path("kanalaaaa1", key)))
+        for wrong in (ingest.path("kanalaaaa1", "0" * 24), ingest.path("kanalaaaa2", key), "efir/kanalaaaa1", "efir/kanalaaaa1-", "", "x/" + ingest.path("kanalaaaa1", key), ingest.path("kanalaaaa1", key) + "\n", None, 5):
+            self.assertFalse(ask(wrong), wrong)
+        g.keys = {}                                        # kanal to'xtatildi
+        self.assertFalse(ask(ingest.path("kanalaaaa1", key)))
+        self.assertFalse(ask(ingest.path("kanalaaaa2", "")))
+        self.assertTrue(ask("har/qanday", "read", "127.0.0.1"))      # faqat shu serverning o'zi o'qiydi
+        self.assertFalse(ask("har/qanday", "read"))
+        self.assertFalse(g.allows({"action": "api", "path": ""}))
+
+    def test_phone(self):
+        for w, h, want in ((320, 180, (1280, 720)), (1280, 720, (1280, 720)), (360, 640, (720, 1280))):
+            info = dict(INFO, w=w, h=h, phone=True)
+            levels = live.plan(info, [360])
+            self.assertEqual((levels[0]["w"], levels[0]["h"], levels[0]["q"], levels[0]["copy"], levels[0]["fps"]), (*want, 720, False, 30.0))
+            self.assertIn("pad=%d:%d" % want, " ".join(live.command({"url": "rtsp://a/"}, info, levels, "/x")))
 
     def test_dial(self):
         opts, url = live.dial({"url": "http://a/x.ts", "agent": "TV/1", "referer": "https://film.uz/kino"})
@@ -178,6 +204,33 @@ class TapeTest(unittest.TestCase):
         self.assertFalse(t.parts)                          # o'n daqiqa oldingi bo'laklar yangi efir boshida chiqmaydi
 
 
+class Recording(unittest.TestCase):
+    def test_changed_picture_stays_one_video(self):
+        """OBS uzilib, zaxira manba (boshqa o'lcham, ovozsiz) yozilgan bo'lsa ham, yozuv bitta video bo'ladi."""
+        c.init()
+        folder = os.path.join(live.REC, "kanalyozuv-1")
+        os.makedirs(folder)
+        kinds = [[True, "h264", 854, 480, "mp4a.40.2", 2], [False, "h264", 640, 360, "", 2], [True, "h264", 854, 480, "mp4a.40.2", 2]]
+        for k, (secs, kind) in enumerate(zip((4, 3, 2), kinds)):
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=%dx%d:r=25:d=%d" % (kind[2], kind[3], secs)] +
+                           (["-f", "lavfi", "-i", "sine=440:r=48000:d=%d" % secs, "-c:a", "aac"] if kind[4] else []) +
+                           ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-f", "mpegts", "%s/p%03d.ts" % (folder, k)], check=True)
+        c.write_text(folder + "/info.json", json.dumps({"id": "kanalyozuv", "title": "Studiya", "at": time.time(), "last": 9, "secs": 9, "size": 1, "seen": 0,
+                                                       "parts": [{"kind": k, "secs": s} for k, s in zip(kinds, (4, 3, 2))]}))
+        con = c.db()
+        before = con.execute("SELECT COUNT(*) FROM videos").fetchone()[0]
+        live.finish(folder)
+        rows = con.execute("SELECT * FROM videos ORDER BY created DESC").fetchall()
+        self.assertEqual(len(rows) - before, 1)
+        self.assertFalse(os.path.exists(folder) or os.path.exists(folder + ".xato"))
+        d = json.loads(subprocess.run(["ffprobe", "-v", "error", "-of", "json", "-show_format", "-show_streams", c.source_path(rows[0]["id"])], capture_output=True, text=True).stdout)
+        self.assertAlmostEqual(float(d["format"]["duration"]), 9, delta=0.6)
+        self.assertEqual([(x["codec_name"], x.get("width")) for x in d["streams"]], [("h264", 854), ("aac", None)])
+        self.assertTrue(rows[0]["title"].startswith("Studiya ") and "(" not in rows[0]["title"])
+        con.execute("DELETE FROM videos WHERE id=?", (rows[0]["id"],))
+        os.remove(c.source_path(rows[0]["id"]))
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     seen = []
     log_message = lambda *a: None
@@ -293,6 +346,25 @@ class Service(unittest.TestCase):
             self.assertEqual(after, list(range(after[0], after[0] + len(after))))
             self.assertLess(after[0], before[-1])                     # oldingi bo'laklar ro'yxatda qoldi
             self.assertEqual(self.st(vid)["source"], 1)
+
+    def test_2b_recording(self):
+        """Uzilish va xizmatning o'chib qolishi bitta videoda qoladi."""
+        vid = "kanalaaaa1"
+        rec = lambda: (self.st(vid).get("rec") or {}).get("secs", 0)
+        self.con.execute("UPDATE channels SET record=1 WHERE id=?", (vid,))
+        self.assertTrue(until(lambda: rec() >= 8), self.st(vid))
+        self.stop(signal.SIGKILL)
+        subprocess.run(["pkill", "-9", "-f", SHM])
+        self.start()
+        self.assertTrue(until(lambda: rec() >= 20, 60), self.st(vid))
+        self.con.execute("UPDATE channels SET record=0 WHERE id=?", (vid,))
+        row = until(lambda: self.con.execute("SELECT * FROM videos").fetchone(), 40)
+        self.assertTrue(row and row["status"] == "queued" and row["title"].startswith(vid + " "))
+        d = json.loads(subprocess.run(["ffprobe", "-v", "error", "-of", "json", "-show_format", "-show_streams", c.source_path(row["id"])], capture_output=True, text=True).stdout)
+        self.assertGreater(float(d["format"]["duration"]), 18)
+        self.assertEqual([s["codec_name"] for s in d["streams"]], ["h264", "aac"])
+        self.assertTrue(until(lambda: not os.listdir(live.REC), 10), os.listdir(live.REC))
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM videos").fetchone()[0], 1)
 
     def test_3_wrong_source_tells_why(self):
         self.add("kanalaaaa2", ["/yoq.m3u8"])

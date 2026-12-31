@@ -3,11 +3,13 @@ import base64
 import hashlib
 import hmac
 import http.client
+import ipaddress
 import json
 import os
 import re
 import secrets
 import shutil
+import socket
 import sqlite3
 import ssl
 import threading
@@ -79,7 +81,9 @@ CREATE TABLE IF NOT EXISTS copies(
 """
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
-COLUMNS = [("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega qayta kodlanyapti
+COLUMNS = [("channels", "key", "TEXT NOT NULL DEFAULT ''"),          # efirni qabul qilish kaliti (OBS, kamera, telefon)
+           ("channels", "record", "INTEGER NOT NULL DEFAULT 0"),   # efir videoga yozib borilyaptimi
+           ("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega qayta kodlanyapti
            ("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi
            ("videos", "tries", "INTEGER NOT NULL DEFAULT 0"),  # nechta urinish yarmida uzildi
            ("videos", "cover", "INTEGER NOT NULL DEFAULT 0"),  # qo'lda yuklangan rasm vaqti, 0 = videodan olingan kadr
@@ -207,6 +211,17 @@ def set_setting(con, key, value):
     con.execute("INSERT INTO settings(key,value) VALUES(?,?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value)))
+
+
+def server_ip():
+    """Shu serverning tashqi manzili. Aniqlanmasa (NAT ortida), bo'sh."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("1.1.1.1", 53))                         # paket yuborilmaydi, faqat manzil aniqlanadi
+            ip = s.getsockname()[0]
+        return ip if ipaddress.ip_address(ip).is_global else ""
+    except OSError:
+        return ""
 
 
 def new_id():

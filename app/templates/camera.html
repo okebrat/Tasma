@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="{{ lang }}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#000"><title>{{ title }}</title>
+<link rel="icon" href="{{ asset('icon-64.png') }}" type="image/png">
+<link rel="apple-touch-icon" href="{{ asset('icon-180.png') }}">
+<link rel="stylesheet" href="{{ asset('camera.css') }}"></head>
+<body>
+<div id="stage" class="asleep">
+  <video id="view" autoplay playsinline muted></video>
+  <header><span id="air" role="status" aria-live="polite"><i></i><b id="state"></b><span id="clock"></span></span><h1>{{ title }}</h1><span id="net"></span></header>
+  <section id="hello"><p id="told">{{ t("Your camera and microphone will be shown to the viewers of this channel. Nothing is sent until you press the red button.") }}</p>
+    <button id="wake" type="button">{{ t("Turn on the camera") }}</button><button id="wakescreen" type="button" hidden>{{ t("Show the screen") }}</button></section>
+  <div id="pick" hidden><label>{{ t("Camera") }}<select id="cams"></select></label><label>{{ t("Microphone") }}<select id="mics"></select></label></div>
+  <footer>
+    <button id="mic" type="button" aria-pressed="true" aria-label="{{ t("Microphone") }}"><svg viewBox="0 0 24 24"><path class="f" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="no" d="M4 3.5l16 17"/></svg></button>
+    <button id="screen" type="button" aria-pressed="false" aria-label="{{ t("Show the screen") }}" hidden><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3zM8.5 20h7M12 13V8.5M9.8 10.5L12 8.3l2.2 2.2"/></svg></button>
+    <button id="go" type="button" aria-label="{{ t("Go live") }}"><i></i></button>
+    <button id="flip" type="button" aria-label="{{ t("Switch the camera") }}" hidden><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><path d="M9 14a3 3 0 0 1 5.4-1.8M15 13a3 3 0 0 1-5.4 1.8M14.6 10.6v1.8h-1.8M9.4 16.4v-1.8h1.8"/></svg></button>
+    <button id="more" type="button" aria-expanded="false" aria-label="{{ t("Camera and microphone") }}"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  </footer>
+</div>
+<script>window.CFG={{ cfg|js|safe }};</script>
+<script src="{{ asset('camera.js') }}"></script>
+</body></html>

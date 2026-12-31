@@ -1223,6 +1223,7 @@
     if (x.on && x.state === "on") return ["on", tr("On air") + (l ? ": " + l.q + "p" + (l.fps >= 49 ? Math.round(l.fps) : "") + (l.avg ? ", " + speed(l.avg) : "") : "") + (x.source ? tr(". Now from spare source {0}", x.source) : "")];
     if (x.on) return ["bad", tr("The source was lost, reconnecting")];
     if (x.state === "bad") return ["bad", x.error + " " + tr("It is tried again automatically.")];
+    if (S.air && x.door && x.sources[x.source] && x.sources[x.source].url === "push") return ["wait", x.door.ready ? tr("Waiting for the broadcast from OBS, a camera or a phone") : tr("The program for receiving is not installed yet. It is downloaded again at the next update.")];
     return ["wait", S.air ? tr("Connecting to the source") : tr("The live service is not responding")];
   }
   function airNode(x) { var a = airLine(x); return el("span", { className: "small air " + a[0] }, el("i"), el("span", {}, a[1] + (x.on ? stale() : ""))); }
@@ -1254,6 +1255,10 @@
     function paint(focus) {
       wrap.replaceChildren.apply(wrap, list.map(function (s, i) {
         var said = el("p", { className: "small", role: "status", hidden: true }), more, name = i ? tr("Spare source {0}", i) : tr("Main source");
+        if (s.url === "push") return el("div", { className: "src" }, el("b", { className: "small" }, name), el("p", {}, tr("OBS, a camera or a phone")),
+          el("p", { className: "small mute" }, tr("Tasma does not take the stream itself: it is sent here. The addresses for that are shown in the channel window.")),
+          el("div", { className: "btns" }, i ? btn(tr("Make it the main one"), function () { list.splice(i, 1); list.unshift(s); checks = null; paint(); }) : null,
+            btn(list.length > 1 ? tr("Remove") : tr("Use a link instead"), function () { list.splice(i, 1); if (!list.length) list.push({ url: "" }); checks = null; paint(); }, list.length > 1 ? "danger" : "")));
         function say(text, bad) { said.textContent = text; said.hidden = !text; said.className = "small" + (bad ? " err" : ""); }
         function field(key, label, hint) {
           return el("label", { className: "small" }, label, el("input", { value: s[key] || "", placeholder: hint, maxLength: 400, spellcheck: false, autocapitalize: "off", autocomplete: "off", on: { input: function () { s[key] = this.value.trim(); say(""); } } }));
@@ -1278,7 +1283,9 @@
           }),
           i ? btn(tr("Make it the main one"), function () { list.splice(i, 1); list.unshift(s); checks = null; paint(); }) : null,
           list.length > 1 ? btn(tr("Remove"), function () { list.splice(i, 1); checks = null; paint(); }, "danger") : null));
-      }).concat(list.length < 5 ? btn(tr("+ Add a spare source"), function () { list.push({ url: "" }); paint(list.length - 1); }, "link") : []));
+      }).concat(el("div", { className: "btns adds" }, list.length < 5 ? btn(tr("+ Add a spare source"), function () { list.push({ url: "" }); paint(list.length - 1); }, "link") : null,
+        list.length < 5 && !list.some(function (s) { return s.url === "push"; }) ? btn(tr("+ Receive from OBS, a camera or a phone"), function () {
+          list = list.filter(function (s) { return s.url; }).concat({ url: "push" }); checks = null; paint(); }, "link") : null)));
     }
     paint();
     return { node: wrap, get: function () { return list.filter(function (s) { return s.url; }); } };
@@ -1297,6 +1304,7 @@
     var x = byId(S.channels, id), was = "", own = 0, cover = channelCover(id);
     if (!x) return;
     function put(d, text) { return act(api("PATCH", "/api/channels/" + id, d), text || tr("Saved")).catch(quiet); }
+    var door = x.door && el("section", { id: "door" }, doorNodes(x));
     var view = el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: x.title }), air = el("section", { className: "airnow" }), levels = el("section"), src = sourcesBox(x.sources, x.checks);
     var back = el("select", { "aria-label": tr("Rewinding"), on: { change: cost } }, [[0, tr("Off")], [30, tr("30 minutes")], [60, tr("1 hour")], [180, tr("3 hours")], [360, tr("6 hours")]].map(function (o) { return el("option", { value: o[0], selected: o[0] === x.back }, o[1]); })), price = el("p", { className: "small mute" });
     function cost() {
@@ -1304,10 +1312,14 @@
       price.textContent = +back.value ? tr("Viewers can go back this far. The recording of this time takes about {0} on disk and is replaced continuously.", size(sum * back.value * 60 / 8)) : tr("Viewers see only the live moment. The disk is not used.");
     }
     function drawAir() {
-      var on = x.active, key = JSON.stringify([airLine(x), on]);
+      var on = x.active, key = JSON.stringify([airLine(x), on, x.record, x.rec, x.full]);
       if (key === was) return;
       was = key;
-      air.replaceChildren(airNode(x), el("div", { className: "btns" }, btn(on ? tr("Turn off") : tr("Turn on"), function () {
+      air.replaceChildren(el("div", { className: "says" }, airNode(x), x.record && on ? el("span", { className: "small " + (x.full ? "err" : "mute") }, x.full ? tr("Not recording: there is too little free space on the disk.")
+          : x.rec ? tr("Recording: {0}, {1}", toClock(x.rec.secs), size(x.rec.size)) : tr("Recording starts with the broadcast.")) : null),
+        el("div", { className: "btns" }, btn(x.record ? tr("Stop recording") : tr("Record"), function () {
+          put({ record: !x.record }, x.record ? tr("The recording will appear under “Videos” in a minute") : tr("The broadcast is being recorded"));
+        }), btn(on ? tr("Turn off") : tr("Turn on"), function () {
         if (on && x.on && !confirm(tr("Turn off “{0}”? The broadcast stops for everyone watching now.", x.title))) return;
         put({ active: !on }, on ? tr("The channel is off") : tr("The channel is on"));
       }, on ? "" : "main")));
@@ -1324,10 +1336,12 @@
         can.length || lines ? el("div", { className: "btns" }, btn(tr("Save qualities"), function () { put({ qualities: on, asis: asis }); }, "main")) : null].filter(Boolean));
     }
     drawAir(); drawLevels(); cost();
-    show(x.title, [view, air,
+    show(x.title, [view, air, door,
       el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
       codeBox(tr("Embed code"), frame("/v/" + id), embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts."))),
-      el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () { put({ sources: src.get() }); }, "main"))),
+      el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () {
+        put({ sources: src.get() }).then(function (d) { if (d && !d.door !== !x.door) openChannel(id); });      // qabul qilish qo'shildi yoki olib tashlandi: manzillari ham
+      }, "main"))),
       levels,
       el("section", {}, el("h2", {}, tr("Rewinding")), back, price, el("div", { className: "btns" }, btn(tr("Save"), function () { put({ back: +back.value }); }, "main"))),
       el("section", {}, el("h2", {}, tr("Title")), titleForm(x.title, function (t) { return api("PATCH", "/api/channels/" + id, { title: t }); })),
@@ -1346,6 +1360,23 @@
       if (x.on && !on) view.src = view.src;                   // player o'zi ham ochadi, bu esa darhol
       if (((x.levels[0] || {}).q || 0) !== own) { drawLevels(); cost(); }
     };
+  }
+  // Efirga chiqish yo'llari: shu qurilma kamerasi (havola), OBS, SRT
+  function doorNodes(x) {
+    var d = x.door, link = publicUrl(d.link), key = el("input", { value: d.key, readOnly: true, type: "password", autocomplete: "off", "aria-label": tr("Stream key") });
+    function line(label, input, text) { return el("label", { className: "small" }, label, el("span", { className: "inline" }, input, btn(tr("Copy"), function () { copy(text); }))); }
+    return [el("h2", {}, tr("Going live")),
+      el("div", { className: "way1" }, el("b", {}, tr("From a phone or a computer")), el("p", { className: "small mute" }, tr("Anyone with this link can go live in this channel from a browser: camera, microphone or screen. Send it to the person who will be filming.")),
+        S.server.https ? null : el("p", { className: "small err" }, tr("First connect the panel domain under “Domains”: browsers open the camera only on https:// addresses.")),
+        el("div", { className: "btns" }, el("a", { className: "button main", href: link, target: "_blank", rel: "noopener" }, tr("Open the camera")), btn(tr("Copy the link"), function () { copy(link); }))),
+      el("details", {}, el("summary", {}, tr("From OBS Studio or another program")), el("p", { className: "small mute" }, tr("In OBS: Settings, Stream, service “Custom”. Set the keyframe interval to 2 s in the output settings.")),
+        line(tr("Server"), el("input", { value: d.server, readOnly: true }), d.server), line(tr("Stream key"), key, d.key), btn(tr("Show the key"), function () { var on = key.type === "password"; key.type = on ? "text" : "password"; this.textContent = on ? tr("Hide the key") : tr("Show the key"); }, "link")),
+      el("details", {}, el("summary", {}, tr("From a camera or a device over SRT")), line(tr("Address"), el("input", { value: d.srt, readOnly: true, type: "password", autocomplete: "off" }), d.srt)),
+      el("p", { className: "small mute" }, tr("If the program does not connect, open the ports 1935 (TCP), 8890 (UDP) and 8189 (UDP and TCP) in the firewall of your hosting.")),
+      el("div", { className: "btns" }, btn(tr("Change the key"), function () {
+        if (!confirm(tr("Change the key? The old link, OBS and cameras with the old key will no longer be able to go live."))) return;
+        act(api("POST", "/api/channels/" + x.id + "/key"), tr("The key has been changed")).then(function () { openChannel(x.id); }).catch(quiet);
+      }))];
   }
   function channelCover(id) {
     var box = el("div", { className: "slot" });

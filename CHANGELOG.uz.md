@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.27.0
+
+- Kanallar efirni qabul qila oladi: OBS va boshqa dasturlardan (RTMP), kamera va enkoderlardan (SRT), telefon yoki kompyuter kamerasidan esa to'g'ridan-to'g'ri brauzerda, panel beradigan havola orqali. Har kanalning o'z maxfiy kaliti bor, uni istalgan payt almashtirsa bo'ladi
+- Hech narsa uzatilmayotgan paytda kanal zaxira manbasini ko'rsatadi, efir boshlanganda o'zi unga o'tadi
+- Efirni yozib olsa bo'ladi: yozuv “Videolar”da paydo bo'ladi va boshqa videolar kabi tayyorlanadi. Qisqa uzilish, xizmatning qayta ishga tushishi yoki orada ko'rsatilgan zaxira manba ham bitta videoda qoladi
+
 ## 1.26.1
 
 - Panelni boshqa serverga ko'chirish: `tasma move finish` yangi panel ishga tushgandan keyin uzilib qolsa, qayta ishga tushirilganda endi eski baza yangisining ustiga qo'yilmaydi va oradagi yozuvlar yo'qolmaydi. Ko'chirish eski server so'rovlarni uzatishga o'tkazilib, uning xizmatlari qayta yonganda ishga tushmaydigan qilingandan keyingina tugagan deb belgilanadi
