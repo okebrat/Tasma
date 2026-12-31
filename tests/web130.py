@@ -1,4 +1,4 @@
-"""Local Flask and WebKit/Chromium. Block every non-fixture request."""
+"""Local Flask. Set TASMA_ALL_BROWSERS=1 for text checks in all three engines."""
 import os
 import time
 import unittest
@@ -56,17 +56,21 @@ class Browser(w.Local):
                 self.assertEqual(field.text_content(), expected)
                 self.assertEqual(field.locator("*").count(), 0)
 
-        page = self.page("chromium", self.serve)
-        page.goto(CDN + "/e/" + cid)
-        for i, (_, name, text) in enumerate(samples):
-            page.locator("#tabs button").nth(i).click()
-            check(page.locator("#list .msg"), name, text)
+        engines = w.ENGINES if os.environ.get("TASMA_ALL_BROWSERS") == "1" else ("chromium",)
+        for engine in engines:
+            with self.subTest(engine=engine):
+                page = self.page(engine, self.serve)
+                page.goto(CDN + "/e/" + cid)
+                for i, (_, name, text) in enumerate(samples):
+                    page.locator("#tabs button").nth(i).click()
+                    check(page.locator("#list .msg"), name, text)
 
-        page.goto(CDN + "/#efir")
-        page.locator("main button.item").first.click()
-        rows = page.locator("#talkbox .talklist.all .talkrow")
-        for _, name, text in samples:
-            check(rows.filter(has_text=text), name, text)
+                page.goto(CDN + "/#efir")
+                page.locator("main button.item").first.click()
+                rows = page.locator("#talkbox .talklist.all .talkrow")
+                for _, name, text in samples:
+                    check(rows.filter(has_text=text), name, text)
+                page.close()
 
     def test_event(self):
         cid = self.boss.post("/api/channels", json=dict(title="Dars", sources=[dict(url="push")]), headers=H).json["id"]

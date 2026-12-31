@@ -1,5 +1,11 @@
 // Only the network and media boundary are simulated. Use real player.js handlers.
-localStorage.setItem("tasma:pos:v1", "120");
+// The top-level resume tests require this bookmark. A guest iframe may
+// legitimately have no third-party storage. Keep its media fixture running.
+try {
+  localStorage.setItem("tasma:pos:v1", "120");
+} catch (error) {
+  if (window === window.top || error.name !== "SecurityError") throw error;
+}
 window.calls = 0;
 window.pending = [];
 window.loads = [];

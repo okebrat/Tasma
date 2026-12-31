@@ -1,3 +1,64 @@
+# Astra · 1.30.0 himoya va tiklash sinovlari
+
+[Tekshirilgan main](https://github.com/okebrat/Tasma/commit/1d99f6854041e16e19d33f250a98d717708785c0) · [PR #1 dagi ochiq savollar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8253854368) · [Sinovlar ro‘yxati](check130.py)
+
+**Birinchi navbatda.** Panelga birinchi kirishdan oldin HTTPS tayyor bo‘lsin. HTTP orqali ishlatilgan parolni HTTPS ulangach almashtirish kerak. Efirga oid maxfiy qiymatni niqoblash sinovi 1.30.0 da ham yiqildi. Haqiqiy kalit ishlatilmadi. Panel javoblari va jurnallarni ulashishdan avval maxfiy qiymatlarni olib tashlang. Bloklash va tozalash bo‘yicha 1.30.1 uchun yozilgan o‘zgarishlar tekshirilgan `main`ga hali kirmagan.
+
+## Qamrov
+
+Sinovlar vaqtinchalik SQLite bazalari, Flask test mijozi, mahalliy brauzerlar va xizmatlar o‘rnini bosuvchi sinov dasturlarida bajarildi. Tarmoq kerak bo‘lgan media sinovida ikki mahalliy manzil ishlatildi. Haqiqiy Tasma serveriga so‘rov yuborilmadi. Tashqi muallifning pentesti takrorlanmadi.
+
+| Guruh | O‘tdi / jami | Nima tekshirildi |
+|---|---:|---|
+| `panel` | 104 / 104 | Hisob va sessiyalar, yuklashni davom ettirish, fayl va bazani birga almashtirish, arxiv, nosozlikdan tiklash, xizmat fayllari |
+| `recovery` | 22 / 22 | Ikki eski versiyadan o‘tish, yangilanish va tiklash uzilishi, WAL, joy yetishmasligi, serverni ko‘chirish |
+| `live` | 15 / 17 | Efirni qabul qilish, kalitni almashtirish, jurnal va panel uchun niqoblash, jadval |
+| `webinar` | 10 / 14 | Tomoshabin va moderator amallari, xabarlar, so‘rovnoma, kanalni o‘chirish |
+| `seo` | 17 / 17 | Domenlar, qidiruv sozlamalari, sitemap va metama’lumotlar |
+| `p2p` | 27 / 27 | Sozlamalar, bo‘laklar mosligi, mahalliy xabarlar, ulanish navbati va tozalash |
+| `browser` | 13 / 15 | Matnning ko‘rinishi, vebinar, efir oynasi, tashrifchi rejimi, audio/video uchun ikkinchi server |
+| **Jami** | **208 / 216** | Har bir test usuli bir marta sanaldi. Takroriy ishga tushirish va ichki misollar qo‘shilmadi. |
+
+### Sakkizta testdagi tafovutlar
+
+| Sinov | Kutilgan va kuzatilgan natija |
+|---|---|
+| [programme128.py](programme128.py) · 2 | Efir paneli uchun sinovdagi maxfiy belgi to‘liq yashirilishi kerak edi. Ikkita ko‘rinishdan birida u javobda qoldi. Jadval chegarasida kutilgan 2-indeks o‘rniga 1-indeks tanlandi. |
+| [event130.py](event130.py) · 3 | 1 001 ta xabarni tozalaganda 701 tasi uchun olib tashlash belgisi kelmadi. Oddiy yashirishdan so‘ng muallif matnni ko‘rdi. To‘rtta noto‘g‘ri qiymat bitta sozlamalar testida qabul qilindi. |
+| [ban130.py](ban130.py) · 1 | 300 xabarda ro‘yxat to‘liq. 301 xabarda muallif va boshqa tomoshabin javoblarida bittadan yozuv yetishmadi. |
+| [web130.py](web130.py) · 2 | Ochiq sahifada tozalashdan keyin 701 xabar qoldi. Bu API testidagi holatni brauzer ham ko‘rsatganidir. OBS kanal oynasida SRT manzili darhol ko‘rinmadi. Maxfiy qismni yopiq saqlash kerak. |
+
+Bu sonlar mustaqil xavfsizlik muammolari sonini bildirmaydi. [Efir testiga](programme128.py) mahalliy baza konteksti berildi. Panel javobini tekshirish uchun kerak bo‘lmagan UDP soketi endi bu sinovda ochilmaydi. Natijaga qo‘yilgan talablar saqlandi.
+
+**Brauzerlar o‘rtasidagi farq.** Chromium 156 da mehmon oynasi sinovida brauzer ichki oynaning `localStorage`ga kirishini chekladi. [Yordamchi skript](media21.js) sinov uchun video pozitsiyasini yozish paytida to‘xtab qoldi. Endi faqat ichki oynada shu yozuvga ruxsat berilmaganda sinov davom etadi. Asosiy sahifada yozuv shart. Ilova kodi va mehmon oynasidagi ruxsat tekshiruvlari o‘zgarmadi. `Web.test_guest` Chromium 151 va 156 da o‘tdi. [Playerning alohida 43 ssenariysi](player21.py) Chromium 156 da o‘tdi. Ular 216 talik hisobga kiritilmadi.
+
+## Himoya choralari uchun dalillar
+
+- **Sessiya va yuklash.** [Yangi sinovlarda](defence130.py) ikki alohida Flask mijozidan foydalanildi. Biridan chiqish ikkinchisini tizimdan chiqarmadi. Parolni yangilash boshqa sessiyani bekor qildi, joriy sessiya saqlandi. Ikkala misolda ham yuklash dastlabki 4 baytdan keyin davom etdi va diskdagi 8 bayt asl ma’lumotga mos chiqdi.
+- **Ishlaydigan xizmatlar.** [Sinov](defence130.py) repodagi web, node, stats, live va worker uchun systemd fayllarini o‘qidi. Beshtasida ham `User=tasma`, `Group=www-data`, `UMask=0027`, `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectHome=yes`, `ProtectSystem=strict` va `ReadWritePaths=/var/lib/tasma` bor. O‘rnatilgan serverning amaldagi huquqlari va qo‘shimcha sozlamalari o‘lchanmadi.
+- **Matn va XSS.** [Vebinar sinovi](web130.py) Chromium, Firefox va WebKit’da ism, chat va savol namunalarini tomoshabin va moderator oynalarida solishtirdi. Matn bir xil qoldi, qo‘shimcha HTML elementi hosil bo‘lmadi. Xulosa shu namunalar va oynalar bilan cheklangan.
+- **V1, V2.** Anonim ishtirokchi uchun ovozni o‘zgartirish, takroriy reaksiya va kanalni o‘chirish tekshirildi. Bu bir odamni bitta identifikatorga bog‘lashni tasdiqlamaydi. P2P o‘chirilgan holat, xabar muddati va navbat tekshirildi. Uzoq muddatli disk sarfi, xizmat uzilishi va statistikaga ta’sir ochiq qoladi.
+- **V3, V4.** [Marshrutlash](recovery12.py) va [ikkinchi server](dual130.py) sinovlari odatiy uzilishdan tiklanishni qamradi. Tashqi hisobotdagi telemetriya ta’siri mustaqil aniqlanmadi. [Vebinar uchun boshqa saytdan yozish](talk.py) rad etildi. Bu login oynasi bo‘yicha CSRF da’vosini hal qilmaydi.
+- **V5, V6.** [Qo‘llanma](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L131-L133) nusxalashdan himoya chegarasini tushuntiradi. Oddiy ruxsat va sitemap sinovlari o‘tdi. Yopiq videoga kirish yoki qidiruv tizimidagi reyting o‘zgarishi tasdiqlanmadi.
+- **V7.** [Domensiz rejimdagi ogohlantirish](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L58-L66) va [domen hamda sertifikatni ulash buyruqlari](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L109-L118) mavjud. Muayyan serverda parolni boshqa tomon olganiga dalil yo‘q.
+- **V9.** [O‘rnatish sinovi](https://github.com/okebrat/Tasma/blob/1d99f68/.github/workflows/test.yml#L42-L49) hls.js nazorat yig‘indisini solishtiradi. Bu yerda o‘sha CI qayta bajarilmadi. Mahalliy tiklash natijalari to‘liq reliz manbasi va yaxlitligini tasdiqlamaydi. Relizni o‘rnatishdan oldin uning manbasi va yaxlitligi tekshirilganini alohida qayd etish tavsiya qilinadi.
+- **V8** uchun material berilmagan. **1.30.1** bo‘yicha [o‘zgarishlar ro‘yxati](https://github.com/okebrat/Tasma/blob/3712513/CHANGELOG.uz.md#L5-L11) bor. Bu versiya bo‘yicha mazkur natijalardan xulosa chiqarilmaydi.
+
+## Takrorlash
+
+Muhit — Debian 13, Python 3.12, Flask 3.1.3, Node.js 24, FFmpeg 7, Playwright 1.62, Chromium 151 va 156, Firefox 153, WebKit 26.5. Eski versiyalarni tekshirish uchun to‘liq git tarixi kerak. Brauzer testlari uchun `CHROME` bajariluvchi faylga ishora qiladi. WebKit kutubxonalari ish katalogiga joylandi. Shu sababli Playwright avtomatik tekshiruvi o‘rniga kutubxonalar `ldd` va brauzerning o‘zi bilan tekshirildi.
+
+```sh
+export CHROME="$(command -v chromium)"
+python3 tests/check130.py
+python3 tests/check130.py --group panel --group webinar
+python3 tests/player21.py
+```
+
+Birinchi Python buyrug‘i barcha guruhlarni, ikkinchisi ikkita guruhni, oxirgisi alohida player sinovini bajaradi. Har bir to‘plam alohida jarayon va vaqtinchalik katalogda ishlaydi. Yakuniy satr to‘plamlarni, yuqoridagi jadval esa test usullarini sanaydi. Biror to‘plam yiqilsa ham qolganlari bajariladi va yakuniy chiqish kodi 1 bo‘ladi.
+
+---
+
 # Astra · 1.30.0 bo‘yicha dalillarni qayta tekshirish
 
 Asos — [main 1d99f68](https://github.com/okebrat/Tasma/commit/1d99f6854041e16e19d33f250a98d717708785c0). [Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8246278072) va [ochiq savollar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8253854368) solishtirildi. Quyida mahalliy funksional sinovlar va loyiha hujjatlari keltirilgan. Tashqi muallif qaysi commitni tekshirgani noma’lum. Uning pentesti mustaqil takrorlanmadi.

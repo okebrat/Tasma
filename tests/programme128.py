@@ -1,8 +1,10 @@
-"""Run with the 1.28.0 source tree and its tests/efir.py."""
+"""Local schedule and output checks using tests/efir.py's temporary storage."""
 import datetime
 import json
+import os
 import secrets
 import unittest
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from efir import c, push, schedule
@@ -43,7 +45,10 @@ class Clock(unittest.TestCase):
 class Output(unittest.TestCase):
     def check_api(self, embedded):
         c.init()
-        import app
+        from flask import g
+        # Rendering channel data needs no development HLS server or UDP socket.
+        with patch.dict(os.environ, TASMA_DEV="0"):
+            import app
         key = secrets.token_hex(16)
         url = "rtmp://127.0.0.1:19350/live"
         x = push.clean([dict(kind="other", url=url+"/"+key if embedded else url,
@@ -56,6 +61,9 @@ class Output(unittest.TestCase):
                    (vid, vid, json.dumps([x])))
         row = db.execute("SELECT * FROM channels WHERE id=?", (vid,)).fetchone()
         with app.app.test_request_context("/"):
+            # test_request_context does not run the normal database setup.
+            # The channel's localized status needs it even without MediaMTX.
+            g.db = db
             result = app.channel_json(row, {})
         self.assertFalse(key in json.dumps(result), "channel_json returned the full marker")
 
