@@ -1,0 +1,319 @@
+"""Jonli efir haqiqiy serverda: RTSP, RTMP, SRT, HLS va UDP manbalar, haqiqiy hls.js, node, uzilishlar. Docker konteynerlari: panel, n1, manba (MediaMTX).
+
+    python3 tests/efirserver.py https://video.tasma.test PAROL
+"""
+import functools
+import http.server
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+os.environ.setdefault("CHROME", "/usr/bin/google-chrome")
+import e2e
+from e2e import BASE, TIME, WORK, check, wait
+from playwright.sync_api import sync_playwright
+
+VIDEO, NODE, SITE = "cdn.tasma.test", "n1.tasma.test", "http://film.test:9000"
+HOST = "203.0.113.1"                                           # sinov mashinasining o'zi: HLS manba shu yerda
+
+
+def sh(box, cmd, ok=True):
+    r = subprocess.run(["docker", "exec", box, "bash", "-c", cmd], capture_output=True, text=True)
+    if ok and r.returncode:
+        print(r.stdout[-3000:], r.stderr[-3000:], flush=True)
+    return r
+
+
+kids = {}
+
+
+def cast(name, out, hz=440, video=("-c:v", "libx264", "-preset", "ultrafast", "-g", "50", "-bf", "2", "-b:v", "900k"), size="640x360", audio=("-c:a", "aac", "-ac", "2")):
+    """Manba: uzilsa, o'zi qayta boshlanadi. Tasvirda manbaning nomi o'rniga ovoz balandligi farq qiladi."""
+    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-re", "-f", "lavfi", "-i", "testsrc2=s=%s:r=25" % size, "-f", "lavfi", "-i", "sine=%d:r=48000" % hz, *video, "-pix_fmt", "yuv420p", *audio, *out]
+    kids[name] = subprocess.Popen(["bash", "-c", 'while true; do "$@"; sleep 1; done', "x"] + cmd, start_new_session=True)
+
+
+def cut(name):
+    p = kids.pop(name, None)
+    if p:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+
+
+class Files(http.server.SimpleHTTPRequestHandler):
+    seen = []
+    log_message = lambda *a: None
+
+    def do_GET(self):
+        if self.path.startswith("/yopiq/"):
+            Files.seen.append((self.headers.get("User-Agent"), self.headers.get("Referer")))
+            if self.headers.get("User-Agent") != "MeningTV/1":
+                return self.send_error(403)
+            self.path = "/hls" + self.path[6:]
+        return super().do_GET()
+
+
+# Player ichidan: qancha vaqt tasvir qimirlamadi (qotish) va vaqt qayerga sakradi
+WATCH = """(() => { const w = window.__w = {still: 0, max: 0, last: -1}; setInterval(() => { const v = document.getElementById('video'); if (!v) return;
+    if (v.paused || !v.currentTime) { w.last = -1; w.still = 0; return; } if (Math.abs(v.currentTime - w.last) > 0.01) w.still = 0; else w.max = Math.max(w.max, w.still += 0.2); w.last = v.currentTime; }, 200); })()"""
+
+
+def main():
+    for port, root in ((9000, WORK), (9100, WORK)):
+        threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", port), functools.partial(Files, directory=root)).serve_forever, daemon=True).start()
+    os.makedirs(WORK + "/hls")
+    cast("rtsp", ["-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://manba:8554/kamera"], 300)
+    cast("rtmp", ["-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://manba:8554/studiya"], 400)
+    cast("srt", ["-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://manba:8554/uzoq"], 500)
+    hls = lambda n: ["-f", "hls", "-hls_time", "2", "-hls_list_size", "6", "-hls_flags", "delete_segments+omit_endlist", "%s/hls/%s.m3u8" % (WORK, n)]
+    cast("hls", hls("a"), 600, size="1280x720")
+    cast("zaxira", hls("b"), 900, size="1280x720")
+    cast("hevc", hls("h"), 700, video=("-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none:keyint=50:min-keyint=50", "-tag:v", "hvc1"), audio=("-c:a", "ac3", "-ac", "6"))
+    cast("udp", ["-f", "mpegts", "udp://%s:5000?pkt_size=1316" % socket.gethostbyname("panel")], 800)
+
+    with sync_playwright() as p:
+        rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in (BASE.split("/")[2], VIDEO, NODE)]
+        browser = p.chromium.launch(executable_path=e2e.CHROME, args=["--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]), "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+        ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 900})
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("dialog", lambda d: d.accept())
+        page.goto(BASE + "/?lang=uz")
+        page.fill("input[type=password]", e2e.PASSWORD)
+        page.click("button")
+        page.wait_for_selector("#nav")
+
+        def api(method, path, data=None):
+            return page.evaluate("""async ([m, u, d]) => { const r = await fetch(u, {method: m, headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: d ? JSON.stringify(d) : undefined});
+                return r.json(); }""", [method, path, data])
+        api("PATCH", "/api/settings", {"player_lang": "uz"})
+        api("POST", "/api/domains", {"domain": "film.test"})
+        channels = lambda: {x["title"]: x for x in api("GET", "/api/state")["channels"]}
+
+        # ---- paneldan qo'shish: tekshirish, User-Agent, zaxira
+        page.click("#nav >> text=Efir")
+        page.click("text=Kanal qo‘shish")
+        page.fill("#sheetbody section input >> nth=0", "Asosiy")
+        page.fill(".src > input", "http://%s:9100/hls/a.m3u8" % HOST)
+        page.click(".src >> text=Tekshirish")
+        said = lambda k: page.locator(".src [role=status]").nth(k).inner_text()
+        check("tekshirish: manba ochildi", wait(lambda: "720p, H.264, AAC" in said(0), 40), said(0))
+        page.click("text=+ Zaxira manba qo‘shish")
+        page.locator(".src > input").nth(1).fill("http://%s:9100/yopiq/b.m3u8" % HOST)
+        page.locator(".src").nth(1).locator("text=Tekshirish").click()
+        check("yopiq manba: sababi aytildi", wait(lambda: "User-Agent" in said(1), 40), said(1))
+        page.locator(".src").nth(1).locator("summary").click()
+        page.locator(".src").nth(1).locator("details input").nth(0).fill("MeningTV/1")
+        page.locator(".src").nth(1).locator("details input").nth(1).fill("https://film.test/kino")
+        page.locator(".src").nth(1).locator("text=Tekshirish").click()
+        check("User-Agent va Referer bilan ochildi", wait(lambda: "720p" in said(1), 40) and ("MeningTV/1", "https://film.test/kino") in Files.seen, (said(1), Files.seen[-2:]))
+        page.click("#sheetbody > .btns >> text=Qo‘shish")
+        page.wait_for_selector(".airnow")
+        check("panelda “Efirda”", wait(lambda: "Efirda: 720p" in page.inner_text(".airnow"), 40), page.inner_text(".airnow"))
+        page.click("text=Yopish >> nth=0")
+
+        # ---- hamma turdagi manbalar
+        for title, url, more in (("Kamera", "rtsp://manba:8554/kamera", {}), ("Studiya", "rtmp://manba:1935/studiya", {}), ("SRT", "srt://manba:8890?streamid=read:uzoq", {}), ("UDP", "udp://@:5000", {}),
+                                 ("HEVC", "http://%s:9100/hls/h.m3u8" % HOST, {"qualities": [240]}), ("Orqaga", "http://%s:9100/hls/b.m3u8" % HOST, {"back": 30, "qualities": [360]}), ("Yo‘q", "http://%s:9100/yoq.m3u8" % HOST, {})):
+            r = api("POST", "/api/channels", dict({"title": title, "sources": [{"url": url}]}, **more))
+            check("%s: qo‘shildi" % title, r.get("id"), r)
+        for title in ("Asosiy", "Kamera", "Studiya", "SRT", "UDP", "HEVC", "Orqaga"):
+            check("%s: efirda" % title, wait(lambda: channels()[title]["on"], 90, 1), {k: channels()[title][k] for k in ("state", "error", "checks")})
+        got = channels()
+        print({k: [(l["q"], l["fps"], l["copy"]) for l in v["levels"]] for k, v in got.items()}, flush=True)
+        check("ishlamaydigan manbaning sababi", got["Yo‘q"]["state"] == "bad" and "hech narsa yo‘q" in got["Yo‘q"]["error"], got["Yo‘q"]["error"])
+        check("asl sifat o‘girilmaydi, H.265 esa H.264 ga o‘giriladi", got["Kamera"]["levels"][0]["copy"] and not got["HEVC"]["levels"][0]["copy"] and [l["q"] for l in got["HEVC"]["levels"]] == [360, 240], got["HEVC"]["levels"])
+        ids = {k: v["id"] for k, v in got.items()}
+
+        # ---- tomoshabinlar
+        def viewer(title, size=(1000, 600)):
+            with open("%s/%s.html" % (WORK, ids[title]), "w") as f:
+                f.write('<!doctype html><body style="margin:0"><iframe src="https://%s/v/%s" allow="autoplay" style="width:100%%;height:560px;border:0"></iframe>' % (VIDEO, ids[title]))
+            c = browser.new_context(ignore_https_errors=True, viewport={"width": size[0], "height": size[1]})
+            pg = c.new_page()
+            pg.seg, pg.errs, pg.cache, pg.codes = [], [], [], []
+
+            def note(r):
+                if "/hls/" in r.url:
+                    pg.codes.append((r.status, r.url.split("/", 7)[-1]))
+                    if ".ts" in r.url and r.status == 200:
+                        pg.seg.append((time.time(), r.url))
+                        pg.cache.append(r.headers.get("x-cache"))
+            pg.on("response", note)
+            pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+            pg.add_init_script(WATCH)
+            pg.goto("%s/%s.html" % (SITE, ids[title]))
+            fr = wait(lambda: next((f for f in pg.frames if f != pg.main_frame and "/v/" in f.url), None), 10)
+            fr.click("#big")
+            return pg, fr
+        hosts = lambda pg, secs=9999: {u.split("/")[2] for t, u in pg.seg if t > time.time() - secs}
+        still = lambda fr: fr.evaluate("window.__w.max")
+        reset = lambda fr: fr.evaluate("window.__w.max = 0")
+        look = lambda fr: fr.evaluate("""(() => { const v = document.getElementById('video'), s = getComputedStyle; return {t: +v.currentTime.toFixed(1), paused: v.paused, h: v.videoHeight, cls: document.getElementById('player').className,
+            time: document.getElementById('time').textContent, note: document.getElementById('note').hidden ? '' : document.querySelector('#note p').textContent, line: s(document.getElementById('seek')).display !== 'none',
+            live: !document.getElementById('live').hidden, buf: v.buffered.length ? +(v.buffered.end(v.buffered.length - 1) - v.currentTime).toFixed(1) : 0}; })()""")
+        moves = lambda fr, secs=3: wait(lambda: fr.evaluate(TIME) > secs, 40)
+
+        a, fa = viewer("Asosiy")
+        check("saytda ochildi va ketyapti", moves(fa), look(fa))
+        s = look(fa)
+        check("LIVE belgisi bor, vaqt chizig‘i yo‘q", s["live"] and not s["line"] and s["time"] == "" and s["h"] == 720, s)
+        for title in ("Kamera", "Studiya", "SRT", "UDP", "HEVC"):
+            x, fx = viewer(title)
+            check("%s playerda ketyapti" % title, moves(fx, 6) and not look(fx)["note"] and not x.errs, (look(fx), x.errs, x.codes[-5:]))
+            print("  %s: qotish %.1f s" % (title, still(fx)), look(fx), flush=True)
+            x.context.close()
+
+        # ---- manba o'ldi: zaxirasiga o'tiladi, tomoshabinda to'xtamaydi
+        wait(lambda: look(fa)["buf"] > 8, 30)
+        reset(fa)
+        cut("hls")
+        for x in os.listdir(WORK + "/hls"):
+            if x.startswith("a"):
+                os.remove("%s/hls/%s" % (WORK, x))
+        t0 = time.time()
+        check("zaxira manbaga o‘tdi", wait(lambda: channels()["Asosiy"]["source"] == 1 and channels()["Asosiy"]["state"] == "on", 60, 1), channels()["Asosiy"]["state"])
+        print("  %.0f soniyada" % (time.time() - t0), flush=True)
+        was = fa.evaluate(TIME)
+        time.sleep(25)
+        s = look(fa)
+        check("tomoshabinda efir davom etdi (eng uzun qotish %.1f s)" % still(fa), s["t"] > was + 18 and not s["note"] and not a.errs and still(fa) < 8, (was, s, a.errs, a.codes[-6:]))
+        cast("hls", hls("a"), 600, size="1280x720")
+        check("asosiy manba tiklangach, unga qaytdi", wait(lambda: channels()["Asosiy"]["source"] == 0 and channels()["Asosiy"]["state"] == "on", 240, 2), channels()["Asosiy"]["source"])
+        time.sleep(12)
+        check("qaytishda ham to‘xtamadi", not look(fa)["note"] and not look(fa)["paused"] and not a.errs, (look(fa), a.errs))
+
+        # ---- xizmat qayta ishga tushsa va dastur yangilansa
+        reset(fa)
+        was = fa.evaluate(TIME)
+        sh("panel", "systemctl restart tasma-live")
+        time.sleep(25)
+        check("xizmat qayta ishga tushdi, efir davom etyapti (qotish %.1f s)" % still(fa), fa.evaluate(TIME) > was + 15 and not look(fa)["note"] and still(fa) < 8, (was, look(fa), a.codes[-6:]))
+        check("xotirada faqat kerakli bo‘laklar", int(sh("panel", "ls /dev/shm/tasma-live/%s/v0 | wc -l" % ids["Asosiy"]).stdout) < 45, sh("panel", "du -sh /dev/shm/tasma-live; ls /dev/shm/tasma-live").stdout)
+
+        # ---- orqaga qaytarish
+        b, fb = viewer("Orqaga")
+        check("orqaga qaytariladigan kanal ochildi", moves(fb), look(fb))
+        s = look(fb)
+        check("vaqt chizig‘i bor, jonli nuqtada", s["line"] and "late" not in s["cls"], s)
+        back = """(() => { const s = document.getElementById('seek'); s.value = 200; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()"""
+        fb.evaluate(back)
+        time.sleep(4)
+        s = look(fb)
+        m = re.match(r"−(\d+):(\d\d)", s["time"])
+        check("orqaga qaytdi va ketyapti (%s)" % s["time"], m and int(m[1]) * 60 + int(m[2]) > 25 and "late" in s["cls"] and not s["paused"], s)
+        late = lambda: (lambda m: int(m[1]) * 60 + int(m[2]) if m else 0)(re.match(r"−(\d+):(\d\d)", look(fb)["time"]))
+        l0 = late()
+        time.sleep(15)
+        check("orqada turib ham bir tekis ketyapti", abs(late() - l0) < 6 and not look(fb)["note"], (l0, look(fb)))
+        b.mouse.move(500, 300)
+        fb.click("#live")
+        check("LIVE bosilganda efirga qaytdi", wait(lambda: look(fb)["time"] == "" and "late" not in look(fb)["cls"], 10), look(fb))
+        b.mouse.move(400, 300)
+        t0 = fb.evaluate(TIME)
+        fb.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}))")
+        time.sleep(1)
+        check("10 soniya orqaga", fb.evaluate(TIME) < t0 - 4, (t0, fb.evaluate(TIME)))
+        fb.evaluate("document.getElementById('video').pause()")
+        time.sleep(12)
+        t0 = fb.evaluate(TIME)
+        fb.evaluate("document.getElementById('play').click()")
+        time.sleep(3)
+        check("pauzadan keyin to‘xtagan joyidan davom etdi", t0 < fb.evaluate(TIME) < t0 + 5, (t0, look(fb)))
+        check("player xatosiz", not b.errs, b.errs)
+        b.context.close()
+
+        # Orqaga qaytarish o'chiq kanalda pauzadan keyin hozirgi efirga o'tiladi
+        fa.evaluate("document.getElementById('play').click()")
+        t0 = fa.evaluate(TIME)
+        time.sleep(20)
+        fa.evaluate("document.getElementById('play').click()")
+        time.sleep(3)
+        check("qisqa kanalda pauzadan keyin hozirgi efir", fa.evaluate(TIME) > t0 + 12 and not look(fa)["paused"], (t0, look(fa)))
+
+        # ---- to'xtatish va yoqish
+        api("PATCH", "/api/channels/" + ids["Asosiy"], {"active": False})
+        check("to‘xtatilgach, playerda yozuv chiqdi", wait(lambda: "Hozir efir yo‘q" in look(fa)["note"], 120), look(fa))
+        r = ctx.request.get("https://%s/v/%s.m3u8" % (VIDEO, ids["Asosiy"]), headers={"Referer": SITE + "/"})
+        check("havola ham yopiq", r.status == 503, r.status)
+        api("PATCH", "/api/channels/" + ids["Asosiy"], {"active": True})
+        check("yoqilgach, o‘zi davom etdi", wait(lambda: not look(fa)["note"] and not look(fa)["paused"] and look(fa)["t"] > 1, 90), look(fa))
+        r = ctx.request.get("https://%s/v/%s.m3u8" % (VIDEO, ids["Asosiy"]), headers={"Referer": SITE + "/"})
+        check("m3u8 havola: saytdan ochiq", r.status == 200 and "STREAM-INF" in r.text(), (r.status, r.text()[:200]))
+        check("m3u8 havola: begona saytdan yopiq", ctx.request.get("https://%s/v/%s.m3u8" % (VIDEO, ids["Asosiy"]), headers={"Referer": "http://evil.test/"}).status == 403)
+        r = ctx.request.get("https://%s/v/%s.jpg" % (VIDEO, ids["Kamera"]))
+        check("rasm havolasi", r.status == 200 and r.body()[:3] == b"\xff\xd8\xff", r.status)
+        count = lambda t: (api("GET", "/api/stats")["live"]["videos"].get(ids[t]) or [0, 0])
+        check("statistika: 1 tomoshabin va tezlik", wait(lambda: count("Asosiy")[0] == 1 and count("Asosiy")[1] > 100000, 60, 1), count("Asosiy"))
+
+        # ---- node orqali
+        r = api("POST", "/api/nodes", {"domain": NODE})
+        r = sh("n1", "set -o pipefail; " + r["command"])
+        check("node o‘rnatildi", r.returncode == 0, r.stdout[-900:] + r.stderr[-900:])
+        check("node ishlayapti", wait(lambda: any(n["online"] for n in api("GET", "/api/nodes")["nodes"]), 60, 1))
+        x, fx = viewer("Asosiy")
+        y, fy = viewer("Asosiy")
+        both = lambda: hosts(x, 15) | hosts(y, 15)
+        check("ikki tomoshabinga ham ketyapti", moves(fx, 6) and moves(fy, 6), (look(fx), look(fy), x.codes[-5:]))
+        print("  serverlar:", hosts(x), hosts(y), flush=True)
+        n1 = next(v for v in ((x, fx), (y, fy)) if NODE in hosts(v[0])) if NODE in both() else None
+        check("biri node’dan oldi", n1, both())
+        if n1:
+            pg, fr = n1
+            nid = api("GET", "/api/nodes")["nodes"][0]["id"]
+            time.sleep(15)
+            check("node’da bo‘laklar alohida, qisqa keshda", int(sh("n1", "find /var/lib/tasma/cache-live -type f | wc -l").stdout) > 2, sh("n1", "find /var/lib/tasma/cache* -type f | head").stdout)
+            check("node’dan ham jonli: zaxira to‘la, qotish %.1f s" % still(fr), look(fr)["buf"] > 4 and not look(fr)["note"] and still(fr) < 6, look(fr))
+            z, fz = viewer("Asosiy")
+            wait(lambda: fz.evaluate(TIME) > 5, 30)
+            check("node keshi ishlayapti", "HIT" in z.cache + pg.cache + (y if pg is x else x).cache, (z.cache[-5:], pg.cache[-5:]))
+            z.context.close()
+            reset(fr)
+            sh("n1", "systemctl stop nginx")
+            left = wait(lambda: fr.evaluate("1") and hosts(pg, 8) == {VIDEO}, 60)              # evaluate: Playwright javoblarni faqat shunda yetkazadi
+            check("node o‘chdi: player panel serveriga o‘tdi, qotish %.1f s" % still(fr), left and wait(lambda: not look(fr)["note"] and look(fr)["buf"] > 2, 20) and still(fr) < 10, (hosts(pg, 15), look(fr), pg.codes[-8:]))
+            check("player xatosiz", not pg.errs, pg.errs)
+            sh("n1", "systemctl start nginx")
+            # Panel bilan aloqasi uzilgan node: ro'yxati yangilanmaydi, tomoshabin qotib qolmaydi
+            check("node qaytdi", wait(lambda: all(n["online"] for n in api("GET", "/api/nodes")["nodes"]), 60, 1), nid)
+        x.context.close()
+        y.context.close()
+
+        # ---- panel oynasi: hammasi joyida, xato yo'q
+        page.click("#nav >> text=Efir")
+        page.click(".item >> text=Orqaga")
+        page.wait_for_selector(".airnow")
+        page.set_input_files("#cover input[type=file]", files=[{"name": "r.png", "mimeType": "image/png", "buffer": subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=640x360:d=1", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True).stdout}])
+        check("rasm yuklandi", wait(lambda: channels()["Orqaga"]["cover"], 20))
+        r = ctx.request.get("https://%s/v/%s.jpg" % (VIDEO, ids["Orqaga"]))
+        check("rasm havolasi yangi rasmni beradi", r.status == 200, r.status)
+        page.click("text=Kanalni o‘chirish")
+        check("kanal o‘chirildi", wait(lambda: "Orqaga" not in channels(), 15))
+        check("diskdagi yozuvi ham o‘chdi", wait(lambda: sh("panel", "ls -d /var/lib/tasma/live/%s /var/lib/tasma/hls/%s" % (ids["Orqaga"], ids["Orqaga"]), False).stdout.strip() == "", 60, 2))
+        check("panel jurnalida kalit va parol yo‘q", "streamid" not in sh("panel", "journalctl -u tasma-live --no-pager").stdout)
+        check("panelda xato yo‘q", not errors, errors)
+        check("tasma test", sh("panel", "tasma test").returncode == 0)
+        a.context.close()
+        browser.close()
+    for k in list(kids):
+        cut(k)
+    print("\n%d ta o‘tdi, %d ta xato" % (len(e2e.passed), len(e2e.failed)))
+    sys.exit(1 if e2e.failed else 0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        check("sinov oxirigacha bormadi", False, repr(e))
+        raise
+    finally:
+        for k in list(kids):
+            cut(k)

@@ -12,7 +12,8 @@ set -Eeuo pipefail
 APP=/opt/tasma; ENVF=/etc/tasma/env; DATA=/var/lib/tasma
 NOTE=/etc/tasma/move.env; KEY=/etc/tasma/move_key; HOSTS=/etc/tasma/move_hosts; LOG=/var/log/tasma-move.log
 REALIP=/etc/nginx/conf.d/tasma-move.conf; SITE=/etc/nginx/sites-available/tasma
-SERVICES=(tasma-web tasma-worker tasma-stats); WATCH=(tasma-domain.path tasma-update.path)
+SERVICES=(tasma-web tasma-worker tasma-stats);      # tasma-live alohida: eski serverda hali bo'lmasligi mumkin
+WATCH=(tasma-domain.path tasma-update.path)
 
 die() { echo; echo "$*"; exit 1; }
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -32,7 +33,7 @@ count() { python3 -c "import sqlite3, sys; c = sqlite3.connect('file:%s?immutabl
 
 pull() { # bir marta o'tish: faqat farqi keladi, uzilgan fayl qolgan joyidan
   rsync -a --delete --partial --no-inc-recursive -e "${SSH[*]} -p $PORT -o BatchMode=yes" \
-    --exclude='/tasma.db*' --exclude='/move.db' --exclude='*.tmp' --exclude='*.new' --exclude='/*.request' --exclude='/cache' "$@" "root@$OLD:$DATA/" "$DATA/"
+    --exclude='/tasma.db*' --exclude='/move.db' --exclude='*.tmp' --exclude='*.new' --exclude='/*.request' --exclude='/cache' --exclude='/live' "$@" "root@$OLD:$DATA/" "$DATA/"
 }
 patient() { # tarmoq uzilsa, kutib davom etadi
   local rc n=0
@@ -157,12 +158,12 @@ finish() {
   began=$(date +%s)
   undo() {
     trap - ERR INT TERM; echo; echo "Something failed. The old server is being started again as it was."
-    systemctl stop "${SERVICES[@]}" 2>/dev/null || true
-    old "systemctl start ${SERVICES[*]} ${WATCH[*]}" && echo "The old server is working, nothing is lost. To see the reason: tail -40 $LOG" || echo "ATTENTION: run this on the old server: systemctl start ${SERVICES[*]} ${WATCH[*]}"
+    systemctl stop "${SERVICES[@]}" tasma-live 2>/dev/null || true
+    old "systemctl start tasma-live 2>/dev/null; systemctl start ${SERVICES[*]} ${WATCH[*]}" && echo "The old server is working, nothing is lost. To see the reason: tail -40 $LOG" || echo "ATTENTION: run this on the old server: systemctl start ${SERVICES[*]} ${WATCH[*]}"
     exit 1
   }
   trap undo ERR INT TERM
-  old "systemctl stop ${WATCH[*]} ${SERVICES[*]}"
+  old "systemctl stop tasma-live 2>/dev/null; systemctl stop ${WATCH[*]} ${SERVICES[*]}"
   b=$(old "cd $APP && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 TASMA_DATA=$DATA python3 -" <<P
 import sqlite3, common
 c, d = common.db(), sqlite3.connect(common.DATA + "/move.db")
@@ -170,7 +171,7 @@ c.backup(d); d.close()
 $COUNT
 P
 )
-  systemctl stop "${SERVICES[@]}"
+  systemctl stop "${SERVICES[@]}" tasma-live
   patient
   rsync -a -e "${SSH[*]} -p $PORT -o BatchMode=yes" "root@$OLD:$DATA/move.db" "$DATA/move.db"
   rsync -a -e "${SSH[*]} -p $PORT -o BatchMode=yes" "root@$OLD:$ENVF" /etc/tasma/env.move
@@ -189,7 +190,7 @@ P
   chown -R tasma:www-data "$DATA"
   merge_env /etc/tasma/env.move; rm -f /etc/tasma/env.move
   printf '# tasma move: for requests passed on by the old server, the viewer’s own address is used\nset_real_ip_from %s;\nreal_ip_header X-Forwarded-For;\n' "$(ip_of "$OLD")" > "$REALIP"
-  systemctl start "${SERVICES[@]}" "${WATCH[@]}"
+  systemctl start "${SERVICES[@]}" tasma-live "${WATCH[@]}"
   tasma nginx
   for _ in $(seq 30); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
   tasma test
@@ -243,11 +244,11 @@ restore() {
     old "sed -i '/ tasma-move\$/d' ~/.ssh/authorized_keys" || true
     if [ -z "$STATE" ]; then rm -f "$KEY" "$KEY.pub" "$HOSTS"; fi
   fi
-  systemctl stop "${SERVICES[@]}"
+  systemctl stop "${SERVICES[@]}" tasma-live
   install -o tasma -g www-data -m 600 "$file" "$DATA/restore.tar.gz"; [ -z "$got" ] || rm -f "$got"
   ( cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 TASMA_DATA="$DATA" python3 vault.py restore "$DATA/restore.tar.gz" ) || rc=1
   rm -f "$DATA/restore.tar.gz"
-  systemctl start "${SERVICES[@]}"
+  systemctl start "${SERVICES[@]}" tasma-live
   [ $rc = 0 ] || exit 1
   echo; echo "The panel password is also as in the backup. Now change the A records of the panel and video domains to this server and connect them:"
   echo "  sudo tasma domain PANEL_DOMAIN"; echo "  sudo tasma video-domain VIDEO_DOMAIN"; echo "After that the nodes connect by themselves."

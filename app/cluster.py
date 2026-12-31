@@ -172,15 +172,15 @@ def holders(con, vid, version):
                        "WHERE k.video_id=? AND k.state='ready' AND k.version=?", (vid, version)).fetchall()
 
 
-def pick(con, video, settings, avoid=()):
-    """(server, boshqa serverlar soni) qaytaradi; server None bo'lsa – panel serverining o'zi.
+def pick(con, video, settings, avoid=(), able=None):
+    """(server, boshqa serverlar soni) qaytaradi; server None bo'lsa – panel serverining o'zi. able – shu ishni qila oladigan node'lar.
 
     Avval nusxasi bor serverlar olinadi: kesh node'dan uzatish ichki trafikni oshiradi. Ular
     band bo'lib borgani sari kesh node'lar bittadan qo'shiladi. Bitta video uchun tartib doim
     bir xil, shuning uchun uning tomoshabinlari bir xil node'larga tushadi va kesh yaxshi ishlaydi.
     """
     now = time.time()
-    live, slow, nodes = main_live() or {}, complaints(con, now, CROWD), con.execute("SELECT * FROM nodes WHERE state!='new'").fetchall()
+    live, slow, nodes = main_live() or {}, complaints(con, now, CROWD), [n for n in con.execute("SELECT * FROM nodes WHERE state!='new'") if not able or able(n)]
     see = picture(con, now, nodes)
     mine = see("main", live.get("main") or live)
     mine = load_of("main", main_capacity(settings, mine), mine, slow, now)
@@ -283,7 +283,7 @@ def ingest(con, n, body, now=None):
     series = {}
     for r in con.execute("SELECT series_id, video_id FROM episodes"):
         series.setdefault(r[1], []).append("s:" + r[0])
-    known = {r[0] for r in con.execute("SELECT id FROM videos")}
+    known = {r[0] for r in con.execute("SELECT id FROM videos UNION SELECT id FROM channels")}
     for m in body.get("stats") or []:
         s, t = int(number(m.get("seq"))), int(number(m.get("t")))
         if s <= n["seq"] or not now - 7 * 86400 < t < now + 300:
@@ -312,7 +312,8 @@ def source(con, vid, node_id, main_url, settings, avoid=None):
     """Node shu videoni (yoki uning bo'lagini) qayerdan olishi: nusxasi bor node yoki panel serveri."""
     v = con.execute("SELECT * FROM videos WHERE id=? AND version>0", (vid,)).fetchone()
     if not v:
-        return None
+        import live                                           # node'da bu fayl yo'q, bu yer esa faqat panelda chaqiriladi
+        return live.source(con, vid, node_id, main_url)
     now = time.time()
     out = {"version": v["version"], "rev": rev(v), "size": v["hls_size"],
            "master": c.master_text(json.loads(v["levels"]), json.loads(v["audio"])),

@@ -25,6 +25,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Black bars:** bars burned into the file are detected and hidden without re-encoding.
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
+- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
 - **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from. It is turned on in the settings.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
@@ -124,6 +125,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 - **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster. A graphics card makes it several times faster.
 - **Graphics card:** you install the NVIDIA driver yourself: `sudo ubuntu-drivers install`, then restart the server. For Intel and AMD Tasma installs what is needed.
+- **Live channels:** a source in H.264 is passed on as is and puts almost no load on the server. Other formats and each lower quality are converted all the time while the channel is on. Without rewinding the last minutes are kept in memory, about 60 MB per channel.
 - **Memory:** 2 GB of RAM for 1080p, at least 4 GB for 4K.
 - **Network:** a re-encoded 1080p takes up to 5 Mbit/s per viewer. The original quality is usually served as is, with the bitrate of your file.
 - **Statistics:** no IP addresses or personal data of viewers are stored, each opened page is counted by a random mark.
@@ -132,7 +134,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server

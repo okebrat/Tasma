@@ -104,6 +104,7 @@ def node():
 
 
 def main():
+    import live
     import worker
     try:
         if working():
@@ -124,6 +125,10 @@ def main():
         check("the video is closed for foreign sites", get("/v/" + VID), 403)
         check("the player library is present", get("/static/hls.min.js"), 200)
         counted()
+        end = time.time() + 20                             # endigina ishga tushgan bo'lishi mumkin
+        while not live.alive() and time.time() < end:
+            time.sleep(0.5)
+        check("the live channels service is running", live.alive(), True)
     except (worker.Bad, subprocess.CalledProcessError) as e:
         print("  ✗", e)
         BAD[0] += 1

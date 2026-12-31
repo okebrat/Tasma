@@ -95,7 +95,7 @@ for f in glob.glob(APP + "/static/*.js"):
     check(not re.search(r'"[^"\n]*[a-z][‘’][^"\n]*[‘][^"\n]*"', code), "Uzbek text in " + os.path.basename(f))
 
 # a word known only from the Uzbek dictionary, written past tr(), is a forgotten text; these are names used inside the code
-INNER = set("""asl asosiy davomi hammasi lenta qism saralash seriallar serial sokin sozlamalar statistika tanlov videolar yon serverlar domenlar korinish reklama
+INNER = set("""asl asosiy davomi hammasi lenta qism saralash seriallar serial sokin sozlamalar statistika tanlov videolar efir yon serverlar domenlar korinish reklama
                 yan fev mar apr may iyun iyul avg sen okt noy dek""".split())
 WORD = re.compile(r"[a-z‘’]{3,}")
 foreign = {w for t in base["ui"].values() for w in WORD.findall(t.lower())} - {w for t in base["ui"] for w in WORD.findall(t.lower())} - INNER | {"va", "ta", "dan", "gacha"}

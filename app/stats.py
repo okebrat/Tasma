@@ -243,7 +243,7 @@ def save(con, minute, hour, now):
     con.execute("INSERT INTO stats_total(t,bytes,viewers) VALUES(?,?,?) ON CONFLICT(t) DO UPDATE SET "
                 "bytes=bytes+excluded.bytes, viewers=MAX(viewers,excluded.viewers)",
                 (int(now) // 60 * 60, minute["bytes"], minute["peak"]))
-    known = {r[0] for r in con.execute("SELECT id FROM videos UNION ALL SELECT 's:' || id FROM series")}
+    known = {r[0] for r in con.execute("SELECT id FROM videos UNION ALL SELECT 's:' || id FROM series UNION ALL SELECT id FROM channels")}
     con.executemany("INSERT INTO stats_video(vid,t,bytes,viewers,views) VALUES(?,?,?,?,?) ON CONFLICT(vid,t) DO UPDATE SET "
                     "bytes=bytes+excluded.bytes, viewers=MAX(viewers,excluded.viewers), views=views+excluded.views",
                     [(vid, int(now) // 3600 * 3600, *h) for vid, h in hour.items() if vid in known and any(h)])

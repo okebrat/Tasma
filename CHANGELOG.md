@@ -2,6 +2,14 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.26.0
+
+- New “Live” section: add TV channels, IP cameras and other streams by link (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) and show them on your site in the same player, with the same embed code as a video
+- Up to 5 sources per channel. If the main one stops, the next is used in a few seconds and viewers keep watching; when the main one is back, the channel returns to it. User-Agent and Referer can be set for each source, and a button checks it before saving
+- An H.264 source is shown as it is, without converting. H.265, MPEG-2 and interlaced sources are converted to H.264, and lower qualities can be added
+- Viewers can be allowed to rewind the broadcast by up to 6 hours
+- Allowed sites, countries, picture and statistics work for channels as they do for videos, and nodes serve them too
+
 ## 1.25.5
 
 - If an update is cut off, the base may be taken from the backup only once: a second cut-off no longer replaces it again and loses what was added in between

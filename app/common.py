@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS episodes(
   video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
   season INTEGER NOT NULL, episode INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '',
   PRIMARY KEY(series_id, video_id));
+CREATE TABLE IF NOT EXISTS channels(
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, sources TEXT NOT NULL DEFAULT '[]',
+  qualities TEXT NOT NULL DEFAULT '[]', back INTEGER NOT NULL DEFAULT 0, geo TEXT NOT NULL DEFAULT '', cover INTEGER NOT NULL DEFAULT 0,
+  asis INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS domains(domain TEXT PRIMARY KEY, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS slow(node TEXT NOT NULL, who TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(node, who));
@@ -418,7 +422,7 @@ def _q(s):
 # Har bir video papkasida files.json bor: fayl nomi -> hajmi. Boshqa server shu
 # ro'yxat bo'yicha oddiy imzolangan havolalar orqali ko'chirib oladi.
 
-FILE_RE = re.compile(r"(?:[va]\d{1,4}/(?:index\.m3u8|\d{5,6}\.ts)|h\d{1,4}/(?:index\.m3u8|init\.mp4|\d{5,6}\.m4s)|poster\.jpg)")
+FILE_RE = re.compile(r"(?:[va]\d{1,4}/(?:index\.m3u8|\d{5,10}\.ts)|h\d{1,4}/(?:index\.m3u8|init\.mp4|\d{5,6}\.m4s)|poster\.jpg)")
 
 
 class Broken(Exception):

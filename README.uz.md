@@ -25,6 +25,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
+- **Jonli efir:** telekanal, IP kamera va boshqa oqimlar (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) havola orqali qo'shiladi va saytingizda o'sha playerda ketadi. Asosiy manba to'xtasa, zaxirasi ishga tushadi, tomoshabinga 6 soatgacha orqaga qaytarishga ruxsat bersa bo'ladi.
 - **Player ko'rinishi:** besh xil ko'rinish, o'z ranglaringiz va burchaklar, hammasi saqlashdan oldin ko'rinadi.
 - **Texnik ma'lumot:** playerning sifat menyusida kodek, bitreyt, tezlik va video qaysi serverdan kelayotganini ko'rsatish mumkin. Sozlamalardan yoqiladi.
 - **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
@@ -123,6 +124,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 - **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq. Videokarta bo'lsa, bir necha baravar tezroq.
 - **Videokarta:** NVIDIA drayverini o'zingiz o'rnatasiz: `sudo ubuntu-drivers install`, keyin serverni qayta yoqasiz. Intel va AMD uchun kerakli narsani Tasma o'zi qo'yadi.
+- **Jonli efir:** H.264 manba asl holicha uzatiladi va serverni deyarli band qilmaydi. Boshqa formatlar va har bir pastroq sifat kanal yoqiq turgan vaqt davomida o'giriladi. Orqaga qaytarish o'chiq bo'lsa, oxirgi daqiqalar xotirada turadi, har bir kanalga taxminan 60 MB.
 - **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
 - **Tarmoq:** qayta kodlangan 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi. Asl sifat odatda faylning o'zidagi bitreyt bilan, o'zgarishsiz uzatiladi.
 - **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
@@ -131,7 +133,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
 - `app/lang/` – tarjimalar, asosiy (inglizcha) matn kodning o'zida
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov

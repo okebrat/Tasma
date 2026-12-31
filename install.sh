@@ -154,7 +154,7 @@ main() {
   fi
   install -d -m 700 "$ETC"
   install -d -m 750 -o tasma -g www-data "$DATA" "$DATA/hls"
-  if [ "$role" = main ]; then install -d -m 750 -o tasma -g www-data "$DATA/uploads" "$DATA/import"
+  if [ "$role" = main ]; then install -d -m 750 -o tasma -g www-data "$DATA/uploads" "$DATA/import" "$DATA/live"
   else rmdir "$DATA/uploads" "$DATA/import" 2>/dev/null || true; fi      # node'da yuklash yo'q, bo'sh papkalar kerak emas
   rm -rf "$APP.new"; install -d -m 755 "$APP.new"
   cp -r "$here/app/." "$APP.new/"
@@ -163,14 +163,14 @@ main() {
     if [ -f "$APP/static/hls.min.js" ]; then cp "$APP/static/hls.min.js" "$APP.new/static/"; fi
     get_hlsjs "$APP.new/static"
   else                                                    # panel sahifalari va konvertor node'da ishlatilmaydi
-    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py}
+    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py}
   fi
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   # 1.17.1 gacha konvertorni kuzatib turgan xizmat: dastur almashayotgan lahzada u ketayotgan ishni uzib qo'yishi mumkin edi
   systemctl stop tasma-refresh 2>/dev/null || true
   swap_app
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma.new; mv /usr/local/bin/tasma.new /usr/local/bin/tasma      # yarim yozilgan buyruq qolmasin
-  local units=(tasma-web.service tasma-worker.service tasma-stats.service) u
+  local units=(tasma-web.service tasma-worker.service tasma-stats.service tasma-live.service) u
   if [ "$role" = node ]; then units=(tasma-node.service); fi
   units+=(tasma-domain.path tasma-update.path)
   for u in "${units[@]}" tasma-domain.service tasma-update.service tasma-recover.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
@@ -194,7 +194,7 @@ main() {
   fi
   # Ubuntu o'zini yangilaganda xizmatlarni qayta ishga tushiradi: soatlab ketadigan konvertatsiya uzilmasin
   install -d /etc/needrestart/conf.d
-  echo '$nrconf{override_rc}{qr(^tasma-(worker|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
+  echo '$nrconf{override_rc}{qr(^tasma-(worker|live|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
 
   say "3/5 Starting the services"
   step 58 80 "Tasma is restarting"

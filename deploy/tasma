@@ -7,7 +7,7 @@ SITE=/etc/nginx/sites-available/tasma; ACME=/var/www/letsencrypt
 [ "$(id -u)" = 0 ] || { echo "Run it as root: sudo tasma $*"; exit 1; }
 set -a; . "$ENVF"; set +a
 ROLE="${TASMA_ROLE:-main}"; : "${TASMA_OLD_DOMAINS:=}"
-if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats); fi
+if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats tasma-live); fi
 
 setenv() { # setenv KALIT QIYMAT
   sed -i "/^$1=/d" "$ENVF"; echo "$1=$2" >> "$ENVF"; export "$1=$2"
@@ -34,7 +34,7 @@ hls_block() { # imzolangan video bo'laklari: panel serverida ham, node'da ham bi
         if (\$tasma_file = ping) { return 204; }
         if (\$tasma_file = bye) { return 204; }
         root $DATA;
-        try_files /hls/\$tasma_vid/\$tasma_file $miss;
+        try_files /hls/\$tasma_vid/\$tasma_file /live/\$tasma_vid/\$tasma_file $miss;      # /live/ - jonli kanallar, faqat panel serverida
         types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; video/mp4 mp4 m4s; image/jpeg jpg; }
         add_header Access-Control-Allow-Origin * always;
         add_header Cache-Control \$tasma_cache always;
@@ -83,7 +83,7 @@ site_body() { # site_body panel|public|node
         proxy_pass http://127.0.0.1:8097/\$tasma_vid/\$tasma_ver/\$tasma_file;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_cache tasma_seg;
+        proxy_cache \$tasma_zone;
         proxy_cache_key "\$tasma_vid.\$tasma_ver/\$tasma_file";
         proxy_cache_lock on;
         proxy_cache_lock_timeout 15s;
@@ -130,11 +130,15 @@ write_nginx() {
   fi
   {
     echo "# written by tasma, do not edit by hand"
-    echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; }'
+    echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; "~/[0-9]{9,}\.ts$" "private, max-age=600"; }'
     if [ "$ROLE" = node ]; then
       # Kesh diskning 40 foizigacha: qolgani doimiy nusxalar uchun
       install -d -m 700 -o www-data -g www-data "$DATA/cache"
       echo "proxy_cache_path $DATA/cache levels=1:2 keys_zone=tasma_seg:50m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 40 / 100 + 200 ))m inactive=14d use_temp_path=off;"
+      # Jonli efir bo'laklari (raqami 9 xonali) o'n daqiqadan keyin hech kimga kerak emas: alohida turadi, videolarni keshdan siqib chiqarmaydi
+      install -d -m 700 -o www-data -g www-data "$DATA/cache-live"
+      echo "proxy_cache_path $DATA/cache-live levels=1:2 keys_zone=tasma_air:10m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 5 / 100 + 200 ))m inactive=10m use_temp_path=off;"
+      echo 'map $uri $tasma_zone { default tasma_seg; "~/[0-9]{9,}\.ts$" tasma_air; }'
     fi
     echo 'log_format tasma_stat "$msec $tasma_vid $tasma_who $tasma_file $bytes_sent $request_time $status";'
     echo "server {"; listen_on 80 " default_server"
@@ -434,7 +438,7 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   status)
     systemctl --no-pager --lines=0 status "${SERVICES[@]}" nginx || true
     df -h "$DATA" ;;
-  logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
+  logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-live -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
   *)
     if [ "$ROLE" = node ]; then cat <<'H'
 This is a node: it stores and serves videos. Its settings are in the panel, under "Servers".

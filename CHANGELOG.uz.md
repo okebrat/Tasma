@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.26.0
+
+- Yangi “Efir” bo'limi: telekanal, IP kamera va boshqa oqimlarni havola orqali (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) qo'shasiz va saytingizda o'sha playerda ko'rsatasiz. Qo'yish kodi videoniki bilan bir xil
+- Bitta kanalga 5 tagacha manba. Asosiysi to'xtab qolsa, bir necha soniyada keyingisiga o'tiladi, tomoshabinda efir uzilmaydi. Asosiysi tiklangach, kanal unga o'zi qaytadi. Har bir manbaga User-Agent va Referer kiritsa bo'ladi, saqlashdan oldin tekshiradigan tugma ham bor
+- H.264 manba o'girilmasdan, asl holicha ko'rsatiladi. H.265, MPEG-2 va chiziqli (interlaced) manbalar H.264 ga o'giriladi, pastroq sifatlar ham qo'shsa bo'ladi
+- Tomoshabinga efirni 6 soatgacha orqaga qaytarishga ruxsat berish mumkin
+- Ruxsat berilgan saytlar, davlatlar, rasm va statistika kanallarda ham videolardagidek ishlaydi, node'lar ularni ham uzatadi
+
 ## 1.25.5
 
 - Yangilash uzilib, baza zaxiradan qaytarilsa, bu endi faqat bir marta bo'ladi: tiklashning o'zi ham uzilsa, baza qayta almashtirilmaydi va oradagi yozuvlar yo'qolmaydi
