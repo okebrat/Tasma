@@ -1073,7 +1073,6 @@
   "Something went wrong. Try again.": "Бірдеңе дұрыс болмады. Қайта көріңіз.",
   "Start a poll": "Сауалнама бастау",
   "Start time": "Басталу уақыты",
-  "Starts in": "Басталуына",
   "Starts: {0}": "Басталуы: {0}",
   "The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.": "Эфир жеке бетте: басталуына дейінгі уақыт, чат, сұрақтар, сауалнамалар және қол көтерумен. Сайтыңызға төмендегі кодпен қойыңыз.",
   "The chat is cleared": "Чат тазаланды",
@@ -1095,7 +1094,10 @@
   "open": "ашық",
   "question": "сұрақ",
   "votes: {0}": "дауыстар: {0}",
-  "{0} d {1}": "{0} күн {1}"
+  "{0} d {1}": "{0} күн {1}",
+  "Starts in {0}": "Басталуына {0}",
+  "SRT address": "SRT мекенжайы",
+  "The password was used before HTTPS was connected, so it could be seen on the way. Change it.": "Құпиясөз HTTPS қосылмай тұрып пайдаланылған, оны жолда біреу көруі мүмкін. Оны ауыстырыңыз."
  },
  "server": {
   "The list of qualities is wrong.": "Сапалар тізімі қате.",
@@ -1369,6 +1371,9 @@
   "The poll is closed.": "Сауалнама жабық.",
   "Choose an answer.": "Жауапты таңдаңыз.",
   "The page was not found": "Бет табылмады",
-  "Two videos cannot start at the same exact time. Choose different times.": "Екі бейне дәл бір уақытта басталмайды. Әртүрлі уақыт таңдаңыз."
+  "Two videos cannot start at the same exact time. Choose different times.": "Екі бейне дәл бір уақытта басталмайды. Әртүрлі уақыт таңдаңыз.",
+  "The broadcast has not started yet.": "Эфир әлі басталған жоқ.",
+  "The webinar has not started yet: the videos begin at the set time.": "Вебинар әлі басталған жоқ: бейнелер белгіленген уақытта басталады.",
+  "The webinar is over: the list was shown once to the end.": "Вебинар аяқталды: тізім бір рет соңына дейін көрсетілді."
  }
 }

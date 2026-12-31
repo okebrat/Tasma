@@ -9,6 +9,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -59,7 +60,7 @@ class Rules(unittest.TestCase):
 
     def test_no_secrets_in_log(self):
         self.assertEqual(live.place("rtsp://admin:parol@10.0.0.5:554/ch1?key=abc"), "rtsp://10.0.0.5:554")
-        ch = live.Channel({"id": "kanalaaaa1", "version": 1, "title": "x", "sources": '[{"url": "http://a/"}]', "qualities": "[]", "back": 0, "asis": 0, "record": 0, "key": ""}, {})
+        ch = live.Channel({"id": "kanalaaaa1", "version": 1, "title": "x", "sources": '[{"url": "http://a/"}]', "qualities": "[]", "back": 0, "asis": 0, "record": 0, "key": "", "event": ""}, {})
         ch.tail.append("Error opening input file rtsp://admin:parol@10.0.0.5:554/ch1?key=abc.")
         self.assertNotIn("parol", ch.last_words())
         self.assertNotIn("abc", ch.last_words("http://a.uz/live?token=abc: 403"))
@@ -301,6 +302,82 @@ class Recording(unittest.TestCase):
         os.remove(c.source_path(rows[0]["id"]))
 
 
+class Outgoing(unittest.TestCase):
+    def test_spare_source_is_always_converted(self):
+        """Zaxirasi bor kanal tarmoqlarga doim bir xil ko'rinishda ketadi: H.265 zaxiraga o'tganda tarmoqdagi efir uzilmaydi."""
+        level = {"copy": True, "w": 1280, "h": 720, "fps": 25, "q": 720}
+        one = type("C", (), {"state": {"levels": [level], "source": 0, "target": 5}, "sources": [{"url": "push"}]})()
+        two = type("C", (), {"state": {"levels": [level], "source": 0, "target": 5}, "sources": [{"url": "push"}, {"url": "rtmp://x/hevc"}]})()
+        self.assertEqual(live.Channel.outgoing(one)[0], [1280, 720, 25])
+        self.assertIsNone(live.Channel.outgoing(two)[0])
+        two.state["source"] = 1
+        self.assertIsNone(live.Channel.outgoing(two)[0])
+
+
+class Interrupted(unittest.TestCase):
+    """Xizmat yozuvning o'rtasida o'ldirilsa yoki disk to'lsa: qayta ishga tushganda ikki marta qo'shilmaydi."""
+
+    def piece(self, path, secs=2):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=%d" % secs, "-c:v", "libx264", "-preset", "ultrafast",
+                        "-pix_fmt", "yuv420p", "-f", "mpegts", path], check=True)
+
+    def frames(self, path):
+        return int(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", path],
+                                  capture_output=True, text=True).stdout.split()[0])
+
+    def test_queued_once_after_a_kill_before_cleanup(self):
+        c.init()
+        folder = os.path.join(live.REC, "kanaltwice-1")
+        os.makedirs(folder)
+        self.piece(folder + "/p000.ts")
+        c.write_text(folder + "/info.json", json.dumps({"id": "kanaltwice", "title": "Ikki", "at": time.time(), "last": 1, "secs": 2, "size": 1, "seen": 0,
+                                                       "parts": [{"kind": [True, "h264", 320, 180, "", 0], "secs": 2}]}))
+        con = c.db()
+        before = {r[0] for r in con.execute("SELECT id FROM videos")}
+        real = live.shutil.rmtree
+        live.shutil.rmtree = lambda *a, **k: None          # navbatga qo'yildi, papka o'chmay turib xizmat o'ldi
+        try:
+            live.finish(folder)
+        finally:
+            live.shutil.rmtree = real
+        self.assertTrue(os.path.exists(folder))
+        live.finish(folder)                                # qayta ishga tushganda yana
+        new = [r[0] for r in con.execute("SELECT id FROM videos") if r[0] not in before]
+        self.assertEqual(len(new), 1, new)
+        self.assertFalse(os.path.exists(folder))
+        con.execute("DELETE FROM videos WHERE id=?", (new[0],))
+        os.remove(c.source_path(new[0]))
+
+    def test_last_piece_once_after_a_failed_save(self):
+        c.init()
+        box = tempfile.mkdtemp(dir=BOX)
+        for n in (1, 2):
+            self.piece("%s/%d.ts" % (box, n))
+        tape = type("T", (), {"parts": [], "path": lambda self, k, n: "%s/%d.ts" % (box, n)})()
+        for n in (1, 2):
+            tape.parts.append({"n": n, "cut": n == 1, "s": [2.0], "size": [os.path.getsize("%s/%d.ts" % (box, n))]})
+        for why in (OSError(28, "No space left on device"), SystemExit()):
+            tape.parts_ = list(tape.parts)
+            tape.parts = tape.parts_[:1]
+            rec = live.Recorder.begin("kanaltake1", "Kesik", 0)
+            rec.take(tape, ["k"], time.time())
+            tape.parts = tape.parts_
+            real = live.c.write_text
+            live.c.write_text = lambda path, text: (_ for _ in ()).throw(why) if path.endswith("info.json") else real(path, text)
+            try:
+                rec.take(tape, ["k"], time.time())         # bo'lak faylga yozildi, info.json yozilmadi
+            except (OSError, SystemExit):
+                pass
+            finally:
+                live.c.write_text = real
+            rec.close()
+            again = live.Recorder(rec.folder)              # xizmat qayta ishga tushdi
+            again.take(tape, ["k"], time.time())
+            again.close()
+            self.assertEqual(self.frames(rec.folder + "/p000.ts"), 100, why)
+            shutil.rmtree(rec.folder)
+
+
 class Programme(unittest.TestCase):
     """24/7 kanal dasturi: tartib, belgilangan soat, xizmat to'xtab turgandan keyin."""
     ZONE = "Asia/Tashkent"
@@ -319,6 +396,14 @@ class Programme(unittest.TestCase):
         i, begun = schedule.place(items, {"v": "a", "i": 0, "begun": self.t(18)}, self.t(18, 30), self.ZONE)
         self.assertEqual((i, begun), (0, self.t(18)))
         self.assertEqual(self.show(schedule.ahead(items, i, begun, self.ZONE, 6)), [("a", "18:00"), ("b", "19:00"), ("yangilik", "20:00"), ("c", "20:20"), ("a", "21:10"), ("b", "22:10")])
+
+    def test_exact_boundary(self):
+        """Oldingisi aynan belgilangan soatda tugasa, o'sha soatdagi video o'tkazib yuborilmaydi."""
+        items = self.items(("a", 60, "01:00"), ("b", 30, None), ("c", 30, "02:00"))
+        for last in ({"v": "a", "i": 0, "begun": self.t(1)}, None):
+            i, begun = schedule.place(items, last, self.t(2), self.ZONE)
+            self.assertEqual((items[i]["v"], begun), ("c", self.t(2)), last)
+        self.assertEqual(self.show(schedule.ahead(items, 0, self.t(1), self.ZONE, 3)), [("a", "01:00"), ("c", "02:00"), ("b", "02:30")])
 
     def test_after_a_break(self):
         items = self.items(("a", 60, None), ("b", 30, None))
@@ -553,6 +638,34 @@ class Service(unittest.TestCase):
         # Ro'yxat bo'shab qolsa, sababi aytiladi
         self.con.execute("UPDATE channels SET playlist='' WHERE id=?", (vid,))
         self.assertTrue(until(lambda: self.st(vid).get("state") == "wait" and self.st(vid)["sources"] == [live.EMPTY], 60), self.st(vid))
+
+    def test_3bb_webinar_start(self):
+        """Vebinar vaqti: undan oldin efir yo'q, vaqtida birinchi videodan boshlanadi, alohida soatlar e'tiborsiz, ro'yxat bir marta ko'rsatilib efir tugaydi."""
+        self.film("videoaaab1", 13)
+        self.film("videoaaab2", 13)
+        vid, at = "kanalaaab1", int(time.time()) + 25
+        self.add(vid, [{"url": "list"}], playlist=json.dumps({"items": [{"v": "videoaaab1"}, {"v": "videoaaab2", "at": "03:00"}], "tz": "UTC"}),
+                 event=json.dumps({"on": True, "at": at}))
+        time.sleep(10)
+        self.assertFalse(live.on_air(self.st(vid)), self.st(vid))
+        self.assertEqual(self.st(vid).get("sources"), [live.SOON], self.st(vid))
+        self.assertFalse(os.path.exists("%s/live/%s/v0/index.m3u8" % (c.DATA, vid)) and self.names(vid)[0])
+        self.assertTrue(until(lambda: live.on_air(self.st(vid)), at - time.time() + 20), self.st(vid))
+        late = time.time() - at
+        now = self.st(vid)["now"]
+        self.assertEqual((now["v"], now["at"]), ("videoaaab1", at), now)
+        self.assertEqual([x["v"] for x in self.st(vid)["next"]], ["videoaaab2"])          # ikkinchisidan keyin hech narsa yo'q
+        self.assertLess(late, 12, late)
+        self.assertTrue(until(lambda: self.st(vid).get("sources") == [live.ENDED], 26 + 25), self.st(vid))
+        self.assertFalse(live.on_air(self.st(vid)))
+        time.sleep(5)
+        self.assertEqual(self.st(vid).get("sources"), [live.ENDED])                         # qaytadan boshlanmaydi
+        # Vaqt keyinga surilsa, kanal yana kutadi va yangi vaqtda boshlanadi
+        later = int(time.time()) + 15
+        self.con.execute("UPDATE channels SET event=? WHERE id=?", (json.dumps({"on": True, "at": later}), vid))
+        self.assertTrue(until(lambda: self.st(vid).get("sources") == [live.SOON], 10), self.st(vid))
+        self.assertTrue(until(lambda: live.on_air(self.st(vid)) and self.st(vid)["now"]["at"] == later, 30), self.st(vid))
+        self.con.execute("DELETE FROM channels WHERE id=?", (vid,))
 
     @unittest.skipUnless(os.access(ingest.PROGRAM, os.X_OK), "MediaMTX is not installed")
     def test_3c_networks(self):

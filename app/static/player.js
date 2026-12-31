@@ -381,7 +381,7 @@
       if (r.status === 403) throw new Error(tr("This page is out of date. Refresh it."));
       if (r.status === 404) throw new Error(tr("This video has been deleted."));
       if (r.status === 451) throw new Error(tr("{0} is not available in your region. If a VPN is on, try turning it off.", CFG.series ? tr("This episode") : tr("This video")));
-      if (r.status === 503 && LIVE) throw { off: true };
+      if (r.status === 503 && LIVE) return r.json().catch(function () { return {}; }).then(function (d) { throw { off: true, soon: d.soon }; });
       if (r.status === 503) throw new Error(tr("The server with this video is temporarily down. Try again a little later."));
       if (!r.ok) throw new Error(tr("The server did not respond. Check your internet and try again."));
       return r.json();
@@ -398,22 +398,35 @@
     }).catch(function (e) {
       if (mine !== requests) return;
       asking = false;
-      if (e.off) return off(autoplay);
+      if (e.off) return off(autoplay, e.soon);
       note(e instanceof TypeError ? tr("The server did not respond. Check your internet and try again.") : e.message);
     });
   }
 
   // Efir hozir yo'q: yozuv turadi va har 8-14 soniyada so'raladi, boshlangach o'zi ochiladi. play – tomoshabin ko'rayotgan edi
-  var offT;
-  function off(play) {
+  var offT, soonT;
+  // Efir yo'q. soon: vebinarning boshlanish vaqti – unda qolgan vaqt sanaladi va o'sha lahzada o'zi ochiladi
+  function off(play, soon) {
     if (hls) { hls.destroy(); hls = null; }
-    clearTimeout(offT); turning = false; wantPlay = false; info = null; $("spin").hidden = true;
-    if ($("note").hidden) note(tr("The broadcast is off now. It will open here by itself when it starts."));
+    clearTimeout(offT); clearInterval(soonT); turning = false; wantPlay = false; info = null; $("spin").hidden = true;
+    var wait = 8000 + Math.random() * 6000;
+    if (soon && soon * 1000 > Date.now()) {
+      var paint = function () {
+        var s = Math.max(0, Math.round(soon - Date.now() / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+        var hms = ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) + ":" + ("0" + x).slice(-2);
+        note(tr("Starts in {0}", d ? tr("{0} d {1}", d, hms) : hms));
+      };
+      paint(); soonT = setInterval(paint, 1000);
+      wait = Math.max(1000, Math.min(60000, soon * 1000 - Date.now() + 500 + Math.random() * 2500));     // hamma bir lahzada so'ramasin; vaqt surilsa, bir daqiqada bilinadi
+    } else if ($("note").hidden) note(tr("The broadcast is off now. It will open here by itself when it starts."));
     $("note").classList.add("quiet");
     offT = setTimeout(function () {
-      if (document.hidden) return off(play);
-      fetch(address(cur)).then(function (r) { if (r.ok) open(cur, 0, play); else off(play); }, function () { off(play); });
-    }, 8000 + Math.random() * 6000);
+      if (document.hidden && !soon) return off(play);
+      fetch(address(cur)).then(function (r) {
+        if (r.ok) { clearInterval(soonT); return open(cur, 0, play || !!soon); }      // vebinar vaqti keldi: o'zi boshlanadi (brauzer ruxsat bermasa, katta tugma chiqadi)
+        return r.json().catch(function () { return {}; }).then(function (d) { off(play || !!soon, d.soon); });
+      }, function () { off(play, soon); });
+    }, Math.min(wait, 2147483000));
   }
   // Efirning oxirgi nuqtasi va undan qancha orqada ekani. back: orqaga qaytarsa bo'ladigan soniyalar
   function dvr() { return LIVE && info && info.back > 0; }
@@ -1216,7 +1229,7 @@
     });
     tellPage("inited");
   })();
-  function hideNote() { $("note").hidden = true; $("note").classList.remove("quiet"); clearTimeout(offT); }
+  function hideNote() { $("note").hidden = true; $("note").classList.remove("quiet"); clearTimeout(offT); clearInterval(soonT); }
   $("note").querySelector("button").onclick = function () { mediaFix = refreshes = 0; box.classList.remove("fresh"); refresh(true); };
 
   // ---- boshlash ---------------------------------------------------------------

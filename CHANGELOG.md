@@ -2,6 +2,18 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.2
+
+- Webinar start time: until the start, viewers see only the countdown in place of the video, on the webinar page and in the plain player, and the server does not give out the broadcast early. At the start time it begins by itself on open pages. A channel of finished videos starts at that moment from the beginning of the first video, shows the list once and ends. Recording and social networks also begin at the start time. You can still check the picture in the panel beforehand
+- Recording: if the service is stopped at an unlucky moment or the disk is full, a recording no longer appears twice in “Videos” and its last seconds are no longer repeated
+- 24/7 channel: a video set for the exact moment the previous one ends is no longer skipped
+- The address of the camera page, which contains the channel key, is no longer written to the web server log
+- Social networks: a channel with spare sources is always sent in the same form, so switching to a spare source (H.265 too) no longer breaks the broadcast to the networks
+- Webinar: a hidden message disappears for its author too. Wrong values in the webinar settings, such as the text “false”, are refused
+- OBS channel window: the SRT address is shown at once, with the key covered
+- Panel: if the password was used before HTTPS was connected, the panel suggests changing it
+- Panel: the word “null” no longer appears in the webinar section and in other places where a part is empty
+
 ## 1.30.1
 
 - Webinar: clearing the chat or blocking a person who wrote many messages now reaches every open page, not only the first 300 messages. When the chat is cleared, the writer’s own messages disappear too

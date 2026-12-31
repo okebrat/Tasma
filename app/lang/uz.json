@@ -1073,7 +1073,6 @@
   "Something went wrong. Try again.": "Nimadir xato ketdi. Qayta urinib ko‘ring.",
   "Start a poll": "So‘rovnoma boshlash",
   "Start time": "Boshlanish vaqti",
-  "Starts in": "Boshlanishiga",
   "Starts: {0}": "Boshlanishi: {0}",
   "The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.": "Efir o‘z sahifasida: boshlanishigacha qolgan vaqt, suhbat, savollar, so‘rovnomalar va qo‘l ko‘tarish bilan. Saytingizga pastdagi kod bilan qo‘ying.",
   "The chat is cleared": "Suhbat tozalandi",
@@ -1095,7 +1094,10 @@
   "open": "ochiq",
   "question": "savol",
   "votes: {0}": "ovozlar: {0}",
-  "{0} d {1}": "{0} kun {1}"
+  "{0} d {1}": "{0} kun {1}",
+  "Starts in {0}": "Boshlanishiga {0}",
+  "SRT address": "SRT manzili",
+  "The password was used before HTTPS was connected, so it could be seen on the way. Change it.": "Parol HTTPS ulanmasdan oldin ishlatilgan, uni yo‘lda kimdir ko‘rgan bo‘lishi mumkin. Uni almashtiring."
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",
@@ -1369,6 +1371,9 @@
   "The poll is closed.": "So‘rovnoma yopilgan.",
   "Choose an answer.": "Javobni tanlang.",
   "The page was not found": "Sahifa topilmadi",
-  "Two videos cannot start at the same exact time. Choose different times.": "Ikki video aynan bir vaqtda boshlana olmaydi. Boshqa-boshqa soat tanlang."
+  "Two videos cannot start at the same exact time. Choose different times.": "Ikki video aynan bir vaqtda boshlana olmaydi. Boshqa-boshqa soat tanlang.",
+  "The broadcast has not started yet.": "Efir hali boshlanmadi.",
+  "The webinar has not started yet: the videos begin at the set time.": "Vebinar hali boshlanmadi: videolar belgilangan vaqtda boshlanadi.",
+  "The webinar is over: the list was shown once to the end.": "Vebinar tugadi: ro‘yxat bir marta oxirigacha ko‘rsatildi."
  }
 }

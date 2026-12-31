@@ -1073,7 +1073,6 @@
   "Something went wrong. Try again.": "Нешта пайшло не так. Паспрабуйце яшчэ раз.",
   "Start a poll": "Пачаць апытанне",
   "Start time": "Час пачатку",
-  "Starts in": "Да пачатку",
   "Starts: {0}": "Пачатак: {0}",
   "The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.": "Эфір на асобнай старонцы з адлікам да пачатку, чатам, пытаннямі, апытаннямі і пад’ёмам рукі. Пастаўце яе на свой сайт кодам ніжэй.",
   "The chat is cleared": "Чат ачышчаны",
@@ -1095,7 +1094,10 @@
   "open": "адкрыта",
   "question": "пытанне",
   "votes: {0}": "галасоў: {0}",
-  "{0} d {1}": "{0} дз {1}"
+  "{0} d {1}": "{0} дз {1}",
+  "Starts in {0}": "Да пачатку {0}",
+  "SRT address": "Адрас SRT",
+  "The password was used before HTTPS was connected, so it could be seen on the way. Change it.": "Пароль выкарыстоўваўся да падключэння HTTPS, і яго маглі ўбачыць па дарозе. Змяніце яго."
  },
  "server": {
   "The list of qualities is wrong.": "Няправільны спіс якасцей.",
@@ -1369,6 +1371,9 @@
   "The poll is closed.": "Апытанне закрыта.",
   "Choose an answer.": "Выберыце адказ.",
   "The page was not found": "Старонка не знойдзена",
-  "Two videos cannot start at the same exact time. Choose different times.": "Два відэа не могуць пачынацца ў адзін і той жа час. Выберыце розны час."
+  "Two videos cannot start at the same exact time. Choose different times.": "Два відэа не могуць пачынацца ў адзін і той жа час. Выберыце розны час.",
+  "The broadcast has not started yet.": "Эфір яшчэ не пачаўся.",
+  "The webinar has not started yet: the videos begin at the set time.": "Вэбінар яшчэ не пачаўся: відэа пачнуцца ў прызначаны час.",
+  "The webinar is over: the list was shown once to the end.": "Вэбінар скончыўся: спіс паказаны адзін раз да канца."
  }
 }

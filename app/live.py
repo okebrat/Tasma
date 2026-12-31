@@ -23,6 +23,7 @@ import cluster
 import ingest
 import push
 import schedule
+import talk
 import worker
 
 DIR = os.path.join(c.DATA, "live")
@@ -52,6 +53,8 @@ DONE = "This link is a finished recording, not a live stream. Upload it under �
 MUTE = "The source stopped sending video."
 WAITING = "Waiting for the broadcast from OBS, a camera or a phone."
 EMPTY = "There are no finished videos in the list of this channel yet."
+SOON = "The webinar has not started yet: the videos begin at the set time."
+ENDED = "The webinar is over: the list was shown once to the end."
 STUCK = "The video of this source could not be processed."
 
 
@@ -421,6 +424,7 @@ class Recorder:
         self.folder, self.file = folder, os.path.join(folder, "info.json")
         with open(self.file, encoding="utf-8") as f:
             self.info = json.load(f)
+        trim(folder, self.info)
         self.out = None
 
     @classmethod
@@ -440,7 +444,8 @@ class Recorder:
                 if self.out:
                     self.out.close()
                     self.out = None
-                d["parts"].append({"kind": kind, "secs": 0})
+                d["parts"].append({"kind": kind, "secs": 0, "bytes": 0})
+                self.out = open(os.path.join(self.folder, "p%03d.ts" % (len(d["parts"]) - 1)), "wb")       # yarmida uzilgan oldingi urinishdan qolgani bo'lsa, tashlanadi
             if not self.out:
                 self.out = open(os.path.join(self.folder, "p%03d.ts" % (len(d["parts"]) - 1)), "ab")
             with open(tape.path(0, x["n"]), "rb") as f:
@@ -448,12 +453,22 @@ class Recorder:
             self.out.flush()
             d["last"], d["secs"], d["size"], d["seen"] = x["n"], round(d["secs"] + x["s"][0], 3), d["size"] + x["size"][0], now
             d["parts"][-1]["secs"] += x["s"][0]
+            d["parts"][-1]["bytes"] = self.out.tell()
         c.write_text(self.file, json.dumps(d))
 
     def close(self):
         if self.out:
             self.out.close()
             self.out = None
+
+
+def trim(folder, d):
+    """info.json yozilmay qolgan bo'lak faylga tushgan bo'lsa (xizmat o'ldirildi, disk to'ldi), u kesib tashlanadi: qayta qo'shilganda ikki marta chiqmaydi."""
+    for k, p in enumerate(d["parts"]):
+        path = os.path.join(folder, "p%03d.ts" % k)
+        if "bytes" in p and os.path.exists(path) and os.path.getsize(path) > p["bytes"]:
+            with open(path, "r+b") as f:
+                f.truncate(p["bytes"])
 
 
 def finish(folder):
@@ -464,6 +479,19 @@ def finish(folder):
     except (OSError, ValueError):
         shutil.rmtree(folder, ignore_errors=True)
         return
+    if d.get("vid"):                                       # oldingi urinish videoni navbatga qo'yib ulgurgan, papkani o'chira olmagan
+        con = c.db()
+        try:
+            if not con.execute("SELECT 1 FROM videos WHERE id=?", (d["vid"],)).fetchone() and os.path.exists(c.source_path(d["vid"])):
+                size = os.path.getsize(c.source_path(d["vid"]))
+                con.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) VALUES(?,?,?,?,?,'queued',?,?)",
+                            (d["vid"], d["name"], d["name"] + ".mkv", size, size, time.time(), time.time()))
+            if con.execute("SELECT 1 FROM videos WHERE id=?", (d["vid"],)).fetchone():
+                shutil.rmtree(folder, ignore_errors=True)
+                return
+        finally:
+            con.close()
+    trim(folder, d)
     groups = []
     for k, p in enumerate(d["parts"]):
         path = os.path.join(folder, "p%03d.ts" % k)
@@ -471,7 +499,7 @@ def finish(folder):
             if not groups or groups[-1][0] != p["kind"]:
                 groups.append((p["kind"], []))
             groups[-1][1].append(path)
-    con, when, out = c.db(), time.strftime("%Y-%m-%d %H.%M", time.localtime(d["at"])), os.path.join(folder, "tayyor.mkv")
+    when, out = time.strftime("%Y-%m-%d %H.%M", time.localtime(d["at"])), os.path.join(folder, "tayyor.mkv")
     if groups:
         # Tasvir turi o'zgarmagan bo'lsa, bo'laklar siqilmasdan ulanadi. O'zgargan bo'lsa (masalan, OBS uzilib, zaxira manba ko'rsatilgan), hammasi bitta
         # o'lchamga keltirilib, bitta video bo'ladi: tomoshabin ko'rgan efir bo'linib ketmaydi
@@ -486,12 +514,18 @@ def finish(folder):
                 os.replace(joined[-1] + ".yarim", joined[-1])
         if len(groups) > 1 and not merge(folder, joined, [k for k, _ in groups], out):
             return
-        vid, now, size = c.new_id(), time.time(), os.path.getsize(out)
-        name = "%s %s" % (d["title"], when)
+        vid, now, size = d.get("vid") or c.new_id(), time.time(), os.path.getsize(out)
+        name = d.get("name") or "%s %s" % (d["title"], when)
+        if not d.get("vid"):                               # raqami oldindan yoziladi: shundan keyin uzilsa, qayta urinishda ikkinchi video paydo bo'lmaydi
+            d["vid"], d["name"] = vid, name
+            c.write_text(os.path.join(folder, "info.json"), json.dumps(d))
         os.replace(out, c.source_path(vid))
-        con.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) VALUES(?,?,?,?,?,'queued',?,?)", (vid, name, name + ".mkv", size, size, now, now))
+        con = c.db()
+        try:
+            con.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) VALUES(?,?,?,?,?,'queued',?,?)", (vid, name, name + ".mkv", size, size, now, now))
+        finally:
+            con.close()
         print("Recording is ready: %s, %d s" % (vid, d["secs"]), flush=True)
-    con.close()
     shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -540,7 +574,9 @@ class Channel(threading.Thread):
         super().__init__(daemon=True)
         self.id, self.ver, self.title = row["id"], row["version"], row["title"]
         self.sources, self.qualities, self.back = json.loads(row["sources"]), json.loads(row["qualities"]), row["back"]
-        self.asis, self.settings, self.record, self.rec = bool(row["asis"]), settings, bool(row["record"]), None
+        self.asis, self.settings, self.record, self.rec = bool(row["asis"]), settings, bool(row["record"]) and not talk.starts(row), None
+        ev = talk.read(row)
+        self.begins = ev["at"] if ev["on"] else 0              # vebinar vaqti: tayyor videolar shu lahzadan birinchisidan boshlanadi va bir marta ko'rsatiladi
         self.key = row["key"]
         self.quit, self.proc, self.tail = threading.Event(), None, collections.deque(maxlen=25)
         self.state = {"state": "wait", "source": 0, "since": 0, "error": "", "levels": [], "info": None, "drops": 0, "slow": False}
@@ -553,6 +589,8 @@ class Channel(threading.Thread):
         self.listed, self.playlist = now, r["playlist"]
         if any(s["url"] == "list" for s in self.sources):
             self.items, self.zone = schedule.expand(con, r["playlist"])
+            if self.begins:                                # vebinarda ro'yxat boshlanish vaqtidan ketma-ket bir marta: alohida soatlar e'tiborga olinmaydi
+                self.items = [dict(x, at=None) for x in self.items]
 
     def log(self, *x):
         print("Channel %s:" % self.id, *x, flush=True)
@@ -618,9 +656,9 @@ class Channel(threading.Thread):
             seen = list(self.state.get("sources") or [""] * len(self.sources))
             seen[n] = error
             self.set(sources=seen)
-            if error in (WAITING, EMPTY):
+            if error in (WAITING, EMPTY, SOON, ENDED):
                 # OBS to'xtatilgan yoki ro'yxat hali bo'sh: qisqa uzilish emas, efir tugagan
-                self.set(**({"state": "again", "error": error} if self.live() and time.time() - self.state["fresh"] < 25 else {"state": "wait", "error": "", "since": 0}))
+                self.set(**({"state": "again", "error": error} if error not in (SOON, ENDED) and self.live() and time.time() - self.state["fresh"] < 25 else {"state": "wait", "error": "", "since": 0}))
             else:
                 self.set(state="again" if self.live() else "bad", error=error)
             n = (n + 1) % len(self.sources)
@@ -750,9 +788,10 @@ class Channel(threading.Thread):
         self.set(state="on", fresh=now, levels=[{k: l.get(k) for k in ("q", "w", "h", "fps", "avg", "copy")} for l in own(levels)], window=round(sum(x["s"][0] for x in tape.parts)), target=tape.target)
 
     def outgoing(self):
-        """Ijtimoiy tarmoqlarga: (tasvir turi yoki None – bir xil o'lchamga siqiladi, o'lchami). Bir manbadan kelayotgan H.264 siqilmaydi."""
+        """Ijtimoiy tarmoqlarga: (tasvir turi yoki None – bir xil o'lchamga siqiladi, o'lchami). Bir manbadan kelayotgan H.264 siqilmaydi.
+        Zaxira manbasi bor kanal doim siqiladi: zaxiraga o'tganda tarmoqqa ketayotgan oqim uzilmaydi."""
         l = self.state["levels"][0]
-        copy = l["copy"] and self.sources[self.state["source"]]["url"] != "list" and self.state.get("target", 99) <= 8
+        copy = l["copy"] and len(self.sources) == 1 and self.sources[0]["url"] != "list" and self.state.get("target", 99) <= 8
         return [l["w"], l["h"], l["fps"]] if copy else None, (1920, 1080, 5000) if l["q"] >= 1080 else (1280, 720, 3200)
 
     # ---- tayyor videolardan 24/7 kanal ----
@@ -783,6 +822,11 @@ class Channel(threading.Thread):
         qs = [top["q"]] + sorted({int(q) for q in self.qualities}, reverse=True)
         return [{"dir": "v%d" % k, "q": q, "w": worker.even(q * 16 / 9), "h": q, "fps": round(float(top.get("fps") or 25), 3), "copy": True} for k, q in enumerate(qs)]
 
+    def upcoming(self, items, i, begun):
+        """Teledastur: keyingilari. Vebinarda ro'yxat bir marta, shuning uchun oxiridan keyingisi yo'q."""
+        out = schedule.ahead(items, i, begun, self.zone, 40)[1:]
+        return [x for x in out if x["at"] < self.begins + sum(y["dur"] for y in items) - 1] if self.begins else out
+
     def play_list(self, n):
         """Ro'yxatdagi videolar ketma-ket, soat bo'yicha. Har biri vaqtidan LEAD soniya oldin tayyorlana boshlaydi, shuning uchun orasida uzilish bo'lmaydi."""
         if not self.items:
@@ -799,18 +843,33 @@ class Channel(threading.Thread):
         count, first, checked, bad, old = 0, 0, time.time(), 0, None              # old: tugayotgan video, oxirgi bo'lagi olinguncha turadi
         self.tail.clear()
         self.home_ok = self.wrote = 0
+        if self.begins:                                    # vebinar: vaqti kelguncha hech narsa ko'rsatilmaydi, so'ng birinchi videodan
+            if time.time() + LEAD < self.begins:
+                raise Bad(SOON)
+            if time.time() >= self.begins + sum(x["dur"] for x in self.items):
+                raise Bad(ENDED)
+            last = {"v": self.items[0]["v"], "i": 0, "begun": self.begins}
         i, begun = schedule.place(self.items, last, time.time() + LEAD, self.zone)
         try:
             while not self.quit.is_set():
                 items, now = self.items, time.time()
                 if not items:
                     raise Bad(EMPTY)
+                if self.begins and begun >= self.begins + sum(x["dur"] for x in items) - 1:     # ro'yxat oxirigacha ko'rsatildi: efir tugaydi
+                    t1 = time.time()
+                    while old and old.poll() is None and time.time() - t1 < LEAD + 6 and not self.quit.wait(0.2):
+                        if tape.collect():
+                            self.aired(n, tape, info, levels, folder, time.time())
+                    if old and tape.collect():
+                        self.aired(n, tape, info, levels, folder, time.time())
+                    self.log("the webinar list was shown to the end")
+                    raise Bad(ENDED)
                 if i >= len(items) or now + LEAD - begun > items[i]["dur"]:          # xizmat to'xtab turgan yoki ro'yxat qisqargan
                     i, begun = schedule.place(items, {"v": items[i]["v"], "i": i, "begun": begun} if i < len(items) else None, now + LEAD, self.zone)
                 x, count, late = items[i], count + 1, now + LEAD - begun
                 end = schedule.step(items, i, begun, self.zone)[0]
                 c.write_text(file, json.dumps({"v": x["v"], "i": i, "begun": begun}))
-                self.set(now={"v": x["v"], "title": x["title"], "at": int(begun), "end": int(end)}, next=schedule.ahead(items, i, begun, self.zone, 40)[1:])
+                self.set(now={"v": x["v"], "title": x["title"], "at": int(begun), "end": int(end)}, next=self.upcoming(items, i, begun))
                 proc, run, twin, offset = None, "", {}, self.cutting(x, late) if late > 3 else 0
                 try:
                     paths, sound = self.reel(x)
@@ -844,7 +903,7 @@ class Channel(threading.Thread):
                         i = min((k for k, y in enumerate(items) if y["v"] == x["v"]), key=lambda k: abs(k - i), default=-1)
                         if i >= 0:
                             end = schedule.step(items, i, begun, self.zone)[0]
-                            self.set(now=dict(self.state["now"], end=int(end)), next=schedule.ahead(items, i, begun, self.zone, 40)[1:])
+                            self.set(now=dict(self.state["now"], end=int(end)), next=self.upcoming(items, i, begun))
                     if now + LEAD >= end - 0.3 or proc.poll() is not None or now - seen > 25:
                         break
                     checked = self.homing(n, checked, now)
@@ -1081,7 +1140,7 @@ def main():
                 bad, tried = door.health(), door.guard.refused.get(vid)
                 ch.set(inbox={"error": bad, "said": door.said if bad == ingest.FALLING else "", "refused": [round(tried[0]), tried[1]] if tried and now - tried[0] < 900 else None})
             if r:                                          # bular uchun kanal qayta ulanmaydi
-                ch.record, ch.title = bool(r["record"]), r["title"]
+                ch.record, ch.title = bool(r["record"]) and not talk.starts(r, now), r["title"]      # vebinar boshlanmaguncha yozilmaydi
                 if now - ch.listed > 10 or ch.playlist != r["playlist"]:
                     ch.programme(con, r, now)
             if not r or not r["active"] or ch.sign != sign(r) or not ch.is_alive():
@@ -1103,7 +1162,7 @@ def main():
             xs = [x for x in json.loads(rows[vid]["pushes"] or "[]") if x["on"]] if ch and vid in rows else []
             if not xs and vid not in pushers:
                 continue
-            p, on = pushers.setdefault(vid, push.Pusher(vid)), bool(ch and ch.state["levels"] and on_air(ch.state))
+            p, on = pushers.setdefault(vid, push.Pusher(vid)), bool(ch and ch.state["levels"] and on_air(ch.state) and not talk.starts(rows[vid], now))
             kind, size = ch.outgoing() if on else (None, None)
             try:
                 p.tick(xs, on, os.path.join(DIR, vid, "v0", "index.m3u8"), kind, size, gpu.chosen(settings) if on and kind is None else None)
@@ -1134,8 +1193,10 @@ def main():
 
 
 def sign(r):
-    """Shu narsalar o'zgarsa, kanal qayta ulanadi. Nomi yoki rasmi o'zgarsa, yo'q."""
-    return r["version"], r["sources"], r["qualities"], r["back"], r["asis"], r["key"]
+    """Shu narsalar o'zgarsa, kanal qayta ulanadi. Nomi yoki rasmi o'zgarsa, yo'q. Tayyor videolar kanalida vebinar vaqti ham: dastur shundan hisoblanadi."""
+    ev = talk.read(r)
+    begins = ev["at"] if ev["on"] and any(s["url"] == "list" for s in json.loads(r["sources"])) else 0
+    return r["version"], r["sources"], r["qualities"], r["back"], r["asis"], r["key"], begins
 
 
 if __name__ == "__main__":

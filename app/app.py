@@ -179,6 +179,8 @@ def login():
             session.clear()
             session.permanent = True
             session["admin"] = saved[-16:]
+            if request.headers.get("X-Forwarded-Proto") != "https" and viewer_ip() not in ("127.0.0.1", "::1"):      # parol ochiq yo'ldan keldi
+                c.set_setting(g.db, "plain_login", True)
             if request.form.get("lang") in i18n.LANGS:       # kirishda tanlangan til panelda ham qoladi
                 c.set_setting(g.db, "lang", request.form["lang"])
             return redirect("/")
@@ -1843,6 +1845,7 @@ def password_change():
         return bad("The new password must have at least 10 characters.")
     saved = generate_password_hash(new, method="pbkdf2:sha256")
     c.set_setting(g.db, "password", saved)
+    c.set_setting(g.db, "plain_login", request.headers.get("X-Forwarded-Proto") != "https" and viewer_ip() not in ("127.0.0.1", "::1"))
     session["admin"] = saved[-16:]
     return jsonify(ok=True)
 
@@ -2135,6 +2138,11 @@ def play(kind, ident, vid):
 
 
 def play_live(r, hours, who):
+    soon = talk.starts(r)
+    if soon and not is_admin():                   # boshlovchi panelda tasvirni oldindan ko'ra oladi, tomoshabin esa vaqti kelguncha sanoqni ko'radi
+        resp = jsonify(error=say("The broadcast has not started yet."), soon=soon)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, 503
     st = live.state().get(r["id"])
     if not r["active"] or not live.on_air(st):
         return jsonify(error=say("The broadcast is off now."), wait=10), 503
@@ -2207,6 +2215,8 @@ def direct_m3u8(vid):
     if away(r):
         return bad("This video is not available in your region.", 451)
     st = air and live.state().get(vid)
+    if air and talk.starts(air) and not is_admin():
+        return bad("The broadcast has not started yet.", 503)
     if air and not (air["active"] and live.on_air(st)):
         return bad("The broadcast is off now.", 503)
     server, _ = cluster.pick(g.db, live.row(r, st) if air else r, c.get_settings(g.db), able=live.able if air else None)

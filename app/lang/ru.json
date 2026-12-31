@@ -1073,7 +1073,6 @@
   "Something went wrong. Try again.": "Что-то пошло не так. Попробуйте ещё раз.",
   "Start a poll": "Начать опрос",
   "Start time": "Время начала",
-  "Starts in": "До начала",
   "Starts: {0}": "Начало: {0}",
   "The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.": "Эфир на отдельной странице с отсчётом до начала, чатом, вопросами, опросами и поднятием руки. Поставьте её на свой сайт кодом ниже.",
   "The chat is cleared": "Чат очищен",
@@ -1095,7 +1094,10 @@
   "open": "открыт",
   "question": "вопрос",
   "votes: {0}": "голосов: {0}",
-  "{0} d {1}": "{0} д {1}"
+  "{0} d {1}": "{0} д {1}",
+  "Starts in {0}": "До начала {0}",
+  "SRT address": "Адрес SRT",
+  "The password was used before HTTPS was connected, so it could be seen on the way. Change it.": "Пароль использовался до подключения HTTPS, и его могли увидеть по пути. Смените его."
  },
  "server": {
   "The list of qualities is wrong.": "Неверный список качеств.",
@@ -1369,6 +1371,9 @@
   "The poll is closed.": "Опрос закрыт.",
   "Choose an answer.": "Выберите ответ.",
   "The page was not found": "Страница не найдена",
-  "Two videos cannot start at the same exact time. Choose different times.": "Два видео не могут начинаться в одно и то же время. Выберите разное время."
+  "Two videos cannot start at the same exact time. Choose different times.": "Два видео не могут начинаться в одно и то же время. Выберите разное время.",
+  "The broadcast has not started yet.": "Эфир ещё не начался.",
+  "The webinar has not started yet: the videos begin at the set time.": "Вебинар ещё не начался: видео начнутся в назначенное время.",
+  "The webinar is over: the list was shown once to the end.": "Вебинар закончился: список показан один раз до конца."
  }
 }
