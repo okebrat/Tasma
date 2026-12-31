@@ -31,6 +31,43 @@ class Browser(w.Local):
             return mobile255.Panel.serve(self, r, u)
         return r.fulfill(body=res.data, content_type=res.content_type, status=res.status_code)
 
+    def test_viewer_and_moderator_text(self):
+        """Compare the same two messages in the viewer and moderator interfaces."""
+        channel = self.boss.post("/api/channels", headers=H, json={
+            "title": "Dars", "sources": [{"url": "push"}]})
+        self.assertEqual(channel.status_code, 200)
+        cid = channel.json["id"]
+        event = dict(on=True, public=True)
+        saved = self.boss.patch("/api/channels/" + cid, json={"event": event}, headers=H)
+        self.assertEqual(saved.status_code, 200)
+        samples = [
+            ("chat", "Ali & <b>B</b>", "Darsda <b>salom</b> yozdik"),
+            ("ask", "O‘g‘iloy <i>A</i>", "2 < 3 va 4 > 1 to‘g‘rimi?"),
+        ]
+        with self.db:
+            for i, (kind, name, text) in enumerate(samples):
+                talk.say(self.db, cid, talk.clean(event), kind, "writer000001",
+                         name, text, "192.0.2.1", now=100000 + i * 4)
+
+        def check(row, name, text):
+            row.wait_for(state="visible")
+            for tag, expected in (("b", name), ("p", text)):
+                field = row.locator(tag).first
+                self.assertEqual(field.text_content(), expected)
+                self.assertEqual(field.locator("*").count(), 0)
+
+        page = self.page("chromium", self.serve)
+        page.goto(CDN + "/e/" + cid)
+        for i, (_, name, text) in enumerate(samples):
+            page.locator("#tabs button").nth(i).click()
+            check(page.locator("#list .msg"), name, text)
+
+        page.goto(CDN + "/#efir")
+        page.locator("main button.item").first.click()
+        rows = page.locator("#talkbox .talklist.all .talkrow")
+        for _, name, text in samples:
+            check(rows.filter(has_text=text), name, text)
+
     def test_event(self):
         cid = self.boss.post("/api/channels", json=dict(title="Dars", sources=[dict(url="push")]), headers=H).json["id"]
         ev = dict(on=True, public=True, about="A"*500, at=2000000000)

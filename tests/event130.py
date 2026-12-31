@@ -46,6 +46,20 @@ class Event(fixture["Talk"]):
             r = self.post(w=f"viewer{i:05d}", do="ask" if i%2 else "chat", name="A", text="Hi")
             self.assertEqual(r.status_code, 200 if i < 20 else 429)
 
+    def test_message_lengths(self):
+        """Check validation and round trips in a fresh channel for each example."""
+        for kind in ("chat", "ask"):
+            for value in ("", "   ", "Ш", "ў" * 500):
+                with self.subTest(kind=kind, length=len(value)):
+                    self.start()
+                    response = self.post(do=kind, name="Ali", text=value)
+                    expected = [(kind, value)] if value.strip() else []
+                    self.assertEqual(response.status_code, 200 if expected else 400)
+                    panel = self.client.get(self.path + "/talk", headers=H)
+                    self.assertEqual(panel.status_code, 200)
+                    for data in (self.read(), panel.json):
+                        self.assertEqual([(x["kind"], x["text"]) for x in data["items"]], expected)
+
     def test_hide_for_author(self):
         self.start()
         self.assertEqual(self.post(do="chat", name="A", text="Hi").status_code, 200)
@@ -92,11 +106,18 @@ class Event(fixture["Talk"]):
         self.assertEqual(self.post(do="vote", id=pid, choice=7).status_code, 200)
         self.assertEqual(self.post(do="ask", name="A", text="Q").status_code, 200)
         mid = self.read()["items"][0]["id"]
-        self.post(do="like", w="otherperson1", id=mid)
-        self.post(do="hand", name="A", up=True)
-        self.admin(do="ban", id=mid)
+        self.assertEqual(self.post(do="like", w="otherperson1", id=mid).status_code, 200)
+        self.assertEqual(self.post(do="hand", name="A", up=True).status_code, 200)
+        # Keep a second hand up so the ban cannot empty the table before deletion.
+        self.assertEqual(self.post(do="hand", w="otherperson1", name="B", up=True).status_code, 200)
+        self.assertEqual(self.admin(do="ban", id=mid).status_code, 200)
+        self.assertFalse(self.read()["hand"])
+        self.assertTrue(self.read("otherperson1")["hand"])
+        tables = ("talk", "talk_likes", "votes", "hands", "banned", "polls")
+        for table in tables:
+            self.assertGreater(self.db.execute("SELECT COUNT(*) FROM "+table).fetchone()[0], 0, table)
         self.assertEqual(self.client.delete(self.path, headers=H).status_code, 200)
-        for table in ("talk", "talk_likes", "votes", "hands", "banned", "polls"):
+        for table in tables:
             self.assertEqual(self.db.execute("SELECT COUNT(*) FROM "+table).fetchone()[0], 0, table)
 
 

@@ -34,6 +34,20 @@ class Calls(unittest.TestCase):
         self.assertEqual(rows("select * from mail"), [])
         self.assertFalse(post(C, 1004, want=1)["peers"])
 
+    def test_unread_offer_expires_and_next_offer_arrives_once(self):
+        self.reserve()
+        post(B, 1002, send=[[A, OFFER]])
+        self.assertEqual(rows("select count(*) from mail"), [(1,)])
+        p2p.tidy(1032)
+        self.assertEqual(rows("select count(*) from mail"), [(1,)])
+        p2p.tidy(1063)
+        self.assertEqual(rows("select count(*) from mail"), [(0,)])
+        self.assertEqual(post(A, 1064, last=30, free=1)["mail"], [])
+        self.assertEqual(post(C, 1065, want=1)["peers"], [A])
+        post(C, 1066, send=[[A, OFFER]])
+        self.assertEqual(post(A, 1067)["mail"], [[C, OFFER]])
+        self.assertEqual(post(A, 1068)["mail"], [])
+
     def test_source_bye_before_offer(self):
         self.reserve()
         post(B, 1002, bye=1)

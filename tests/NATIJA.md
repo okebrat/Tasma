@@ -1,3 +1,52 @@
+# Astra · 1.30.0 bo‘yicha dalillarni qayta tekshirish
+
+Asos — [main 1d99f68](https://github.com/okebrat/Tasma/commit/1d99f6854041e16e19d33f250a98d717708785c0). [Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8246278072) va [ochiq savollar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8253854368) solishtirildi. Quyida mahalliy funksional sinovlar va loyiha hujjatlari keltirilgan. Tashqi muallif qaysi commitni tekshirgani noma’lum. Uning pentesti mustaqil takrorlanmadi.
+
+**33 testdan 27 tasi o‘tdi.** 6 ta testda jami 10 ta tekshiruv yiqildi. Bitta usul ichidagi bir necha misol alohida test sifatida sanalmadi. Yangi uchta test va kuchaytirilgan kanalni o‘chirish testi o‘tdi.
+
+| Sinov | O‘tdi / jami | Kuzatuv |
+|---|---:|---|
+| [event130.py](event130.py) | 9 / 12 | Ommaviy tozalash, muallifdan yashirish va sozlama turlari bo‘yicha avvalgi tafovutlar takrorlandi. Sozlama testida to‘rtta misol yiqildi. |
+| [ban130.py](ban130.py) | 1 / 2 | 300 xabarda ikkala natija to‘liq. 301 xabarda muallif va boshqa tomoshabin javoblarida 301-ID yetishmadi. |
+| [web130.py](web130.py) | 3 / 5 | Tozalashdan keyin Chromium’da 701 xabar qoldi (kk, 390 px). SRT manzili darhol ko‘rinmadi. |
+| [calls254.py](calls254.py) va [p2p.py](p2p.py) | 10 / 10 | Oddiy ulanishlar, xabarlarning eskirishi, chiqib ketish va panel hisobining belgilangan misollari o‘tdi. |
+| [search.py](search.py) va [seo23.py](seo23.py) | 4 / 4 | Qidiruvni yoqish va o‘chirish, XML, sahifalar soni hamda ko‘proq tashrif olgan manzilni tanlash o‘tdi. |
+
+### Yangi dalillar
+
+- **Chat va savol.** `test_message_lengths` har bir tur uchun alohida kanallarda bo‘sh matn va faqat probellar rad etilganini (400), 1 va 500 kirill belgisi qabul qilinganini (200) tekshirdi. Tomoshabin va panel javoblaridagi matnlar solishtirildi. Bu P2P xabarlarining uzunligi haqida xulosa bermaydi.
+- **Ko‘rinish.** `test_viewer_and_moderator_text` saqlangan ikkita namunaning ismi va matnini tomoshabin oynasida ham, moderatorning barcha xabarlar ro‘yxatida ham tekshirdi. Belgilar aynan saqlandi, matn ichida qo‘shimcha HTML elementlari paydo bo‘lmadi. Bu barcha maydonlarda XSS yo‘qligini kafolatlamaydi.
+- **Kanalni o‘chirish.** `test_poll_cleanup` avval faqat yakuniy bo‘sh jadvallarni tekshirardi. Endi bloklangan ishtirokchining qo‘li tushgani, ikkinchi ishtirokchiniki qolganini tekshiradi. Kanal o‘chirishdan oldin oltita jadvalning har birida yozuv bor edi, o‘chirishdan keyin barchasi bo‘sh.
+- **P2P.** `test_unread_offer_expires_and_next_offer_arrives_once` vaqtni taqlid qildi. Tozalash funksiyasi chaqirilganda o‘qilmagan taklif 30 soniyada saqlandi, 61 soniyada o‘chdi. Keyingi taklif bir marta yetdi. Avtomatik tozalash jadvali, umumiy disk sarfi va yuklama ostidagi xizmat sifati o‘lchanmadi.
+
+### Oldingi izohlarga aniqlik
+
+| Band | Dalil va chegara |
+|---|---|
+| V7 | [Qo‘llanma](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L58-L66) domensiz HTTP rejimida parol himoyasiz uzatilishini aniq aytadi. Bu shartli xavf hujjatlashtirilgan. Muayyan serverda parol oshkor bo‘lgani haqida dalil yo‘q. Birinchi kirishdan oldin HTTPS tayyor bo‘lsin. |
+| V1, V2 | [Vebinarda ro‘yxatdan o‘tish talab qilinmaydi](https://github.com/okebrat/Tasma/blob/1d99f68/CHANGELOG.uz.md#L7-L8). Bitta ishtirokchi identifikatori uchun qayta ovoz berish sinovi jismoniy shaxsni aniqlamaydi. [P2P dastlab o‘chiq](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L35-L37). |
+| V5 | [Domen ruxsati va vaqtinchalik havolalar](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L35) hamda [nusxalashdan himoya chegaralari](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L133) hujjatlashtirilgan. Yopiq video olingani ko‘rsatilmagan. |
+| V6 | [Sahifalarni tashriflar asosida tanlash](https://github.com/okebrat/Tasma/blob/1d99f68/CHANGELOG.uz.md#L121-L124) hujjatlashtirilgan. Oddiy XML sinovlari tashqi muallif aytgan almashtirish holatini yoki qidiruv reytingiga ta’sirni tekshirmaydi. |
+| V3, V4, V9 | V3 va V4 ta’siriga yangi dalil yo‘q. V9 bo‘yicha [zaxiralash va orqaga qaytish](https://github.com/okebrat/Tasma/blob/1d99f68/README.uz.md#L77-L85) hujjatlashtirilgan. Bu yangilanish manbasi va paket yaxlitligi qanday tasdiqlanishini ko‘rsatmaydi. V8 materiali berilmagan. |
+
+[1.30.1 uchun alohida o‘zgarishlar ro‘yxati](https://github.com/okebrat/Tasma/blob/3712513/CHANGELOG.uz.md#L5-L9) bloklash va tozalashdagi tuzatishlarni tavsiflaydi. Bu commit tekshirilgan `main` tarkibiga kirmagan. 1.30.1 sinovdan o‘tkazilmadi.
+
+### Mahalliy takrorlash
+
+Debian 13, Python 3.12.14, Flask 3.1.3, SQLite, Playwright va Chromium 156. Quyidagi buyruqlarni repo ildizidan alohida ishlating. Brauzer so‘rovlari mahalliy sinov ichida ushlanadi. Haqiqiy serverga murojaat qilinmadi.
+
+```sh
+python3 tests/event130.py
+python3 tests/ban130.py -v
+CHROME=/usr/bin/chromium python3 tests/web130.py -v
+python3 tests/calls254.py -v
+python3 tests/p2p.py -v Meet.test_addresses_are_not_kept Meet.test_share_for_the_panel Meet.test_the_gone_are_not_offered
+python3 tests/search.py -v Search.test_site_map Search.test_page_list_does_not_grow
+python3 tests/seo23.py -v Checks.test_off_then_on_then_off Checks.test_xml
+```
+
+---
+
 ## Astra — 1.30.0 da bloklash chegarasi (main 1d99f68)
 
 **Yuqori.** PR #1, vebinar 4-bandi. Mahalliy Flask va SQLite bilan `python3 tests/ban130.py -v`. Bitta muallifning har 4 soniyada yozilgan xabarlarini boshqa tomoshabin to'liq oladi. Paneldan oxirgi xabar orqali muallif bloklanadi. Tomoshabin oxirgi rev dan, muallif esa boshidan barcha sahifalarni so'raydi.
