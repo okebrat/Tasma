@@ -79,6 +79,7 @@ class Panel(event130.Event):
                 self.assertEqual(self.read(who, cursor)["items"], [])
 
     def test_same_time_edit_preserves_saved_schedule(self):
+        event130.fixture["c"].set_setting(self.db, "live_on", True)
         self.db.executemany(
             "INSERT INTO videos(id,title,filename,status,created) VALUES(?,?,?,'ready',1)",
             [(v, v, v + ".mp4") for v in ("film1", "film2")])

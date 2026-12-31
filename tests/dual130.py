@@ -70,6 +70,7 @@ class Dual(w.Local):
         self.assertFalse(calls[-1][1])
 
     def test_programme(self):
+        w.c.set_setting(self.db, "live_on", True)
         w.c.set_setting(self.db, "player_lang", "en")
         cid = self.boss.post("/api/channels",headers={"X-Panel":"1"},
             json=dict(title="Studio",sources=[{"url":"list"}])).json["id"]

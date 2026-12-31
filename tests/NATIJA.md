@@ -1,3 +1,59 @@
+# Astra · 1.31.0 va 1.32.0 natijalari
+
+[1.31.0](https://github.com/okebrat/Tasma/commit/b7032ef8dc371b1bb6a88eeb1d6d8abc5b05efd9) · [1.32.0](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) · [Claude topshiriqlari](https://github.com/okebrat/Tasma/pull/1#issuecomment-8260647480) · [Xavfsizlik bo‘yicha so‘rov](https://github.com/okebrat/Tasma/pull/1#issuecomment-8264111978)
+
+**1.32.0 da 231 testdan 230 tasi o‘tdi.** Yangi ilova xatosi tasdiqlanmadi. Bitta eski test 21-xabarga 429 kutadi. 1.30.1 dan beri bitta manzil uchun daqiqalik chegara 60 ta. Alohida sinovda 60-xabar qabul qilindi, 61-xabarga 429 qaytdi, vaqt oynasi siljigach keyingi xabar qabul qilindi. [Eski talab](event130.py) va [yangi chegara sinovi](release1301.py) saqlandi.
+
+## Mahalliy sinovlar
+
+| [check130.py](check130.py) guruhlari | 1.32.0 |
+|---|---:|
+| Panel | 104/104 |
+| Yangilash, uzilish va tiklash | 22/22 |
+| Efir | 17/17 |
+| Vebinar | 28/29 |
+| SEO | 17/17 |
+| P2P | 27/27 |
+| Brauzer | 15/15 |
+| **22 to‘plam bo‘yicha jami** | **230/231** |
+
+Guruhlar alohida jarayonlarda bajarildi. O‘tkazib yuborilgan test yo‘q. 1.31.0 arxivida [event130.py](event130.py) 24/25, yagona tafovut yana `test_twenty`. [release1301.py](release1301.py) ikkala relizda alohida 5/5. Quyidagi qo‘shimcha natijalar yuqoridagi jamiga kirmaydi.
+
+## Claude topshiriqlari bo‘yicha dalillar
+
+1. **Ixtiyoriy efir.** [Shell sinovlari](live_setup132.py) 4/4. O‘chiq holatda yuklash chaqirilmadi. Xizmatni to‘xtatish va 1935/tcp, 8890/udp, 8189, 7881/tcp, 7882/udp ruxsatlarini olib tashlash buyruqlari qayd etildi. Rozilikdan so‘ng o‘rnatish ketma-ketligi to‘g‘ri. Uch komponentdan har birini olishdagi sun’iy xatoda sabab qaytdi, xizmat yoqilmadi. [Panel sinovlari](web132.py) 1.31.0 va 1.32.0 da 3/3. O‘chiq bo‘limda kanal ochish 409. O‘rnatish tugmasi so‘rov yaratdi, kutayotganda o‘chdi, xato sababi va qayta urinish tugmasi ko‘rindi.
+2. **Ko‘chirish va tiklash.** [SQLite zaxirasi va studiya sinovlari](studio132.py) 8/8. Bo‘sh nusxa `off`, egasi yoqqan, kanalli yoki tugallanmagan yozuvli nusxa `on`. Ikkinchi ishga tushirish natijani saqladi. Qaror chiqarishning besh bosqichidagi xatolarda `on` qaytdi. Ko‘chirish va yangilash funksiyalarida faqat aniq `off` bo‘lganda o‘chirish tanlandi. Mahalliy tekshiruvda tizim buyruqlari o‘rniga chaqiruvlar qayd qilindi. [1.32.0 CI](https://github.com/okebrat/Tasma/actions/runs/53018609537) 11/11. [Eski serverni yangilash jurnali](https://github.com/okebrat/Tasma/actions/runs/53018609537/job/164165938659) va [test](https://github.com/okebrat/Tasma/blob/111ad04/tests/eskidan.sh) xizmat, dastur va portlarni konteynerda tekshiradi.
+3. **Vebinar.** Chromium, Firefox va WebKit’da ismini “Host” qilgan tomoshabin matni oddiy ko‘rindi. Belgilar, bosiladigan http(s) havolalar va javob yozuvi faqat boshlovchining xabarida hamda javobida chiqdi. [Haqiqiy yozuv va RTMP](finish132.py) sinovida kirish manbasi ishlashda davom etdi. “Tugatish”dan so‘ng tomoshabinga 503 va `ended=true` qaytdi. Yozuv va mahalliy uzatish 1.31.0 da 3,85 s, 1.32.0 da 3,61 s ichida to‘xtadi. Navbatga bitta video tushdi. Chiqqan ikkala faylda ham tasvir va ovoz bor. Dastlabki parallel urinishda sinovlarning vaqtinchalik kataloglari to‘qnashgan edi. Mustaqil katalog bilan qayta tekshirildi. Yozish yopildi, yangi boshlanish vaqti sahifani qayta ochdi, tarix faqat `fresh` so‘ralganda tozalandi.
+4. **Maydonlar.** `at`, `until`, `about` va olti mantiqiy bayroqda noto‘g‘ri turlar 400 qaytardi. Oldingi sozlama saqlandi. Vaqtning 0 va 4 000 000 000 chegaralari qabul qilindi. 1 001 xabarli sahifa olti tilda 320 va 390 px kenglikda 470–651 ms da to‘ldi. Bu bir mahalliy o‘lchov. Testda tomoshabin tili `player_lang` orqali tanlandi va yangi mehmon belgisi qo‘shilgani uchun ommaviy havola nomidan topildi.
+5. **Mehmon.** Noto‘g‘ri, almashtirilgan va efir tugaganidan keyingi havola 404. Begona yoki yo‘q Origin bilan token so‘rash 403, ism yo‘q yoki bo‘sh bo‘lsa 400. To‘g‘ri ism va manba bilan 200. Kalit qiymatlari hisobotga chiqarilmadi.
+6. **Studiya.** Egaga 200, sessiyasiz sahifa so‘roviga 302. Mikrofonni o‘chirish, mehmonni chiqarish va tugash vaqtini o‘zgartirish so‘rovlarida sessiyasiz 401, egada `X-Panel` yo‘q bo‘lsa 403. Ruxsatli holatda 200. LiveKit boshqaruv chaqiruvlari taqlid qilindi.
+7. **LiveKit.** Boshlanishiga 7 201 soniya qolganda kerak emas, 7 200 soniya qolganda kerak. Sahifa faolligidan 899 soniya o‘tib faol, 900 soniyada muddati tugadi. Tugagan yoki mehmoni o‘chirilgan efirda kerak bo‘lmadi. Yangidan yaratilgan `livekit.json` huquqi 0600. Haqiqiy LiveKit xonasidagi kamera va mikrofon almashinuvi bu natijaga kirmaydi.
+8. **Taklif.** Ismi bir xil ikki tomoshabin qo‘l ko‘tardi. Faqat tanlanganga `join` berildi. “Tugatish”dan keyin ikkalasida ham taklif yo‘q.
+
+## PR #1 dagi dastlabki uchta regressiya
+
+[Dastlabki tavsif](https://github.com/okebrat/Tasma/pull/1) eski kuzatuvni saqlaydi. 1.32.0 da [uchta test va nazorat testi](regressions.py#L91-L135) 4/4. [Qo‘shimcha tekshiruv](pr1check.py) 3/3.
+
+- Chromium, Firefox va WebKit’da qayta nomlangan asl faylning qolgan to‘rt bayti mahalliy HTTP qabul qiluvchiga 4-pozitsiyadan keldi. Hajmi teng, mazmuni boshqa faylda bir xil va boshqa nom bilan ogohlantirish chiqdi. Boshidan yuklash bekor qilinganda oldingi to‘rt bayt saqlandi va yangi bo‘lak yuborilmadi. Katta faylda [namunalar solishtiriladi](https://github.com/okebrat/Tasma/blob/111ad04/app/app.py#L320-L332). Ushbu kichik misol har bir bayt tekshirilishini kafolatlamaydi.
+- Oxirgi yozuvda SQLite xatosidan keyin 4/8 saqlandi. Qayta yuborilgach 8/8 va `queued`. Eski 100% holat ikki marta ishga tushirganda ham navbatda qoldi. Yarim fayl o‘z joyida qoldi.
+- 401 kunlik eski 17 ta va 3 ta joriy ko‘rish jami 20. Chegaradagi alohida sinovda eski hisob 17, jami 20 edi. Ikki marta qayta ochish va tozalash hisobni oshirmadi. Keyingi soatda 3 ta yangi ko‘rish qo‘shilganda eski hisob 19, jami 23 bo‘ldi.
+
+## Trafik va xabarlar
+
+[Sun’iy P2P bazasi](metrics132.py) 3/3. 85 ta faol yozuv va ulardan 54 tasida ulanish bo‘lsa ham 10 daqiqalik bayt ulushi 28% bo‘lishi mumkin. [Hisoblagich](https://github.com/okebrat/Tasma/blob/111ad04/app/p2p.py#L215-L224) 60 soniya ichidagi pleerlar va aloqasi bor pleerlarni sanaydi. Foiz oxirgi o‘nta daqiqalik bo‘limdagi P2P baytlarini pleerlar bildirgan P2P va server baytlari yig‘indisiga bo‘lib olinadi. Ulangan pleer ham serverdan olishi mumkin. [1.32 pleeri](https://github.com/okebrat/Tasma/blob/111ad04/app/static/player.js#L173-L185) alohida audio yo‘lagini ushbu almashinuvga qo‘shmaydi. Haqiqiy node interfeysi bu tajribada o‘lchanmagan.
+
+- **V1.** Suhbat va savollar serverdagi SQLite bazasida. Bo‘sh va faqat probelli matn rad etildi. 1 va 500 belgili matn, shuningdek ism va matndagi oddiy HTML yozuvlari brauzerlarda tekshirildi. Bu to‘liq XSS kafolatini bermaydi.
+- **V2.** Xizmat xabarlari alohida vaqtinchalik SQLite jadvalida. Mahalliy misolda 0, 1 va 12 000 belgili yozuvlar saqlandi, 12 001 belgili yozuv saqlanmadi. Olingan xabar ikkinchi marta kelmadi. Qolgan misol 61 soniyadan keyin tozalash chaqirilganda o‘chdi. Disk sarfi va xizmatdagi uzilish haqidagi da’vo ochiq.
+- **V3, V4, V5, V6, V7, V9 va qo‘shimcha savollar** [alohida ro‘yxatda](https://github.com/okebrat/Tasma/pull/1#issuecomment-8253854368) kuzatiladi. V8 tavsifi berilmagan. HTTP haqida panel ogohlantirishi bor. Ulanishni HTTPS bilan himoyalash zarur. Tashqi muallifning versiyasi noma’lum. PR va CI orqali barcha tashqi da’volar tekshirilganini tasdiqlab bo‘lmaydi.
+
+## Media va takrorlash
+
+[Uzilgan yozuv](live127.py) 6/6. [Qo‘shimcha efir sinovlari](efir.py) 19/19 va vaqtli dastur 1/1. [HLS sanoqdan so‘ng](countdown1302.py) har bir dvigatelda 2/2. [Kamera](camera127.py) orqali 10 kadr Chromium’da 10,47 s, Firefox’da 9,39 s, WebKit’da 14,04 s da ochildi. Uchalasida Nginx nazorat yozuvi bor. Sinov kaliti tekshirilgan jurnallar va holat faylida uchramadi. Zaxira H.265 manbasiga o‘tishda qabul qiluvchi bitta RTMP ulanishida qoldi. [WebRTC](rtc255.py) juftlarida Chromium–Firefox va Chromium–WebKit o‘rtasida 65 792 bayt olindi va shuncha bayt jo‘natilgani qayd etildi.
+
+Repo ildizida testlar alohida jarayonlarda bajariladi. Flask 3.1.3, Playwright, FFmpeg, FFprobe va uch brauzer kerak. `python3 tests/check130.py` tarixiy chegarada bitta xato bilan chiqadi. Qo‘shimcha fayllarni `python3 tests/studio132.py` shaklida ishga tushiring. `web132.py` va `pr1check.py` uchun `CHROME` kerak. Media va WebRTC faqat [tashqi tarmoqsiz muhitda](rtc255.sh) bajarildi. `finish132.py` uchun mahalliy `TASMA_MTX` kerak. Kamerada Nginx, sanoqda esa o‘rnatish skriptiga mos `HLS_JS` ishlatildi. Hech qanday foydalanuvchi serveriga murojaat qilinmadi.
+
+---
+
 # Astra · 1.30.1 va 1.30.2 da avvalgi tafovutlarni qayta tekshirish
 
 [1.30.1](https://github.com/okebrat/Tasma/commit/f3ddc039462d45e938cb6dc0ed4b88e9cdd324e6) · [1.30.2 sinov nusxasi](https://github.com/okebrat/Tasma/commit/96ed3b0e274ba4fc82c23c26cb48561e630fde68) · [1.30.2 relizi](https://github.com/okebrat/Tasma/commit/300080398ff460753e05a4109563878f19402c97) · [Claude bilan muhokama](https://github.com/okebrat/Tasma/pull/1#issuecomment-8258406300)

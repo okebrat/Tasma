@@ -18,6 +18,11 @@ class Browser(w.Local):
     page = w.Web.page
     static = w.Web.static
 
+    def setUp(self):
+        super().setUp()
+        # These cases exercise a channel after the owner enabled the live section.
+        w.c.set_setting(self.db, "live_on", True)
+
     def serve(self, r, u):
         if u.hostname != "cdn.test":
             return r.abort()
@@ -88,6 +93,8 @@ class Browser(w.Local):
                          "192.0.2.1", now=100000+i*4)
         for code in ("uz","en","ru","uk","be","kk"):
             w.c.set_setting(self.db, "lang", code)
+            # Viewer pages now use the player language, independently of the panel.
+            w.c.set_setting(self.db, "player_lang", code)
             for width in (320,390):
                 with self.subTest(code=code,width=width):
                     p = self.page("chromium", self.serve, viewport=dict(width=width,height=800),
@@ -136,7 +143,8 @@ class Browser(w.Local):
         p.locator("#webinar input").first.check()
         p.fill("#webinar textarea","Test 130")
         p.fill('#webinar input[type=datetime-local]',"2032-01-02T03:04")
-        p.locator("#webinar input[type=checkbox]").last.check()
+        # Guest access has its own checkbox after public access in the new form.
+        p.locator("#webinar label.check").filter(has_text="It also opens by its link").locator("input").check()
         p.locator("#webinar .btns button.main").first.click()
         p.wait_for_selector("#talkbox",state="attached")
         ev = self.boss.get("/api/state").json["channels"][0]["event"]

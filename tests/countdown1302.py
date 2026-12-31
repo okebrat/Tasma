@@ -47,6 +47,7 @@ class Countdown(w.Local):
 
     def watch(self, webinar):
         engine = os.getenv("COUNTDOWN_BROWSER", "chromium")
+        w.c.set_setting(self.db, "live_on", True)
         w.c.set_setting(self.db, "player_lang", "en")
         created = self.boss.post("/api/channels", headers={"X-Panel": "1"}, json={
             "title": "Dars", "sources": [{"url": "push"}]})
