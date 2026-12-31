@@ -2,6 +2,15 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.28.1
+
+- New channel: first choose where it comes from: by a link, from OBS, a camera or a phone, or your own videos around the clock. A link is asked for only in the first case, and the channel window shows the server and key for OBS at once
+- The channel window tells why a broadcast is not received: the receiving program is not installed or keeps stopping, or someone tried to go live with a wrong key
+- Phone camera: when the server’s outside address is not on its network card (the server is behind NAT), the panel and video domains are given to the browser too, so the picture reaches the server
+- Yandex ads: if the ad keeps starting again and Yandex does not say it has ended, it is stopped after the allowed number of ads and the film starts
+- P2P: when several panel workers open the new exchange file at the same moment, none of them gets “database is locked” any more
+- Panel on narrow phones: the settings button no longer goes past the edge of the screen when the menu words are long, as in Kazakh: the menu scrolls sideways and its words are not cut
+
 ## 1.28.0
 
 - 24/7 channels from your own videos: choose videos and series in the channel’s “Programme”, set the order, and the channel shows them one after another around the clock. A video can be given an exact time, and then it comes on at that time every day. Viewers see what is on now and what is next

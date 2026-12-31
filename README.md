@@ -126,6 +126,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 - **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster. A graphics card makes it several times faster.
 - **Graphics card:** you install the NVIDIA driver yourself: `sudo ubuntu-drivers install`, then restart the server. For Intel and AMD Tasma installs what is needed.
 - **Live channels:** a source in H.264 is passed on as is and puts almost no load on the server. Other formats and each lower quality are converted all the time while the channel is on. Without rewinding the last minutes are kept in memory, about 60 MB per channel.
+- **Receiving and social networks:** an IP camera behind a home router is not reachable by its link from outside: forward its port on the router, or let the camera send to Tasma itself over RTMP or SRT (the channel type “From OBS, a camera or a phone”). Instagram gives a new stream key for every broadcast, so it is not suited to a 24/7 channel. TikTok gives a server and a key not to every account. Rebroadcasting someone else’s TV channel to social networks can get the account restricted for copyright.
 - **Memory:** 2 GB of RAM for 1080p, at least 4 GB for 4K.
 - **Network:** a re-encoded 1080p takes up to 5 Mbit/s per viewer. The original quality is usually served as is, with the bitrate of your file.
 - **Statistics:** no IP addresses or personal data of viewers are stored, each opened page is counted by a random mark.

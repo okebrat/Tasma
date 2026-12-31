@@ -205,6 +205,23 @@ jobs:
           docker exec server tasma status || true
           docker exec server tasma logs || true
 
+  eskidan:                                                    # efirsiz eski versiyadan panelning o'z yangilash buyrug'i bilan: qabul qilish dasturi ham o'rnatilishi kerak
+    name: 1.26.0 dan yangilash
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: 1.26.0 ni o'rnatish, keyin tasma update
+        run: |
+          docker build -q --build-arg VER=24.04 -t server tests
+          docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server
+          for _ in $(seq 30); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+          docker exec server bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/3210950/install.sh | TASMA_REF=3210950 bash"
+          docker exec server cat /opt/tasma/VERSION
+          docker cp . server:/root/yangi
+          docker exec server tasma update /root/yangi
+          docker exec server bash /root/yangi/tests/eskidan.sh
+
   efir:                                                       # RTSP, RTMP, SRT, HLS, UDP manbalar va haqiqiy hls.js
     name: Jonli efir ${{ matrix.os }}
     runs-on: ubuntu-24.04
@@ -251,7 +268,14 @@ jobs:
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/efirserver.py https://$D sinov-parol-2026
+          mkdir -p /tmp/ekran; SHOTS=/tmp/ekran CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/efirserver.py https://$D sinov-parol-2026
+      - name: Panel rasmlari
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "panel-${{ matrix.os }}", path: /tmp/ekran, retention-days: 7, if-no-files-found: ignore }
+      - name: Panel rasmlari jurnalda
+        if: always()
+        run: for f in /tmp/ekran/*.png; do [ -f "$f" ] && echo "RASM $(basename "$f") $(base64 -w0 "$f")"; done; true
       - name: Yozuvlar
         if: failure()
         run: |

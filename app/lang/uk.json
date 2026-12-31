@@ -743,7 +743,6 @@
   "The SDK loaded but did not work": "SDK завантажився, але не спрацював",
   "The Yandex library did not load: the internet or an ad blocker (AdBlock) may be the reason": "Бібліотека Yandex не завантажилася: причиною може бути інтернет або блокувальник реклами (AdBlock)",
   "Yandex did not respond in 12 seconds": "Yandex не відповів за 12 секунд",
-  "shown": "показано",
   "The player is too small: Yandex needs at least 320×180": "Плеєр надто малий: Yandex потрібно щонайменше 320×180",
   "The video is shorter than 2 minutes: Yandex shows no ads in such videos": "Відео коротше за 2 хвилини: у таких Yandex рекламу не показує",
   "Less than 30 seconds since the last request, try again a little later": "З минулого запиту не минуло 30 секунд, спробуйте трохи пізніше",
@@ -885,7 +884,6 @@
   "Connecting to the source": "Підключення до джерела",
   "The live service is not responding": "Служба ефіру не відповідає",
   "The live service is not responding. If this does not pass in a minute, run this on the server: sudo tasma restart": "Служба ефіру не відповідає. Якщо за хвилину це не мине, виконайте на сервері: sudo tasma restart",
-  "Source": "Джерело",
   "Sources": "Джерела",
   "Main source": "Основне джерело",
   "Spare source {0}": "Запасне джерело {0}",
@@ -1018,7 +1016,16 @@
   "Rutube Studio, create a live broadcast. Copy the server address and the key.": "Rutube Studio, створіть трансляцію. Скопіюйте адресу сервера й ключ.",
   "Twitch, Creator Dashboard, Settings, Stream. Copy the primary stream key. It stays the same.": "Twitch, Creator Dashboard, Settings, Stream. Скопіюйте основний ключ, він не змінюється.",
   "facebook.com/live/producer, “Streaming software”. Turn on the persistent key so that it does not change.": "facebook.com/live/producer, «Streaming software». Увімкніть постійний ключ, щоб він не змінювався.",
-  "Any service that accepts RTMP. If the key is already in the address, leave the key empty.": "Будь-який сервіс, що приймає RTMP. Якщо ключ уже в адресі, залиште поле ключа порожнім."
+  "Any service that accepts RTMP. If the key is already in the address, leave the key empty.": "Будь-який сервіс, що приймає RTMP. Якщо ключ уже в адресі, залиште поле ключа порожнім.",
+  "By a link": "За посиланням",
+  "A TV channel, an IP camera or another stream on the internet: HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT.": "Телеканал, IP-камера або інший потік в інтернеті: HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT.",
+  "From OBS, a camera or a phone": "З OBS, камери чи телефона",
+  "You send the broadcast to Tasma yourself: from OBS Studio, an encoder, or the camera of a phone or computer straight in the browser.": "Ви самі надсилаєте ефір у Tasma: з OBS Studio, з кодувальника або з камери телефона й комп’ютера просто в браузері.",
+  "Videos and series you have uploaded, one after another by a programme.": "Завантажені вами відео й серіали, одне за одним за програмою.",
+  "Where the channel comes from": "Звідки береться канал",
+  "No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.": "Посилання не потрібне. Коли ви натиснете «Додати», у вікні каналу з’являться сервер і ключ для OBS, адреса для SRT і посилання для камери телефона чи комп’ютера.",
+  "No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.": "Посилання не потрібне. Натисніть «Додати» і виберіть відео у вікні каналу, у розділі «Програма».",
+  "At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.": "О {0} з адреси {1} намагалися вийти в ефір з неправильним ключем. Скопіюйте ключ або посилання заново."
  },
  "server": {
   "The list of qualities is wrong.": "Хибний список якостей.",
@@ -1272,6 +1279,8 @@
   "Enter the stream key.": "Введіть ключ потоку.",
   "The network closed the connection. Check the server address and the key.": "Мережа закрила з’єднання. Перевірте адресу сервера й ключ.",
   "The network’s server does not answer. Check the server address.": "Сервер мережі не відповідає. Перевірте адресу сервера.",
-  "The network does not accept the video in time: the server’s outgoing internet is not enough.": "Мережа не встигає приймати відео: вихідного інтернету сервера не вистачає."
+  "The network does not accept the video in time: the server’s outgoing internet is not enough.": "Мережа не встигає приймати відео: вихідного інтернету сервера не вистачає.",
+  "The receiving program (MediaMTX) is not installed: the server could not download it. Update Tasma again; it is downloaded from GitHub.": "Програму приймання (MediaMTX) не встановлено: сервер не зміг її завантажити. Оновіть Tasma ще раз, вона завантажується з GitHub.",
+  "The receiving program keeps stopping. Another program may be using port 1935, 8890 or 8189: the reason is in sudo tasma logs.": "Програма приймання постійно зупиняється. Можливо, порт 1935, 8890 або 8189 зайнятий іншою програмою: причина в sudo tasma logs."
  }
 }

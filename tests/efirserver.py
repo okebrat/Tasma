@@ -295,7 +295,19 @@ def main():
 
         # ---- efirni qabul qilish: OBS (RTMP), SRT va brauzer kamerasi
         api("POST", "/api/channels", {"title": "Qabul", "sources": [{"url": "push"}, {"url": "http://%s:9100/hls/b.m3u8" % HOST}], "qualities": []})
-        api("POST", "/api/channels", {"title": "Studiyam", "sources": [{"url": "push"}]})
+        # Faqat qabul qiladigan kanal panelning o'zidan qo'shiladi: havola so'ralmaydi
+        page.keyboard.press("Escape")
+        page.click("#nav >> text=Efir")
+        page.click("text=Kanal qo‘shish")
+        page.fill("#sheetbody section input >> nth=0", "Studiyam")
+        page.check("input[name=kind][value=push]")
+        check("OBS turi tanlanganda havola so'ralmaydi", page.locator("#sheetbody .src > input").count() == 0 and "Havola kerak emas" in page.locator("#sheetbody").inner_text())
+        page.locator("#sheetbody > .btns button.main").click()
+        page.wait_for_selector("#door", timeout=15000)
+        door = page.locator("#door input").evaluate_all("x => x.map(i => i.value)")
+        check("kanal oynasida OBS manzili va kalit", any(v.startswith("rtmp://") for v in door) and any(v.startswith("srt://") for v in door) and page.locator("#doorstate").count() == 0,
+              (door, page.locator("#doorstate").all_inner_texts()))
+        page.keyboard.press("Escape")
         door = lambda t="Qabul": channels()[t]["door"]
         ids.update({k: channels()[k]["id"] for k in ("Qabul", "Studiyam")})
         check("qabul qilish dasturi o‘rnatilgan", door()["ready"], sh("panel", "ls -la /opt/tasma-mtx").stdout)
@@ -307,6 +319,7 @@ def main():
         cast("begona", ["-f", "flv", server + "/" + ids["Qabul"] + "-" + "0" * 24], 1000)
         time.sleep(6)
         check("noto‘g‘ri kalit bilan efirga chiqib bo‘lmaydi", channels()["Qabul"]["source"] == 1)
+        check("panel noto‘g‘ri kalit bilan urinishni aytadi", wait(lambda: (channels()["Qabul"].get("inbox") or {}).get("refused"), 10, 1), channels()["Qabul"].get("inbox"))
         cut("begona")
         q, fq = viewer("Qabul")
         check("zaxirasi ko‘rinyapti", moves(fq), look(fq))
@@ -399,6 +412,57 @@ def main():
         logs = sh("panel", "journalctl -u tasma-live --no-pager; journalctl -u tasma-web --no-pager; cat /var/log/nginx/access.log").stdout
         check("jurnalda tarmoq kaliti yo'q", "sir-kalit-2026" not in logs and "yoq-kalit-77" not in logs)
         cut("tarmoq")
+
+        # ---- foydalanuvchi yo'li olti tilda: yangi kanalning uch turi, qabul qiladigan kanal va 24/7 kanal oynasi. Rasmlar CI artefaktida qoladi
+        shots = os.environ.get("SHOTS")
+        film = next((v for v in vids() if v["status"] == "ready"), None)
+        made = [api("POST", "/api/channels", {"title": "Studiya", "sources": [{"url": "push"}]})["id"]]
+        if film:
+            made.append(api("POST", "/api/channels", {"title": "Kino 24/7", "sources": [{"url": "list"}], "list": {"items": [{"v": film["id"]}], "tz": "Asia/Tashkent"}})["id"])
+            check("24/7 kanal efirda", wait(lambda: channels()["Kino 24/7"]["on"] and channels()["Kino 24/7"]["now"], 90, 1), channels()["Kino 24/7"])
+        tall = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 2400})
+        t = tall.new_page()
+        t.on("pageerror", lambda e: errors.append(str(e)))
+        t.goto(BASE + "/?lang=uz")
+        t.fill("input[type=password]", e2e.PASSWORD)
+        t.click("button")
+        t.wait_for_selector("#nav")
+        for lang in ("en", "uz", "ru", "kk", "be", "uk"):
+            api("PATCH", "/api/settings", {"lang": lang})        # panel tili sozlamada: ?lang faqat kirish sahifasida ishlaydi
+            for k in range(3):                                   # oldingi oyna yopilayotganda Chrome ochishni bekor qilishi mumkin
+                try:
+                    t.goto(BASE + "/?lang=%s#efir" % lang)
+                    break
+                except Exception as e:
+                    if k == 2:
+                        raise
+                    print("qayta ochilyapti:", str(e).splitlines()[0])
+                    t.wait_for_timeout(1500)
+            t.wait_for_selector("main .top button.main")
+            t.click("main .top button.main")
+            t.wait_for_selector("input[name=kind]")
+            ok = t.locator("input[name=kind]").count() == 3
+            for k in ("link", "push", "list"):
+                t.check("input[name=kind][value=%s]" % k)
+                ok = ok and (t.locator("#sheetbody .src > input").count() == (1 if k == "link" else 0)) and t.locator("#sheetbody .adds button").count() == (1 if k == "link" else 0)
+                if shots:
+                    t.screenshot(path="%s/%s-yangi-%s.png" % (shots, lang, k))
+            check("%s: yangi kanalda uch tur, havola faqat birinchisida, panel shu tilda" % lang, ok and t.locator("html").get_attribute("lang") == lang, t.locator("html").get_attribute("lang"))
+            t.keyboard.press("Escape")
+            for title, part in (("Studiya", "#door"), ("Kino 24/7", "#programme")):
+                if title == "Kino 24/7" and not film:
+                    continue
+                t.click(".item >> text=%s" % title)
+                t.wait_for_selector(part, timeout=15000)
+                check("%s: “%s” oynasida %s bor" % (lang, title, part), t.locator(part).is_visible() and t.locator("#networks").is_visible())
+                if shots:
+                    t.wait_for_timeout(600)
+                    t.screenshot(path="%s/%s-%s.png" % (shots, lang, "obs" if part == "#door" else "dastur"))
+                t.keyboard.press("Escape")
+        tall.close()
+        api("PATCH", "/api/settings", {"lang": "uz"})
+        for cid in made:
+            api("DELETE", "/api/channels/" + cid)
 
         # ---- panel oynasi: hammasi joyida, xato yo'q
         page.click("#nav >> text=Efir")

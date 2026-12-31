@@ -138,12 +138,17 @@ window.TasmaRoll = function (o) {
     var y = cfg.yandex, ctrl = null, over = false, shown = false, was = num, r = box.getBoundingClientRect(), len = o.duration();
     function finish(ok, text) {
       if (over) return;
-      over = true; clearTimeout(slow); clearTimeout(cap);
+      over = true; clearTimeout(slow); clearTimeout(cap); v.removeEventListener("timeupdate", tick);
       if (!ok) num = was;
       report("yandex", ok, text); cb(ok);
     }
     function quit(text) { var c = ctrl; finish(shown, text); if (c) try { c.stopAd(); } catch (e) {} }
-    var begun = 0, slow = setTimeout(function () { if (!shown && !begun) quit(tr("Yandex did not respond in 12 seconds")); }, 12000), cap = setTimeout(function () { quit(tr("shown")); }, 240000);
+    // Ba'zan Yandex reklamasi tugamay, qayta-qayta boshlanadi va AdStopped kelmaydi. Shuning uchun boshlanishlar sanaladi (yangi reklama yoki o'sha
+    // videoning boshiga qaytishi): ruxsat etilganidan oshsa, reklama to'xtatiladi va film (yoki navbatdagi VAST) boshlanadi. Umumiy vaqt ham cheklangan
+    var most = Math.max(1, Math.min(limit, 4)), rounds = 0, startedAt = 0, lastT = 0;
+    function round() { if (++rounds > most) quit(tr("The ad was shown")); }
+    function tick() { var t = v.currentTime; if (begun && t + 3 < lastT && Date.now() - startedAt > 1500) round(); lastT = t; }
+    var begun = 0, slow = setTimeout(function () { if (!shown && !begun) quit(tr("Yandex did not respond in 12 seconds")); }, 12000), cap = setTimeout(function () { quit(tr("The ad was shown")); }, 75000 * most);
     // Yandex qoidalari: player kamida 320x180, video kamida 2 daqiqa, so'rovlar orasi kamida 30 soniya
     var tall = r.height > r.width, small = tall ? r.width < 180 || r.height < 320 : r.width < 320 || r.height < 180;
     if (small) return finish(false, tr("The player is too small: Yandex needs at least 320×180"));
@@ -160,8 +165,9 @@ window.TasmaRoll = function (o) {
       counter.hidden = true;                                   // Yandex qoidasi: reklama ustida begona yozuv bo'lmasin
       ctrl = store.createPlaybackController(v, slot);
       ["AdStarted", "AdPodStarted", "AdPodImpression"].forEach(function (e) {
-        ctrl.subscribe(e, function () { if (over) return; if (e === "AdStarted") begun = begun || Date.now(); else shown = true; if (e === "AdPodStarted") begin(); layer.classList.remove("wait"); });
+        ctrl.subscribe(e, function () { if (over) return; if (e === "AdStarted") { begun = begun || Date.now(); startedAt = Date.now(); lastT = 0; round(); } else shown = true; if (e === "AdPodStarted") begin(); layer.classList.remove("wait"); });
       });
+      v.addEventListener("timeupdate", tick);
       ctrl.subscribe("AdStopped", function () { shown = shown || (begun && Date.now() - begun > 3000); finish(shown, shown ? tr("The ad was shown") : tr("Yandex gave no ad")); });
       now = { toggle: function () { v.paused ? ctrl.resumeAd() : ctrl.pauseAd(); } };
       clearTimeout(slow); slow = setTimeout(function () { if (!shown) quit(tr("The Yandex ad did not load in 10 seconds")); }, 10000);

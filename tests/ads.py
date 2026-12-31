@@ -16,7 +16,9 @@ WRAP = """<VAST version="3.0"><Ad id="w"><Wrapper><AdSystem>w</AdSystem><VASTAdT
 SDK = """window.ya={videoAd:{loadModule:function(n){window.__mod=n;return Promise.resolve({AdLoader:{create:function(c){window.__ycfg=c;return Promise.resolve({loadAd:function(){
  if(window.__yempty)return Promise.reject(new Error('NO_AD'));return Promise.resolve({createPlaybackController:function(v,slot){var h={};function go(e){(h[e]||[]).forEach(function(f){f()})}
  return {subscribe:function(e,f){(h[e]=h[e]||[]).push(f)},pauseAd:function(){v.pause()},resumeAd:function(){v.play()},stopAd:function(){go('AdStopped')},playAd:function(){v.src='https://reklama.test/ad.mp4';v.play();
- var b=document.createElement('b');b.id='ytest';b.textContent='Yandex reklama';slot.appendChild(b);go('AdStarted');go('AdPodStarted');setTimeout(function(){go('AdPodStopped');go('AdStopped')},2500)}}}})}})}}})}}};"""
+ var b=document.createElement('b');b.id='ytest';b.textContent='Yandex reklama';slot.appendChild(b);go('AdStarted');go('AdPodStarted');go('AdPodImpression');
+ if(window.__yloop){v.addEventListener('ended',function(){if(window.__yloop==='start')go('AdStarted');v.currentTime=0;v.play()});return}
+ setTimeout(function(){go('AdPodStopped');go('AdStopped')},2500)}}}})}})}}})}}};"""
 
 
 def media(work):
@@ -130,6 +132,16 @@ def run(check, wait, open_site, save, mp4):
           and "film.test" in cfg[1]["targetRef"] and "/v/" in cfg[1]["videoContentUrl"] and cfg[1]["videoContentDuration"] >= 120, cfg)
     check("Yandex: tugagach film boshlandi", wait(lambda: not rolling(fr) and now(fr) > 0.5, 20) and not stopped(fr), now(fr))
     pg.context.close()
+
+    # ---- Yandex reklamasi tugamay qayta-qayta boshlansa (AdStopped kelmaydi): bir necha martadan keyin to'xtatiladi, film boshlanadi
+    for how in ("start", "quiet"):
+        save({"yandex": Y, "vast": dict(VAST("inline"), on=False)})
+        pg, fr, hits = site(long=True)
+        fr.evaluate("(h) => { window.__yloop = h }", how)
+        fr.click("#big")
+        t = time.time()
+        check("Yandex aylanib qolsa ham film boshlandi (%s)" % how, wait(lambda: not rolling(fr) and now(fr) > 0.5, 60), round(time.time() - t, 1))
+        pg.context.close()
 
     # ---- Yandex ishlamasa, o'rniga VAST
     save({"yandex": Y, "vast": VAST("inline")})

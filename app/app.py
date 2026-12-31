@@ -1027,6 +1027,7 @@ def channel_json(r, air, hours=6):
             "list": json.loads(r["playlist"] or '{"items": []}') if any(x["url"] == "list" for x in json.loads(r["sources"])) else None,
             "pushes": [dict(push.shown(x), **channel_push(x, s if on else None)) for x in json.loads(r["pushes"] or "[]")],
             "now": s.get("now") if on else None, "next": (s.get("next") or [])[:30] if on else [],
+            "inbox": dict(s["inbox"], error=say(s["inbox"]["error"])) if s and s.get("inbox") else {"error": "" if ingest.here() else say(ingest.NOT_HERE), "said": "", "refused": None},
             "rec": s.get("rec") if s and r["record"] else None, "full": bool(s and r["record"] and s.get("full")),
             "poster": channel_poster(r, hours) if on or r["cover"] else ""}
 

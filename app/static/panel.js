@@ -1250,7 +1250,7 @@
       S.channels.length ? el("div", { id: "found", "data-page": "efir" }, foundChannels()) : null];
   }
   // Manbalar: birinchisi asosiy, qolganlari zaxira. checks: hozir ishlamayotganlarining sababi
-  function sourcesBox(from, checks) {
+  function sourcesBox(from, checks, links) {                // links: faqat havolalar (yangi kanalda turi alohida tanlanadi)
     var list = from.map(function (s) { return Object.assign({ url: "" }, s); }), wrap = el("div", { className: "srcs" });
     if (!list.length) list.push({ url: "" });
     function paint(focus) {
@@ -1286,19 +1286,32 @@
           list.length > 1 ? btn(tr("Remove"), function () { list.splice(i, 1); checks = null; paint(); }, "danger") : null));
       }).concat(el("div", { className: "btns adds" }, list.length < 5 ? btn(tr("+ Add a spare source"), function () { list.push({ url: "" }); paint(list.length - 1); }, "link") : null,
         [["push", tr("+ Receive from OBS, a camera or a phone")], ["list", tr("+ Show your own videos, around the clock")]].map(function (k) {
-          return list.length < 5 && !list.some(function (s) { return s.url === k[0]; }) ? btn(k[1], function () {
+          return !links && list.length < 5 && !list.some(function (s) { return s.url === k[0]; }) ? btn(k[1], function () {
             list = list.filter(function (s) { return s.url; }).concat({ url: k[0] }); checks = null; paint(); }, "link") : null; }))));
     }
     paint();
     return { node: wrap, get: function () { return list.filter(function (s) { return s.url; }); } };
   }
   var SPARE = function () { return tr("If the main source stops, the next one is used in a few seconds. When the main one is back, the channel returns to it by itself."); };
+  // Yangi kanal: avval qayerdan olinishi tanlanadi. Havola faqat birinchi turda so'raladi
   function newChannel() {
-    var name = el("input", { maxLength: 200, "aria-label": tr("Channel title"), placeholder: tr("Channel title") }), src = sourcesBox([]);
+    var name = el("input", { maxLength: 200, "aria-label": tr("Channel title"), placeholder: tr("Channel title") }), src = sourcesBox([], null, true), kind = "link", body = el("div");
+    var kinds = [["link", tr("By a link"), tr("A TV channel, an IP camera or another stream on the internet: HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT.")],
+      ["push", tr("From OBS, a camera or a phone"), tr("You send the broadcast to Tasma yourself: from OBS Studio, an encoder, or the camera of a phone or computer straight in the browser.")],
+      ["list", tr("Your own videos, around the clock"), tr("Videos and series you have uploaded, one after another by a programme.")]];
+    function paint() {
+      body.replaceChildren(kind === "link" ? el("div", {}, el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node)
+        : el("p", { className: "small mute" }, kind === "push" ? tr("No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.")
+          : tr("No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.")));
+    }
+    paint();
     show(tr("New channel"), [el("section", {}, el("h2", {}, tr("Title")), name),
-      el("section", {}, el("h2", {}, tr("Source")), el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node),
+      el("section", {}, el("h2", {}, tr("Where the channel comes from")), el("div", { className: "kinds", role: "radiogroup" }, kinds.map(function (k) {
+        return el("label", { className: "kind" }, el("input", { type: "radio", name: "kind", value: k[0], checked: k[0] === kind, on: { change: function () { kind = this.value; paint(); } } }),
+          el("span", {}, el("b", {}, k[1]), el("span", { className: "small mute" }, k[2])));
+      })), body),
       el("div", { className: "btns" }, btn(tr("Add"), function () {
-        act(api("POST", "/api/channels", { title: name.value, sources: src.get() }), tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
+        act(api("POST", "/api/channels", { title: name.value, sources: kind === "link" ? src.get() : [{ url: kind }] }), tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
       }, "main"))]);
     name.focus();
   }
@@ -1359,6 +1372,7 @@
     sheetSync = function () {                                 // holati yangilanib turadi, to'ldirilayotgan maydonlarga tegilmaydi
       var y = byId(S.channels, id), on = x.on;
       if (!y) return;
+      if (door && y.door && JSON.stringify([y.inbox, y.door]) !== JSON.stringify([x.inbox, x.door])) door.replaceChildren.apply(door, doorNodes(y));
       x = y; drawAir(); cover.fresh(); nets.fresh(); if (plan) plan.fresh();
       if (x.on && !on) view.src = view.src;                   // player o'zi ham ochadi, bu esa darhol
       if (((x.levels[0] || {}).q || 0) !== own) { drawLevels(); cost(); }
@@ -1461,11 +1475,14 @@
   function doorNodes(x) {
     var d = x.door, link = publicUrl(d.link), key = el("input", { value: d.key, readOnly: true, type: "password", autocomplete: "off", "aria-label": tr("Stream key") });
     function line(label, input, text) { return el("label", { className: "small" }, label, el("span", { className: "inline" }, input, btn(tr("Copy"), function () { copy(text); }))); }
+    var box = x.inbox || {}, when = box.refused && new Date(box.refused[0] * 1000);
     return [el("h2", {}, tr("Going live")),
+      box.error ? el("p", { className: "small err", id: "doorstate" }, box.error + (box.said ? " " + box.said : "")) : null,
+      !box.error && when ? el("p", { className: "small err", id: "doorstate" }, tr("At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.", [("0" + when.getHours()).slice(-2) + ":" + ("0" + when.getMinutes()).slice(-2), box.refused[1]])) : null,
       el("div", { className: "way1" }, el("b", {}, tr("From a phone or a computer")), el("p", { className: "small mute" }, tr("Anyone with this link can go live in this channel from a browser: camera, microphone or screen. Send it to the person who will be filming.")),
         S.server.https ? null : el("p", { className: "small err" }, tr("First connect the panel domain under “Domains”: browsers open the camera only on https:// addresses.")),
         el("div", { className: "btns" }, el("a", { className: "button main", href: link, target: "_blank", rel: "noopener" }, tr("Open the camera")), btn(tr("Copy the link"), function () { copy(link); }))),
-      el("details", {}, el("summary", {}, tr("From OBS Studio or another program")), el("p", { className: "small mute" }, tr("In OBS: Settings, Stream, service “Custom”. Set the keyframe interval to 2 s in the output settings.")),
+      el("details", { open: true }, el("summary", {}, tr("From OBS Studio or another program")), el("p", { className: "small mute" }, tr("In OBS: Settings, Stream, service “Custom”. Set the keyframe interval to 2 s in the output settings.")),
         line(tr("Server"), el("input", { value: d.server, readOnly: true }), d.server), line(tr("Stream key"), key, d.key), btn(tr("Show the key"), function () { var on = key.type === "password"; key.type = on ? "text" : "password"; this.textContent = on ? tr("Hide the key") : tr("Show the key"); }, "link")),
       el("details", {}, el("summary", {}, tr("From a camera or a device over SRT")), line(tr("Address"), el("input", { value: d.srt, readOnly: true, type: "password", autocomplete: "off" }), d.srt)),
       el("p", { className: "small mute" }, tr("If the program does not connect, open the ports 1935 (TCP), 8890 (UDP) and 8189 (UDP and TCP) in the firewall of your hosting.")),
@@ -2291,7 +2308,12 @@
     main.replaceChildren.apply(main, [page === "sozlamalar" ? null : updateNote()].concat(PAGES[page]()).filter(Boolean));
     paintLive();
     scrollTo(0, y);
-    document.querySelectorAll("#nav a").forEach(function (l) { l.hash === "#" + page ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
+    document.querySelectorAll("#nav a").forEach(function (l) {
+      if (l.hash !== "#" + page) return l.removeAttribute("aria-current");
+      l.setAttribute("aria-current", "page");
+      var n = $("nav");                                      // tor ekranda menyu surilgan bo'lsa, ochilgan bo'lim ko'rinib tursin
+      if (n.scrollWidth > n.clientWidth && !l.classList.contains("gear")) n.scrollLeft = Math.max(0, l.offsetLeft - (n.clientWidth - l.offsetWidth) / 2);
+    });
     var used = 1 - S.disk.free / S.disk.total, bar = el("i"); bar.style.width = used * 100 + "%";
     $("disk").replaceChildren(el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, diskText(S.disk)));
   }
