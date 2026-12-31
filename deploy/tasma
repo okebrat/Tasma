@@ -88,7 +88,7 @@ site_body() { # site_body panel|public|node
   case "$1" in
     panel) static_block; whip_block; proxy_to /; wait_page ;;
     public) # tomoshabinlar domeni: player ochiladi, panel esa umuman ko'rinmaydi
-      static_block; whip_block; proxy_to '~ ^/(v|s|play|sitemap|efir)/'; proxy_to '^~ /api/node/'; wait_page
+      static_block; whip_block; proxy_to '~ ^/(v|s|e|play|sitemap|efir)/'; proxy_to '^~ /api/node/'; wait_page
       echo '    location / { return 404; }' ;;
     node) cat <<CONF
     # Shu node'da nusxasi yo'q bo'lak: bir marta manbadan olinadi, keyin keshdan uzatiladi

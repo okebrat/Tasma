@@ -81,7 +81,7 @@ def _keys(*names):
     return keys
 
 
-PLAYER, CAMERA = _keys("player", "roll", "tv", "text"), _keys("camera")
+PLAYER, CAMERA, EVENT = _keys("player", "roll", "tv", "text"), _keys("camera"), _keys("event")
 
 
 def player_book(lang, keys=PLAYER):

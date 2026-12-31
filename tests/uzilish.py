@@ -70,7 +70,7 @@ class CutOff(unittest.TestCase):
             for f in ("VERSION", "app.py", "static/a.js"):
                 (box / d / f).parent.mkdir(exist_ok=True)
                 (box / d / f).write_text(version + "\n")
-            for f in ("common.py", "i18n.py", "langs.py"):
+            for f in ("common.py", "i18n.py", "langs.py", "talk.py"):
                 shutil.copy(ROOT / "app" / f, box / d)
             shutil.copytree(ROOT / "app/lang", box / d / "lang")
         (box / "app/only-old.py").write_text("old\n")

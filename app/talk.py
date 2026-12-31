@@ -1,0 +1,242 @@
+"""Vebinar sahifasi: suhbat, savollar, qo'l ko'tarish va so'rovnomalar.
+
+Tomoshabin ro'yxatdan o'tmaydi: brauzeri tasodifiy `who` belgisi va o'zi yozgan ismi bilan qatnashadi.
+O'zgarishlar `rev` raqami bilan uzatiladi: player oxirgi ko'rganidan keyingilarini so'raydi, yashirilgan xabar ham shu yo'l bilan o'chadi.
+"""
+import json
+import re
+import time
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS talk(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, cid TEXT NOT NULL, kind TEXT NOT NULL, who TEXT NOT NULL, name TEXT NOT NULL,
+  text TEXT NOT NULL, at REAL NOT NULL, state TEXT NOT NULL DEFAULT '', likes INTEGER NOT NULL DEFAULT 0,
+  ip TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS talk_rev ON talk(cid, rev);
+CREATE TABLE IF NOT EXISTS talk_likes(mid INTEGER NOT NULL, who TEXT NOT NULL, PRIMARY KEY(mid, who));
+CREATE TABLE IF NOT EXISTS hands(cid TEXT NOT NULL, who TEXT NOT NULL, name TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(cid, who));
+CREATE TABLE IF NOT EXISTS polls(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, cid TEXT NOT NULL, question TEXT NOT NULL, options TEXT NOT NULL,
+  open INTEGER NOT NULL DEFAULT 1, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS votes(poll INTEGER NOT NULL, who TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY(poll, who));
+CREATE TABLE IF NOT EXISTS banned(cid TEXT NOT NULL, who TEXT NOT NULL, ip TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(cid, who));
+"""
+
+KINDS = ("chat", "ask")
+TEXT, NAME, OPTIONS, KEEP = 500, 40, 8, 5000
+WHO = re.compile(r"^[a-z0-9]{8,24}$")
+DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False}
+
+
+def clean(new, old=None):
+    """Kanal oynasidan kelgan vebinar sozlamasi. Noto'g'ri qiymat xato beradi, keraksiz kalit tashlanadi."""
+    out = dict(DEFAULT, **(old or {}))
+    if not isinstance(new, dict):
+        raise ValueError("The webinar settings are wrong.")
+    for k in ("on", "chat", "ask", "hands", "public"):
+        if k in new:
+            out[k] = bool(new[k])
+    if "at" in new:
+        at = new["at"] or 0
+        if not isinstance(at, (int, float)) or at < 0 or at > 4e9:
+            raise ValueError("The start time is wrong.")
+        out["at"] = int(at)
+    if "about" in new:
+        out["about"] = str(new["about"] or "").strip()[:2000]
+    return out
+
+
+def read(row):
+    try:
+        return dict(DEFAULT, **json.loads(row["event"])) if row["event"] else dict(DEFAULT)
+    except (ValueError, TypeError):
+        return dict(DEFAULT)
+
+
+def _name(text):
+    return re.sub(r"\s+", " ", str(text or "")).strip()[:NAME]
+
+
+def _text(text):
+    text = re.sub(r"[ \t]+", " ", str(text or "").replace("\r", "")).strip()
+    return re.sub(r"\n{3,}", "\n\n", text)[:TEXT]
+
+
+def _next(con, cid):
+    return (con.execute("SELECT COALESCE(MAX(rev), 0) FROM talk WHERE cid=?", (cid,)).fetchone()[0] or 0) + 1
+
+
+def blocked(con, cid, who, ip):
+    return bool(con.execute("SELECT 1 FROM banned WHERE cid=? AND (who=? OR (ip!='' AND ip=?))", (cid, who, ip)).fetchone())
+
+
+def say(con, cid, ev, kind, who, name, text, ip, now=None):
+    """Yangi xabar yoki savol. Ortiqcha tez yozish va o'chirilgan bo'limga yozish rad etiladi."""
+    now = now or time.time()
+    if kind not in KINDS or not ev[kind]:
+        raise ValueError("This is turned off.")
+    if not WHO.match(who or ""):
+        raise ValueError("Refresh the page and try again.")
+    name, text = _name(name), _text(text)
+    if not name:
+        raise ValueError("Write your name.")
+    if not text:
+        raise ValueError("Write a message.")
+    if blocked(con, cid, who, ip):
+        raise PermissionError("You cannot write here.")
+    last = con.execute("SELECT MAX(at) FROM talk WHERE cid=? AND who=?", (cid, who)).fetchone()[0] or 0
+    many = con.execute("SELECT COUNT(*) FROM talk WHERE cid=? AND ip=? AND at>?", (cid, ip, now - 60)).fetchone()[0]
+    if now - last < 2 or many >= 20:
+        raise OverflowError("Too fast. Wait a few seconds.")
+    cur = con.execute("INSERT INTO talk(cid,kind,who,name,text,at,ip,rev) VALUES(?,?,?,?,?,?,?,?)",
+                      (cid, kind, who, name, text, now, ip, _next(con, cid)))
+    old = con.execute("SELECT id FROM talk WHERE cid=? ORDER BY id DESC LIMIT 1 OFFSET ?", (cid, KEEP)).fetchone()
+    if old:
+        con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=? AND id<=?)", (cid, old[0]))
+        con.execute("DELETE FROM talk WHERE cid=? AND id<=?", (cid, old[0]))
+    return cur.lastrowid
+
+
+def like(con, cid, who, mid):
+    if not WHO.match(who or ""):
+        raise ValueError("Refresh the page and try again.")
+    row = con.execute("SELECT 1 FROM talk WHERE id=? AND cid=? AND kind='ask' AND state!='hidden'", (mid, cid)).fetchone()
+    if not row:
+        raise LookupError("The question was not found.")
+    if con.execute("INSERT OR IGNORE INTO talk_likes(mid, who) VALUES(?,?)", (mid, who)).rowcount:
+        con.execute("UPDATE talk SET likes=likes+1, rev=? WHERE id=?", (_next(con, cid), mid))
+
+
+def mark(con, cid, mid, state):
+    """Panel: yashirish, javob berildi deb belgilash yoki qaytarish."""
+    if state not in ("", "hidden", "answered"):
+        raise ValueError("The state is wrong.")
+    if not con.execute("UPDATE talk SET state=?, rev=? WHERE id=? AND cid=?", (state, _next(con, cid), mid, cid)).rowcount:
+        raise LookupError("The message was not found.")
+
+
+def ban(con, cid, mid):
+    """Xabar yozganini bu kanalda yozishdan to'xtatadi va uning hamma xabarini yashiradi."""
+    row = con.execute("SELECT who, ip FROM talk WHERE id=? AND cid=?", (mid, cid)).fetchone()
+    if not row:
+        raise LookupError("The message was not found.")
+    con.execute("INSERT OR REPLACE INTO banned(cid, who, ip, at) VALUES(?,?,?,?)", (cid, row["who"], row["ip"], time.time()))
+    rev = _next(con, cid)
+    con.execute("UPDATE talk SET state='hidden', rev=? WHERE cid=? AND who=?", (rev, cid, row["who"]))
+    con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, row["who"]))
+
+
+def hand(con, cid, ev, who, name, up, ip):
+    if not ev["hands"]:
+        raise ValueError("This is turned off.")
+    if not WHO.match(who or ""):
+        raise ValueError("Refresh the page and try again.")
+    if up:
+        name = _name(name)
+        if not name:
+            raise ValueError("Write your name.")
+        if blocked(con, cid, who, ip):
+            raise PermissionError("You cannot write here.")
+        con.execute("INSERT OR REPLACE INTO hands(cid, who, name, at) VALUES(?,?,?,?)", (cid, who, name, time.time()))
+    else:
+        con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, who))
+
+
+def lower(con, cid, who):
+    con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, who))
+
+
+def new_poll(con, cid, question, options):
+    question = _text(question)[:300]
+    options = [o for o in (re.sub(r"\s+", " ", str(x or "")).strip()[:120] for x in (options or [])) if o]
+    if not question:
+        raise ValueError("Write the question.")
+    if not 2 <= len(options) <= OPTIONS:
+        raise ValueError("A poll needs from 2 to 8 answers.")
+    return con.execute("INSERT INTO polls(cid, question, options, at) VALUES(?,?,?,?)", (cid, question, json.dumps(options, ensure_ascii=False), time.time())).lastrowid
+
+
+def set_poll(con, cid, pid, opened):
+    if not con.execute("UPDATE polls SET open=? WHERE id=? AND cid=?", (1 if opened else 0, pid, cid)).rowcount:
+        raise LookupError("The poll was not found.")
+
+
+def drop_poll(con, cid, pid):
+    con.execute("DELETE FROM votes WHERE poll IN (SELECT id FROM polls WHERE id=? AND cid=?)", (pid, cid))
+    con.execute("DELETE FROM polls WHERE id=? AND cid=?", (pid, cid))
+
+
+def vote(con, cid, who, pid, choice, ip):
+    if not WHO.match(who or ""):
+        raise ValueError("Refresh the page and try again.")
+    row = con.execute("SELECT options, open FROM polls WHERE id=? AND cid=?", (pid, cid)).fetchone()
+    if not row:
+        raise LookupError("The poll was not found.")
+    if not row["open"]:
+        raise ValueError("The poll is closed.")
+    if not isinstance(choice, int) or not 0 <= choice < len(json.loads(row["options"])):
+        raise ValueError("Choose an answer.")
+    if blocked(con, cid, who, ip):
+        raise PermissionError("You cannot write here.")
+    con.execute("INSERT OR REPLACE INTO votes(poll, who, choice) VALUES(?,?,?)", (pid, who, choice))
+
+
+def polls(con, cid, who=None):
+    out = []
+    for p in con.execute("SELECT * FROM polls WHERE cid=? ORDER BY id", (cid,)):
+        opts = json.loads(p["options"])
+        counts = [0] * len(opts)
+        for v in con.execute("SELECT choice, COUNT(*) n FROM votes WHERE poll=? GROUP BY choice", (p["id"],)):
+            if 0 <= v["choice"] < len(counts):
+                counts[v["choice"]] = v["n"]
+        mine = con.execute("SELECT choice FROM votes WHERE poll=? AND who=?", (p["id"], who)).fetchone() if who else None
+        out.append({"id": p["id"], "question": p["question"], "options": opts, "counts": counts, "open": bool(p["open"]), "mine": mine[0] if mine else None})
+    return out
+
+
+def _row(r, admin=False):
+    d = {"id": r["id"], "kind": r["kind"], "name": r["name"], "text": r["text"], "at": r["at"], "state": r["state"], "likes": r["likes"]}
+    if admin:
+        d["banned"] = r["banned"]
+    return d
+
+
+def feed(con, cid, who, since, ip=""):
+    """Tomoshabinga: `since` dan keyingi o'zgarishlar. Yashirilgani faqat id bilan keladi, uni sahifa o'chiradi.
+    Bloklangan odam o'z xabarlarini ko'raveradi: u o'zini bloklanganini sezmaydi va qaytadan kirib urinmaydi."""
+    rows = con.execute("SELECT * FROM talk WHERE cid=? AND rev>? ORDER BY rev LIMIT 300", (cid, since)).fetchall()
+    out = []
+    for r in rows:
+        if r["state"] == "hidden" and r["who"] != who:
+            out.append({"id": r["id"], "gone": True})
+        else:
+            d = _row(r)
+            d["mine"] = r["who"] == who
+            out.append(d)
+    rev = rows[-1]["rev"] if rows else since
+    liked = [m for (m,) in con.execute("SELECT mid FROM talk_likes l JOIN talk t ON t.id=l.mid WHERE t.cid=? AND l.who=?", (cid, who))] if who else []
+    up = bool(con.execute("SELECT 1 FROM hands WHERE cid=? AND who=?", (cid, who)).fetchone()) if who else False
+    return {"items": out, "rev": rev, "more": len(rows) == 300, "liked": liked, "hand": up, "polls": polls(con, cid, who)}
+
+
+def all_for_panel(con, cid):
+    rows = con.execute("""SELECT t.*, EXISTS(SELECT 1 FROM banned b WHERE b.cid=t.cid AND b.who=t.who) banned
+                          FROM talk t WHERE t.cid=? ORDER BY t.id DESC LIMIT 500""", (cid,)).fetchall()
+    hands_ = [{"who": h["who"], "name": h["name"], "at": h["at"]} for h in con.execute("SELECT * FROM hands WHERE cid=? ORDER BY at", (cid,))]
+    return {"items": [_row(r, True) for r in reversed(rows)], "hands": hands_, "polls": polls(con, cid),
+            "banned": con.execute("SELECT COUNT(*) FROM banned WHERE cid=?", (cid,)).fetchone()[0]}
+
+
+def clear(con, cid):
+    con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=?)", (cid,))
+    rev = _next(con, cid)
+    con.execute("UPDATE talk SET state='hidden', rev=? WHERE cid=?", (rev, cid))
+    con.execute("DELETE FROM hands WHERE cid=?", (cid,))
+
+
+def forget(con, cid):
+    """Kanal o'chirilganda."""
+    con.execute("DELETE FROM talk_likes WHERE mid IN (SELECT id FROM talk WHERE cid=?)", (cid,))
+    con.execute("DELETE FROM votes WHERE poll IN (SELECT id FROM polls WHERE cid=?)", (cid,))
+    for t in ("talk", "hands", "polls", "banned"):
+        con.execute("DELETE FROM %s WHERE cid=?" % t, (cid,))

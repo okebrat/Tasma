@@ -25,7 +25,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Black bars:** bars burned into the file are detected and hidden without re-encoding.
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
-- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time.
+- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time. For a webinar it gets a page of its own with a countdown, chat, questions, polls and raised hands.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
 - **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from, how fast it started and the last stalls, server changes and errors. It is turned on in the settings.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
@@ -135,7 +135,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`, webinar page in `talk.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server

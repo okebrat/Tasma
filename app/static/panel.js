@@ -1351,8 +1351,8 @@
         can.length || lines ? el("div", { className: "btns" }, btn(tr("Save qualities"), function () { put({ qualities: on, asis: asis }); }, "main")) : null].filter(Boolean));
     }
     drawAir(); drawLevels(); cost();
-    var nets = networks(id, put);
-    show(x.title, [view, air, door, plan && plan.node, nets.node,
+    var nets = networks(id, put), web = webinar(id, put);
+    show(x.title, [view, air, door, plan && plan.node, nets.node, web.node,
       el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
       codeBox(tr("Embed code"), frame("/v/" + id), embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts."))),
       el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () {
@@ -1373,7 +1373,7 @@
       var y = byId(S.channels, id), on = x.on;
       if (!y) return;
       if (door && y.door && JSON.stringify([y.inbox, y.door]) !== JSON.stringify([x.inbox, x.door])) door.replaceChildren.apply(door, doorNodes(y));
-      x = y; drawAir(); cover.fresh(); nets.fresh(); if (plan) plan.fresh();
+      x = y; drawAir(); cover.fresh(); nets.fresh(); web.fresh(); if (plan) plan.fresh();
       if (x.on && !on) view.src = view.src;                   // player o'zi ham ochadi, bu esa darhol
       if (((x.levels[0] || {}).q || 0) !== own) { drawLevels(); cost(); }
     };
@@ -1423,6 +1423,69 @@
         btn(tr("Shuffle"), function () { for (var k = list.length - 1; k > 0; k--) { var j = Math.floor(Math.random() * (k + 1)), t = list[k]; list[k] = list[j]; list[j] = t; } paint(); })), add,
       el("div", { className: "btns" }, btn(tr("Save the programme"), function () { put({ list: { items: list, tz: tz } }); }, "main")));
     return { node: node, fresh: fresh };
+  }
+  // Vebinar sahifasi: kanal o'z sahifasida suhbat, savollar, so'rovnomalar va qo'l ko'tarish bilan. Pastda boshqaruv
+  function webinar(id, put) {
+    var x = byId(S.channels, id), ev = Object.assign({}, x.event), body = el("div"), talkBox = el("div", { id: "talkbox" }), last = 0, was = "", T = null;
+    function local(t) { if (!t) return ""; var d = new Date(t * 1000 - new Date(t * 1000).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+    function hm(t) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+    function paint() {
+      var when = el("input", { type: "datetime-local", value: local(ev.at), "aria-label": tr("Start time") }), about = el("textarea", { rows: 3, maxLength: 2000, value: ev.about || "", "aria-label": tr("About the webinar") });
+      function flag(k, text) { return el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev[k], on: { change: function () { ev[k] = this.checked; } } }), text); }
+      body.replaceChildren.apply(body, [el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev.on, on: { change: function () { ev.on = this.checked; paint(); } } }), tr("Turn on the webinar page")),
+        el("p", { className: "small mute" }, tr("The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.")),
+        ev.on ? el("div", { className: "evform" }, el("label", { className: "small" }, tr("Start time"), when), el("label", { className: "small" }, tr("About the webinar"), about),
+          flag("chat", tr("Chat")), flag("ask", tr("Questions")), flag("hands", tr("Raising a hand")),
+          flag("public", tr("It also opens by its link, not only on your site")), el("p", { className: "small mute" }, tr("Then anyone who has the link can open the page. Do not turn it on for a closed event."))) : null,
+        el("div", { className: "btns" }, btn(tr("Save"), function () {
+          ev.at = when.value ? Math.round(new Date(when.value).getTime() / 1000) : 0; ev.about = about.value;
+          put({ event: { on: ev.on, at: ev.at, about: ev.about, chat: ev.chat, ask: ev.ask, hands: ev.hands, public: ev.public } }).then(function (d) { if (d && d.event) { x.event = d.event; ev = Object.assign({}, d.event); paint(); } });
+        }, "main")),
+        x.event.on ? codeBox(tr("Embed code"), '<iframe src="' + publicUrl("/e/" + id) + '" style="width:100%;height:760px;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture"></iframe>') : null,
+        x.event.on && x.event.public ? codeBox(tr("Page link"), publicUrl("/e/" + id)) : null,
+        x.event.on ? talkBox : null].filter(Boolean));
+      if (x.event.on) { was = ""; load(); }
+    }
+    function act2(d, text) { return act(api("POST", "/api/channels/" + id + "/talk", d), text).then(function (r) { T = r; draw(); }).catch(quiet); }
+    function draw() {
+      if (!T) return;
+      var key = JSON.stringify(T);
+      if (key === was) return;
+      was = key;
+      var shown = T.items.filter(function (m) { return m.state !== "hidden"; }), asks = shown.filter(function (m) { return m.kind === "ask" && m.state !== "answered"; });
+      var question = el("input", { maxLength: 300, placeholder: tr("Question"), "aria-label": tr("Question") }), options = el("textarea", { rows: 3, placeholder: tr("Each answer on its own line"), "aria-label": tr("Answers") });
+      function row(m) {
+        return el("div", { className: "talkrow" + (m.state === "hidden" ? " gone" : "") }, el("div", {}, el("b", {}, m.name), " ", el("span", { className: "small mute" }, hm(m.at) + (m.kind === "ask" ? " · " + tr("question") + (m.likes ? " · ▲" + m.likes : "") : "") + (m.state === "answered" ? " · " + tr("answered") : m.state === "hidden" ? " · " + tr("hidden") : "") + (m.banned ? " · " + tr("blocked") : "")),
+            el("p", {}, m.text)),
+          el("div", { className: "btns" }, m.kind === "ask" && m.state !== "hidden" ? btn(m.state === "answered" ? tr("Not answered") : tr("Answered"), function () { act2({ do: "mark", id: m.id, state: m.state === "answered" ? "" : "answered" }); }, "link") : null,
+            btn(m.state === "hidden" ? tr("Show") : tr("Hide"), function () { act2({ do: "mark", id: m.id, state: m.state === "hidden" ? "" : "hidden" }); }, "link"),
+            m.banned ? null : btn(tr("Block"), function () { if (confirm(tr("Block “{0}”? They will not be able to write here, and their messages will be hidden.", m.name))) act2({ do: "ban", id: m.id }, tr("Blocked")); }, "link")));
+      }
+      talkBox.replaceChildren(
+        el("h3", {}, tr("Questions waiting for an answer: {0}", asks.length)), asks.length ? el("div", { className: "talklist" }, asks.sort(function (a, b) { return b.likes - a.likes; }).map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
+        T.hands.length ? el("h3", {}, tr("Raised hands: {0}", T.hands.length)) : null,
+        T.hands.length ? el("div", { className: "talklist" }, T.hands.map(function (h) { return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, h.name), " ", el("span", { className: "small mute" }, hm(h.at))), el("div", { className: "btns" }, btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
+        el("h3", {}, tr("Polls")),
+        T.polls.length ? el("div", { className: "talklist" }, T.polls.slice().reverse().map(function (p) {
+          var total = p.counts.reduce(function (a, b) { return a + b; }, 0);
+          return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, p.question), " ", el("span", { className: "small mute" }, (p.open ? tr("open") : tr("closed")) + " · " + tr("votes: {0}", total)),
+              el("ul", { className: "small" }, p.options.map(function (o, i) { return el("li", {}, o + " — " + p.counts[i] + (total ? " (" + Math.round(p.counts[i] * 100 / total) + "%)" : "")); }))),
+            el("div", { className: "btns" }, btn(p.open ? tr("Close the poll") : tr("Open again"), function () { act2({ do: "open", id: p.id, open: !p.open }); }, "link"),
+              btn(tr("Delete"), function () { if (confirm(tr("Delete the poll “{0}”?", p.question))) act2({ do: "drop", id: p.id }); }, "link")));
+        })) : null,
+        el("div", { className: "evform" }, question, options, el("div", { className: "btns" }, btn(tr("Start a poll"), function () {
+          act2({ do: "poll", question: question.value, options: options.value.split("\n") }, tr("The poll is shown to viewers"));
+        }))),
+        el("h3", {}, tr("All messages")), shown.length || T.items.length ? el("div", { className: "talklist all" }, T.items.slice(-200).reverse().map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
+        T.items.length ? el("div", { className: "btns" }, btn(tr("Clear the chat"), function () { if (confirm(tr("Hide all messages and questions for everyone?"))) act2({ do: "clear" }, tr("The chat is cleared")); }, "danger")) : null);
+    }
+    function load() {
+      if (!x.event.on || Date.now() - last < 2500) return;
+      last = Date.now();
+      api("GET", "/api/channels/" + id + "/talk").then(function (d) { T = d; draw(); }).catch(function () {});
+    }
+    paint();
+    return { node: el("section", { id: "webinar" }, el("h2", {}, tr("Webinar page")), body), fresh: function () { var y = byId(S.channels, id); if (y) x = y; load(); } };
   }
   // Ijtimoiy tarmoqlarga uzatish. server: manzili ma'lum bo'lganlari oldindan qo'yiladi, qolganlarida ikkalasini ham tarmoqning o'zi beradi
   var NETS = { telegram: ["Telegram"], youtube: ["YouTube", "rtmp://a.rtmp.youtube.com/live2"], vk: ["VK Video"], ok: ["OK"], instagram: ["Instagram"], tiktok: ["TikTok"], rutube: ["Rutube"], twitch: ["Twitch", "rtmp://live.twitch.tv/app"],

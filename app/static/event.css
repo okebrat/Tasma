@@ -1,0 +1,41 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+:root{--bg:#f6f7f9;--sheet:#fff;--ink:#17191c;--mute:#5d6470;--line:#e2e5ea;--accent:#3b5bdb;--soft:#e8edfd;--bad:#c92a2a;--ok:#2b8a3e}
+@media(prefers-color-scheme:dark){:root{--bg:#111316;--sheet:#1a1d21;--ink:#eceef1;--mute:#9aa2ad;--line:#2b3037;--accent:#7b96ff;--soft:#232a3d;--bad:#ff8787;--ok:#8ce99a}}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+#ev{display:grid;gap:14px;padding:12px;max-width:1400px;margin:0 auto;min-height:100%;align-content:start}
+@media(min-width:900px){#ev{grid-template-columns:minmax(0,1fr) 360px;height:100%;padding:16px;align-content:stretch}#side{height:calc(100vh - 32px)}}
+header h1{margin:0;font-size:1.25rem;line-height:1.3;overflow-wrap:anywhere}
+#when{margin:2px 0 10px;color:var(--mute);font-size:.9rem}
+#screen{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+#screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#soon{position:absolute;inset:auto 0 0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:center;padding:14px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff;pointer-events:none}
+#soon b{font-size:1.5rem;font-variant-numeric:tabular-nums}
+#about{white-space:pre-line;color:var(--mute);margin:10px 0 0;overflow-wrap:anywhere}
+#side{display:flex;flex-direction:column;background:var(--sheet);border:1px solid var(--line);border-radius:10px;min-height:420px;overflow:hidden}
+#tabs{display:flex;border-bottom:1px solid var(--line)}
+#tabs button{flex:1 1 auto;border:0;background:none;padding:11px 4px;font-weight:600;font-size:.875rem;color:var(--mute);border-bottom:2px solid transparent;cursor:pointer;min-width:0;overflow-wrap:break-word;hyphens:auto}
+#tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+#tabs button .n{font-weight:400;margin-left:4px}
+#list,#poll{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px;min-height:200px}
+.msg{overflow-wrap:anywhere}.msg b{margin-right:6px}.msg time{color:var(--mute);font-size:.78rem;margin-left:6px}
+.msg.mine b{color:var(--accent)}.msg p{margin:2px 0 0;white-space:pre-line}
+.ask{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:start}
+.ask.answered{opacity:.65}.ask .done{color:var(--ok);font-size:.8rem;font-weight:600}
+.like{border:1px solid var(--line);background:none;border-radius:16px;padding:2px 10px;cursor:pointer;white-space:nowrap}
+.like[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.empty{color:var(--mute);text-align:center;margin:auto 0}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px}.card h3{margin:0 0 8px;font-size:1rem;overflow-wrap:anywhere}
+.opt{display:block;width:100%;text-align:left;border:1px solid var(--line);background:none;border-radius:6px;padding:7px 10px;margin:6px 0;cursor:pointer;position:relative;overflow:hidden;overflow-wrap:anywhere}
+.opt i{position:absolute;inset:0 auto 0 0;background:var(--soft);z-index:0}.opt span{position:relative}.opt em{position:relative;float:right;font-style:normal;color:var(--mute);margin-left:8px}
+.opt[aria-pressed=true]{border-color:var(--accent)}.opt:disabled{cursor:default}
+.card .note{margin:6px 0 0}
+#write{border-top:1px solid var(--line);padding:10px 12px;display:grid;gap:8px}
+#write input,#write textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-size:16px;resize:none}
+#write .row{display:flex;gap:8px;align-items:end}
+#send{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer;flex:none}
+#send:disabled{opacity:.6}
+.note{margin:0;font-size:.82rem;color:var(--mute)}.note.err{color:var(--bad)}
+#hand{margin:0 12px 12px;border:1px solid var(--line);background:none;border-radius:8px;padding:8px;cursor:pointer;font-weight:600}
+#hand[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}

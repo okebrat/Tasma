@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 import i18n
+import talk
 
 DATA = os.environ.get("TASMA_DATA", "/var/lib/tasma")
 UPLOADS = os.path.join(DATA, "uploads")
@@ -81,7 +82,8 @@ CREATE TABLE IF NOT EXISTS copies(
 """
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
-COLUMNS = [("channels", "pushes", "TEXT NOT NULL DEFAULT ''"),       # ijtimoiy tarmoqlar: push.py
+COLUMNS = [("channels", "event", "TEXT NOT NULL DEFAULT ''"),        # vebinar sahifasi: talk.py
+           ("channels", "pushes", "TEXT NOT NULL DEFAULT ''"),       # ijtimoiy tarmoqlar: push.py
            ("channels", "playlist", "TEXT NOT NULL DEFAULT ''"),     # tayyor videolardan kanal: schedule.py
            ("channels", "key", "TEXT NOT NULL DEFAULT ''"),          # efirni qabul qilish kaliti (OBS, kamera, telefon)
            ("channels", "record", "INTEGER NOT NULL DEFAULT 0"),   # efir videoga yozib borilyaptimi
@@ -166,7 +168,7 @@ def init():
     con = db()
     con.execute("PRAGMA journal_mode=WAL")
     old = con.execute("SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone()
-    con.executescript(SCHEMA)
+    con.executescript(SCHEMA + talk.SCHEMA)
     # 1.22 gacha faqat o'zbekcha edi: yangilangan (yoki eski zaxiradan tiklangan) panel va player o'z tilida qoladi
     for key, value in (("lang", "uz"), ("player_lang", "uz")) if old else (("lang", ""), ("player_lang", "auto")):
         con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, json.dumps(value)))

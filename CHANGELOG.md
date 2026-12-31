@@ -2,6 +2,11 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.0
+
+- Webinar page: in the channel window, under “Webinar page”, the broadcast gets a page of its own with the start time and a countdown, a description, chat, questions that viewers can support, polls and raised hands. You put it on your site with its embed code, and if you allow it, it also opens by its own link
+- The host sees questions waiting for an answer, raised hands and poll results in the channel window, marks questions as answered, hides messages, blocks a person who disturbs and clears the chat. Viewers do not sign up: they write with a name of their choice
+
 ## 1.29.0
 
 - 24/7 channel: the viewer’s player shows what is on now and what comes next, with its start time in the viewer’s own time

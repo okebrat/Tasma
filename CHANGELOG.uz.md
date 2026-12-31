@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.0
+
+- Vebinar sahifasi: kanal oynasidagi “Vebinar sahifasi” bo‘limida efirga o‘z sahifasi beriladi: boshlanish vaqti va qolgan vaqt, tavsif, suhbat, tomoshabinlar qo‘llab-quvvatlay oladigan savollar, so‘rovnomalar va qo‘l ko‘tarish. Uni saytingizga kodi bilan qo‘yasiz, ruxsat bersangiz, o‘z havolasi bilan ham ochiladi
+- Boshlovchi kanal oynasida javob kutayotgan savollarni, qo‘l ko‘targanlarni va so‘rovnoma natijalarini ko‘radi, savolni javob berildi deb belgilaydi, xabarni yashiradi, xalaqit berganni bloklaydi va suhbatni tozalaydi. Tomoshabinlar ro‘yxatdan o‘tmaydi: o‘zi tanlagan ism bilan yozadi
+
 ## 1.29.0
 
 - 24/7 kanal: tomoshabin playerida hozir nima ketayotgani va keyingisi tomoshabinning o‘z vaqti bilan qachon boshlanishi yoziladi
