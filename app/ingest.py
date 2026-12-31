@@ -97,11 +97,15 @@ class Guard:
 
     def __init__(self):
         self.keys = {}                                           # kanal -> kalit, faqat yoqiq kanallar
+        self.outs = set()                                        # ijtimoiy tarmoqlarga uzatayotgan kanallar: ichki oqimni live.py beradi
         self.srv = None
 
     def allows(self, d):
+        near = d.get("ip") in ("127.0.0.1", "::1")
         if d.get("action") == "read":
-            return d.get("ip") in ("127.0.0.1", "::1")
+            return near
+        if near and d.get("action") == "publish" and str(d.get("path") or "").startswith("chiqish/"):
+            return d["path"][8:] in self.outs
         m = re.fullmatch(r"efir/([a-z0-9]{10})-([0-9a-f]{24})", str(d.get("path") or ""))
         return bool(d.get("action") == "publish" and m and hmac.compare_digest(self.keys.get(m[1], ""), m[2]))
 
@@ -138,13 +142,14 @@ class Ingest:
     def tick(self, rows):
         """Har soniyada: rows – hamma kanallar."""
         self.guard.keys = {r["id"]: r["key"] for r in rows if r["active"] and r["key"] and wants(r)}
-        now = time.time()
-        if self.guard.keys:
+        self.guard.outs = {r["id"] for r in rows if r["active"] and any(x.get("on") for x in json.loads(r["pushes"] or "[]"))}
+        now, need = time.time(), bool(self.guard.keys or self.guard.outs)
+        if need:
             self.idle = now
         if self.proc and self.proc.poll() is not None:
             print("Receiving stopped with code %s, starting again" % self.proc.returncode, flush=True)
             self.proc, self.again, self.wait = None, now + self.wait, min(30, self.wait * 2)
-        if self.guard.keys and not self.proc and now >= self.again and here():
+        if need and not self.proc and now >= self.again and here():
             if not self.guard.srv:
                 self.guard.serve()
             c.write_text(self.file, self.config())
@@ -153,7 +158,7 @@ class Ingest:
             self.begun = now
         elif self.proc and now - self.begun > 60:
             self.wait = 1
-        if self.proc and not self.guard.keys and now - self.idle > 30:
+        if self.proc and not need and now - self.idle > 30:
             self.stop()
 
     def hear(self, p):

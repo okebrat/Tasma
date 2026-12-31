@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.28.0
+
+- O'z videolaringizdan 24/7 kanal: kanalning “Dastur” bo'limida video va seriallarni tanlab, tartibini belgilaysiz, kanal ularni kecha-kunduz ketma-ket ko'rsatadi. Videoga aniq soat qo'ysa bo'ladi, u har kuni aynan o'sha paytda chiqadi. Tomoshabin hozir nima ketayotganini va keyin nima borligini ko'radi
+- Dastur soatga qarab yuradi: xizmat qayta ishga tushsa, kanal shu paytda bo'lishi kerak bo'lgan joyidan davom etadi, videolar orasida uzilish bo'lmaydi
+- Ijtimoiy tarmoqlar: kanalni Telegram, YouTube, VK Video, OK, Instagram, TikTok, Rutube, Twitch, Facebook va RTMP qabul qiladigan boshqa istalgan xizmatga, bir nechtasiga birdan uzatsa bo'ladi. Bittasi uzilsa, qolganlari davom etadi, uzilgani o'zi qayta ulanadi. Efir kalitlari panelda ko'rsatilmaydi va jurnalga yozilmaydi
+- Zaxira manbada pastroq sifat bo'lmasa ham, o'sha sifatni ko'rayotgan tomoshabin o'tishdan keyin ham ko'rishda davom etadi
+- Panelni ko'chirish: yangi panel tekshiruvdan o'tmay, eski server qayta yoqilsa, yangi panel o'sha soniyalarda yozgan narsa baza yonida alohida faylda saqlanib qoladi
+
 ## 1.27.0
 
 - Kanallar efirni qabul qila oladi: OBS va boshqa dasturlardan (RTMP), kamera va enkoderlardan (SRT), telefon yoki kompyuter kamerasidan esa to'g'ridan-to'g'ri brauzerda, panel beradigan havola orqali. Har kanalning o'z maxfiy kaliti bor, uni istalgan payt almashtirsa bo'ladi

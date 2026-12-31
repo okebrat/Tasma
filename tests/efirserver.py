@@ -369,10 +369,42 @@ def main():
             api("DELETE", "/api/channels/" + ids[t])
         check("qabul qiladigan kanal qolmadi: portlar yopildi", wait(lambda: not ports(), 60, 2), ports())
 
+        # ---- ijtimoiy tarmoqlarga uzatish: biri qabul qiladi, ikkinchisining serveri yo'q. Kalit hech qayerda ko'rinmaydi
+        got = WORK + "/tarmoq.ts"
+        kids["tarmoq"] = subprocess.Popen(["bash", "-c", 'while true; do ffmpeg -nostdin -loglevel error -y -listen 1 -i rtmp://0.0.0.0:19350/live/sir-kalit-2026 -c copy -f mpegts "$0"; sleep 0.3; done', got], start_new_session=True)
+        time.sleep(1)
+        nets = [{"kind": "telegram", "url": "rtmp://%s:19350/live" % HOST, "key": "sir-kalit-2026", "on": True},
+                {"kind": "youtube", "url": "rtmp://%s:19351/live2" % HOST, "key": "yoq-kalit-77", "on": True, "name": "Zaxira sahifa"}]
+        api("PATCH", "/api/channels/" + ids["Orqaga"], {"pushes": nets})
+        pushes = lambda: channels()["Orqaga"]["pushes"]
+        check("tarmoqqa uzatilyapti", wait(lambda: pushes()[0]["state"] == "on" and pushes()[0]["bps"] > 0, 90, 1), pushes())
+        size = lambda: os.path.getsize(got) if os.path.exists(got) else 0
+        was = size()
+        time.sleep(6)
+        check("tarmoq tasvirni olyapti", size() > was + 100000, (was, size()))
+        streams = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", got], capture_output=True, text=True).stdout.split()
+        check("tasvir ham, ovoz ham bor", sorted(set(streams)) == ["aac", "h264"], streams)
+        check("serveri yo'q tarmoq xato ko'rsatadi, boshqasi to'xtamaydi", wait(lambda: pushes()[1]["state"] == "bad" and pushes()[1]["error"] and pushes()[0]["state"] == "on", 60, 1), pushes())
+        shown = json.dumps(channels()["Orqaga"])
+        check("panelga kalit chiqmaydi", "sir-kalit-2026" not in shown and "yoq-kalit-77" not in shown and pushes()[0]["key"] == "••••026", pushes())
+        keep = [{"id": x["id"], "kind": x["kind"], "url": x["url"], "name": x["name"], "on": False} for x in pushes()]
+        api("PATCH", "/api/channels/" + ids["Orqaga"], {"pushes": keep})                 # kalit bo'sh: avvalgisi saqlanadi
+        check("o'chirilgach uzatish to'xtadi", wait(lambda: all(x["state"] == "off" for x in pushes()), 20, 1), pushes())
+        time.sleep(3)                                      # qabul qilgan tomon uzilganda xotirasidagini faylga yozib bo'ladi
+        was = size()
+        time.sleep(5)
+        check("tarmoqqa endi hech narsa ketmayapti", size() - was < 20000, (was, size()))
+        api("PATCH", "/api/channels/" + ids["Orqaga"], {"pushes": [dict(keep[0], on=True)]})
+        check("qayta yoqilgach saqlangan kalit bilan ulandi", wait(lambda: pushes() and pushes()[0]["state"] == "on", 90, 1), pushes())
+        logs = sh("panel", "journalctl -u tasma-live --no-pager; journalctl -u tasma-web --no-pager; cat /var/log/nginx/access.log").stdout
+        check("jurnalda tarmoq kaliti yo'q", "sir-kalit-2026" not in logs and "yoq-kalit-77" not in logs)
+        cut("tarmoq")
+
         # ---- panel oynasi: hammasi joyida, xato yo'q
         page.click("#nav >> text=Efir")
         page.click(".item >> text=Orqaga")
         page.wait_for_selector(".airnow")
+        check("tarmoqlar bo'limi ko'rinadi", page.locator("#networks .netrow").count() == 1, page.locator("#networks").inner_text())
         page.set_input_files("#cover input[type=file]", files=[{"name": "r.png", "mimeType": "image/png", "buffer": subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=640x360:d=1", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True).stdout}])
         check("rasm yuklandi", wait(lambda: channels()["Orqaga"]["cover"], 20))
         r = ctx.request.get("https://%s/v/%s.jpg" % (VIDEO, ids["Orqaga"]))

@@ -81,7 +81,9 @@ CREATE TABLE IF NOT EXISTS copies(
 """
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
-COLUMNS = [("channels", "key", "TEXT NOT NULL DEFAULT ''"),          # efirni qabul qilish kaliti (OBS, kamera, telefon)
+COLUMNS = [("channels", "pushes", "TEXT NOT NULL DEFAULT ''"),       # ijtimoiy tarmoqlar: push.py
+           ("channels", "playlist", "TEXT NOT NULL DEFAULT ''"),     # tayyor videolardan kanal: schedule.py
+           ("channels", "key", "TEXT NOT NULL DEFAULT ''"),          # efirni qabul qilish kaliti (OBS, kamera, telefon)
            ("channels", "record", "INTEGER NOT NULL DEFAULT 0"),   # efir videoga yozib borilyaptimi
            ("videos", "why", "TEXT NOT NULL DEFAULT ''"),       # asl sifat nega qayta kodlanyapti
            ("videos", "local", "INTEGER NOT NULL DEFAULT 1"),  # bo'laklar panel serverida ham bormi

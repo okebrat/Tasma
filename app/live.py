@@ -19,7 +19,10 @@ from urllib.parse import urlsplit
 
 import common as c
 import gpu
+import cluster
 import ingest
+import push
+import schedule
 import worker
 
 DIR = os.path.join(c.DATA, "live")
@@ -35,8 +38,8 @@ KEEP = 60                                                          # ro'yxatdan 
 FIRST, SILENT = 30, 9                                              # birinchi bo'lak va keyingilari shuncha soniyada kelmasa, manba javob bermayapti (bo'laklari uzun manbada ko'proq kutiladi)
 OLD = 90                                                           # shuncha soniyadan beri yangi bo'lak bo'lmasa, efir uzilgan
 HOME = 60                                                          # zaxiradan ko'rsatilayotganda asosiy manba shuncha soniyada bir tekshiriladi
+LEAD = 9                                                           # tayyor videolar shuncha soniya oldindan beriladi
 BACK = (0, 30, 60, 180, 360)                                       # orqaga qaytarish uchun saqlanadigan daqiqalar
-NAME = re.compile(r"r(\d+)\.ts")
 BROKE = re.compile(r"Error (?:while|initializing|opening (?:output|encoder|filter))|Conversion failed|Could not write header")
 
 GONE = "The source does not answer. Check the link."
@@ -47,6 +50,7 @@ BLIND = "There is no picture in this source."
 DONE = "This link is a finished recording, not a live stream. Upload it under “Videos”."
 MUTE = "The source stopped sending video."
 WAITING = "Waiting for the broadcast from OBS, a camera or a phone."
+EMPTY = "There are no finished videos in the list of this channel yet."
 STUCK = "The video of this source could not be processed."
 
 
@@ -68,7 +72,7 @@ def clean(sources):
         url = str(s.get("url") or "").strip()
         if not url:
             continue
-        if url == "push":                                  # manba emas, qabul qilish: OBS, kamera yoki telefon o'zi uzatadi
+        if url in ("push", "list"):                        # manba emas. push – qabul qilish: OBS, kamera yoki telefon o'zi uzatadi, list – tayyor videolar
             if {"url": url} not in out:
                 out.append({"url": url})
             continue
@@ -94,6 +98,8 @@ def place(url):
     """Jurnal va ro'yxat uchun: parol va kalitlarsiz manzil."""
     if url == "push":
         return "OBS, camera"
+    if url == "list":
+        return "videos"
     try:
         u = urlsplit(url)
         return "%s://%s" % (u.scheme, (u.hostname or "") + (":%d" % u.port if u.port else ""))
@@ -184,21 +190,37 @@ def ready(info, asis=False):
 
 
 def plan(info, qualities, asis=False):
-    """Sifatlar: birinchisi manbaning o'ziniki, qolganlari undan pasti."""
+    """Sifatlar: birinchisi manbaning o'ziniki, qolganlari undan pasti. Manbasi pastroq bo'lsa ham papkalar soni o'zgarmaydi ("same": asosiysining o'zi):
+    zaxira manbaga o'tilganda shu sifatni ko'rayotgan tomoshabinning ro'yxati to'xtab qolmaydi."""
     if info.get("phone"):                                  # brauzer o'lchamni internetga qarab o'zgartirib turadi, telefon esa burilishi mumkin: ekran o'lchami bitta turadi
         info = dict(info, laced=False, fps=30.0, **({"w": 720, "h": 1280} if info["h"] > info["w"] else {"w": 1280, "h": 720}))
     top = worker.nominal(info["w"], info["h"])
     out = [{"dir": "v0", "q": top, "w": info["w"], "h": info["h"], "fps": info["fps"], "copy": ready(info, asis) and not info.get("phone")}]
-    for q in sorted({int(q) for q in qualities if q <= top * 0.87}, reverse=True):
+    for q in sorted({int(q) for q in qualities}, reverse=True):
+        if q > top * 0.87:
+            out.append(dict(out[0], dir="v%d" % len(out), same=0))
+            continue
         out.append({"dir": "v%d" % len(out), "q": q, "w": worker.even(info["w"] * q / top), "h": worker.even(info["h"] * q / top), "fps": info["fps"], "copy": False})
     return out
+
+
+def own(levels):
+    """Takrorlanmaydigan sifatlar."""
+    return [l for l in levels if l.get("same") is None]
+
+
+def pieces(out):
+    """Bo'laklarga kesish kalitlari."""
+    return ["-max_muxing_queue_size", "4096", "-f", "hls", "-hls_time", str(PIECE), "-hls_list_size", "15", "-hls_flags", "temp_file+omit_endlist",
+            "-output_ts_offset", "10",      # hamma sifatda vaqt bir xil: aks holda B-kadrli nusxa bir-ikki kadr surilib qoladi
+            "-hls_segment_type", "mpegts", "-hls_segment_filename", os.path.join(out, "r%09d.ts"), os.path.join(out, "run.m3u8")]
 
 
 def command(s, info, levels, folder, preset="veryfast", card=None):
     opts, url = dial(s)
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "warning"] + gpu.before(None if all(l["copy"] for l in levels) else card) + opts + ["-thread_queue_size", "1024", "-i", url]
     lead = levels[0]["copy"]
-    for l in levels:
+    for l in own(levels):
         out = os.path.join(folder, l["dir"])
         cmd += ["-map", "0:%d" % info["v"]] + (["-map", "0:%d" % info["a"]] if info["a"] is not None else ["-an"])
         if l["copy"]:
@@ -217,9 +239,20 @@ def command(s, info, levels, folder, preset="veryfast", card=None):
                 cmd += ["-c:a", "copy"]
             else:                                          # vaqti sakragan ovoz tasvirdan ajralib ketmasin
                 cmd += ["-c:a", "aac", "-b:a", "160k" if l is levels[0] else "96k", "-ac", "2", "-ar", "48000", "-af", "aresample=async=1000"]
-        cmd += ["-max_muxing_queue_size", "4096", "-f", "hls", "-hls_time", str(PIECE), "-hls_list_size", "15", "-hls_flags", "temp_file+omit_endlist",
-                "-output_ts_offset", "10",      # hamma sifatda vaqt bir xil: aks holda B-kadrli nusxa bir-ikki kadr surilib qoladi
-                "-hls_segment_type", "mpegts", "-hls_segment_filename", os.path.join(out, "r%09d.ts"), os.path.join(out, "run.m3u8")]
+        cmd += pieces(out)
+    return cmd
+
+
+def film(reels, sound, offset, folder):
+    """Tayyor videoni o'z vaqti tezligida, qayta siqmasdan uzatish. reels – [(papka, sifat ro'yxati)], sound – (ovoz ro'yxati, kanallari) yoki None."""
+    cmd, late = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "warning"], ["-ss", "%.3f" % offset] if offset else []
+    for _, p in reels:
+        cmd += late + ["-re", "-thread_queue_size", "1024", "-i", p]
+    cmd += late + ["-re", "-thread_queue_size", "1024", "-i", sound[0]] if sound else ["-re", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+    for k, (name, _) in enumerate(reels):
+        cmd += ["-map", "%d:v:0" % k, "-map", "%d:a:0" % len(reels), "-c:v", "copy"]
+        cmd += ["-c:a", "copy"] if sound and sound[1] <= 2 else ["-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000"] + ([] if sound else ["-shortest"])
+        cmd += pieces(os.path.join(folder, name))
     return cmd
 
 
@@ -232,7 +265,10 @@ class Tape:
         self.folder, self.dirs, self.window = folder, dirs, max(WINDOW, minutes * 60)
         self.file = os.path.join(folder, "tape.json")
         self.parts, self.old, self.gone, self.target, self.cut = collections.deque(), collections.deque(), 0, PIECE + 1, False
-        self.last = 0
+        self.last, self.run, self.same = 0, "", {}
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            if name.startswith("run"):                     # oldingi ulanishlardan qolgan
+                shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
         for d in dirs:
             os.makedirs(os.path.join(folder, d), exist_ok=True)
         try:
@@ -256,20 +292,24 @@ class Tape:
     def path(self, k, n):
         return os.path.join(self.folder, self.dirs[k], "%d.ts" % n)
 
-    def begin(self):
-        """Yangi ulanish: ffmpeg fayllari noldan sanaladi, birinchi bo'lagi oldingisining davomi emas."""
+    def space(self, name, dirs):
+        """Yangi ulanishning ffmpeg fayllari uchun alohida papka."""
+        run = os.path.join(self.folder, "run" + str(name))
+        shutil.rmtree(run, ignore_errors=True)
+        for d in dirs:
+            os.makedirs(os.path.join(run, d), mode=0o750)
+        return run
+
+    def begin(self, run, same=None):
+        """Yangi ulanish: birinchi bo'lagi oldingisining davomi emas. same: {papka: aynan shundan nusxa olinadigan papka}"""
         while self.parts and self.parts[0]["at"] < time.time() - max(self.window, OLD):      # uzoq uzilishdan oldingisi yangi efir boshida chiqmasin
             self.shed(time.time())
-        self.taken, self.cut = -1, bool(self.parts) or self.cut
-        for d in self.dirs:
-            for name in os.listdir(os.path.join(self.folder, d)):
-                if NAME.match(name) or name.startswith("run.m3u8"):
-                    os.remove(os.path.join(self.folder, d, name))
+        self.taken, self.cut, self.run, self.same = -1, bool(self.parts) or self.cut, run, same or {}
 
     def runs(self, d):
         """ffmpeg yopgan, hali olinmagan bo'laklar: {raqami: uzunligi}"""
         try:
-            with open(os.path.join(self.folder, d, "run.m3u8"), encoding="utf-8") as f:
+            with open(os.path.join(self.run, self.same.get(d, d), "run.m3u8"), encoding="utf-8") as f:
                 text = f.read()
         except OSError:
             return {}
@@ -284,7 +324,10 @@ class Tape:
             n = self.last + 1 if self.last else int(now) // 2
             secs = [f[r] for f in found]
             for k, d in enumerate(self.dirs):
-                os.rename(os.path.join(self.folder, d, "r%09d.ts" % r), self.path(k, n))
+                if d in self.same:
+                    os.link(self.path(self.dirs.index(self.same[d]), n), self.path(k, n))
+                else:
+                    os.rename(os.path.join(self.run, d, "r%09d.ts" % r), self.path(k, n))
             size = [os.path.getsize(self.path(k, n)) for k in range(len(self.dirs))]
             self.parts.append({"n": n, "s": secs, "at": round(now - sum(f[x] for x in new if x >= r for f in found[:1]), 3), "cut": self.cut, "size": size})
             self.last, self.taken, self.cut = n, r, False
@@ -357,6 +400,8 @@ def master(tape, info, levels):
     for k, l in enumerate(levels):
         avg, peak = tape.rate(k)
         l["avg"] = avg
+        if l.get("same") is not None:
+            continue
         out += ["#EXT-X-STREAM-INF:BANDWIDTH=%d,AVERAGE-BANDWIDTH=%d,RESOLUTION=%dx%d,FRAME-RATE=%.3f,CODECS=\"%s\"" % (
             max(peak, 1000), max(avg, 1000), l["w"], l["h"], l["fps"], avc(info, l) + ("," + sound(info, l) if info["a"] is not None else "")), l["dir"] + "/index.m3u8"]
     return "\n".join(out) + "\n"
@@ -499,6 +544,12 @@ class Channel(threading.Thread):
         self.stale = set()                                 # shu natija bilan ulanib ko'rilgan, lekin o'xshamagan: keyingi safar qaytadan qaraladi
         self.home_ok = 0
 
+    def programme(self, con, r, now):
+        """Tayyor videolar ro'yxati bazadan yangilanadi: serialga qism qo'shilsa ham, video o'chirilsa ham."""
+        self.listed, self.playlist = now, r["playlist"]
+        if any(s["url"] == "list" for s in self.sources):
+            self.items, self.zone = schedule.expand(con, r["playlist"])
+
     def log(self, *x):
         print("Channel %s:" % self.id, *x, flush=True)
 
@@ -563,14 +614,14 @@ class Channel(threading.Thread):
             seen = list(self.state.get("sources") or [""] * len(self.sources))
             seen[n] = error
             self.set(sources=seen)
-            if error == WAITING:
-                # OBS to'xtatilgan: qisqa uzilish emas, efir tugagan
+            if error in (WAITING, EMPTY):
+                # OBS to'xtatilgan yoki ro'yxat hali bo'sh: qisqa uzilish emas, efir tugagan
                 self.set(**({"state": "again", "error": error} if self.live() and time.time() - self.state["fresh"] < 25 else {"state": "wait", "error": "", "since": 0}))
             else:
                 self.set(state="again" if self.live() else "bad", error=error)
             n = (n + 1) % len(self.sources)
             if bad >= len(self.sources):
-                self.quit.wait(1.5 if any(x["url"] == "push" for x in self.sources) else min(30, 2 ** min(5, bad // len(self.sources))))
+                self.quit.wait(1.5 if any(x["url"] in ("push", "list") for x in self.sources) else min(30, 2 ** min(5, bad // len(self.sources))))
         self.kill()
         if self.rec:
             self.rec.close()
@@ -606,6 +657,8 @@ class Channel(threading.Thread):
 
     def play(self, n, s):
         """Manbani uzilguncha ko'rsatadi. -> necha soniya ko'rsatdi; -1 – asosiy manbaga qaytish kerak"""
+        if s["url"] == "list":
+            return self.play_list(n)
         key, push = json.dumps(s), s["url"] == "push"
         if push:
             kind = ingest.sender(self.id, self.key)
@@ -621,12 +674,12 @@ class Channel(threading.Thread):
         card = gpu.chosen(self.settings) if not all(l["copy"] for l in levels) else None
         folder = self.folder()
         tape = Tape(folder, [l["dir"] for l in levels], self.back)
-        tape.begin()
-        self.counted = tape.last
+        run = tape.space(0, [l["dir"] for l in own(levels)])
+        tape.begin(run, {l["dir"]: "v%d" % l["same"] for l in levels if l.get("same") is not None})
+        self.counted, self.wrote = tape.last, 0
         self.tail.clear()
-        self.proc = subprocess.Popen(command(s, info, levels, folder, "veryfast", card), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
-        threading.Thread(target=self.hear, args=(self.proc,), daemon=True).start()
-        begun, seen, first, checked, wrote = time.time(), time.time(), 0, time.time(), 0
+        self.proc = self.launch(command(s, info, levels, run, "veryfast", card))
+        seen, first, checked = time.time(), 0, time.time()
         made, mark, late = 0, None, 0
         self.home_ok = 0
         try:
@@ -634,30 +687,18 @@ class Channel(threading.Thread):
                 now = time.time()
                 if tape.collect(now):
                     seen = now
-                    if not first or now - wrote > 60:
-                        c.write_text(os.path.join(folder, "master.m3u8"), master(tape, info, levels))
-                        wrote = now
                     if not first:
                         first = now
                         self.log("on air from source %d (%s), %dp%s" % (n + 1, place(s["url"]), levels[0]["q"], "" if levels[0]["copy"] else ", converted" + (" on " + card["kind"] if card else "")))
-                        self.set(state="on", error="", since=self.state["since"] or now, info={k: info[k] for k in ("codec", "w", "h", "fps", "acodec", "ch", "laced")})
-                        self.snap(folder)
-                        threading.Thread(target=self.others, args=(n,), daemon=True).start()
-                    elif now - self.shot > 60:
-                        self.snap(folder)
+                    self.aired(n, tape, info, levels, folder, now)
                     # O'girish jonli efirga yetishyaptimi: har yarim daqiqada tayyor bo'lgan soniyalar o'tgan vaqt bilan solishtiriladi
                     made += sum(x["s"][0] for x in tape.parts if x["n"] > self.counted)
                     self.counted = tape.last
-                    try:
-                        self.keep(tape, info, levels[0], now)
-                    except OSError as e:                   # disk to'lgan: efir to'xtamaydi
-                        self.log("the recording stopped:", e)
                     mark = mark or (now, made)
                     if now - mark[0] > 30:
                         behind = made - mark[1] < (now - mark[0]) * 0.93 and not all(l["copy"] for l in levels) and os.getloadavg()[0] > (os.cpu_count() or 1) * 0.9
                         late, mark = late + 1 if behind else 0, (now, made)
                         self.set(slow=late >= 2)
-                    self.set(state="on", fresh=now, levels=[{k: l[k] for k in ("q", "w", "h", "fps", "avg", "copy")} for l in levels], window=round(sum(x["s"][0] for x in tape.parts)))
                 if self.proc.poll() is not None:
                     tape.collect()
                     if not first:
@@ -668,14 +709,178 @@ class Channel(threading.Thread):
                     if not first:
                         raise Bad(GONE)
                     return seen - first
-                if n and now - checked > (4 if self.sources[0]["url"] == "push" else HOME):
-                    checked = now
-                    threading.Thread(target=self.ask_home, daemon=True).start()
+                checked = self.homing(n, checked, now)
                 if self.home_ok >= 2:
                     return -1
         finally:
             self.kill()
         return time.time() - first if first else 0
+
+    def launch(self, cmd):
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+        threading.Thread(target=self.hear, args=(p,), daemon=True).start()
+        return p
+
+    def homing(self, n, checked, now):
+        """Zaxiradan ko'rsatilayotganda asosiy manba tekshirib turiladi. -> oxirgi tekshirilgan vaqt"""
+        if n and now - checked > (4 if self.sources[0]["url"] in ("push", "list") else HOME):
+            threading.Thread(target=self.ask_home, daemon=True).start()
+            return now
+        return checked
+
+    def aired(self, n, tape, info, levels, folder, now):
+        """Ro'yxatga yangi bo'lak qo'shildi: holat, rasm, sifatlar ro'yxati, yozuv."""
+        fresh = not self.wrote
+        if fresh or now - self.wrote > 60:
+            c.write_text(os.path.join(folder, "master.m3u8"), master(tape, info, levels))
+            self.wrote = now
+        if fresh:
+            self.set(error="", since=self.state["since"] or now, info={k: info[k] for k in ("codec", "w", "h", "fps", "acodec", "ch", "laced")})
+            threading.Thread(target=self.others, args=(n,), daemon=True).start()
+        if fresh or now - self.shot > 60:
+            self.snap(folder)
+        try:
+            self.keep(tape, info, levels[0], now)
+        except OSError as e:                               # disk to'lgan: efir to'xtamaydi
+            self.log("the recording stopped:", e)
+        self.set(state="on", fresh=now, levels=[{k: l.get(k) for k in ("q", "w", "h", "fps", "avg", "copy")} for l in own(levels)], window=round(sum(x["s"][0] for x in tape.parts)), target=tape.target)
+
+    def outgoing(self):
+        """Ijtimoiy tarmoqlarga: (tasvir turi yoki None – bir xil o'lchamga siqiladi, o'lchami). Bir manbadan kelayotgan H.264 siqilmaydi."""
+        l = self.state["levels"][0]
+        copy = l["copy"] and self.sources[self.state["source"]]["url"] != "list" and self.state.get("target", 99) <= 8
+        return [l["w"], l["h"], l["fps"]] if copy else None, (1920, 1080, 5000) if l["q"] >= 1080 else (1280, 720, 3200)
+
+    # ---- tayyor videolardan 24/7 kanal ----
+    items, zone, wrote = (), "UTC", 0                      # items: schedule.expand natijasi, asosiy oqim yangilab turadi
+
+    def reel(self, x):
+        """Videoning kanalga beriladigan fayllari: (har bir sifatga qaysi ro'yxat, ovozi). Fayllari faqat node'da bo'lsa, o'sha yerdan olinadi."""
+        r = x["row"]
+        ready = [l["q"] for l in json.loads(r["levels"])]
+        base = os.path.join(c.HLS, r["id"])
+        if not r["local"]:
+            con = c.db()
+            try:
+                near = [h for h in cluster.holders(con, r["id"], r["version"]) if cluster.online(h, time.time())]
+            finally:
+                con.close()
+            if not near:
+                raise Bad(GONE)
+            base = cluster.base_url(near[0], r["id"], r["version"], x["dur"] / 3600 + 6, "n0live")
+        want = [ready[0]] + [next((q for q in ready if q <= w), ready[-1]) for w in sorted({int(q) for q in self.qualities}, reverse=True)]
+        audio = [a for a in json.loads(r["audio"]) if not a.get("hidden")] or json.loads(r["audio"])
+        a = next((a for a in audio if a.get("default")), audio[0] if audio else None)
+        return ["%s/v%d/index.m3u8" % (base, q) for q in want], a and ("%s/a%d/index.m3u8" % (base, a["n"]), a.get("ch") or 2)
+
+    def face(self):
+        """Tomoshabinga aytiladigan sifatlar: videolarda har xil bo'lsa ham kanal davomida bitta ro'yxat."""
+        top = max((json.loads(x["row"]["levels"])[0] for x in self.items), key=lambda l: l["q"])
+        qs = [top["q"]] + sorted({int(q) for q in self.qualities}, reverse=True)
+        return [{"dir": "v%d" % k, "q": q, "w": worker.even(q * 16 / 9), "h": q, "fps": round(float(top.get("fps") or 25), 3), "copy": True} for k, q in enumerate(qs)]
+
+    def play_list(self, n):
+        """Ro'yxatdagi videolar ketma-ket, soat bo'yicha. Har biri vaqtidan LEAD soniya oldin tayyorlana boshlaydi, shuning uchun orasida uzilish bo'lmaydi."""
+        if not self.items:
+            raise Bad(EMPTY)
+        file, folder, levels = os.path.join(DIR, "list-%s.json" % self.id), self.folder(), self.face()
+        info = {"v": 0, "a": 1, "codec": "h264", "w": levels[0]["w"], "h": levels[0]["h"], "fps": levels[0]["fps"], "laced": False, "profile": "High",
+                "level": 51 if levels[0]["q"] > 1080 or levels[0]["fps"] > 31 else 40, "acodec": "aac", "aprof": "LC", "ch": 2}
+        tape = Tape(folder, [l["dir"] for l in levels], self.back)
+        try:
+            with open(file, encoding="utf-8") as f:
+                last = json.load(f)
+        except (OSError, ValueError):
+            last = None
+        count, first, checked, bad, old = 0, 0, time.time(), 0, None              # old: tugayotgan video, oxirgi bo'lagi olinguncha turadi
+        self.tail.clear()
+        self.home_ok = self.wrote = 0
+        i, begun = schedule.place(self.items, last, time.time() + LEAD, self.zone)
+        try:
+            while not self.quit.is_set():
+                items, now = self.items, time.time()
+                if not items:
+                    raise Bad(EMPTY)
+                if i >= len(items) or now + LEAD - begun > items[i]["dur"]:          # xizmat to'xtab turgan yoki ro'yxat qisqargan
+                    i, begun = schedule.place(items, {"v": items[i]["v"], "i": i, "begun": begun} if i < len(items) else None, now + LEAD, self.zone)
+                x, count, late = items[i], count + 1, now + LEAD - begun
+                end = schedule.step(items, i, begun, self.zone)[0]
+                c.write_text(file, json.dumps({"v": x["v"], "i": i, "begun": begun}))
+                self.set(now={"v": x["v"], "title": x["title"], "at": int(begun), "end": int(end)}, next=schedule.ahead(items, i, begun, self.zone, 40)[1:])
+                proc, run, twin, offset = None, "", {}, self.cutting(x, late) if late > 3 else 0
+                try:
+                    paths, sound = self.reel(x)
+                    twin = {"v%d" % k: "v%d" % paths.index(p) for k, p in enumerate(paths) if paths.index(p) < k}
+                    mine = [("v%d" % k, p) for k, p in enumerate(paths) if "v%d" % k not in twin]
+                    run = tape.space(count % 2, [d for d, _ in mine])
+                    proc = self.launch(film(mine, sound, offset, run))
+                except (Bad, OSError, ValueError, KeyError, IndexError) as e:
+                    self.log("video %s: %r" % (x["v"], e))
+                if old:                                    # oldingisining oxirgi bo'lagi
+                    t1 = time.time()
+                    while old.poll() is None and time.time() - t1 < 4 and not self.quit.wait(0.1):
+                        pass
+                    self.stop(old)
+                    if tape.collect():
+                        self.aired(n, tape, info, levels, folder, time.time())
+                old, self.proc = None, proc
+                tape.begin(run, twin)
+                got, seen = 0, time.time()
+                while proc and not self.quit.wait(0.3):
+                    now, before = time.time(), tape.last
+                    if tape.collect(now):
+                        got += sum(p["s"][0] for p in tape.parts if p["n"] > before)
+                        seen = now
+                        if not first:
+                            first = now
+                            self.log("on air from source %d (videos), %d in the list" % (n + 1, len(items)))
+                        self.aired(n, tape, info, levels, folder, now)
+                    if self.items is not items:            # ro'yxat o'zgardi: keyingisi yangisidan olinadi, belgilangan soat ham
+                        items = self.items
+                        i = min((k for k, y in enumerate(items) if y["v"] == x["v"]), key=lambda k: abs(k - i), default=-1)
+                        if i >= 0:
+                            end = schedule.step(items, i, begun, self.zone)[0]
+                            self.set(now=dict(self.state["now"], end=int(end)), next=schedule.ahead(items, i, begun, self.zone, 40)[1:])
+                    if now + LEAD >= end - 0.3 or proc.poll() is not None or now - seen > 25:
+                        break
+                    checked = self.homing(n, checked, now)
+                    if self.home_ok >= 2:
+                        return -1
+                if self.quit.is_set():
+                    break
+                now = time.time()
+                if proc and (now + LEAD >= end - 0.3 or got > x["dur"] - offset - 15):
+                    bad, old = 0, proc
+                else:                                      # ochilmadi yoki yarmida uzildi: keyingisiga o'tiladi
+                    self.log("video %s was skipped" % x["v"], "| " + self.last_words() if self.tail else "")
+                    self.stop(proc)
+                    bad, end = bad + 1, now + LEAD
+                    if bad >= max(3, len(items)):
+                        raise Bad(STUCK)
+                    if self.quit.wait(min(bad, 5)):
+                        break
+                if not items:
+                    raise Bad(EMPTY)
+                # Ko'rsatilayotgani ro'yxatdan olib tashlangan bo'lsa (-1), yangi ro'yxat boshidan davom etadi
+                i = schedule.after(items, i) if i < 0 or bad else schedule.step(items, i, begun, self.zone)[1]
+                begun = end
+        finally:
+            self.stop(old)
+            self.kill()
+        return time.time() - first if first else 0
+
+    def cutting(self, x, late):
+        """Videoning o'rtasidan boshlash: shu vaqtdagi bo'lak boshi, kesish aniq kalit kadrdan bo'lsin."""
+        path, at = os.path.join(c.HLS, x["v"], "v%d" % json.loads(x["row"]["levels"])[0]["q"], "index.m3u8"), 0.0
+        try:
+            with open(path, encoding="utf-8") as f:
+                for secs in re.findall(r"#EXTINF:([\d.]+)", f.read()):
+                    if at + float(secs) > late:
+                        break
+                    at += float(secs)
+        except OSError:
+            at = late // 6 * 6
+        return min(at, max(0, x["dur"] - 6))
 
     def hear(self, p):
         for line in iter(p.stderr.readline, b""):
@@ -687,7 +892,7 @@ class Channel(threading.Thread):
         out[n] = ""
         for i, s in enumerate(self.sources):
             key = json.dumps(s)
-            if s["url"] == "push":
+            if s["url"] in ("push", "list"):
                 out[i] = ""
             elif i != n and not self.quit.is_set() and key not in self.known:
                 try:
@@ -700,6 +905,9 @@ class Channel(threading.Thread):
         """Asosiy manba tiklandimi? Ikki marta ketma-ket ochilsa, qaytiladi."""
         if self.sources[0]["url"] == "push":
             self.home_ok = self.home_ok + 1 if ingest.sender(self.id, self.key) else 0
+            return
+        if self.sources[0]["url"] == "list":
+            self.home_ok = self.home_ok + 1 if self.items else 0
             return
         try:
             self.known[json.dumps(self.sources[0])] = look(self.sources[0])
@@ -727,6 +935,9 @@ class Channel(threading.Thread):
 
     def kill(self):
         p, self.proc = self.proc, None
+        self.stop(p)
+
+    def stop(self, p):
         if p and p.poll() is None:
             p.terminate()
             try:
@@ -847,7 +1058,7 @@ def main():
     for d in (DIR, SHM, REC):
         os.makedirs(d, mode=0o750, exist_ok=True)
     con, channels, told, gone, before, known = c.db(), {}, 0, {}, state(), {}
-    tidy, door = None, ingest.Ingest(DIR, c.server_ip)
+    tidy, door, pushers = None, ingest.Ingest(DIR, c.server_ip), {}
     while not stop.wait(1):
         try:
             rows = {r["id"]: r for r in con.execute("SELECT * FROM channels")}
@@ -855,7 +1066,7 @@ def main():
         except Exception as e:                             # baza band: kanallar ishlayveradi
             print("Channels were not read:", e, flush=True)
             continue
-        known["rows"] = rows
+        known["rows"], now = rows, time.time()
         door.tick(rows.values())
         tidy = tidy or threading.Thread(target=tidy_recordings, args=(known, stop), daemon=True)
         if not tidy.is_alive():
@@ -864,6 +1075,8 @@ def main():
             r = rows.get(vid)
             if r:                                          # bular uchun kanal qayta ulanmaydi
                 ch.record, ch.title = bool(r["record"]), r["title"]
+                if now - ch.listed > 10 or ch.playlist != r["playlist"]:
+                    ch.programme(con, r, now)
             if not r or not r["active"] or ch.sign != sign(r) or not ch.is_alive():
                 ch.quit.set()
                 ch.join(6)
@@ -873,11 +1086,26 @@ def main():
         for vid, r in rows.items():
             if r["active"] and vid not in channels:
                 ch = channels[vid] = Channel(r, settings)
+                ch.programme(con, r, now)
                 ch.sign, was = sign(r), before.pop(vid, None)
                 if on_air(was):                            # xizmat qayta ishga tushdi: tomoshabinlar uchun efir uzilmagan
                     ch.set(state="again", **{k: was[k] for k in ("since", "fresh", "levels", "info", "source") if k in was})
                 ch.start()
-        now = time.time()
+        for vid in set(channels) | set(pushers):
+            ch = channels.get(vid)
+            xs = [x for x in json.loads(rows[vid]["pushes"] or "[]") if x["on"]] if ch and vid in rows else []
+            if not xs and vid not in pushers:
+                continue
+            p, on = pushers.setdefault(vid, push.Pusher(vid)), bool(ch and ch.state["levels"] and on_air(ch.state))
+            kind, size = ch.outgoing() if on else (None, None)
+            try:
+                p.tick(xs, on, os.path.join(DIR, vid, "v0", "index.m3u8"), kind, size, gpu.chosen(settings) if on and kind is None else None)
+            except OSError as e:
+                print("Channel %s: networks:" % vid, e, flush=True)
+            if ch:
+                ch.set(pushes=p.told())
+            if not xs:
+                pushers.pop(vid).stop()
         for vid in set(os.listdir(DIR)) | set(os.listdir(SHM)):
             if c.valid_name(vid) and len(vid) == 10 and vid not in channels:       # o'chirilgan kanal: hozir ko'rib turganlar bo'lagini olib ulgursin
                 if now - gone.setdefault(vid, now) > 20:
@@ -889,6 +1117,8 @@ def main():
         if now - told > 4 or d != getattr(main, "last", None):
             told, main.last = now, d
             c.write_text(STATE, json.dumps({"at": now, "channels": d}))
+    for p in pushers.values():
+        p.stop()
     for ch in channels.values():
         ch.quit.set()
     for ch in channels.values():

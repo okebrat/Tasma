@@ -172,8 +172,14 @@ finish() {
   say "2/4 The old panel is stopped, making the last copy"
   undo() {
     trap - ERR INT TERM; echo; echo "Something failed. The old server is being started again as it was."
-    if [ "$STATE" = switched ]; then note STATE copied; fi          # ish yana eski serverda: keyingi finish bazani undan qaytadan oladi
     systemctl stop "${SERVICES[@]}" tasma-live 2>/dev/null || true
+    if [ "$STATE" = switched ]; then
+      # Ish yana eski serverda, keyingi finish bazani undan qaytadan oladi. Yangi panel shu orada nimadir yozgan bo'lsa, u yo'qolmaydi: alohida faylda qoladi
+      local keep; keep="$DATA/tasma.db.yangi-$(date +%s)"
+      python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' "$DATA/tasma.db" "$keep" 2>/dev/null &&
+        echo "What the new panel wrote meanwhile is kept in $keep." || true
+      note STATE copied
+    fi
     old "systemctl start tasma-live 2>/dev/null; systemctl start ${SERVICES[*]} ${WATCH[*]}" && echo "The old server is working, nothing is lost. To see the reason: tail -40 $LOG" || echo "ATTENTION: run this on the old server: systemctl start ${SERVICES[*]} ${WATCH[*]}"
     exit 1
   }

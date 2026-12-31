@@ -22,6 +22,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import cluster
 import p2p
 import probe
+import push
+import schedule
 import vault
 import common as c
 import fetch as links
@@ -1008,6 +1010,12 @@ def channel_door(r):
             "srt": "srt://%s:%d?streamid=publish:%s&pkt_size=1316" % (host, ingest.SRT, p)}
 
 
+def channel_push(x, s):
+    """Tarmoqqa uzatish holati."""
+    d = ((s or {}).get("pushes") or {}).get(x["id"]) if x["on"] else None
+    return {"state": d["state"], "error": say(d["error"]), "bps": round(d["bps"], -5), "since": d["since"]} if d else {"state": "wait" if x["on"] else "off", "error": "", "bps": 0, "since": 0}
+
+
 def channel_json(r, air, hours=6):
     s = air.get(r["id"]) if r["active"] else None
     on = live.on_air(s)
@@ -1016,6 +1024,9 @@ def channel_json(r, air, hours=6):
             "on": on, "state": s["state"] if s else "wait" if r["active"] else "off", "source": s["source"] if s else 0, "since": int(s["since"]) if on else 0,
             "error": say(s["error"]) if s else "", "checks": [say(x) for x in (s or {}).get("sources") or []],
             "levels": [{"q": l["q"], "fps": l["fps"], "avg": round(l.get("avg") or 0, -5), "copy": l["copy"]} for l in s["levels"]] if s else [], "info": s.get("info") if s else None, "asis": bool(r["asis"]), "slow": bool(on and s.get("slow")), "record": bool(r["record"]), "door": channel_door(r),
+            "list": json.loads(r["playlist"] or '{"items": []}') if any(x["url"] == "list" for x in json.loads(r["sources"])) else None,
+            "pushes": [dict(push.shown(x), **channel_push(x, s if on else None)) for x in json.loads(r["pushes"] or "[]")],
+            "now": s.get("now") if on else None, "next": (s.get("next") or [])[:30] if on else [],
             "rec": s.get("rec") if s and r["record"] else None, "full": bool(s and r["record"] and s.get("full")),
             "poster": channel_poster(r, hours) if on or r["cover"] else ""}
 
@@ -1041,6 +1052,10 @@ def channel_fields(d, row=None):
         out["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""
     if "record" in d:
         out["record"] = int(bool(d["record"]))
+    if "pushes" in d:
+        out["pushes"] = json.dumps(push.clean(d["pushes"], json.loads(row["pushes"] or "[]") if row else []))
+    if "list" in d:
+        out["playlist"] = schedule.clean(g.db, d["list"])
     if "asis" in d:
         out["asis"] = int(bool(d["asis"]))
     if "active" in d:

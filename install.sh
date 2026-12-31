@@ -180,7 +180,7 @@ main() {
     get_hlsjs "$APP.new/static"
     get_mediamtx
   else                                                    # panel sahifalari va konvertor node'da ishlatilmaydi
-    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py,ingest.py}
+    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py,ingest.py,push.py,schedule.py}
   fi
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   # 1.17.1 gacha konvertorni kuzatib turgan xizmat: dastur almashayotgan lahzada u ketayotgan ishni uzib qo'yishi mumkin edi
