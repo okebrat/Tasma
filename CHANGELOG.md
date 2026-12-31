@@ -2,6 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.26.1
+
+- Moving the panel to another server: if `tasma move finish` is cut off after the new panel has started, running it again no longer takes the old base over the new one and loses what was added in between. The move is marked finished only after the old server has been told to pass requests on and not to start its services after a restart
+- If the base is taken from the backup after a failed update, the saved copy of the broken base now also keeps the changes that were still in its WAL file
+- P2P: the amount a viewer has passed on to others is no longer counted larger than it is
+
 ## 1.26.0
 
 - New “Live” section: add TV channels, IP cameras and other streams by link (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) and show them on your site in the same player, with the same embed code as a video

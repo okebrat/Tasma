@@ -36,6 +36,7 @@ SERVICES=(panel); WATCH=(watch)
             "start",
             "copy",
             "finish",
+            "hand_over",
             "restore",
         )
     )
@@ -106,9 +107,15 @@ POINTS = {
         "tasma nginx",
         "for _ in",
         "tasma test",
-        "local me;",
-        "DOMAINS=$",
         "trap - ERR INT TERM",
+        "hand_over",
+        "note STATE switched",
+    ],
+    "hand_over": [
+        "me=$(seen_ip",
+        "DOMAINS=$",
+        "note ME",
+        "if [ -n",
         "note STATE done",
     ],
     "restore": [
@@ -125,17 +132,19 @@ def program(action):
     body = BASE.replace("/etc/tasma/env.move", '"$PWD/env.move"').replace(
         "/etc/letsencrypt", '"$PWD/certs"'
     )
-    out, marks, active = [], [], False
+    out, marks, active, inside = [], [], False, action
     for line in body.splitlines():
-        if line.startswith(action + "() {"):
-            active = True
+        # finish oxirida hand_over chaqiriladi: uning qadamlarida ham uziladi
+        for f in [action] + (["hand_over"] if action == "finish" else []):
+            if line.startswith(f + "() {"):
+                active, inside = True, f
         if line == "}":
             active = False
         if (
             active
             and line.startswith("  ")
             and not line.startswith("   ")
-            and line.strip().startswith(tuple(POINTS[action]))
+            and line.strip().startswith(tuple(POINTS[inside]))
         ):
             if line.strip().startswith('rm -f "$DATA"/tasma.db'):
                 a, line = line.split("; ", 1)

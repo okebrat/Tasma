@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.26.1
+
+- Panelni boshqa serverga ko'chirish: `tasma move finish` yangi panel ishga tushgandan keyin uzilib qolsa, qayta ishga tushirilganda endi eski baza yangisining ustiga qo'yilmaydi va oradagi yozuvlar yo'qolmaydi. Ko'chirish eski server so'rovlarni uzatishga o'tkazilib, uning xizmatlari qayta yonganda ishga tushmaydigan qilingandan keyingina tugagan deb belgilanadi
+- Muvaffaqiyatsiz yangilanishdan keyin baza zaxiradan olinsa, buzilgan bazaning saqlangan nusxasida WAL faylidagi o'zgarishlar ham qoladi
+- P2P: tomoshabin boshqalarga bergan hajm endi ortiqcha sanalmaydi
+
 ## 1.26.0
 
 - Yangi “Efir” bo'limi: telekanal, IP kamera va boshqa oqimlarni havola orqali (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) qo'shasiz va saytingizda o'sha playerda ko'rsatasiz. Qo'yish kodi videoniki bilan bir xil

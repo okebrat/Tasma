@@ -76,6 +76,8 @@ def main():
     cast("zaxira", hls("b"), 900, size="1280x720")
     cast("hevc", hls("h"), 700, video=("-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none:keyint=50:min-keyint=50", "-tag:v", "hvc1"), audio=("-c:a", "ac3", "-ac", "6"))
     cast("udp", ["-f", "mpegts", "udp://%s:5000?pkt_size=1316" % socket.gethostbyname("panel")], 800)
+    # Manbalar bir necha bo'lak yozib olguncha: aks holda birinchi tekshiruv bo'sh ro'yxatga tushib qolishi mumkin
+    wait(lambda: all(len([x for x in os.listdir(WORK + "/hls") if x.startswith(n) and x.endswith(".ts")]) >= 2 for n in ("a", "b", "h")), 60, 1)
 
     with sync_playwright() as p:
         rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in (BASE.split("/")[2], VIDEO, NODE)]

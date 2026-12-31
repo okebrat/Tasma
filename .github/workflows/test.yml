@@ -18,7 +18,7 @@ jobs:
       - name: Yuklash, serial, statistika va tayyorlash
         run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py && python3 tests/seo23.py && python3 tests/p2p.py && node tests/p2p24.js
       - name: Yangilanish har bir qadamida uzilib ko'riladi
-        run: python3 tests/upgrade23.py && python3 tests/uzilish.py
+        run: python3 tests/upgrade23.py && python3 tests/uzilish.py && python3 tests/disk255.py && python3 tests/move255.py
       - name: Jonli efir - manbalar, uzluksiz ro'yxat, zaxiraga o'tish
         run: python3 tests/efir.py
   ornatish:

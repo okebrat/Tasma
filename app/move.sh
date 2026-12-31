@@ -148,16 +148,31 @@ CONF
 }
 
 finish() {
-  [ "$STATE" = copied ] || { [ "$STATE" = done ] && die "Already switched. State: tasma move"; die "The copy has to finish first. Progress: tasma move"; }
-  old true || die "No connection with the old server."
+  case "$STATE" in
+    copied|switched) ;;
+    done) die "Already switched. State: tasma move" ;;
+    *) die "The copy has to finish first. Progress: tasma move" ;;
+  esac
   local began a b miss
+  began=$(date +%s)
+  # switched: yangi panel ishga tushirilgan, uning bazasida yangi yozuvlar bo'lishi mumkin. Takrorlanganda eski baza qaytadan olinmaydi, faqat qolgan qadamlar bajariladi
+  if [ "$STATE" = switched ]; then
+    say "The new panel was already started, finishing the remaining steps"
+    systemctl start "${SERVICES[@]}" tasma-live "${WATCH[@]}"
+    tasma nginx
+    for _ in $(seq 30); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
+    tasma test || die "The new panel does not pass the check. The old server is stopped and has not been changed. To see the reason: tail -40 $LOG"
+    hand_over "$began"
+    return
+  fi
+  old true || die "No connection with the old server."
   say "1/4 Getting the files changed meanwhile (the site is working)"
   patient --info=progress2 || die "The files were not copied. Nothing has changed, try again."
 
   say "2/4 The old panel is stopped, making the last copy"
-  began=$(date +%s)
   undo() {
     trap - ERR INT TERM; echo; echo "Something failed. The old server is being started again as it was."
+    if [ "$STATE" = switched ]; then note STATE copied; fi          # ish yana eski serverda: keyingi finish bazani undan qaytadan oladi
     systemctl stop "${SERVICES[@]}" tasma-live 2>/dev/null || true
     old "systemctl start tasma-live 2>/dev/null; systemctl start ${SERVICES[*]} ${WATCH[*]}" && echo "The old server is working, nothing is lost. To see the reason: tail -40 $LOG" || echo "ATTENTION: run this on the old server: systemctl start ${SERVICES[*]} ${WATCH[*]}"
     exit 1
@@ -190,17 +205,23 @@ P
   chown -R tasma:www-data "$DATA"
   merge_env /etc/tasma/env.move; rm -f /etc/tasma/env.move
   printf '# tasma move: for requests passed on by the old server, the viewer’s own address is used\nset_real_ip_from %s;\nreal_ip_header X-Forwarded-For;\n' "$(ip_of "$OLD")" > "$REALIP"
+  note STATE switched
   systemctl start "${SERVICES[@]}" tasma-live "${WATCH[@]}"
   tasma nginx
   for _ in $(seq 30); do if curl -fsS -o /dev/null http://127.0.0.1:8099/ 2>/dev/null; then break; fi; sleep 1; done
   tasma test
-
-  local me; me=$(seen_ip)
-  DOMAINS=$(. "$ENVF"; for d in ${TASMA_DOMAIN:-} ${TASMA_VIDEO_DOMAIN:-} ${TASMA_OLD_DOMAINS//,/ }; do if [ -s "/etc/letsencrypt/live/$d/fullchain.pem" ]; then echo "$d"; fi; done | sort -u | tr '\n' ' ')
   trap - ERR INT TERM
-  note STATE done; note ME "$me"; note DOMAINS "'$DOMAINS'"; DOMAINS=${DOMAINS//\'/}
-  if relay "$me" | old "cat > $SITE.relay && cp -p $SITE $SITE.move && mv $SITE.relay $SITE && { nginx -t 2>/dev/null || { mv $SITE.move $SITE; exit 1; }; } && systemctl reload nginx && systemctl disable -q ${SERVICES[*]} ${WATCH[*]}; rm -f $DATA/move.db"; then
-    echo; echo "Switched. The site was down for $(( $(date +%s) - began )) seconds. The old server passes all requests here."
+  hand_over "$began"
+}
+
+hand_over() { # eski server so'rovlarni shu yerga uzatadi va uning xizmatlari qayta yoqilganda ishga tushmaydi. done faqat shundan keyin yoziladi
+  local me
+  me=$(seen_ip || true); me="${me:-$ME}"
+  DOMAINS=$(. "$ENVF"; for d in ${TASMA_DOMAIN:-} ${TASMA_VIDEO_DOMAIN:-} ${TASMA_OLD_DOMAINS//,/ }; do if [ -s "/etc/letsencrypt/live/$d/fullchain.pem" ]; then echo "$d"; fi; done | sort -u | tr '\n' ' ')
+  note ME "$me"; note DOMAINS "'$DOMAINS'"; DOMAINS=${DOMAINS//\'/}
+  if [ -n "$me" ] && relay "$me" | old "cat > $SITE.relay && cp -p $SITE $SITE.move && mv $SITE.relay $SITE && { nginx -t 2>/dev/null || { mv $SITE.move $SITE; exit 1; }; } && systemctl reload nginx && systemctl disable -q ${SERVICES[*]} ${WATCH[*]} && rm -f $DATA/move.db"; then
+    note STATE done
+    echo; echo "Switched. The site was down for $(( $(date +%s) - $1 )) seconds. The old server passes all requests here."
   else
     echo; echo "Switched, but the old server cannot pass requests on: change DNS right now."
   fi
@@ -215,7 +236,11 @@ status() {
       else echo "The move has stopped (for example, the server restarted). To continue: tasma move $OLD$([ "$PORT" = 22 ] || echo ":$PORT")"; fi ;;
     failed) echo "The copy was not made: $(tail -3 "$LOG")"; echo "To try again: tasma move $OLD$([ "$PORT" = 22 ] || echo ":$PORT")" ;;
     copied) echo "The copy is ready, the old server is still working."; echo "To switch (the site stops for up to a minute): tasma move finish" ;;
-    done)
+    switched|done)
+      if [ "$STATE" = switched ]; then
+        echo "The panel works on this server, but the old server has not been told to pass requests here and to stay off after a restart."
+        echo "When it can be reached, run: tasma move finish. Until then do not restart the old server, or change DNS first."
+      fi
       local d ip me left=""; me="$ME"
       for d in $DOMAINS; do
         ip=$(ip_of "$d" || true); if [ "$ip" = "$me" ]; then echo "  ✓ $d points to this server"; else echo "  ✗ $d still $([ -n "$ip" ] && echo "points to $ip" || echo "points nowhere")"; left=1; fi

@@ -312,7 +312,9 @@ restore_backup() { # restore_backup PAPKA : dastur qaytadi, videolar va baza joy
   if [ -e "$b/baza-tayyor" ] && [ ! -e "$new" ]; then return 1; fi
   systemctl stop "${SERVICES[@]}" || true
   if [ ! -e "$b/baza-tayyor" ]; then                      # saqlab qolinmagan baza almashtirilmaydi
-    { [ ! -e "$DATA/tasma.db" ] || put "$DATA/tasma.db" "$b/tasma-buzilgan.db"; } && put "$b/tasma.db" "$new" -o tasma -g www-data -m 640 &&
+    # WAL rejimida tasdiqlangan yozuvlarning bir qismi hali -wal faylida: avariya nusxasiga u ham kiradi, aks holda ular asosiy fayldan topilmaydi
+    { [ ! -e "$DATA/tasma.db" ] || { put "$DATA/tasma.db" "$b/tasma-buzilgan.db" && rm -f "$b/tasma-buzilgan.db-wal" "$b/tasma-buzilgan.db-shm" &&
+        { [ ! -s "$DATA/tasma.db-wal" ] || put "$DATA/tasma.db-wal" "$b/tasma-buzilgan.db-wal"; }; }; } && put "$b/tasma.db" "$new" -o tasma -g www-data -m 640 &&
       { sync -f "$new" || true; } && : > "$b/baza-tayyor" && { sync -f "$b" || true; } || r=2
   fi
   if [ $r = 0 ]; then rm -f "$DATA/tasma.db-wal" "$DATA/tasma.db-shm" && mv "$new" "$DATA/tasma.db" && { sync -f "$DATA" || true; } || r=2; fi
