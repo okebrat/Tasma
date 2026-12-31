@@ -420,6 +420,10 @@ def main():
         if film:
             made.append(api("POST", "/api/channels", {"title": "Kino 24/7", "sources": [{"url": "list"}], "list": {"items": [{"v": film["id"]}], "tz": "Asia/Tashkent"}})["id"])
             check("24/7 kanal efirda", wait(lambda: channels()["Kino 24/7"]["on"] and channels()["Kino 24/7"]["now"], 90, 1), channels()["Kino 24/7"])
+            ids["Kino 24/7"] = made[-1]
+            kv, fk = viewer("Kino 24/7")                        # viewer() o'zi "Ko'rish"ni bosadi
+            check("tomoshabin playerida hozir nima ketayotgani yozilgan", wait(lambda: "Hozir:" in fk.locator("#sub").inner_text(), 30), fk.locator("#sub").inner_text())
+            kv.context.close()
         tall = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 2400})
         t = tall.new_page()
         t.on("pageerror", lambda e: errors.append(str(e)))
@@ -454,7 +458,8 @@ def main():
                     continue
                 t.click(".item >> text=%s" % title)
                 t.wait_for_selector(part, timeout=15000)
-                check("%s: “%s” oynasida %s bor" % (lang, title, part), t.locator(part).is_visible() and t.locator("#networks").is_visible())
+                check("%s: “%s” oynasida %s bor" % (lang, title, part), t.locator(part).is_visible() and t.locator("#networks").is_visible()
+                      and (part != "#programme" or t.locator("#programme select").input_value() == "Asia/Tashkent"))
                 if shots:
                     t.wait_for_timeout(600)
                     t.screenshot(path="%s/%s-%s.png" % (shots, lang, "obs" if part == "#door" else "dastur"))

@@ -1386,7 +1386,12 @@
       return v ? [v.title, v.playable ? span(v.duration) : tr("not ready yet, it is skipped")] : s ? [tr("Series “{0}”", s.title), tr("all episodes in order: {0}", s.episodes.length)] : null;
     }
     function move(k, d) { list.splice(k + d, 0, list.splice(k, 1)[0]); paint(); }
-    function hm(t) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+    // Soatlar kanal vaqt mintaqasida: admin boshqa mamlakatda bo'lsa ham dastur tomoshabinlar vaqtiga qo'yiladi
+    var here = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", tz = x.list.tz || here, zones = [];
+    try { zones = Intl.supportedValuesOf("timeZone"); } catch (e) {}
+    [here, "UTC", tz].forEach(function (z) { if (zones.indexOf(z) < 0) zones.unshift(z); });
+    var zone = el("select", { "aria-label": tr("Time zone of the programme"), on: { change: function () { tz = this.value; was = ""; fresh(); } } }, zones.map(function (z) { return el("option", { value: z, selected: z === tz }, z.replace(/_/g, " ")); }));
+    function hm(t) { try { return new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }); } catch (e) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); } }
     function paint() {
       list = list.filter(named);
       rows.replaceChildren.apply(rows, list.length ? list.map(function (i, k) {
@@ -1414,9 +1419,9 @@
     }
     paint(); fresh();
     var node = el("section", { id: "programme" }, el("h2", {}, tr("Programme")), el("p", { className: "small mute" }, tr("Videos follow one another by the clock and start again from the first. A video with an exact time comes on at that time every day, interrupting the one before it.")),
-      table, rows, el("div", { className: "btns" }, btn(tr("Add videos"), function () { choose("v"); }), btn(tr("Add series"), function () { choose("s"); }),
+      el("label", { className: "small" }, tr("Time zone of the programme"), zone), table, rows, el("div", { className: "btns" }, btn(tr("Add videos"), function () { choose("v"); }), btn(tr("Add series"), function () { choose("s"); }),
         btn(tr("Shuffle"), function () { for (var k = list.length - 1; k > 0; k--) { var j = Math.floor(Math.random() * (k + 1)), t = list[k]; list[k] = list[j]; list[j] = t; } paint(); })), add,
-      el("div", { className: "btns" }, btn(tr("Save the programme"), function () { put({ list: { items: list, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } }); }, "main")));
+      el("div", { className: "btns" }, btn(tr("Save the programme"), function () { put({ list: { items: list, tz: tz } }); }, "main")));
     return { node: node, fresh: fresh };
   }
   // Ijtimoiy tarmoqlarga uzatish. server: manzili ma'lum bo'lganlari oldindan qo'yiladi, qolganlarida ikkalasini ham tarmoqning o'zi beradi

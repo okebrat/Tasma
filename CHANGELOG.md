@@ -2,6 +2,13 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.29.0
+
+- 24/7 channel: the viewer’s player shows what is on now and what comes next, with its start time in the viewer’s own time
+- Technical information in the player: how many seconds the video took to start after it was asked to play, and the last five events with their time: stalls, server changes and errors. This helps find the cause when a viewer complains
+- Servers: when a piece of the video does not start arriving within 0.3 s, the player asks a second server for the same piece and takes whichever comes first. A server that freezes for a moment no longer stalls the film. With a full buffer it does not do this, so there is no extra traffic
+- 24/7 channel: the programme has its own time zone, chosen in the channel window. Exact start times and the schedule follow it even when you manage the panel from another country
+
 ## 1.28.1
 
 - New channel: first choose where it comes from: by a link, from OBS, a camera or a phone, or your own videos around the clock. A link is asked for only in the first case, and the channel window shows the server and key for OBS at once

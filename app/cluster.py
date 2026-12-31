@@ -172,8 +172,9 @@ def holders(con, vid, version):
                        "WHERE k.video_id=? AND k.state='ready' AND k.version=?", (vid, version)).fetchall()
 
 
-def pick(con, video, settings, avoid=(), able=None):
+def pick(con, video, settings, avoid=(), able=None, book=True):
     """(server, boshqa serverlar soni) qaytaradi; server None bo'lsa – panel serverining o'zi. able – shu ishni qila oladigan node'lar.
+    book=False – faqat zaxira manzil uchun: tanlangan serverning yuklamasiga tomoshabin qo'shilmaydi.
 
     Avval nusxasi bor serverlar olinadi: kesh node'dan uzatish ichki trafikni oshiradi. Ular
     band bo'lib borgani sari kesh node'lar bittadan qo'shiladi. Bitta video uchun tartib doim
@@ -208,7 +209,8 @@ def pick(con, video, settings, avoid=(), able=None):
     pool = pool or [x for x in weak if x[0] not in avoid] or every
     pool = [x for x in pool if x[2][1] < 1] or pool           # to'lganiga faqat hammasi to'lgan bo'lsa
     chosen = random.choices(pool, weights=[x[2][0] for x in pool])[0]
-    given.setdefault(chosen[0], []).append((now, min(5e6, max([l.get("avg") or 0 for l in loads(video["levels"], [])] or [0]) or 3e6)))
+    if book:
+        given.setdefault(chosen[0], []).append((now, min(5e6, max([l.get("avg") or 0 for l in loads(video["levels"], [])] or [0]) or 3e6)))
     return chosen[1], len(every) - 1
 
 

@@ -27,13 +27,13 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
 - **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
-- **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from. It is turned on in the settings.
+- **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from, how fast it started and the last stalls, server changes and errors. It is turned on in the settings.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
 - **Search engines:** Google and Yandex can show the page of your site with the picture and length of the video. The video sitemap and the markup for the page are ready-made.
 - **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.
 - **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
 - **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.
-- **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one.
+- **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one. A piece that is late from one server is also asked from another.
 - **Viewers help each other (P2P):** those who watch the same film at the same time can pass ready pieces to each other, so less traffic leaves the servers. Off by default.
 - **Statistics:** live viewers and bandwidth in total, per video and per series, with 30 days of history.
 - **Search:** by title, episode or file name, Cyrillic and Latin alike, with sorting and filters.

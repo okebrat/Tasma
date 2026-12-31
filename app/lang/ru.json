@@ -1025,7 +1025,14 @@
   "Where the channel comes from": "Откуда берётся канал",
   "No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.": "Ссылка не нужна. Когда вы нажмёте «Добавить», в окне канала появятся сервер и ключ для OBS, адрес для SRT и ссылка для камеры телефона или компьютера.",
   "No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.": "Ссылка не нужна. Нажмите «Добавить» и выберите видео в окне канала, в разделе «Программа».",
-  "At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.": "В {0} с адреса {1} пытались выйти в эфир с неверным ключом. Скопируйте ключ или ссылку заново."
+  "At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.": "В {0} с адреса {1} пытались выйти в эфир с неверным ключом. Скопируйте ключ или ссылку заново.",
+  "Next at {0}: {1}": "Далее в {0}: {1}",
+  "Started in": "Запуск за",
+  "Recent events": "Последние события",
+  "stalled for {0} s": "зависание {0} с",
+  "From the second server": "Со второго сервера",
+  "{0} pieces": "частей: {0}",
+  "Time zone of the programme": "Часовой пояс программы"
  },
  "server": {
   "The list of qualities is wrong.": "Неверный список качеств.",

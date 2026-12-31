@@ -1979,10 +1979,17 @@ def play(kind, ident, vid):
         cluster.complain(g.db, request.args["try"] + "?", who)
     if air:
         return play_live(r, hours, who)
-    server, more = cluster.pick(g.db, r, c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]))
+    avoid = set(request.args.get("not", "").split(",")[:8])
+    server, more = cluster.pick(g.db, r, c.get_settings(g.db), avoid)
     if server == "none":
         return bad("The server with this video is temporarily down. Try again a little later.", 503)
     base = cluster.base_url(server, vid, r["version"], hours, who)
+    alt = None                                    # bo'lak kechiksa player o'sha bo'lakni shu ikkinchi serverdan ham so'raydi
+    if more > 0:
+        mine = server["id"] if server else "main"
+        other, _ = cluster.pick(g.db, r, c.get_settings(g.db), avoid | {mine}, book=False)
+        if other != "none" and (other["id"] if other else "main") != mine:
+            alt = cluster.base_url(other, vid, r["version"], hours, who)
     audio = [{"name": say(a["name"]), "lang": a["lang"], "default": a["default"], "ch": a.get("ch", 2), "dir": "a%d" % a["n"], "wide": a.get("wide") and "a%d" % a["wide"]}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
     tail, hevc = "?v=%d-%s" % (r["version"], cluster.rev(r)), c.original(r["hevc"])
@@ -1996,7 +2003,7 @@ def play(kind, ident, vid):
         room = "%s.%s" % (vid, p2p.mark(r))
         # Panel IP'si yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
         peers = {"room": room, "t": c.page_token("p", room, hours), "stun": p2p.helpers(g.db, server, host_of(public_base()))}
-    resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
+    resp = jsonify(base=base, alt=alt, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
                    node=server["id"] if server else "main", more=more,
                    # Zaxiradagi panel serveri: asosiysi tiklangach player qaytadi. Hozir hamma node o'chiq bo'lsa ham shunday
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and bool(g.db.execute("SELECT 1 FROM nodes WHERE state='active'").fetchone()),
@@ -2012,7 +2019,7 @@ def play_live(r, hours, who):
         return jsonify(error=say("The broadcast is off now."), wait=10), 503
     server, more = cluster.pick(g.db, live.row(r, st), c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]), live.able)
     base = cluster.base_url(server, r["id"], r["version"], hours, who)
-    resp = jsonify(base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
+    resp = jsonify(now=st.get("now"), next=(st.get("next") or [])[:30], base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and more > 0, poster=channel_poster(r, hours, who),
                    audio=[], subs=[], frame=None, skips={}, partial=False, ttl=hours * 3600, levels=[{k: l.get(k) for k in ("q", "w", "fps", "avg")} for l in st["levels"]])
     resp.headers["Cache-Control"] = "no-store"

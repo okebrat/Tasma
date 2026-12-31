@@ -1025,7 +1025,14 @@
   "Where the channel comes from": "Kanal qayerdan olinadi",
   "No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.": "Havola kerak emas. “Qo‘shish”ni bosganingizda kanal oynasida OBS uchun server va kalit, SRT manzili hamda telefon yoki kompyuter kamerasi uchun havola chiqadi.",
   "No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.": "Havola kerak emas. “Qo‘shish”ni bosgach, videolarni kanal oynasidagi “Dastur” bo‘limida tanlaysiz.",
-  "At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.": "{0} da {1} manzilidan noto‘g‘ri kalit bilan efirga chiqishga urinildi. Kalitni yoki havolani qaytadan nusxalang."
+  "At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.": "{0} da {1} manzilidan noto‘g‘ri kalit bilan efirga chiqishga urinildi. Kalitni yoki havolani qaytadan nusxalang.",
+  "Next at {0}: {1}": "Keyin, {0} da: {1}",
+  "Started in": "Boshlanishi",
+  "Recent events": "Oxirgi hodisalar",
+  "stalled for {0} s": "{0} s qotib qoldi",
+  "From the second server": "Ikkinchi serverdan",
+  "{0} pieces": "{0} ta bo‘lak",
+  "Time zone of the programme": "Dastur vaqt mintaqasi"
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",
