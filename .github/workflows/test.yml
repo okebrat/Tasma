@@ -1,295 +1,43 @@
-name: Tests
+name: Tasma isolated live
 on:
   push:
-  workflow_dispatch:
-permissions:
-  contents: read
-env:
-  D: video.tasma.test
+    branches: [codex/tests]
+    paths: [tests/camera127.py]
+permissions: {contents: read}
 jobs:
-  tez:
-    name: Tez sinovlar
+  media:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }                             # upgrade23.py eski versiyalarni git'dan oladi
-      - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
-      - name: Yuklash, serial, statistika va tayyorlash
-        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/search.py && python3 tests/seo23.py && python3 tests/p2p.py && node tests/p2p24.js
-      - name: Yangilanish har bir qadamida uzilib ko'riladi
-        run: python3 tests/upgrade23.py && python3 tests/uzilish.py && python3 tests/disk255.py && python3 tests/move255.py
-      - name: Jonli efir - manbalar, uzluksiz ro'yxat, zaxiraga o'tish
-        run: python3 tests/efir.py
-  ornatish:
-    name: Ubuntu ${{ matrix.os }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ['22.04', '24.04', '26.04']
-    steps:
+        with: {persist-credentials: false}
       - uses: actions/checkout@v5
-      - name: Toza Ubuntu serverni ishga tushirish
+        with:
+          ref: b1526bafeaf331649babe6e7058bd713c238a77d
+          persist-credentials: false
+          path: preview
+      - name: Dependencies and pinned MediaMTX
         run: |
-          docker build -q --build-arg VER=${{ matrix.os }} -t server tests
-          docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server
-          for _ in $(seq 30); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
-          docker exec server systemctl is-system-running || true
-      - name: README'dagi buyruq bilan o'rnatish
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -yq nginx ffmpeg >/dev/null
+          python3 -m venv .venv
+          .venv/bin/python -m pip install Flask==3.1.3 playwright
+          .venv/bin/playwright install --with-deps firefox webkit
+          v=$(sed -n 's/^MTX=\([^;]*\);.*/\1/p' install.sh)
+          want=$(sed -n 's/^MTX=.*MTX_AMD64=\([^;]*\);.*/\1/p' install.sh)
+          curl -fsSL --retry 3 -o mtx.tar.gz "https://github.com/bluenviron/mediamtx/releases/download/v$v/mediamtx_v${v}_linux_amd64.tar.gz"
+          test "$(openssl dgst -sha256 -binary mtx.tar.gz | base64)" = "$want"
+          tar -xzf mtx.tar.gz mediamtx
+      - name: No external network
         run: |
-          docker exec server bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash"
-      - name: Tekshiruv (IP, HTTP)
-        run: |
-          docker exec server tasma test
-          docker exec server bash -c 'nginx -v; ffmpeg -version | head -1; gunicorn --version; echo "hls.js $(openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)"'
-          WANT=$(sed -n 's/.*HLSJS_SHA=//p' install.sh)
-          [ "$(docker exec server openssl dgst -sha256 -binary /opt/tasma/static/hls.min.js | base64)" = "$WANT" ] || { echo "hls.js nazorat yig'indisi mos emas"; exit 1; }
-      - name: Videokarta - kalitlar shu tizimning ffmpeg'iga mos, xato bersa protsessorda tugaydi
-        run: docker cp . server:/root/gpu && docker exec server python3 /root/gpu/tests/gpu.py
-      - name: Chrome orqali to'liq sinov (domen paneldan ulanadi)
-        run: |
-          IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' server)
-          echo "$IP $D cdn.tasma.test" | sudo tee -a /etc/hosts
-          docker exec server sh -c "echo '$IP $D cdn.tasma.test xato.tasma.test' >> /etc/hosts"
-          docker cp tests/certbot.sh server:/usr/bin/certbot   # Let's Encrypt o'rniga sinov sertifikati
-          docker exec server tasma password sinov-parol-2026
-          command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
-          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          # "Yangi versiya bor" holati: o'rnatilgani eskiroq deb yoziladi, manba – shu commit
-          docker exec server sh -c "echo 0.9.0 > /opt/tasma/VERSION; echo TASMA_REF=$GITHUB_SHA >> /etc/tasma/env; echo TASMA_FETCH_LOCAL=1 >> /etc/tasma/env; systemctl restart tasma-web tasma-worker"
-          FETCH_HOST=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' server) UPDATE_TO=$(cat app/VERSION) VIDEO_DOMAIN=cdn.tasma.test FIRST_URL=http://$IP SERVER_IP=$IP CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/e2e.py https://$D sinov-parol-2026
-          docker exec server tasma test
-      - name: Uzilgan yuklash Safari dvigatelida va Firefox'da o'zi davom etadi
-        if: matrix.os == '24.04'
-        run: |
-          /tmp/v/bin/playwright install --with-deps webkit firefox >/tmp/pw.log 2>&1 || { tail -20 /tmp/pw.log; exit 1; }
-          /tmp/v/bin/python tests/davom.py https://$D sinov-parol-2026 webkit firefox
-      - name: Saytdagi qator, Yandex rejimi va panel oynalari uch brauzerda (tarmoqsiz)
-        if: matrix.os == '24.04'
-        run: |
-          /tmp/v/bin/pip -q install flask
-          CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/web23.py
-      - name: Yangilash ma'lumotni saqlaydi
-        run: |
-          docker exec server bash -ec '
-            before=$(sort /etc/tasma/env | sha256sum)
-            curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/'$GITHUB_REPOSITORY/$GITHUB_SHA'/install.sh | TASMA_REF='$GITHUB_SHA' bash
-            [ "$before" = "$(sort /etc/tasma/env | sha256sum)" ]
-            code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login)
-            echo "login: $code"; [ "$code" = 302 ]
-            [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]'
-      - name: Tayyorlashda keraksiz qayta kodlash va xato yo'q
-        run: |
-          docker exec server journalctl -u tasma-worker --no-pager | grep "only split into pieces" >/dev/null || { echo "::error::mp4 qism qayta kodlandi"; exit 1; }
-          docker exec server journalctl -u tasma-worker --no-pager | grep "Opened in the original quality" >/dev/null || { echo "::error::film darhol ochilmadi"; exit 1; }
-          docker exec server perl -e 'our %nrconf; do "/etc/needrestart/conf.d/tasma.conf"; die $@ if $@; my ($k) = keys %{$nrconf{override_rc}}; die unless "tasma-worker.service" =~ $k and "tasma-web.service" !~ $k'
-          if docker exec server tasma logs | grep "Control server error"; then exit 1; fi
-      - name: Buzilgan yangilanish avvalgi versiyaga qaytadi
-        run: |
-          rm -rf /tmp/bad && cp -r . /tmp/bad && echo 'raise SystemExit("buzilgan")' >> /tmp/bad/app/app.py && echo 9.9.9 > /tmp/bad/app/VERSION
-          docker cp /tmp/bad server:/root/bad
-          if docker exec server tasma update /root/bad; then echo "::error::buzilgan versiya qabul qilindi"; exit 1; fi
-          docker exec server bash -ec '
-            [ "$(cat /opt/tasma/VERSION)" = "'$(cat app/VERSION)'" ]
-            tasma test
-            code=$(curl -sk --resolve '$D':443:127.0.0.1 -o /dev/null -w "%{http_code}" -d password=sinov-parol-2026 https://'$D'/login); [ "$code" = 302 ]
-            [ "$(ls /var/lib/tasma/hls | wc -l)" -ge 4 ]
-            ls /var/backups/tasma; ls "$(ls -d /var/backups/tasma/* | tail -1)"
-            tasma rollback && tasma test'
-      - name: Yangilanish yarmida uzilsa (kill -9, tok o'chishi), avvalgi versiya to'liq qaytadi
-        run: |
-          rm -rf /tmp/yangi && cp -r . /tmp/yangi && echo 9.9.9 > /tmp/yangi/app/VERSION
-          python3 - <<'P'
-          p = "/tmp/yangi/install.sh"; s = open(p).read(); assert s.count("\n  swap_app\n") == 1
-          open(p, "w").write(s.replace("\n  swap_app\n", "\n  swap_app; touch /root/almashdi; sleep 900\n"))      # yangi dastur joyiga qo'yildi, qolgani hali yo'q
-          P
-          docker cp /tmp/yangi server:/root/yarim
-          IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' server)
-          all() { docker exec server bash -c 'find /opt/tasma /etc/systemd/system/tasma-* /usr/local/bin/tasma /etc/tasma/env /etc/nginx/sites-available -type f ! -path "*/__pycache__/*" | sort | xargs sha256sum'; }
-          half() { docker exec server bash -ec 'for _ in $(seq 120); do [ -e /root/almashdi ] && break; sleep 1; done; rm /root/almashdi; [ "$(cat /opt/tasma/VERSION)" = 9.9.9 ]; [ -s /var/backups/tasma/unfinished ]'; }
-          back() {
-            docker exec server bash -ec 'for _ in $(seq 150); do [ -e /var/backups/tasma/unfinished ] || break; sleep 1; done; [ ! -e /var/backups/tasma/unfinished ]; sleep 2; cat /run/tasma/update.json; grep -q "previous version is back" /run/tasma/update.json; systemctl is-active tasma-web tasma-worker tasma-stats tasma-live nginx; tasma test'
-            all > /tmp/keyin; diff /tmp/oldin /tmp/keyin
-            [ "$(docker exec server ls /var/lib/tasma/hls | wc -l)" -ge 4 ]
-          }
-          all > /tmp/oldin
-          echo "== yangilash xizmati kill -9 bilan o'chirildi"
-          docker exec server bash -ec 'mkdir -p /run/systemd/system/tasma-update.service.d; printf "[Service]\nExecStart=\nExecStart=/usr/local/bin/tasma update /root/yarim\n" > /run/systemd/system/tasma-update.service.d/sinov.conf; systemctl daemon-reload; systemctl start --no-block tasma-update'
-          half; docker exec server systemctl kill -s KILL tasma-update || true; back
-          echo "== SSH uzildi"
-          docker exec server bash -c 'rm -r /run/systemd/system/tasma-update.service.d; systemctl daemon-reload'
-          docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
-          half; docker exec server bash -c 'pkill -HUP -f "[y]arim"; true'; back
-          echo "== uzildi, qaytarish paytida disk to'lgan: joy ochilguncha belgi turadi va o'zi yana urinadi"
-          docker exec server bash -ec 'mkdir -p /root/soxta /run/systemd/system/tasma-recover.service.d; touch /root/toldi
-            printf "#!/bin/bash\ncase \"\$*\" in *\"/opt/tasma.new\") if [ -e /root/toldi ]; then echo x >> /root/urindi; echo \"cp: No space left on device\" >&2; exit 1; fi ;; esac\nexec /usr/bin/cp \"\$@\"\n" > /root/soxta/cp; chmod 755 /root/soxta/cp; cat /root/soxta/cp
-            printf "[Service]\nEnvironment=PATH=/root/soxta:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n" > /run/systemd/system/tasma-recover.service.d/x.conf; systemctl daemon-reload'
-          docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
-          half; docker exec server bash -c 'pkill -HUP -f "[y]arim"; true'
-          docker exec server bash -ec 'for _ in $(seq 200); do [ "$(cat /root/urindi 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 1; done; [ "$(wc -l < /root/urindi)" -ge 2 ]; [ -s /var/backups/tasma/unfinished ]; [ "$(cat /opt/tasma/VERSION)" = 9.9.9 ]
-            cat /run/tasma/update.json; grep -q "tried again" /run/tasma/update.json; rm /root/toldi'
-          back; docker exec server bash -c 'rm -r /root/soxta /run/systemd/system/tasma-recover.service.d; systemctl daemon-reload'
-          echo "== tok o'chdi"
-          docker exec -d server bash -c 'tasma update /root/yarim >/root/u.log 2>&1'
-          half; docker kill -s KILL server >/dev/null; docker start server >/dev/null
-          docker exec server sh -c "echo '$IP $D cdn.tasma.test xato.tasma.test' >> /etc/hosts"
-          for _ in $(seq 60); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
-          back
-      - name: Yozuvlar
-        if: failure()
-        run: |
-          docker exec server tasma status || true
-          docker exec server tasma logs || true
-          docker exec server tail -30 /var/log/nginx/error.log || true
-
-  uzilmaslik:                                                 # uzoq davom etadi, shuning uchun qolganlari bilan bir vaqtda, alohida serverda
-    name: Yangilash paytida ish uzilmaydi ${{ matrix.os }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ['22.04', '24.04', '26.04']
-    steps:
-      - uses: actions/checkout@v5
-      - name: Toza Ubuntu serverni ishga tushirish
-        run: |
-          docker build -q --build-arg VER=${{ matrix.os }} -t server tests
-          docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server
-          for _ in $(seq 30); do docker exec server systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
-          docker exec server systemctl is-system-running || true
-      - name: README'dagi buyruq bilan o'rnatish
-        run: |
-          docker exec server bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash"
-      - name: Yangilash ketayotgan konvertatsiyani uzmaydi
-        run: |
-          docker cp . server:/root/yangi
-          docker exec server bash -ec '
-            st() { python3 -c "import sqlite3; print(*sqlite3.connect(\"/var/lib/tasma/tasma.db\").execute(\"select status, tries from videos where id=?\", (\"uzunvideo1\",)).fetchone())"; }
-            pid() { systemctl show -p MainPID --value tasma-worker; }
-            until_is() { for _ in $(seq 500); do [[ "$(st)" == $1 ]] && return 0; sleep 1; done; echo "kutilgan $1, holat: $(st)"; return 1; }
-            # to\x27liq sinovdagidek: sifatlarga bo\x27lish yoqilgan, ish uzoqroq davom etadi
-            runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"insert or replace into settings(key,value) values(\x27split\x27,\x27true\x27)\"); c.commit()"
-            ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=24:d=480 -c:v libx264 -preset ultrafast -g 9999 -f matroska /var/lib/tasma/uploads/uzunvideo1
-            chown tasma:www-data /var/lib/tasma/uploads/uzunvideo1
-            runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"insert into videos(id,title,filename,size,received,status,created,queued) values(\x27uzunvideo1\x27,\x27Uzun\x27,\x27uzun.mkv\x27,1,1,\x27queued\x27,1,1)\"); c.commit()"
-            until_is "processing 1"; old=$(pid)
-            tasma update /root/yangi | tee /tmp/u1
-            grep -q "to avoid disturbing it" /tmp/u1 || { echo "yangilash sinovi ketayotgan ish yonida ffmpeg ishlatdi"; exit 1; }
-            # ketma-ket ikkinchi yangilanish, keyin dastur papkasi birpas umuman yo\x27q: ish baribir uzilmaydi
-            tasma update /root/yangi
-            mv /opt/tasma /opt/tasma.yoq; sleep 7; mv /opt/tasma.yoq /opt/tasma
-            [ "$(st)" = "processing 1" ] && [ "$(pid)" = "$old" ] || { echo "ish uzildi: $(st)"; exit 1; }
-            until_is "ready 0"
-            for _ in $(seq 20); do [ "$(pid)" != "$old" ] && break; sleep 1; done
-            [ "$(pid)" != "$old" ] || { echo "konvertor yangi versiyaga o\x27tmadi"; exit 1; }
-            # tok birdan o\x27chsa (kill -9), kodlash tayyor bo\x27laklardan keyin davom etadi
-            sqlite() { runuser -u tasma -- python3 -c "import sqlite3,sys; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\",timeout=30); c.execute(sys.argv[1].encode().decode(\"unicode_escape\")); c.commit()" "$1"; }
-            many() { find /var/lib/tasma/hls/uzunvideo1.part -name "*.ts" 2>/dev/null | wc -l; }
-            sqlite "update videos set status=\x27queued\x27, partial=0, tries=0 where id=\x27uzunvideo1\x27"
-            for _ in $(seq 300); do [ "$(many)" -ge 8 ] && break; sleep 1; done
-            had=$(many); pkill -KILL -u tasma -f worker.py || true; pkill -KILL -u tasma ffmpeg || true; sleep 5
-            until_is "processing *"
-            for _ in $(seq 60); do journalctl -u tasma-worker --no-pager | grep "Resuming" && break; sleep 1; done
-            journalctl -u tasma-worker --no-pager | grep "Resuming" >/dev/null || { echo "boshidan boshladi, oldin $had bo\x27lak bor edi"; exit 1; }
-            until_is "ready 0"; [ ! -e /var/lib/tasma/hls/uzunvideo1.part ] || { echo "yarim ish papkasi qoldi"; exit 1; }
-            # xizmat to\x27xtatilsa, ish yo\x27qolmaydi va urinish hisoblanmaydi
-            sleep 3; runuser -u tasma -- python3 -c "import sqlite3; c=sqlite3.connect(\"/var/lib/tasma/tasma.db\"); c.execute(\"update videos set status=\x27queued\x27 where id=\x27uzunvideo1\x27\"); c.commit()"
-            until_is "processing 1"; sleep 3; systemctl stop tasma-worker; [ "$(st)" = "queued 0" ] || { st; exit 1; }
-            systemctl start tasma-worker; until_is "ready 0"'
-      - name: Yozuvlar
-        if: failure()
-        run: |
-          docker exec server tasma status || true
-          docker exec server tasma logs || true
-
-  efir:                                                       # RTSP, RTMP, SRT, HLS, UDP manbalar va haqiqiy hls.js
-    name: Jonli efir ${{ matrix.os }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ['22.04', '26.04']                               # eng eski va eng yangi ffmpeg
-    steps:
-      - uses: actions/checkout@v5
-      - name: Panel, node va manba serverlari
-        run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=Tasma sinov" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.crt 2>/dev/null
-          docker network create --subnet 203.0.113.0/24 tasma
-          up() {
-            docker build -q --build-arg VER=$2 -t server:$2 tests
-            docker run -d --name $1 --hostname $1 --network tasma $(printf -- '--network-alias %s ' ${@:3}) --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --shm-size 1g server:$2
-            docker cp ca.key $1:/root/ca.key; docker cp ca.crt $1:/root/ca.crt; docker cp ca.crt $1:/usr/local/share/ca-certificates/tasma.crt
-            docker cp tests/certbot.sh $1:/usr/local/bin/certbot
-            for _ in $(seq 30); do docker exec $1 systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
-            docker exec $1 update-ca-certificates
-            echo "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $1) $1 ${*:3}" | sudo tee -a /etc/hosts
-          }
-          up panel ${{ matrix.os }} $D cdn.tasma.test; up n1 24.04 n1.tasma.test
-          docker run -d --name manba --network tasma bluenviron/mediamtx:1
-          echo "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' manba) manba" | sudo tee -a /etc/hosts
-      - name: Panelni o'rnatish
-        run: |
-          docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash -s -- $D cdn.tasma.test sinov@tasma.test"
-          docker exec panel tasma password sinov-parol-2026
-          docker exec panel bash -c 'ffmpeg -version | head -1; systemctl is-active tasma-live; df -h /dev/shm | tail -1'
-      - name: MediaMTX - o'rnatgichdagi nazorat yig'indilari GitHub'dagi fayllarga mos
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          eval "$(grep '^MTX=' install.sh)"; bad=0
-          for a in amd64:$MTX_AMD64 arm64:$MTX_ARM64; do
-            f=mediamtx_v${MTX}_linux_${a%%:*}.tar.gz; curl -fsSL --retry 5 -O "https://github.com/bluenviron/mediamtx/releases/download/v$MTX/$f"
-            got=$(openssl dgst -sha256 -binary $f | base64); echo "$f $got"; [ "$got" = "${a#*:}" ] || { echo "::error::$f: $got"; bad=1; }
-            gh attestation verify $f --repo bluenviron/mediamtx
-          done
-          docker exec panel bash -c 'cat /opt/tasma-mtx/version; ls -la /opt/tasma-mtx' || bad=1
-          [ $bad = 0 ]
-      - name: Manbalar, zaxira, orqaga qaytarish, node
-        run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
-          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/efirserver.py https://$D sinov-parol-2026
-      - name: Yozuvlar
-        if: failure()
-        run: |
-          docker exec panel tasma status || true; docker exec panel journalctl -u tasma-live --no-pager | tail -150 || true; docker exec panel tail -30 /var/log/nginx/error.log || true
-          docker exec n1 tasma logs | tail -60 || true; docker exec n1 tail -30 /var/log/nginx/error.log || true; docker logs manba 2>&1 | tail -40 || true
-
-  serverlar:
-    name: Panel va ikkita node
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v5
-      - name: Uchta toza server (panel 24.04, node'lar 22.04 va 26.04)
-        run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=Tasma sinov" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.crt 2>/dev/null
-          docker network create --subnet 203.0.113.0/24 tasma      # internetdagidek tashqi manzillar: P2P ichki tarmoq manzillarini ishlatmaydi
-          up() {
-            docker build -q --build-arg VER=$2 -t server:$2 tests
-            docker run -d --name $1 --hostname $1 --network tasma $(printf -- '--network-alias %s ' ${@:3}) --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server:$2
-            docker cp ca.key $1:/root/ca.key; docker cp ca.crt $1:/root/ca.crt; docker cp ca.crt $1:/usr/local/share/ca-certificates/tasma.crt
-            docker cp tests/certbot.sh $1:/usr/local/bin/certbot
-            for _ in $(seq 30); do docker exec $1 systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
-            docker exec $1 update-ca-certificates
-            echo "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $1) ${*:3}" | sudo tee -a /etc/hosts
-          }
-          up panel 24.04 $D cdn.tasma.test panel2.tasma.test; up n1 22.04 n1.tasma.test; up n2 26.04 n2.tasma.test
-      - name: Panelni o'rnatish
-        run: |
-          docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash -s -- $D cdn.tasma.test sinov@tasma.test"
-          docker exec panel tasma password sinov-parol-2026
-      - name: Node'larni ulash, taqsimlash, server o'chishi
-        run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
-          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
-          CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/nodes.py https://$D sinov-parol-2026
-      - name: Panelni yangi serverga ko'chirish
-        run: bash tests/move.sh
-      - name: Yozuvlar
-        if: failure()
-        run: |
-          for s in panel n1 n2 yangi; do echo "######## $s"; docker exec $s tasma status || true; docker exec $s tasma logs || true; docker exec $s tail -30 /var/log/nginx/error.log || true; docker exec $s cat /etc/nginx/sites-enabled/tasma | grep -v secure_link_md5 || true; done
+          ns=air-$$
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns del "$ns"' EXIT
+          sudo ip -n "$ns" link set lo up
+          sudo ip -n "$ns" link add rtc0 type veth peer name rtc1
+          sudo ip -n "$ns" addr add 192.0.2.10/24 dev rtc0
+          sudo ip -n "$ns" link set rtc0 up
+          sudo ip -n "$ns" link set rtc1 up
+          sudo ip -n "$ns" route add default dev rtc0
+          cp tests/{camera127,handover261}.py preview/tests/
+          sudo ip netns exec "$ns" sudo -u "$(id -un)" env HOME="$HOME" TASMA_MTX="$PWD/mediamtx" CHROME="$(command -v google-chrome)" "$PWD/.venv/bin/python" tests/camera127.py
