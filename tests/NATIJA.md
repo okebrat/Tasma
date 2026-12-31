@@ -1,6 +1,6 @@
 # Tasma 1.26.0 va 1.25.5 — PR #1, 2–5-bandlar
 
-Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](https://github.com/okebrat/Tasma/commit/e284734). [1.25.5 mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52867100197) testi [f8fe583](https://github.com/okebrat/Tasma/commit/f8fe583). Ilova kodi o'zgarmagan.
+Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](https://github.com/okebrat/Tasma/commit/e284734). [1.25.5 mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52867100197) testi [f8fe583](https://github.com/okebrat/Tasma/commit/f8fe583). Mustaqil CI 9/12. Uchta job xatoni ko'rsatdi. Oldingi yettita qayta sinov o'tdi. Ilova kodiga o'zgartirish kiritilmadi.
 
 ## Tasdiqlangan holatlar
 
@@ -14,9 +14,15 @@ Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](
 
 ### Yuqori — WAL dagi tasdiqlangan yozuv avariya nusxasiga kirmaydi
 
-`python3 tests/disk255.py Disk.test_committed_wal`. [deploy/tasma:315–318](https://github.com/okebrat/Tasma/blob/3210950/deploy/tasma#L315-L318) (1.25.5 da 311–314). WAL rejimida 42 yozuvini commit qilib, checkpoint bo'lmasidan yozuvchi jarayonni tugatish. Oddiy read-only ulanish 42 ni o'qiydi, asosiy fayl yolg'iz o'qilganda jadval bo'sh. Xizmat tekshiruvini muvaffaqiyatsiz qilib, zaxiradan tiklashni chaqirish.
+[GitHub logi](https://github.com/okebrat/Tasma/actions/runs/52867100197/job/163662992358). `python3 tests/disk255.py Disk.test_committed_wal`. [deploy/tasma:315–318](https://github.com/okebrat/Tasma/blob/3210950/deploy/tasma#L315-L318) (1.25.5 da 311–314). WAL rejimida 42 yozuvini commit qilib, checkpoint bo'lmasidan yozuvchi jarayonni tugatish. Oddiy read-only ulanish 42 ni o'qiydi, asosiy fayl yolg'iz o'qilganda jadval bo'sh. Xizmat tekshiruvini muvaffaqiyatsiz qilib, zaxiradan tiklashni chaqirish.
 
 Kutilgan — tiklashdan oldingi ma'lumotni avariya nusxasidan olish mumkin. Olingan — tasma-buzilgan.db ichida jadval bo'sh. Faqat asosiy fayl nusxalanadi, keyin WAL o'chiriladi. Bu topilma aynan avariya nusxasiga tegishli. Eski kunlik zaxirada yangi yozuv bo'lishi talab qilinmadi.
+
+### Past — P2P yuborilgan baytlarni ortiqcha sanaydi
+
+[WebRTC logi](https://github.com/okebrat/Tasma/actions/runs/52867100197/job/163662992424). `bash tests/rtc255.sh` — GitHub Ubuntu runnerida, Chrome, Firefox, WebKit va Playwright o'rnatilgan .venv. [app/static/p2p.js:157](https://github.com/okebrat/Tasma/blob/e284734/app/static/p2p.js#L157) va 205. Bu fayl 3210950 da ham bir xil.
+
+Alohida Linux tarmog'ida mahalliy STUN, haqiqiy RTCPeerConnection va DataChannel, TasmaPeers va meet() ishladi. Signal xabarlari brauzerdan bevosita testdagi meet() ga yetkazildi. Chrome → Firefox 19,77 s va Chrome → WebKit 16,60 s da ulandi. 65 792 baytlik sun'iy bo'lakning har bir bayti va nazorat yig'indisi to'g'ri yetdi. Kutilgan — ikkala tomonda ham 65 792 bayt. Olingan — got=65 792, gave=81 920. Oxirgi 256 bayt 16 384 deb sanaladi. Farq +16 128. Bu klientdagi state().gave hisoblagichi. Panel statistikasi ham noto'g'ri degan xulosa uchun dalil yo'q. Haqiqiy internetdagi NAT, video dekodlash yoki ko'p tomoshabin qamralmagan.
 
 ## Tasdiqlangan ketma-ketlik va taxminiy oqibat
 
@@ -26,7 +32,7 @@ Kutilgan — tiklashdan oldingi ma'lumotni avariya nusxasidan olish mumkin. Olin
 
 - `python3 tests/disk255.py Disk.test_full` — ma'lumot va zaxira alohida fayl tizimlarida (ishchi disk va /dev/shm). /dev/full orqali maqsadli nusxalashga navbat bilan ENOSPC berildi. Uzilish belgisi va eski fayl saqlandi. Qayta tiklash, integrity_check, yangi yozuvdan keyin rollback o'tdi. Fizik disk to'ldirilmadi.
 - `python3 tests/move255.py` — start 8, copy 2, finish 23, mahalliy arxivdan restore 5 ta uzilish nuqtasi. Start, copy va restore nazoratlari o'tdi. Ikki vaqtinchalik katalog, haqiqiy Bash funksiyalari, SQLite, vault.py va SIGKILL. SSH, rsync, nginx, xizmatlar va tarmoq taqlid qilindi. Masofaviy kalit ulash, sertifikatlar va har bir ichki tizim chaqiruvi qamralmagan.
-- Mobil WebKit — `python3 tests/mobile255.py` (Flask, Playwright va WebKit). 320×820 va 390×820, uz/en/ru/uk/be/kk. 1.25.5 da 6 bo'lim va 8 dialog, 1.26.0 da 7 bo'lim va 13 dialog, har bir til va kenglikda. Joriy tekshiruvga Efir va kanal oynalari, xato videolar, video almashtirish, fayl tanlash, server qo'shish va tafsilotlari, ko'chirish va reklama ketma-ketligi oynasi kiradi. Sahifa kengligi, tugma va havolalarning bosiladigan nuqtalari hamda matn maydonlarining kamida 16 px bo'lishi tekshirildi. Mahalliy tekshiruvda nuqson kuzatilmadi. Panelga kirgan sinov foydalanuvchisi, mahalliy Flask va sun'iy holatlar. Tashqi iframe, haqiqiy reklama, tizim fayl tanlagichi, fizik iPhone va barcha mumkin bo'lgan ma'lumot birikmalari tekshirilmadi.
+- [Mobil WebKit](https://github.com/okebrat/Tasma/actions/runs/52867100197/job/163662992211) — `python3 tests/mobile255.py` (Flask, Playwright va WebKit). 320×820 va 390×820, uz/en/ru/uk/be/kk. 1.25.5 da 6 bo'lim va 8 dialog, 1.26.0 da 7 bo'lim va 13 dialog, har bir til va kenglikda. Joriy tekshiruvga Efir va kanal oynalari, xato videolar, video almashtirish, fayl tanlash, server qo'shish va tafsilotlari, ko'chirish va reklama ketma-ketligi oynasi kiradi. Sahifa kengligi, tugma va havolalarning bosiladigan nuqtalari hamda matn maydonlarining kamida 16 px bo'lishi tekshirildi. Mahalliy tekshiruvda nuqson kuzatilmadi. Panelga kirgan sinov foydalanuvchisi, mahalliy Flask va sun'iy holatlar. Tashqi iframe, haqiqiy reklama, tizim fayl tanlagichi, fizik iPhone va barcha mumkin bo'lgan ma'lumot birikmalari tekshirilmadi.
 
 # Tasma 1.25.5 — qayta tekshiruv
 
