@@ -68,14 +68,27 @@ wait_page() { # panel qayta ishga tushayotganda quruq "502" o'rniga o'zi yangila
 CONF
 }
 
+whip_block() { # telefon va kompyuter kamerasidan efirga chiqish: ulanish so'rovi MediaMTX'ga, tasvirning o'zi 8189-portdan keladi
+  cat <<'CONF'
+    location ~ "^/efir/[a-z0-9]{10}-[0-9a-f]{24}/whip" {
+        proxy_pass http://127.0.0.1:8889;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_read_timeout 30s;
+        client_max_body_size 256k;
+        access_log off;
+    }
+CONF
+}
+
 static_block() { printf '    location ^~ /static/ {\n        alias %s/static/;\n        expires 30d;\n    }\n' "$APP"; }
 
 site_body() { # site_body panel|public|node
   hls_block
   case "$1" in
-    panel) static_block; proxy_to /; wait_page ;;
+    panel) static_block; whip_block; proxy_to /; wait_page ;;
     public) # tomoshabinlar domeni: player ochiladi, panel esa umuman ko'rinmaydi
-      static_block; proxy_to '~ ^/(v|s|play|sitemap)/'; proxy_to '^~ /api/node/'; wait_page
+      static_block; whip_block; proxy_to '~ ^/(v|s|play|sitemap|efir)/'; proxy_to '^~ /api/node/'; wait_page
       echo '    location / { return 404; }' ;;
     node) cat <<CONF
     # Shu node'da nusxasi yo'q bo'lak: bir marta manbadan olinadi, keyin keshdan uzatiladi

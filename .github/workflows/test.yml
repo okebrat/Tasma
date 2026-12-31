@@ -236,6 +236,17 @@ jobs:
           docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/install.sh | TASMA_REF=$GITHUB_SHA bash -s -- $D cdn.tasma.test sinov@tasma.test"
           docker exec panel tasma password sinov-parol-2026
           docker exec panel bash -c 'ffmpeg -version | head -1; systemctl is-active tasma-live; df -h /dev/shm | tail -1'
+      - name: MediaMTX - o'rnatgichdagi nazorat yig'indilari GitHub'dagi fayllarga mos
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          eval "$(grep '^MTX=' install.sh)"; bad=0
+          for a in amd64:$MTX_AMD64 arm64:$MTX_ARM64; do
+            f=mediamtx_v${MTX}_linux_${a%%:*}.tar.gz; curl -fsSL --retry 5 -O "https://github.com/bluenviron/mediamtx/releases/download/v$MTX/$f"
+            got=$(openssl dgst -sha256 -binary $f | base64); echo "$f $got"; [ "$got" = "${a#*:}" ] || { echo "::error::$f: $got"; bad=1; }
+            gh attestation verify $f --repo bluenviron/mediamtx
+          done
+          docker exec panel bash -c 'cat /opt/tasma-mtx/version; ls -la /opt/tasma-mtx' || bad=1
+          [ $bad = 0 ]
       - name: Manbalar, zaxira, orqaga qaytarish, node
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }

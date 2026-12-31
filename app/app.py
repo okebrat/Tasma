@@ -1,5 +1,6 @@
 """Veb qism: boshqaruv paneli API, player sahifalari, domen tekshiruvi."""
 import base64
+import hmac
 import json
 import ipaddress
 import os
@@ -27,6 +28,7 @@ import fetch as links
 import geo
 import gpu
 import i18n
+import ingest
 import live
 import seo
 import subs
@@ -997,6 +999,15 @@ def channel_poster(r, hours, who="0"):
                                      0 if r["cover"] else int(time.time()) // 60)
 
 
+def channel_door(r):
+    """Efirni qabul qiladigan kanal: OBS va kameraga kiritiladigan manzil, kalit va telefondan efirga chiqish havolasi."""
+    if not ingest.wants(r):
+        return None
+    host, p = server_ip() or os.environ.get("TASMA_DOMAIN") or request.host.split(":")[0], ingest.path(r["id"], r["key"])
+    return {"ready": ingest.here(), "server": "rtmp://%s:%d/efir" % (host, ingest.RTMP), "key": p.split("/")[1], "link": "/" + p,
+            "srt": "srt://%s:%d?streamid=publish:%s&pkt_size=1316" % (host, ingest.SRT, p)}
+
+
 def channel_json(r, air, hours=6):
     s = air.get(r["id"]) if r["active"] else None
     on = live.on_air(s)
@@ -1004,7 +1015,8 @@ def channel_json(r, air, hours=6):
             "sources": json.loads(r["sources"]), "qualities": json.loads(r["qualities"]), "geo": json.loads(r["geo"]) if r["geo"] else None,
             "on": on, "state": s["state"] if s else "wait" if r["active"] else "off", "source": s["source"] if s else 0, "since": int(s["since"]) if on else 0,
             "error": say(s["error"]) if s else "", "checks": [say(x) for x in (s or {}).get("sources") or []],
-            "levels": [{"q": l["q"], "fps": l["fps"], "avg": round(l.get("avg") or 0, -5), "copy": l["copy"]} for l in s["levels"]] if s else [], "info": s.get("info") if s else None, "asis": bool(r["asis"]), "slow": bool(on and s.get("slow")),
+            "levels": [{"q": l["q"], "fps": l["fps"], "avg": round(l.get("avg") or 0, -5), "copy": l["copy"]} for l in s["levels"]] if s else [], "info": s.get("info") if s else None, "asis": bool(r["asis"]), "slow": bool(on and s.get("slow")), "record": bool(r["record"]), "door": channel_door(r),
+            "rec": s.get("rec") if s and r["record"] else None, "full": bool(s and r["record"] and s.get("full")),
             "poster": channel_poster(r, hours) if on or r["cover"] else ""}
 
 
@@ -1017,6 +1029,8 @@ def channel_fields(d, row=None):
             raise ValueError("The title must not be empty.")
     if "sources" in d or not row:
         out["sources"] = json.dumps(live.clean(d.get("sources")))
+        if ingest.wants(out) and not (row and row["key"]):
+            out["key"] = ingest.new_key()
     if "qualities" in d or not row:
         out["qualities"] = json.dumps(sorted({int(q) for q in d.get("qualities") or [] if q in QUALITIES}, reverse=True))
     if "back" in d or not row:
@@ -1025,6 +1039,8 @@ def channel_fields(d, row=None):
             raise ValueError("Wrong value.")
     if "geo" in d:
         out["geo"] = json.dumps(geo.check(d["geo"], bool(geo.base()))) if d["geo"] else ""
+    if "record" in d:
+        out["record"] = int(bool(d["record"]))
     if "asis" in d:
         out["asis"] = int(bool(d["asis"]))
     if "active" in d:
@@ -1064,6 +1080,16 @@ def channel_edit(cid):
         new["version"] = row["version"] + 1
     if new:
         g.db.execute("UPDATE channels SET %s WHERE id=?" % ",".join(k + "=?" for k in new), (*new.values(), cid))
+    return jsonify(channel_json(channel_row(cid), live.state()))
+
+
+@app.route("/api/channels/<cid>/key", methods=["POST"])
+@admin_api
+def channel_key(cid):
+    """Yangi kalit: eskisini bilganlar endi efirga chiqa olmaydi."""
+    if not channel_row(cid):
+        abort(404)
+    g.db.execute("UPDATE channels SET key=? WHERE id=?", (ingest.new_key(), cid))
     return jsonify(channel_json(channel_row(cid), live.state()))
 
 
@@ -1119,14 +1145,7 @@ def domain_del(domain):
 
 
 
-def server_ip():
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("1.1.1.1", 53))  # paket yuborilmaydi, faqat manzil aniqlanadi
-            ip = s.getsockname()[0]
-        return ip if ipaddress.ip_address(ip).is_global else ""
-    except OSError:
-        return ""
+server_ip = c.server_ip
 
 
 def server_info():
@@ -1871,6 +1890,18 @@ def watch_channel(r):
     more.pop("p2p", None)
     return viewer_page("player.html", title=r["title"], cfg={
         "title": r["title"], "token": c.page_token("v", r["id"]), "live": True, "items": [{"id": r["id"], "title": r["title"], "duration": 0}], **more})
+
+
+@app.route("/efir/<cid>-<key>")
+def camera(cid, key):
+    """Telefon yoki kompyuter kamerasidan efirga chiqish. Havolaning o'zi ruxsat: kaliti almashtirilsa, eskisi ishlamay qoladi."""
+    r = channel_row(cid)
+    if not r or not r["key"] or not ingest.wants(r) or not hmac.compare_digest(r["key"].encode(), key.encode()):
+        return viewer_page("message.html", 404, title="This link no longer works", text="Ask the owner of the channel for a new one.")
+    resp = viewer_page("camera.html", title=r["title"], cfg={"path": "/" + ingest.path(cid, key), "on": bool(r["active"] and ingest.here()), "t": i18n.player_book(tongue(), i18n.CAMERA)})
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["X-Frame-Options"] = "DENY"
+    return resp
 
 
 @app.route("/s/<sid>")

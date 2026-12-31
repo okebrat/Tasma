@@ -79,9 +79,12 @@ def main():
     # Manbalar bir necha bo'lak yozib olguncha: aks holda birinchi tekshiruv bo'sh ro'yxatga tushib qolishi mumkin
     wait(lambda: all(len([x for x in os.listdir(WORK + "/hls") if x.startswith(n) and x.endswith(".ts")]) >= 2 for n in ("a", "b", "h")), 60, 1)
 
+    ports = lambda: sh("panel", "ss -Hlntu | grep -E ':(1935|8890|8189|8554|8889|9997) ' | awk '{print $1,$5}'", False).stdout.split("\n")[:-1]
+
     with sync_playwright() as p:
         rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in (BASE.split("/")[2], VIDEO, NODE)]
-        browser = p.chromium.launch(executable_path=e2e.CHROME, args=["--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]), "--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
+        browser = p.chromium.launch(executable_path=e2e.CHROME, args=["--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]), "--autoplay-policy=no-user-gesture-required", "--no-proxy-server",
+            "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--ignore-certificate-errors"])
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 900})
         page = ctx.new_page()
         errors = []
@@ -133,6 +136,8 @@ def main():
         check("ishlamaydigan manbaning sababi", got["Yo‘q"]["state"] == "bad" and "hech narsa yo‘q" in got["Yo‘q"]["error"], got["Yo‘q"]["error"])
         check("asl sifat o‘girilmaydi, H.265 esa H.264 ga o‘giriladi", got["Kamera"]["levels"][0]["copy"] and not got["HEVC"]["levels"][0]["copy"] and [l["q"] for l in got["HEVC"]["levels"]] == [360, 240], got["HEVC"]["levels"])
         ids = {k: v["id"] for k, v in got.items()}
+
+        check("qabul qiladigan kanal yo‘q: portlar yopiq", not ports(), ports())
 
         # ---- tomoshabinlar
         def viewer(title, size=(1000, 600)):
@@ -287,6 +292,82 @@ def main():
             check("node qaytdi", wait(lambda: all(n["online"] for n in api("GET", "/api/nodes")["nodes"]), 60, 1), nid)
         x.context.close()
         y.context.close()
+
+        # ---- efirni qabul qilish: OBS (RTMP), SRT va brauzer kamerasi
+        api("POST", "/api/channels", {"title": "Qabul", "sources": [{"url": "push"}, {"url": "http://%s:9100/hls/b.m3u8" % HOST}], "qualities": []})
+        api("POST", "/api/channels", {"title": "Studiyam", "sources": [{"url": "push"}]})
+        door = lambda t="Qabul": channels()[t]["door"]
+        ids.update({k: channels()[k]["id"] for k in ("Qabul", "Studiyam")})
+        check("qabul qilish dasturi o‘rnatilgan", door()["ready"], sh("panel", "ls -la /opt/tasma-mtx").stdout)
+        check("portlar ochildi, ichkilari faqat serverning o‘ziga", wait(lambda: len(ports()) >= 6, 20, 1) and all(x.split()[1].startswith("127.0.0.1:") for x in ports() if re.search(r":(8554|8889|9997)$", x)), ports())
+        check("OBS yo‘q paytda zaxira manba", wait(lambda: channels()["Qabul"]["on"] and channels()["Qabul"]["source"] == 1, 40, 1), channels()["Qabul"]["state"])
+        time.sleep(3)
+        check("kutib turgan kanal xato emas", channels()["Studiyam"]["state"] == "wait" and not channels()["Studiyam"]["error"], channels()["Studiyam"])
+        server = door()["server"].replace("rtmp://" + door()["server"].split("/")[2], "rtmp://panel:1935")
+        cast("begona", ["-f", "flv", server + "/" + ids["Qabul"] + "-" + "0" * 24], 1000)
+        time.sleep(6)
+        check("noto‘g‘ri kalit bilan efirga chiqib bo‘lmaydi", channels()["Qabul"]["source"] == 1)
+        cut("begona")
+        q, fq = viewer("Qabul")
+        check("zaxirasi ko‘rinyapti", moves(fq), look(fq))
+        cast("obs", ["-f", "flv", server + "/" + door()["key"]], 1000, size="854x480")
+        t0 = time.time()
+        check("OBS ulandi: kanal unga o‘tdi", wait(lambda: channels()["Qabul"]["source"] == 0 and channels()["Qabul"]["state"] == "on" and channels()["Qabul"]["levels"][0]["q"] == 480, 60, 1), channels()["Qabul"])
+        print("  %.0f soniyada" % (time.time() - t0), channels()["Qabul"]["levels"], flush=True)
+        check("tasvir o‘girilmaydi", channels()["Qabul"]["levels"][0]["copy"])
+        check("tomoshabinda uzilmadi (qotish %.1f s)" % still(fq), wait(lambda: look(fq)["h"] == 480, 40) and not look(fq)["note"] and not q.errs and still(fq) < 8, (look(fq), q.errs))
+
+        # ---- yozib olish: uzilish ham, xizmat qayta ishga tushishi ham bitta videoda qoladi
+        api("PATCH", "/api/channels/" + ids["Qabul"], {"record": True})
+        rec = lambda: (channels()["Qabul"]["rec"] or {}).get("secs", 0)
+        check("yozilyapti", wait(lambda: rec() > 10, 40, 1), channels()["Qabul"])
+        sh("panel", "systemctl restart tasma-live")
+        check("xizmat qayta ishga tushganda ham davom etdi", wait(lambda: rec() > 30, 90, 1), channels()["Qabul"])
+        long = rec()
+        api("PATCH", "/api/channels/" + ids["Qabul"], {"record": False})
+        vids = lambda: api("GET", "/api/state")["videos"]
+        check("yozuv “Videolar”da va tayyor", wait(lambda: vids() and vids()[0]["status"] == "ready", 120, 2), [(v["title"], v["status"], v["error"]) for v in vids()])
+        check("davomiyligi to‘g‘ri", vids() and abs(vids()[0]["duration"] - long) < 14 and vids()[0]["title"].startswith("Qabul "), (long, [(v["title"], v["duration"]) for v in vids()]))
+        cut("obs")
+        check("OBS uzildi: zaxiraga qaytdi", wait(lambda: channels()["Qabul"]["source"] == 1 and channels()["Qabul"]["state"] == "on", 60, 1), channels()["Qabul"]["state"])
+        q.context.close()
+
+        # SRT
+        cast("srtpush", ["-f", "mpegts", door("Studiyam")["srt"].replace(door("Studiyam")["srt"].split("/")[2].split(":")[0], "panel")], 1100)
+        check("SRT orqali efirda", wait(lambda: channels()["Studiyam"]["on"], 60, 1), channels()["Studiyam"])
+        cut("srtpush")
+        check("uzatish to‘xtadi: efir tugadi", wait(lambda: channels()["Studiyam"]["state"] == "wait" and not channels()["Studiyam"]["on"], 60, 1), channels()["Studiyam"])
+
+        # Brauzer kamerasi: telefon o'rnida Chrome'ning sinov kamerasi
+        cam = browser.new_context(ignore_https_errors=True, viewport={"width": 390, "height": 780}, permissions=["camera", "microphone"])
+        k = cam.new_page()
+        k.errs = []
+        k.on("pageerror", lambda e: k.errs.append(str(e)))
+        k.on("dialog", lambda d: d.accept())
+        k.goto("https://%s%s" % (VIDEO, door("Studiyam")["link"]))
+        k.click("#wake")
+        k.wait_for_timeout(1500)
+        k.click("#go")
+        mood = lambda: k.evaluate("[document.getElementById('stage').className, document.getElementById('state').textContent, document.getElementById('net').textContent]")
+        check("kamera: server bilan ulandi", wait(lambda: mood()[0] == "live", 30), mood())
+        check("kamera efirda", wait(lambda: channels()["Studiyam"]["on"], 60, 1), channels()["Studiyam"])
+        check("kamera tasviri bir xil o‘lchamga o‘giriladi", channels()["Studiyam"]["levels"][0]["q"] == 720 and not channels()["Studiyam"]["levels"][0]["copy"], channels()["Studiyam"]["levels"])
+        w, fw = viewer("Studiyam")
+        check("tomoshabin kamerani ko‘ryapti", moves(fw, 8) and look(fw)["h"] == 720, (look(fw), w.errs))
+        check("ovoz ham bor", fw.evaluate("async () => { const v = document.getElementById('video'); const a = v.webkitAudioDecodedByteCount; await new Promise(r => setTimeout(r, 3000)); return v.webkitAudioDecodedByteCount > a; }"))
+        print("  kamera:", mood(), "tomoshabin:", look(fw), "qotish %.1f" % still(fw), flush=True)
+        k.click("#go")
+        check("kamera to‘xtatildi: tomoshabinga yozuv chiqdi", wait(lambda: "Hozir efir yo‘q" in look(fw)["note"], 120), look(fw))
+        check("kamera sahifasi xatosiz", not k.errs, k.errs)
+        w.context.close()
+        cam.close()
+        r = api("POST", "/api/channels/%s/key" % ids["Studiyam"])
+        check("kalit almashdi: eski havola yopiq", ctx.request.get("https://%s%s" % (VIDEO, door("Studiyam")["link"])).status == 200 and ctx.request.get("https://%s/efir/%s-%s" % (VIDEO, ids["Studiyam"], "0" * 24)).status == 404, r.get("door"))
+        logs = sh("panel", "journalctl -u tasma-live --no-pager; cat /var/log/nginx/access.log").stdout
+        check("jurnalda kalit yo‘q", door()["key"].split("-")[1] not in logs)
+        for t in ("Qabul", "Studiyam"):
+            api("DELETE", "/api/channels/" + ids[t])
+        check("qabul qiladigan kanal qolmadi: portlar yopildi", wait(lambda: not ports(), 60, 2), ports())
 
         # ---- panel oynasi: hammasi joyida, xato yo'q
         page.click("#nav >> text=Efir")

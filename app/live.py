@@ -19,11 +19,14 @@ from urllib.parse import urlsplit
 
 import common as c
 import gpu
+import ingest
 import worker
 
 DIR = os.path.join(c.DATA, "live")
 SHM = os.environ.get("TASMA_SHM", "/dev/shm/tasma-live")            # orqaga qaytarib bo'lmaydigan kanallar shu yerda: disk behuda yozilmaydi
 STATE = os.path.join(DIR, "state.json")
+REC = os.path.join(c.DATA, "rec")                                   # yozib olinayotgan efirlar
+LONGEST = 6 * 3600                                                 # yozuv shundan uzun bo'lsa, video qilinib, yangisi boshlanadi
 SCHEMES = ("http", "https", "rtmp", "rtmps", "rtsp", "rtsps", "srt", "udp", "rtp")
 AGENT = "VLC/3.0.20 LibVLC/3.0.20"                                 # manbalarning ko'pi playerlarga ochiq, noma'lum dasturga yopiq
 PIECE = 4                                                          # bo'lak uzunligi, soniya (manbaning kalit kadrlariga qarab biroz uzunroq bo'lishi mumkin)
@@ -43,6 +46,7 @@ PAGE = "There is no stream at this link. A direct link to the stream is needed, 
 BLIND = "There is no picture in this source."
 DONE = "This link is a finished recording, not a live stream. Upload it under “Videos”."
 MUTE = "The source stopped sending video."
+WAITING = "Waiting for the broadcast from OBS, a camera or a phone."
 STUCK = "The video of this source could not be processed."
 
 
@@ -64,6 +68,10 @@ def clean(sources):
         url = str(s.get("url") or "").strip()
         if not url:
             continue
+        if url == "push":                                  # manba emas, qabul qilish: OBS, kamera yoki telefon o'zi uzatadi
+            if {"url": url} not in out:
+                out.append({"url": url})
+            continue
         if len(url) > 2000 or re.search(r"[\s\x00-\x1f\"'<>]", url):
             raise ValueError("The link contains a space or a forbidden character.")
         if url.partition("://")[0].lower() not in SCHEMES or not url.partition("://")[2]:
@@ -84,6 +92,8 @@ def clean(sources):
 
 def place(url):
     """Jurnal va ro'yxat uchun: parol va kalitlarsiz manzil."""
+    if url == "push":
+        return "OBS, camera"
     try:
         u = urlsplit(url)
         return "%s://%s" % (u.scheme, (u.hostname or "") + (":%d" % u.port if u.port else ""))
@@ -175,8 +185,10 @@ def ready(info, asis=False):
 
 def plan(info, qualities, asis=False):
     """Sifatlar: birinchisi manbaning o'ziniki, qolganlari undan pasti."""
+    if info.get("phone"):                                  # brauzer o'lchamni internetga qarab o'zgartirib turadi, telefon esa burilishi mumkin: ekran o'lchami bitta turadi
+        info = dict(info, laced=False, fps=30.0, **({"w": 720, "h": 1280} if info["h"] > info["w"] else {"w": 1280, "h": 720}))
     top = worker.nominal(info["w"], info["h"])
-    out = [{"dir": "v0", "q": top, "w": info["w"], "h": info["h"], "fps": info["fps"], "copy": ready(info, asis)}]
+    out = [{"dir": "v0", "q": top, "w": info["w"], "h": info["h"], "fps": info["fps"], "copy": ready(info, asis) and not info.get("phone")}]
     for q in sorted({int(q) for q in qualities if q <= top * 0.87}, reverse=True):
         out.append({"dir": "v%d" % len(out), "q": q, "w": worker.even(info["w"] * q / top), "h": worker.even(info["h"] * q / top), "fps": info["fps"], "copy": False})
     return out
@@ -193,7 +205,9 @@ def command(s, info, levels, folder, preset="veryfast", card=None):
             cmd += ["-c:v", "copy"]
         else:
             # Pastki sifatlar aynan asosiysi kesiladigan kadrlarda kesiladi: sifat almashganda tasvir sakramaydi
-            cmd += ["-vf", ",".join((["yadif=deint=interlaced"] if info["laced"] else []) + ["scale=%d:%d" % (l["w"], l["h"]), "setsar=1", gpu.last(card)])]
+            cmd += ["-vf", ",".join((["yadif=deint=interlaced"] if info["laced"] else []) + (
+                ["scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2" % (l["w"], l["h"]), "pad=%d:%d:(ow-iw)/2:(oh-ih)/2" % (l["w"], l["h"]), "fps=30"] if info.get("phone") else
+                ["scale=%d:%d" % (l["w"], l["h"])]) + ["setsar=1", gpu.last(card)])]
             cmd += gpu.args(card, preset, gpu.base(card), worker.max_rate(l["q"], l["fps"]))
             cmd += ["-force_key_frames", "source" if lead else "expr:gte(t,n_forced*2)", "-g", "%d" % max(24, round(l["fps"] * 10))]
             if not card:
@@ -348,6 +362,128 @@ def master(tape, info, levels):
     return "\n".join(out) + "\n"
 
 
+# ---- yozib olish --------------------------------------------------------------------
+
+class Recorder:
+    """Efirning asosiy sifatini faylga yig'adi: har bir uzluksiz bo'lagi alohida pNNN.ts. Tugagach, ular bitta videoga birlashtirilib, navbatga qo'yiladi.
+    Xizmat qayta ishga tushsa, yozish shu papkaning o'zida davom etadi."""
+
+    def __init__(self, folder):
+        self.folder, self.file = folder, os.path.join(folder, "info.json")
+        with open(self.file, encoding="utf-8") as f:
+            self.info = json.load(f)
+        self.out = None
+
+    @classmethod
+    def begin(cls, vid, title, last):
+        folder = os.path.join(REC, "%s-%d" % (vid, time.time()))
+        os.makedirs(folder, mode=0o750)
+        c.write_text(os.path.join(folder, "info.json"), json.dumps({"id": vid, "title": title, "at": time.time(), "last": last, "secs": 0, "size": 0, "seen": time.time(), "parts": []}))
+        return cls(folder)
+
+    def take(self, tape, kind, now):
+        """Yangi bo'laklarni qo'shadi. kind – tasvir va ovoz turi: o'zgarsa, davomi alohida video bo'ladi (bitta faylga sig'maydi)."""
+        d = self.info
+        for x in tape.parts:
+            if x["n"] <= d["last"]:
+                continue
+            if x["cut"] or not d["parts"] or x["n"] != d["last"] + 1:
+                if self.out:
+                    self.out.close()
+                    self.out = None
+                d["parts"].append({"kind": kind, "secs": 0})
+            if not self.out:
+                self.out = open(os.path.join(self.folder, "p%03d.ts" % (len(d["parts"]) - 1)), "ab")
+            with open(tape.path(0, x["n"]), "rb") as f:
+                shutil.copyfileobj(f, self.out, 1 << 20)
+            self.out.flush()
+            d["last"], d["secs"], d["size"], d["seen"] = x["n"], round(d["secs"] + x["s"][0], 3), d["size"] + x["size"][0], now
+            d["parts"][-1]["secs"] += x["s"][0]
+        c.write_text(self.file, json.dumps(d))
+
+    def close(self):
+        if self.out:
+            self.out.close()
+            self.out = None
+
+
+def finish(folder):
+    """Yozilgan bo'laklar -> video(lar) navbatda. Yarmida uzilsa, qaytadan bajarsa bo'ladi: papka faqat oxirida o'chadi."""
+    try:
+        with open(os.path.join(folder, "info.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        shutil.rmtree(folder, ignore_errors=True)
+        return
+    groups = []
+    for k, p in enumerate(d["parts"]):
+        path = os.path.join(folder, "p%03d.ts" % k)
+        if p["secs"] >= 1 and os.path.exists(path):
+            if not groups or groups[-1][0] != p["kind"]:
+                groups.append((p["kind"], []))
+            groups[-1][1].append(path)
+    con, when, out = c.db(), time.strftime("%Y-%m-%d %H.%M", time.localtime(d["at"])), os.path.join(folder, "tayyor.mkv")
+    if groups:
+        # Tasvir turi o'zgarmagan bo'lsa, bo'laklar siqilmasdan ulanadi. O'zgargan bo'lsa (masalan, OBS uzilib, zaxira manba ko'rsatilgan), hammasi bitta
+        # o'lchamga keltirilib, bitta video bo'ladi: tomoshabin ko'rgan efir bo'linib ketmaydi
+        joined = []
+        for i, (_, paths) in enumerate(groups):
+            joined.append(os.path.join(folder, "qism%d.mkv" % i) if len(groups) > 1 else out)
+            if not os.path.exists(joined[-1]):
+                c.write_text(os.path.join(folder, "list.txt"), "".join("file '%s'\n" % p for p in paths))
+                if not run_quiet(folder, ["-fflags", "+genpts", "-f", "concat", "-safe", "0", "-i", os.path.join(folder, "list.txt"),
+                                          "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-f", "matroska", joined[-1] + ".yarim"]):
+                    return
+                os.replace(joined[-1] + ".yarim", joined[-1])
+        if len(groups) > 1 and not merge(folder, joined, [k for k, _ in groups], out):
+            return
+        vid, now, size = c.new_id(), time.time(), os.path.getsize(out)
+        name = "%s %s" % (d["title"], when)
+        os.replace(out, c.source_path(vid))
+        con.execute("INSERT INTO videos(id,title,filename,size,received,status,created,queued) VALUES(?,?,?,?,?,'queued',?,?)", (vid, name, name + ".mkv", size, size, now, now))
+        print("Recording is ready: %s, %d s" % (vid, d["secs"]), flush=True)
+    con.close()
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def run_quiet(folder, args):
+    p = subprocess.run(["nice", "-n", "10", "ffmpeg", "-nostdin", "-y", "-loglevel", "error"] + args, capture_output=True, text=True, errors="replace")
+    if p.returncode:
+        print("Recording %s: %s" % (os.path.basename(folder), p.stderr[-400:]), flush=True)
+        os.rename(folder, folder + ".xato")                # yozuv yo'qolmaydi: qo'lda ko'rib chiqsa bo'ladi
+    return not p.returncode
+
+
+def merge(folder, parts, kinds, out):
+    """Har xil tasvirli qismlar -> bitta video. O'lchami eng kattasiniki, kadr tezligi 30 dan oshmaydi. Sifat yuqori turadi: keyin baribir videodek tayyorlanadi."""
+    w, h = max(k[2] for k in kinds), max(k[3] for k in kinds)
+    w, h = worker.even(w), worker.even(h)
+    args, chain = [], []
+    for i, p in enumerate(parts):
+        args += ["-i", p]
+        sound = "[%d:a:0]aresample=48000,aformat=channel_layouts=stereo[a%d];" % (i, i) if kinds[i][4] else "anullsrc=r=48000:cl=stereo,atrim=duration=%.3f[a%d];" % (probe_secs(p), i)
+        chain.append("[%d:v:0]scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v%d];%s" % (i, w, h, w, h, i, sound))
+    graph = "".join(chain) + "".join("[v%d][a%d]" % (i, i) for i in range(len(parts))) + "concat=n=%d:v=1:a=1[v][a]" % len(parts)
+    if not run_quiet(folder, args + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                                     "-c:a", "aac", "-b:a", "192k", "-f", "matroska", out + ".yarim"]):
+        return False
+    os.replace(out + ".yarim", out)
+    return True
+
+
+def probe_secs(path):
+    try:
+        return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def space():
+    """Yozish uchun diskda joy bormi: videolarni tayyorlashga ham qolsin."""
+    d = shutil.disk_usage(c.DATA)
+    return d.free > max(5e9, d.total * 0.05)
+
+
 # ---- bitta kanal ------------------------------------------------------------------
 
 class Channel(threading.Thread):
@@ -355,7 +491,8 @@ class Channel(threading.Thread):
         super().__init__(daemon=True)
         self.id, self.ver, self.title = row["id"], row["version"], row["title"]
         self.sources, self.qualities, self.back = json.loads(row["sources"]), json.loads(row["qualities"]), row["back"]
-        self.asis, self.settings = bool(row["asis"]), settings
+        self.asis, self.settings, self.record, self.rec = bool(row["asis"]), settings, bool(row["record"]), None
+        self.key = row["key"]
         self.quit, self.proc, self.tail = threading.Event(), None, collections.deque(maxlen=25)
         self.state = {"state": "wait", "source": 0, "since": 0, "error": "", "levels": [], "info": None, "drops": 0, "slow": False}
         self.known = {}                                    # manba -> look() natijasi: qayta ulanganda vaqt ketmaydi
@@ -406,7 +543,9 @@ class Channel(threading.Thread):
                 self.log("back to the main source")
                 n, bad = 0, 0
                 continue
-            self.log("source %d (%s): %s" % (n + 1, place(s["url"]), error), "| " + self.last_words(note) if self.tail or note else "")
+            if (n, error) != self.said:                    # har urinishda bir xil gap takrorlanmaydi
+                self.said = n, error
+                self.log("source %d (%s): %s" % (n + 1, place(s["url"]), error), "| " + self.last_words(note) if self.tail or note else "")
             if played > 30:
                 self.set(drops=self.state["drops"] + 1)
                 bad = 0
@@ -424,11 +563,39 @@ class Channel(threading.Thread):
             seen = list(self.state.get("sources") or [""] * len(self.sources))
             seen[n] = error
             self.set(sources=seen)
-            self.set(state="again" if self.live() else "bad", error=error)
+            if error == WAITING:
+                # OBS to'xtatilgan: qisqa uzilish emas, efir tugagan
+                self.set(**({"state": "again", "error": error} if self.live() and time.time() - self.state["fresh"] < 25 else {"state": "wait", "error": "", "since": 0}))
+            else:
+                self.set(state="again" if self.live() else "bad", error=error)
             n = (n + 1) % len(self.sources)
             if bad >= len(self.sources):
-                self.quit.wait(min(30, 2 ** min(5, bad // len(self.sources))))
+                self.quit.wait(1.5 if any(x["url"] == "push" for x in self.sources) else min(30, 2 ** min(5, bad // len(self.sources))))
         self.kill()
+        if self.rec:
+            self.rec.close()
+
+    def keep(self, tape, info, level, now):
+        """Yozish yoqilgan bo'lsa, yangi bo'laklar yozuvga ham qo'shiladi. Boshlash, to'xtatish va tugatish ham shu yerda."""
+        if self.rec and self.rec.info["seen"] < now - PAUSE:                       # uzoq uzilgan: u yozuv allaqachon videoga aylantirilyapti
+            self.rec.close()
+            self.rec = None
+        if self.rec and (not self.record or self.rec.info["secs"] > LONGEST or not space()):
+            self.done(self.rec)
+        if self.record and not self.rec:
+            old = [x for x in recordings(self.id) if x.info["seen"] > now - PAUSE]
+            if old:
+                self.rec = old[-1]
+            elif space():
+                self.rec = Recorder.begin(self.id, self.title, tape.last - 1)        # hozirgina kelgan bo'lakdan boshlab
+        if self.rec:
+            self.rec.take(tape, [level["copy"], info["codec"] if level["copy"] else "h264", level["w"], level["h"], sound(info, level) if info["a"] is not None else "", info["ch"] if sings(info, level) else 2], now)
+        self.set(rec={"at": self.rec.info["at"], "secs": round(self.rec.info["secs"]), "size": self.rec.info["size"]} if self.rec else None, full=self.record and not self.rec)
+
+    def done(self, rec):
+        rec.close()
+        self.rec = None
+        os.rename(rec.folder, rec.folder + ".tugadi")      # shundan keyin unga hech narsa qo'shilmaydi
 
     def live(self):
         return bool(self.state["since"]) and time.time() - self.state.get("fresh", 0) < OLD
@@ -439,9 +606,17 @@ class Channel(threading.Thread):
 
     def play(self, n, s):
         """Manbani uzilguncha ko'rsatadi. -> necha soniya ko'rsatdi; -1 – asosiy manbaga qaytish kerak"""
-        key = json.dumps(s)
-        info = self.known.get(key) or look(s)
-        self.known[key] = info
+        key, push = json.dumps(s), s["url"] == "push"
+        if push:
+            kind = ingest.sender(self.id, self.key)
+            if not kind:
+                raise Bad(WAITING)
+            s = {"url": ingest.reading(self.id, self.key, kind)}
+            info = look(s)
+            info["phone"] = kind == "webrtc"
+        else:
+            info = self.known.get(key) or look(s)
+            self.known[key] = info
         levels = plan(info, self.qualities, self.asis)
         card = gpu.chosen(self.settings) if not all(l["copy"] for l in levels) else None
         folder = self.folder()
@@ -473,6 +648,10 @@ class Channel(threading.Thread):
                     # O'girish jonli efirga yetishyaptimi: har yarim daqiqada tayyor bo'lgan soniyalar o'tgan vaqt bilan solishtiriladi
                     made += sum(x["s"][0] for x in tape.parts if x["n"] > self.counted)
                     self.counted = tape.last
+                    try:
+                        self.keep(tape, info, levels[0], now)
+                    except OSError as e:                   # disk to'lgan: efir to'xtamaydi
+                        self.log("the recording stopped:", e)
                     mark = mark or (now, made)
                     if now - mark[0] > 30:
                         behind = made - mark[1] < (now - mark[0]) * 0.93 and not all(l["copy"] for l in levels) and os.getloadavg()[0] > (os.cpu_count() or 1) * 0.9
@@ -489,7 +668,7 @@ class Channel(threading.Thread):
                     if not first:
                         raise Bad(GONE)
                     return seen - first
-                if n and now - checked > HOME:
+                if n and now - checked > (4 if self.sources[0]["url"] == "push" else HOME):
                     checked = now
                     threading.Thread(target=self.ask_home, daemon=True).start()
                 if self.home_ok >= 2:
@@ -508,7 +687,9 @@ class Channel(threading.Thread):
         out[n] = ""
         for i, s in enumerate(self.sources):
             key = json.dumps(s)
-            if i != n and not self.quit.is_set() and key not in self.known:
+            if s["url"] == "push":
+                out[i] = ""
+            elif i != n and not self.quit.is_set() and key not in self.known:
                 try:
                     self.known[key], out[i] = look(s), ""
                 except (Bad, OSError) as e:
@@ -517,13 +698,16 @@ class Channel(threading.Thread):
 
     def ask_home(self):
         """Asosiy manba tiklandimi? Ikki marta ketma-ket ochilsa, qaytiladi."""
+        if self.sources[0]["url"] == "push":
+            self.home_ok = self.home_ok + 1 if ingest.sender(self.id, self.key) else 0
+            return
         try:
             self.known[json.dumps(self.sources[0])] = look(self.sources[0])
             self.home_ok += 1
         except (Bad, OSError):
             self.home_ok = 0
 
-    shot = 0
+    shot, said = 0, None
 
     def snap(self, folder):
         """Efirdan rasm: ro'yxatda va player ochilguncha ko'rinadi."""
@@ -550,6 +734,37 @@ class Channel(threading.Thread):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
+
+
+PAUSE = 300                                # efir shuncha uzilib tursa, yozuv tugagan hisoblanadi
+
+
+def recordings(vid=None):
+    """Tugallanmagan yozuvlar."""
+    out = []
+    for name in sorted(os.listdir(REC)) if os.path.isdir(REC) else []:
+        if re.fullmatch(r"[a-z0-9]+-\d+", name) and (not vid or name.startswith(vid + "-")):
+            try:
+                out.append(Recorder(os.path.join(REC, name)))
+            except (OSError, ValueError):
+                shutil.rmtree(os.path.join(REC, name), ignore_errors=True)
+    return out
+
+
+def tidy_recordings(known, stop):
+    """Alohida oqim: efiri tugagan, to'xtatilgan yoki kanali o'chirilgan yozuvlar videoga aylantiriladi."""
+    while not stop.wait(3):
+        try:
+            for r in recordings():
+                row = known["rows"].get(r.info["id"])
+                if not row or not row["active"] or not row["record"] or r.info["seen"] < time.time() - PAUSE:
+                    if r.info["seen"] < time.time() - 8:           # kanal oqimi oxirgi bo'lagini yozib ulgursin
+                        os.rename(r.folder, r.folder + ".tugadi")
+            for name in sorted(os.listdir(REC)):
+                if name.endswith(".tugadi"):
+                    finish(os.path.join(REC, name))
+        except Exception as e:
+            print("Recordings:", repr(e), flush=True)
 
 
 def roomy(levels):
@@ -629,9 +844,10 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     c.init()
-    for d in (DIR, SHM):
+    for d in (DIR, SHM, REC):
         os.makedirs(d, mode=0o750, exist_ok=True)
-    con, channels, told, gone, before = c.db(), {}, 0, {}, state()
+    con, channels, told, gone, before, known = c.db(), {}, 0, {}, state(), {}
+    tidy, door = None, ingest.Ingest(DIR, c.server_ip)
     while not stop.wait(1):
         try:
             rows = {r["id"]: r for r in con.execute("SELECT * FROM channels")}
@@ -639,8 +855,15 @@ def main():
         except Exception as e:                             # baza band: kanallar ishlayveradi
             print("Channels were not read:", e, flush=True)
             continue
+        known["rows"] = rows
+        door.tick(rows.values())
+        tidy = tidy or threading.Thread(target=tidy_recordings, args=(known, stop), daemon=True)
+        if not tidy.is_alive():
+            tidy.start()
         for vid, ch in list(channels.items()):
             r = rows.get(vid)
+            if r:                                          # bular uchun kanal qayta ulanmaydi
+                ch.record, ch.title = bool(r["record"]), r["title"]
             if not r or not r["active"] or ch.sign != sign(r) or not ch.is_alive():
                 ch.quit.set()
                 ch.join(6)
@@ -670,11 +893,12 @@ def main():
         ch.quit.set()
     for ch in channels.values():
         ch.join(6)
+    door.stop()
 
 
 def sign(r):
     """Shu narsalar o'zgarsa, kanal qayta ulanadi. Nomi yoki rasmi o'zgarsa, yo'q."""
-    return r["version"], r["sources"], r["qualities"], r["back"], r["asis"]
+    return r["version"], r["sources"], r["qualities"], r["back"], r["asis"], r["key"]
 
 
 if __name__ == "__main__":

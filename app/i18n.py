@@ -71,9 +71,9 @@ def ui(text, lang):
     return re.sub(r"::\d$", "", text if lang == "en" else BOOK[lang]["ui"].get(text, text))
 
 
-def _player_keys():
+def _keys(*names):
     keys = set()
-    for name in ("player", "roll", "tv", "text"):
+    for name in names:
         path = os.path.join(HERE, "static", name + ".js")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
@@ -81,12 +81,12 @@ def _player_keys():
     return keys
 
 
-PLAYER = _player_keys()
+PLAYER, CAMERA = _keys("player", "roll", "tv", "text"), _keys("camera")
 
 
-def player_book(lang):
-    """Only what the player itself needs: it is sent inside the page, without one more request."""
-    return {} if lang == "en" else {k: BOOK[lang]["ui"][k] for k in sorted(PLAYER) if k in BOOK[lang]["ui"]}
+def player_book(lang, keys=PLAYER):
+    """Only what the player (or the page for going live) itself needs: it is sent inside the page, without one more request."""
+    return {} if lang == "en" else {k: BOOK[lang]["ui"][k] for k in sorted(keys) if k in BOOK[lang]["ui"]}
 
 
 def best(accept):
