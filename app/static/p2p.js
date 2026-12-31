@@ -154,7 +154,8 @@ window.TasmaPeers = function (o) {
         while (at < data.byteLength) {
           if (l.gone || l.stop === n || l.ch.readyState !== "open") return end();
           if (l.ch.bufferedAmount > HIGH) { l.ch.onbufferedamountlow = more; return; }
-          l.ch.send(data.slice(at, at + SLICE)); at += SLICE; allGave += SLICE;
+          var bit = data.slice(at, at + SLICE);
+          l.ch.send(bit); at += bit.byteLength; allGave += bit.byteLength;
         }
       } catch (e) { end(); return drop(l.id); }
       end();
