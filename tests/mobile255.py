@@ -33,7 +33,11 @@ class Panel(w.Local):
             return r.abort()
         if u.path == "/api/update":
             return r.fulfill(
-                json={"version": "1.25.5", "newer": False, "job": {"state": "idle"}}
+                json={
+                    "version": (w.ROOT / "app/VERSION").read_text().strip(),
+                    "newer": False,
+                    "job": {"state": "idle"},
+                }
             )
         if u.path == "/api/import":
             return r.fulfill(json={"folder": "/sample", "files": []})
@@ -43,14 +47,31 @@ class Panel(w.Local):
             res = self.boss.get(
                 u.path + ("?" + u.query if u.query else ""), headers={"X-Panel": "1"}
             )
+            if u.path == "/api/state":
+                state = res.get_json()
+                # Preview layout only. All iframe requests are blocked.
+                state["settings"]["ads"]["yandex"]["on"] = True
+                return r.fulfill(json=state)
             if u.path == "/api/nodes":
-                return r.fulfill(json=dict(res.get_json(), ready=True))
+                return r.fulfill(
+                    json=dict(
+                        res.get_json(),
+                        ready=True,
+                        nodes=[{"name": "Sample", "id": "demo", "state": "new"}],
+                    )
+                )
             return r.fulfill(
                 body=res.data, status=res.status_code, content_type=res.content_type
             )
         self.static(r, u)
 
     def test_panel(self):
+        self.db.execute(
+            "INSERT INTO channels(id,title,active,created) VALUES ('samplelive','Sample Live',0,1)"
+        )
+        self.db.execute(
+            "INSERT INTO videos(id,title,filename,size,status,created) VALUES ('errorfile1','Sample Error','bad',1,'error',1)"
+        )
         for code in ("uz", "en", "ru", "uk", "be", "kk"):
             w.c.set_setting(self.db, "lang", code)
             for width in (320, 390):
@@ -80,11 +101,12 @@ class Panel(w.Local):
         self.assertEqual(p.locator("html").get_attribute("lang"), code)
         for tab, buttons in [
             ("statistika", []),
-            ("videolar", ["From the server", "From a link", ".item"]),
+            ("videolar", ["From the server", "From a link", ".item", ".stuck button"]),
             ("seriallar", [".item"]),
-            ("serverlar", ["Add server"]),
+            ("efir", ["Add a channel", ".item"]),
+            ("serverlar", ["Add server", ".nodebox button.node"]),
             ("domenlar", []),
-            ("sozlamalar", ["How to move"]),
+            ("sozlamalar", ["How to move", "Watch the sequence"]),
         ]:
             p.evaluate("tab=>location.hash=tab", tab)
             p.wait_for_selector(
@@ -94,16 +116,18 @@ class Panel(w.Local):
             scan(tab)
             for btn in buttons:
                 target = (
-                    p.locator("main .item").first
-                    if btn == ".item"
+                    p.locator("main " + btn).first
+                    if btn.startswith(".")
                     else p.locator("main")
                     .get_by_text(w.app.i18n.ui(btn, code), exact=True)
                     .first
                 )
+                if btn == ".item" and tab == "videolar":
+                    target = p.locator("main .item").filter(has_text="Tog‘lar").first
                 target.click()
                 p.wait_for_selector("#sheet[open]")
                 scan(tab + "/" + btn)
-                if btn == ".item":
+                if btn == ".item" and tab in ("videolar", "seriallar"):
                     sub = (
                         "Replace file" if tab == "videolar" else "Choose from uploaded"
                     )

@@ -1,3 +1,33 @@
+# Tasma 1.26.0 va 1.25.5 — PR #1, 2–5-bandlar
+
+Asoslar [3210950](https://github.com/okebrat/Tasma/commit/3210950) va [e284734](https://github.com/okebrat/Tasma/commit/e284734). [1.25.5 mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52867100197) testi [f8fe583](https://github.com/okebrat/Tasma/commit/f8fe583). Ilova kodi o'zgarmagan.
+
+## Tasdiqlangan holatlar
+
+### Yuqori — move finish takrorlanganda yangi panel yozuvi yo'qoladi
+
+[GitHub logi](https://github.com/okebrat/Tasma/actions/runs/52867100197/job/163662992212). `python3 tests/move255.py Move.test_copy_and_finish`, finish 16–22. [app/move.sh:189–202](https://github.com/okebrat/Tasma/blob/3210950/app/move.sh#L189-L202) (1.25.5 da 188–201).
+
+1. Eski paneldagi 1 yozuvini yangi panelga ko'chirish. Xizmatlar ishga tushganidan so'ng, STATE=done yozilishidan oldin finish jarayoniga SIGKILL berish.
+2. Yangi panelning SQLite bazasiga 42 yozuvini kiritib, commit qilish. Holat copied bo'lib turganda finish ni takrorlash.
+3. Kutilgan — ikkala yozuv saqlanadi yoki takrorlash xavfsiz to'xtaydi. Olingan — yetti nuqtada ham faqat 1 qoldi. Qayta urinish eski bazani boshqatdan olib, yangi bazaning ustiga qo'yadi.
+
+### Yuqori — WAL dagi tasdiqlangan yozuv avariya nusxasiga kirmaydi
+
+`python3 tests/disk255.py Disk.test_committed_wal`. [deploy/tasma:315–318](https://github.com/okebrat/Tasma/blob/3210950/deploy/tasma#L315-L318) (1.25.5 da 311–314). WAL rejimida 42 yozuvini commit qilib, checkpoint bo'lmasidan yozuvchi jarayonni tugatish. Oddiy read-only ulanish 42 ni o'qiydi, asosiy fayl yolg'iz o'qilganda jadval bo'sh. Xizmat tekshiruvini muvaffaqiyatsiz qilib, zaxiradan tiklashni chaqirish.
+
+Kutilgan — tiklashdan oldingi ma'lumotni avariya nusxasidan olish mumkin. Olingan — tasma-buzilgan.db ichida jadval bo'sh. Faqat asosiy fayl nusxalanadi, keyin WAL o'chiriladi. Bu topilma aynan avariya nusxasiga tegishli. Eski kunlik zaxirada yangi yozuv bo'lishi talab qilinmadi.
+
+## Tasdiqlangan ketma-ketlik va taxminiy oqibat
+
+**Yuqori xavf — eski xizmatlar avtomatik ishga tushishi o'chirilmasidan oldin ko'chirish tugagan deb belgilanadi.** `python3 tests/move255.py Move.test_copy_and_finish`, finish 23. app/move.sh:201–202 (1.25.5 da 200–201). STATE=done dan so'ng, relay va systemctl disable dan oldin SIGKILL. Kutilgan — eski serverni qayta yoqish xavfsiz yoki qolgan qadamlar qayta bajarilishi mumkin. Olingan — done yozilgan, eski xizmatlarni o'chirish buyrug'i bajarilmagan, finish boshidagi tekshiruv done holatini rad etadi. **Taxmin** — eski server qayta yuklansa, ikkala panel ishga tushishi mumkin. Haqiqiy serverlar qayta yuklanmadi.
+
+## Nazoratlar va chegaralar
+
+- `python3 tests/disk255.py Disk.test_full` — ma'lumot va zaxira alohida fayl tizimlarida (ishchi disk va /dev/shm). /dev/full orqali maqsadli nusxalashga navbat bilan ENOSPC berildi. Uzilish belgisi va eski fayl saqlandi. Qayta tiklash, integrity_check, yangi yozuvdan keyin rollback o'tdi. Fizik disk to'ldirilmadi.
+- `python3 tests/move255.py` — start 8, copy 2, finish 23, mahalliy arxivdan restore 5 ta uzilish nuqtasi. Start, copy va restore nazoratlari o'tdi. Ikki vaqtinchalik katalog, haqiqiy Bash funksiyalari, SQLite, vault.py va SIGKILL. SSH, rsync, nginx, xizmatlar va tarmoq taqlid qilindi. Masofaviy kalit ulash, sertifikatlar va har bir ichki tizim chaqiruvi qamralmagan.
+- Mobil WebKit — `python3 tests/mobile255.py` (Flask, Playwright va WebKit). 320×820 va 390×820, uz/en/ru/uk/be/kk. 1.25.5 da 6 bo'lim va 8 dialog, 1.26.0 da 7 bo'lim va 13 dialog, har bir til va kenglikda. Joriy tekshiruvga Efir va kanal oynalari, xato videolar, video almashtirish, fayl tanlash, server qo'shish va tafsilotlari, ko'chirish va reklama ketma-ketligi oynasi kiradi. Sahifa kengligi, tugma va havolalarning bosiladigan nuqtalari hamda matn maydonlarining kamida 16 px bo'lishi tekshirildi. Mahalliy tekshiruvda nuqson kuzatilmadi. Panelga kirgan sinov foydalanuvchisi, mahalliy Flask va sun'iy holatlar. Tashqi iframe, haqiqiy reklama, tizim fayl tanlagichi, fizik iPhone va barcha mumkin bo'lgan ma'lumot birikmalari tekshirilmadi.
+
 # Tasma 1.25.5 — qayta tekshiruv
 
 [Asos e284734](https://github.com/okebrat/Tasma/commit/e284734) · [PR #1 topshirig'i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8235457420) · Mahalliy qayta sinovda yangi topilma yo'q.
