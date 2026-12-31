@@ -1,7 +1,6 @@
 name: Tasma regressiya sinovlari
 on:
   push:
-    paths-ignore: [tests/camera127.py]
     branches: [codex/tests]
   workflow_dispatch:
 permissions:
