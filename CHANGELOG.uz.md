@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.35.1
+
+- Uzilib qolgan yuklash endi faqat o‘sha faylning o‘zi bilan davom etadi. Adashib boshqa faylni tanlasangiz, hatto nomi va hajmi bir xil bo‘lsa ham, panel buni sezadi va ikkalasi aralashib ketmaydi. Faqat nomi o‘zgargan fayl avvalgidek davom etadi. Katta faylda bu tekshiruv biroz vaqt oladi, sahifa uni foizda ko‘rsatadi
+- Ikki qurilmadan bir vaqtda nomi va hajmi bir xil, lekin har xil fayl yuklansa, har biri alohida video bo‘ladi
+- Yuklash paytida serverda tok o‘chsa, chala fayl endi tayyorlanmaydi: yuklash saqlanib qolgan joyidan davom etadi
+- Sizdan nima kerak: yangilash paytida panelning boshqa oynasida video yuklanayotgan bo‘lsa, yangilanishdan keyin o‘sha oynani yangilang. Shundan keyin yuklash davom etadi, ba’zi fayllarda panel o‘sha faylni qayta tanlashni so‘raydi
+
 ## 1.35.0
 
 - Panel: hali tayyorlanayotgan videoning oynasi yana ochiladi, nusxalar panel serveriga qaytayotgan paytda “Serverlar” sahifasi ham yana ochiladi

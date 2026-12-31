@@ -193,7 +193,23 @@ def init():
 
 def unstick(con):
     """To'liq kelgan, lekin navbatga turmay qolgan yuklash (1.19.9 gacha aynan shu lahzada server o'chsa, shunday bo'lardi)."""
-    con.execute("UPDATE videos SET status='queued', queued=? WHERE status='uploading' AND size>0 AND received>=size", (time.time(),))
+    for row in con.execute("SELECT * FROM videos WHERE status='uploading' AND size>0 AND received>=size").fetchall():
+        if trim(con, row)["received"] >= row["size"]:
+            con.execute("UPDATE videos SET status='queued', queued=? WHERE id=? AND status='uploading' AND received>=size", (time.time(), row["id"]))
+
+
+def trim(con, row):
+    """Diskdagi fayl bazada yozilganidan qisqa bo'lsa (tok o'chgan), yuklash bor joyidan davom etadi: chala fayl navbatga turmaydi, orasi nol bilan to'lmaydi."""
+    if row["status"] != "uploading" or not row["received"]:
+        return row
+    try:
+        real = os.path.getsize(source_path(row["id"]))
+    except FileNotFoundError:
+        real = 0
+    if real >= row["received"]:
+        return row
+    con.execute("UPDATE videos SET received=? WHERE id=? AND received=? AND status='uploading'", (real, row["id"], row["received"]))
+    return con.execute("SELECT * FROM videos WHERE id=?", (row["id"],)).fetchone() or row
 
 
 def pending(con, but=""):
@@ -382,6 +398,11 @@ def check_page_token(kind, ident, token):
     if not m or int(m.group(1)) < time.time():
         return False
     return hmac.compare_digest(m.group(2), _page_mac(kind, ident, int(m.group(1))))
+
+
+def upload_proof(vid, at):
+    """Yuklayotgan tomonda shu yuklashning birinchi `at` bayti bor degan belgi. Kelgan baytlar o'zgarmaydi, shuning uchun eskirmaydi."""
+    return _page_mac("upload", vid, at)
 
 
 def _page_mac(kind, ident, exp):

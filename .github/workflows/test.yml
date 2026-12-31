@@ -10,7 +10,7 @@ jobs:
   tez:
     name: Tez sinovlar
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }                             # upgrade23.py eski versiyalarni git'dan oladi
@@ -73,6 +73,9 @@ jobs:
         run: |
           /tmp/v/bin/pip -q install flask
           CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/web23.py
+      - name: Uzilgan yuklashga boshqa fayl aralashmaydi, uch brauzerda (tarmoqsiz)
+        if: matrix.os == '24.04'
+        run: CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/resume.py chromium firefox webkit
       - name: Yangilash ma'lumotni saqlaydi
         run: |
           docker exec server bash -ec '
