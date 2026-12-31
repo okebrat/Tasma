@@ -268,6 +268,8 @@ def main():
         check("kichik playerda menyuning pastki qatori ko‘rinib turadi", low == [True, True] and full, (low, full))
         now.click("#menu .extra")
         check("texnik ma’lumot panelda yoqilmasdan ham ochiladi", now.locator("#tech").is_visible() and "360" in now.inner_text("#tech"), now.inner_text("#tech"))
+        took = now.evaluate("() => [...document.querySelectorAll('#tech dt')].filter(x => x.textContent === 'Boshlanishi').map(x => x.nextSibling.textContent)[0] || ''")
+        check("texnik ma’lumotda video necha soniyada boshlangani yozilgan", bool(re.match(r"^\d+\.\d s$", took)), took)
         now.set_viewport_size(size)
         now.close()
         page.bring_to_front()

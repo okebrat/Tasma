@@ -369,6 +369,8 @@ class Web(Local):
                       const excess=Math.max(window.scrollX,document.documentElement.scrollWidth-document.documentElement.clientWidth,
                           Math.ceil(document.querySelector('#l-title').getBoundingClientRect().right-window.visualViewport.width));
                       window.scrollTo(0,0);
+                      const g=document.querySelector('#nav a.gear').getBoundingClientRect();
+                      if(g.right>window.visualViewport.width+1||g.left<0) bad.unshift(['GEAR',String(Math.round(g.left))+'..'+String(Math.round(g.right)),0]);
                       return [excess,bad.slice(0,5)]}""")
                     print("mobile" if mobile else "desktop", code, w, data, flush=True)
                     if data[0] > 0:

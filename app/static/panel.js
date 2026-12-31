@@ -1250,7 +1250,7 @@
       S.channels.length ? el("div", { id: "found", "data-page": "efir" }, foundChannels()) : null];
   }
   // Manbalar: birinchisi asosiy, qolganlari zaxira. checks: hozir ishlamayotganlarining sababi
-  function sourcesBox(from, checks) {
+  function sourcesBox(from, checks, links) {                // links: faqat havolalar (yangi kanalda turi alohida tanlanadi)
     var list = from.map(function (s) { return Object.assign({ url: "" }, s); }), wrap = el("div", { className: "srcs" });
     if (!list.length) list.push({ url: "" });
     function paint(focus) {
@@ -1286,19 +1286,32 @@
           list.length > 1 ? btn(tr("Remove"), function () { list.splice(i, 1); checks = null; paint(); }, "danger") : null));
       }).concat(el("div", { className: "btns adds" }, list.length < 5 ? btn(tr("+ Add a spare source"), function () { list.push({ url: "" }); paint(list.length - 1); }, "link") : null,
         [["push", tr("+ Receive from OBS, a camera or a phone")], ["list", tr("+ Show your own videos, around the clock")]].map(function (k) {
-          return list.length < 5 && !list.some(function (s) { return s.url === k[0]; }) ? btn(k[1], function () {
+          return !links && list.length < 5 && !list.some(function (s) { return s.url === k[0]; }) ? btn(k[1], function () {
             list = list.filter(function (s) { return s.url; }).concat({ url: k[0] }); checks = null; paint(); }, "link") : null; }))));
     }
     paint();
     return { node: wrap, get: function () { return list.filter(function (s) { return s.url; }); } };
   }
   var SPARE = function () { return tr("If the main source stops, the next one is used in a few seconds. When the main one is back, the channel returns to it by itself."); };
+  // Yangi kanal: avval qayerdan olinishi tanlanadi. Havola faqat birinchi turda so'raladi
   function newChannel() {
-    var name = el("input", { maxLength: 200, "aria-label": tr("Channel title"), placeholder: tr("Channel title") }), src = sourcesBox([]);
+    var name = el("input", { maxLength: 200, "aria-label": tr("Channel title"), placeholder: tr("Channel title") }), src = sourcesBox([], null, true), kind = "link", body = el("div");
+    var kinds = [["link", tr("By a link"), tr("A TV channel, an IP camera or another stream on the internet: HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT.")],
+      ["push", tr("From OBS, a camera or a phone"), tr("You send the broadcast to Tasma yourself: from OBS Studio, an encoder, or the camera of a phone or computer straight in the browser.")],
+      ["list", tr("Your own videos, around the clock"), tr("Videos and series you have uploaded, one after another by a programme.")]];
+    function paint() {
+      body.replaceChildren(kind === "link" ? el("div", {}, el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node)
+        : el("p", { className: "small mute" }, kind === "push" ? tr("No link is needed. When you press “Add”, the channel window shows the server and the key for OBS, the address for SRT and the link for the camera of a phone or computer.")
+          : tr("No link is needed. When you press “Add”, choose the videos in the channel window, under “Programme”.")));
+    }
+    paint();
     show(tr("New channel"), [el("section", {}, el("h2", {}, tr("Title")), name),
-      el("section", {}, el("h2", {}, tr("Source")), el("p", { className: "small mute" }, tr("A link that starts with http, https, udp, rtp, rtmp, rtsp or srt.") + " " + SPARE()), src.node),
+      el("section", {}, el("h2", {}, tr("Where the channel comes from")), el("div", { className: "kinds", role: "radiogroup" }, kinds.map(function (k) {
+        return el("label", { className: "kind" }, el("input", { type: "radio", name: "kind", value: k[0], checked: k[0] === kind, on: { change: function () { kind = this.value; paint(); } } }),
+          el("span", {}, el("b", {}, k[1]), el("span", { className: "small mute" }, k[2])));
+      })), body),
       el("div", { className: "btns" }, btn(tr("Add"), function () {
-        act(api("POST", "/api/channels", { title: name.value, sources: src.get() }), tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
+        act(api("POST", "/api/channels", { title: name.value, sources: kind === "link" ? src.get() : [{ url: kind }] }), tr("Channel added")).then(function (d) { openChannel(d.id); }).catch(quiet);
       }, "main"))]);
     name.focus();
   }
@@ -1338,8 +1351,8 @@
         can.length || lines ? el("div", { className: "btns" }, btn(tr("Save qualities"), function () { put({ qualities: on, asis: asis }); }, "main")) : null].filter(Boolean));
     }
     drawAir(); drawLevels(); cost();
-    var nets = networks(id, put);
-    show(x.title, [view, air, door, plan && plan.node, nets.node,
+    var nets = networks(id, put), web = webinar(id, put);
+    show(x.title, [view, air, door, plan && plan.node, nets.node, web.node,
       el("section", {}, el("h2", {}, tr("Statistics")), figures(id), charts(id)),
       codeBox(tr("Embed code"), frame("/v/" + id), embedHint(tr("When the channel is off, viewers see a note, and the broadcast opens by itself when it starts."))),
       el("section", {}, el("h2", {}, tr("Sources")), el("p", { className: "small mute" }, SPARE()), src.node, el("div", { className: "btns" }, btn(tr("Save sources"), function () {
@@ -1359,7 +1372,8 @@
     sheetSync = function () {                                 // holati yangilanib turadi, to'ldirilayotgan maydonlarga tegilmaydi
       var y = byId(S.channels, id), on = x.on;
       if (!y) return;
-      x = y; drawAir(); cover.fresh(); nets.fresh(); if (plan) plan.fresh();
+      if (door && y.door && JSON.stringify([y.inbox, y.door]) !== JSON.stringify([x.inbox, x.door])) door.replaceChildren.apply(door, doorNodes(y));
+      x = y; drawAir(); cover.fresh(); nets.fresh(); web.fresh(); if (plan) plan.fresh();
       if (x.on && !on) view.src = view.src;                   // player o'zi ham ochadi, bu esa darhol
       if (((x.levels[0] || {}).q || 0) !== own) { drawLevels(); cost(); }
     };
@@ -1372,7 +1386,12 @@
       return v ? [v.title, v.playable ? span(v.duration) : tr("not ready yet, it is skipped")] : s ? [tr("Series “{0}”", s.title), tr("all episodes in order: {0}", s.episodes.length)] : null;
     }
     function move(k, d) { list.splice(k + d, 0, list.splice(k, 1)[0]); paint(); }
-    function hm(t) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+    // Soatlar kanal vaqt mintaqasida: admin boshqa mamlakatda bo'lsa ham dastur tomoshabinlar vaqtiga qo'yiladi
+    var here = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", tz = x.list.tz || here, zones = [];
+    try { zones = Intl.supportedValuesOf("timeZone"); } catch (e) {}
+    [here, "UTC", tz].forEach(function (z) { if (zones.indexOf(z) < 0) zones.unshift(z); });
+    var zone = el("select", { "aria-label": tr("Time zone of the programme"), on: { change: function () { tz = this.value; was = ""; fresh(); } } }, zones.map(function (z) { return el("option", { value: z, selected: z === tz }, z.replace(/_/g, " ")); }));
+    function hm(t) { try { return new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }); } catch (e) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); } }
     function paint() {
       list = list.filter(named);
       rows.replaceChildren.apply(rows, list.length ? list.map(function (i, k) {
@@ -1400,10 +1419,73 @@
     }
     paint(); fresh();
     var node = el("section", { id: "programme" }, el("h2", {}, tr("Programme")), el("p", { className: "small mute" }, tr("Videos follow one another by the clock and start again from the first. A video with an exact time comes on at that time every day, interrupting the one before it.")),
-      table, rows, el("div", { className: "btns" }, btn(tr("Add videos"), function () { choose("v"); }), btn(tr("Add series"), function () { choose("s"); }),
+      el("label", { className: "small" }, tr("Time zone of the programme"), zone), table, rows, el("div", { className: "btns" }, btn(tr("Add videos"), function () { choose("v"); }), btn(tr("Add series"), function () { choose("s"); }),
         btn(tr("Shuffle"), function () { for (var k = list.length - 1; k > 0; k--) { var j = Math.floor(Math.random() * (k + 1)), t = list[k]; list[k] = list[j]; list[j] = t; } paint(); })), add,
-      el("div", { className: "btns" }, btn(tr("Save the programme"), function () { put({ list: { items: list, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } }); }, "main")));
+      el("div", { className: "btns" }, btn(tr("Save the programme"), function () { put({ list: { items: list, tz: tz } }); }, "main")));
     return { node: node, fresh: fresh };
+  }
+  // Vebinar sahifasi: kanal o'z sahifasida suhbat, savollar, so'rovnomalar va qo'l ko'tarish bilan. Pastda boshqaruv
+  function webinar(id, put) {
+    var x = byId(S.channels, id), ev = Object.assign({}, x.event), body = el("div"), talkBox = el("div", { id: "talkbox" }), last = 0, was = "", T = null;
+    function local(t) { if (!t) return ""; var d = new Date(t * 1000 - new Date(t * 1000).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+    function hm(t) { var d = new Date(t * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+    function paint() {
+      var when = el("input", { type: "datetime-local", value: local(ev.at), "aria-label": tr("Start time") }), about = el("textarea", { rows: 3, maxLength: 2000, value: ev.about || "", "aria-label": tr("About the webinar") });
+      function flag(k, text) { return el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev[k], on: { change: function () { ev[k] = this.checked; } } }), text); }
+      body.replaceChildren.apply(body, [el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!ev.on, on: { change: function () { ev.on = this.checked; paint(); } } }), tr("Turn on the webinar page")),
+        el("p", { className: "small mute" }, tr("The broadcast on a page of its own with a countdown to the start, chat, questions, polls and raised hands. Put it on your site with the code below.")),
+        ev.on ? el("div", { className: "evform" }, el("label", { className: "small" }, tr("Start time"), when), el("label", { className: "small" }, tr("About the webinar"), about),
+          flag("chat", tr("Chat")), flag("ask", tr("Questions")), flag("hands", tr("Raising a hand")),
+          flag("public", tr("It also opens by its link, not only on your site")), el("p", { className: "small mute" }, tr("Then anyone who has the link can open the page. Do not turn it on for a closed event."))) : null,
+        el("div", { className: "btns" }, btn(tr("Save"), function () {
+          ev.at = when.value ? Math.round(new Date(when.value).getTime() / 1000) : 0; ev.about = about.value;
+          put({ event: { on: ev.on, at: ev.at, about: ev.about, chat: ev.chat, ask: ev.ask, hands: ev.hands, public: ev.public } }).then(function (d) { if (d && d.event) { x.event = d.event; ev = Object.assign({}, d.event); paint(); } });
+        }, "main")),
+        x.event.on ? codeBox(tr("Embed code"), '<iframe src="' + publicUrl("/e/" + id) + '" style="width:100%;height:760px;border:0" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; fullscreen; picture-in-picture"></iframe>') : null,
+        x.event.on && x.event.public ? codeBox(tr("Page link"), publicUrl("/e/" + id)) : null,
+        x.event.on ? talkBox : null].filter(Boolean));
+      if (x.event.on) { was = ""; load(); }
+    }
+    function act2(d, text) { return act(api("POST", "/api/channels/" + id + "/talk", d), text).then(function (r) { T = r; draw(); }).catch(quiet); }
+    function draw() {
+      if (!T) return;
+      var key = JSON.stringify(T);
+      if (key === was) return;
+      was = key;
+      var shown = T.items.filter(function (m) { return m.state !== "hidden"; }), asks = shown.filter(function (m) { return m.kind === "ask" && m.state !== "answered"; });
+      var question = el("input", { maxLength: 300, placeholder: tr("Question"), "aria-label": tr("Question") }), options = el("textarea", { rows: 3, placeholder: tr("Each answer on its own line"), "aria-label": tr("Answers") });
+      function row(m) {
+        return el("div", { className: "talkrow" + (m.state === "hidden" ? " gone" : "") }, el("div", {}, el("b", {}, m.name), " ", el("span", { className: "small mute" }, hm(m.at) + (m.kind === "ask" ? " · " + tr("question") + (m.likes ? " · ▲" + m.likes : "") : "") + (m.state === "answered" ? " · " + tr("answered") : m.state === "hidden" ? " · " + tr("hidden") : "") + (m.banned ? " · " + tr("blocked") : "")),
+            el("p", {}, m.text)),
+          el("div", { className: "btns" }, m.kind === "ask" && m.state !== "hidden" ? btn(m.state === "answered" ? tr("Not answered") : tr("Answered"), function () { act2({ do: "mark", id: m.id, state: m.state === "answered" ? "" : "answered" }); }, "link") : null,
+            btn(m.state === "hidden" ? tr("Show") : tr("Hide"), function () { act2({ do: "mark", id: m.id, state: m.state === "hidden" ? "" : "hidden" }); }, "link"),
+            m.banned ? null : btn(tr("Block"), function () { if (confirm(tr("Block “{0}”? They will not be able to write here, and their messages will be hidden.", m.name))) act2({ do: "ban", id: m.id }, tr("Blocked")); }, "link")));
+      }
+      talkBox.replaceChildren(
+        el("h3", {}, tr("Questions waiting for an answer: {0}", asks.length)), asks.length ? el("div", { className: "talklist" }, asks.sort(function (a, b) { return b.likes - a.likes; }).map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
+        T.hands.length ? el("h3", {}, tr("Raised hands: {0}", T.hands.length)) : null,
+        T.hands.length ? el("div", { className: "talklist" }, T.hands.map(function (h) { return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, h.name), " ", el("span", { className: "small mute" }, hm(h.at))), el("div", { className: "btns" }, btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
+        el("h3", {}, tr("Polls")),
+        T.polls.length ? el("div", { className: "talklist" }, T.polls.slice().reverse().map(function (p) {
+          var total = p.counts.reduce(function (a, b) { return a + b; }, 0);
+          return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, p.question), " ", el("span", { className: "small mute" }, (p.open ? tr("open") : tr("closed")) + " · " + tr("votes: {0}", total)),
+              el("ul", { className: "small" }, p.options.map(function (o, i) { return el("li", {}, o + " — " + p.counts[i] + (total ? " (" + Math.round(p.counts[i] * 100 / total) + "%)" : "")); }))),
+            el("div", { className: "btns" }, btn(p.open ? tr("Close the poll") : tr("Open again"), function () { act2({ do: "open", id: p.id, open: !p.open }); }, "link"),
+              btn(tr("Delete"), function () { if (confirm(tr("Delete the poll “{0}”?", p.question))) act2({ do: "drop", id: p.id }); }, "link")));
+        })) : null,
+        el("div", { className: "evform" }, question, options, el("div", { className: "btns" }, btn(tr("Start a poll"), function () {
+          act2({ do: "poll", question: question.value, options: options.value.split("\n") }, tr("The poll is shown to viewers"));
+        }))),
+        el("h3", {}, tr("All messages")), shown.length || T.items.length ? el("div", { className: "talklist all" }, T.items.slice(-200).reverse().map(row)) : el("p", { className: "small mute" }, tr("None yet.")),
+        T.items.length ? el("div", { className: "btns" }, btn(tr("Clear the chat"), function () { if (confirm(tr("Hide all messages and questions for everyone?"))) act2({ do: "clear" }, tr("The chat is cleared")); }, "danger")) : null);
+    }
+    function load() {
+      if (!x.event.on || Date.now() - last < 2500) return;
+      last = Date.now();
+      api("GET", "/api/channels/" + id + "/talk").then(function (d) { T = d; draw(); }).catch(function () {});
+    }
+    paint();
+    return { node: el("section", { id: "webinar" }, el("h2", {}, tr("Webinar page")), body), fresh: function () { var y = byId(S.channels, id); if (y) x = y; load(); } };
   }
   // Ijtimoiy tarmoqlarga uzatish. server: manzili ma'lum bo'lganlari oldindan qo'yiladi, qolganlarida ikkalasini ham tarmoqning o'zi beradi
   var NETS = { telegram: ["Telegram"], youtube: ["YouTube", "rtmp://a.rtmp.youtube.com/live2"], vk: ["VK Video"], ok: ["OK"], instagram: ["Instagram"], tiktok: ["TikTok"], rutube: ["Rutube"], twitch: ["Twitch", "rtmp://live.twitch.tv/app"],
@@ -1461,11 +1543,14 @@
   function doorNodes(x) {
     var d = x.door, link = publicUrl(d.link), key = el("input", { value: d.key, readOnly: true, type: "password", autocomplete: "off", "aria-label": tr("Stream key") });
     function line(label, input, text) { return el("label", { className: "small" }, label, el("span", { className: "inline" }, input, btn(tr("Copy"), function () { copy(text); }))); }
+    var box = x.inbox || {}, when = box.refused && new Date(box.refused[0] * 1000);
     return [el("h2", {}, tr("Going live")),
+      box.error ? el("p", { className: "small err", id: "doorstate" }, box.error + (box.said ? " " + box.said : "")) : null,
+      !box.error && when ? el("p", { className: "small err", id: "doorstate" }, tr("At {0} someone tried to go live from {1} with a wrong key. Copy the key or the link again.", [("0" + when.getHours()).slice(-2) + ":" + ("0" + when.getMinutes()).slice(-2), box.refused[1]])) : null,
       el("div", { className: "way1" }, el("b", {}, tr("From a phone or a computer")), el("p", { className: "small mute" }, tr("Anyone with this link can go live in this channel from a browser: camera, microphone or screen. Send it to the person who will be filming.")),
         S.server.https ? null : el("p", { className: "small err" }, tr("First connect the panel domain under “Domains”: browsers open the camera only on https:// addresses.")),
         el("div", { className: "btns" }, el("a", { className: "button main", href: link, target: "_blank", rel: "noopener" }, tr("Open the camera")), btn(tr("Copy the link"), function () { copy(link); }))),
-      el("details", {}, el("summary", {}, tr("From OBS Studio or another program")), el("p", { className: "small mute" }, tr("In OBS: Settings, Stream, service “Custom”. Set the keyframe interval to 2 s in the output settings.")),
+      el("details", { open: true }, el("summary", {}, tr("From OBS Studio or another program")), el("p", { className: "small mute" }, tr("In OBS: Settings, Stream, service “Custom”. Set the keyframe interval to 2 s in the output settings.")),
         line(tr("Server"), el("input", { value: d.server, readOnly: true }), d.server), line(tr("Stream key"), key, d.key), btn(tr("Show the key"), function () { var on = key.type === "password"; key.type = on ? "text" : "password"; this.textContent = on ? tr("Hide the key") : tr("Show the key"); }, "link")),
       el("details", {}, el("summary", {}, tr("From a camera or a device over SRT")), line(tr("Address"), el("input", { value: d.srt, readOnly: true, type: "password", autocomplete: "off" }), d.srt)),
       el("p", { className: "small mute" }, tr("If the program does not connect, open the ports 1935 (TCP), 8890 (UDP) and 8189 (UDP and TCP) in the firewall of your hosting.")),
@@ -2291,7 +2376,12 @@
     main.replaceChildren.apply(main, [page === "sozlamalar" ? null : updateNote()].concat(PAGES[page]()).filter(Boolean));
     paintLive();
     scrollTo(0, y);
-    document.querySelectorAll("#nav a").forEach(function (l) { l.hash === "#" + page ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
+    document.querySelectorAll("#nav a").forEach(function (l) {
+      if (l.hash !== "#" + page) return l.removeAttribute("aria-current");
+      l.setAttribute("aria-current", "page");
+      var n = $("nav");                                      // tor ekranda menyu surilgan bo'lsa, ochilgan bo'lim ko'rinib tursin
+      if (n.scrollWidth > n.clientWidth && !l.classList.contains("gear")) n.scrollLeft = Math.max(0, l.offsetLeft - (n.clientWidth - l.offsetWidth) / 2);
+    });
     var used = 1 - S.disk.free / S.disk.total, bar = el("i"); bar.style.width = used * 100 + "%";
     $("disk").replaceChildren(el("div", { className: "meter" }, bar), el("span", { className: "small mute" }, diskText(S.disk)));
   }

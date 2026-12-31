@@ -37,7 +37,6 @@ vid=$(db panel "select id from videos where version>0 limit 1")
 P "install -d -o tasma -g www-data /var/lib/tasma/meta/$vid; printf 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nSalom\n' > /var/lib/tasma/meta/$vid/100.vtt; chown -R tasma:www-data /var/lib/tasma/meta/$vid"
 db panel "update videos set subs='[{\"n\":100,\"lang\":\"uz\",\"name\":\"Oz\",\"own\":true,\"v\":1}]' where id='$vid'"
 docker exec panel bash -ec 'ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=24:d=420 -c:v libx264 -preset ultrafast -g 9999 -f matroska /var/lib/tasma/uploads/uzunvideo1; chown tasma:www-data /var/lib/tasma/uploads/uzunvideo1'
-db panel "insert into videos(id,title,filename,size,received,status,created,queued) values('uzunvideo1','Uzun','uzun.mkv',1,1,'queued',1,1)"
 before=$(state "$OLD" | brief)
 
 # bo'sh bo'lmagan serverga va o'ziga ko'chirilmaydi
@@ -65,6 +64,8 @@ grep -q "The copy is ready" /tmp/m1 && ok "nusxa olindi" || { no "nusxa olinmadi
 Y "grep -c 'Connection lost' /var/log/tasma-move.log" | grep -qv '^0' && ok "aloqa uzilsa, o'zi davom etdi" || echo "  (uzishga ulgurilmadi)"
 [ "$(state "$OLD" | brief)" = "$before" ] && ok "nusxa olinayotganda eski panel ishlab turdi" || no "eski panel o'zgarib qoldi"
 
+# Uzun video endi navbatga qo'yiladi: o'tish paytida yarmida bo'lsin (oldinroq qo'yilsa, tez serverda o'tishgacha tugab qoladi)
+db panel "insert into videos(id,title,filename,size,received,status,created,queued) values('uzunvideo1','Uzun','uzun.mkv',1,1,'queued',1,1)"
 # o'tish paytida xato: eski server o'zi qaytadan ishga tushadi
 Y "mv /usr/local/bin/tasma /usr/local/bin/tasma.asl; printf '#!/bin/bash\n[ \"\$1\" = test ] && exit 1\nexec /usr/local/bin/tasma.asl \"\$@\"\n' > /usr/local/bin/tasma; chmod +x /usr/local/bin/tasma"
 if Y "tasma move finish" > /tmp/m2 2>&1; then no "xato bo'lsa ham o'tib ketdi"; fi

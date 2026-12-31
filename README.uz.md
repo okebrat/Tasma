@@ -25,15 +25,15 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
-- **Jonli efir:** telekanal, IP kamera va boshqa oqimlar (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) havola orqali qo'shiladi va saytingizda o'sha playerda ketadi. Asosiy manba to'xtasa, zaxirasi ishga tushadi, tomoshabinga 6 soatgacha orqaga qaytarishga ruxsat bersa bo'ladi. Kanal OBS, kamera yoki telefondan efirni qabul qilib, yozib ham oladi, o'z videolaringizni dastur bo'yicha 24/7 ko'rsatadi va bir vaqtda ijtimoiy tarmoqlarga ham uzatadi.
+- **Jonli efir:** telekanal, IP kamera va boshqa oqimlar (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) havola orqali qo'shiladi va saytingizda o'sha playerda ketadi. Asosiy manba to'xtasa, zaxirasi ishga tushadi, tomoshabinga 6 soatgacha orqaga qaytarishga ruxsat bersa bo'ladi. Kanal OBS, kamera yoki telefondan efirni qabul qilib, yozib ham oladi, o'z videolaringizni dastur bo'yicha 24/7 ko'rsatadi va bir vaqtda ijtimoiy tarmoqlarga ham uzatadi. Vebinar uchun unga qolgan vaqt, suhbat, savollar, so'rovnomalar va qo'l ko'tarish bilan o'z sahifasi beriladi.
 - **Player ko'rinishi:** besh xil ko'rinish, o'z ranglaringiz va burchaklar, hammasi saqlashdan oldin ko'rinadi.
-- **Texnik ma'lumot:** playerning sifat menyusida kodek, bitreyt, tezlik va video qaysi serverdan kelayotganini ko'rsatish mumkin. Sozlamalardan yoqiladi.
+- **Texnik ma'lumot:** playerning sifat menyusida kodek, bitreyt, tezlik va video qaysi serverdan kelayotganini, necha soniyada boshlangani hamda oxirgi qotish, server almashishi va xatolarni ko'rsatish mumkin. Sozlamalardan yoqiladi.
 - **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
 - **Google va Yandex:** saytingiz sahifasi natijalarda videoning rasmi va davomiyligi bilan chiqishi mumkin. Videolar xaritasi va sahifa uchun belgilar tayyor beriladi.
 - **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
 - **Reklama:** Yandex (РСЯ) video reklamasi va VAST havolasi paneldan ulanadi. Film boshida ketma-ket ("Reklama 1/3"), davomida bittadan chiqadi.
 - **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
-- **Bir nechta server:** videolar paneldan alohida serverlarda turadi. Kanal to'lib borsa, yuklama boshqa serverlarga taqsimlanadi, server o'chsa, player boshqasiga o'tadi.
+- **Bir nechta server:** videolar paneldan alohida serverlarda turadi. Kanal to'lib borsa, yuklama boshqa serverlarga taqsimlanadi, server o'chsa, player boshqasiga o'tadi. Bir serverdan kechikkan bo'lak boshqasidan ham so'raladi.
 - **Tomoshabinlar bir-biriga yordam beradi (P2P):** bir filmni bir paytda ko'rayotganlar tayyor bo'laklarni bir-biriga uzatadi, serverlardan kamroq trafik chiqadi. Boshida o'chiq turadi.
 - **Statistika:** hozir nechta tomoshabin borligi va qancha kanal band bo'lgani jonli ko'rinadi: jami, har bir video va serial bo'yicha. Tarix 30 kunlik grafiklarda.
 - **Qidiruv:** video, serial va qismlar nomi yoki fayl nomi bo'yicha topiladi, kirill va lotin farq qilmaydi. Saralash va "Jarayonda", "Xato" bo'yicha ajratish ham bor.
@@ -125,6 +125,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 - **Vaqt:** 2 yadroli serverda 1080p film taxminan o'z davomiyligicha yoki undan biroz uzoqroq tayyorlanadi. Yadro ko'p bo'lsa, tezroq. Videokarta bo'lsa, bir necha baravar tezroq.
 - **Videokarta:** NVIDIA drayverini o'zingiz o'rnatasiz: `sudo ubuntu-drivers install`, keyin serverni qayta yoqasiz. Intel va AMD uchun kerakli narsani Tasma o'zi qo'yadi.
 - **Jonli efir:** H.264 manba asl holicha uzatiladi va serverni deyarli band qilmaydi. Boshqa formatlar va har bir pastroq sifat kanal yoqiq turgan vaqt davomida o'giriladi. Orqaga qaytarish o'chiq bo'lsa, oxirgi daqiqalar xotirada turadi, har bir kanalga taxminan 60 MB.
+- **Qabul qilish va ijtimoiy tarmoqlar:** uydagi router ortidagi IP kameraga tashqaridan havola bilan ulanib bo'lmaydi: routerda uning portini oching yoki kameraning o'zi Tasma'ga RTMP yoki SRT orqali yuborsin (“OBS, kamera yoki telefondan” turidagi kanal). Instagram har efir uchun yangi kalit beradi, shuning uchun 24/7 kanalga to'g'ri kelmaydi. TikTok server va kalitni hamma akkauntga bermaydi. Birovning telekanalini ijtimoiy tarmoqlarga uzatish mualliflik huquqi sababli akkauntning cheklanishiga olib kelishi mumkin.
 - **Xotira:** 1080p uchun 2 GB, 4K uchun kamida 4 GB RAM.
 - **Tarmoq:** qayta kodlangan 1080p da bir tomoshabinga 5 Mbit/s gacha ketadi. Asl sifat odatda faylning o'zidagi bitreyt bilan, o'zgarishsiz uzatiladi.
 - **Statistika:** tomoshabinning IP manzili yoki shaxsiy ma'lumoti saqlanmaydi, har bir ochilgan sahifa tasodifiy belgi bilan sanaladi.
@@ -133,7 +134,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`, qabul qilish `ingest.py`, dastur `schedule.py`, ijtimoiy tarmoqlar `push.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`, qabul qilish `ingest.py`, dastur `schedule.py`, ijtimoiy tarmoqlar `push.py`, vebinar `talk.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
 - `app/lang/` – tarjimalar, asosiy (inglizcha) matn kodning o'zida
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov

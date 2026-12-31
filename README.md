@@ -25,15 +25,15 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Black bars:** bars burned into the file are detected and hidden without re-encoding.
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
-- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time.
+- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time. For a webinar it gets a page of its own with a countdown, chat, questions, polls and raised hands.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
-- **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from. It is turned on in the settings.
+- **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from, how fast it started and the last stalls, server changes and errors. It is turned on in the settings.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
 - **Search engines:** Google and Yandex can show the page of your site with the picture and length of the video. The video sitemap and the markup for the page are ready-made.
 - **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.
 - **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
 - **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.
-- **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one.
+- **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one. A piece that is late from one server is also asked from another.
 - **Viewers help each other (P2P):** those who watch the same film at the same time can pass ready pieces to each other, so less traffic leaves the servers. Off by default.
 - **Statistics:** live viewers and bandwidth in total, per video and per series, with 30 days of history.
 - **Search:** by title, episode or file name, Cyrillic and Latin alike, with sorting and filters.
@@ -126,6 +126,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 - **Time:** on a server with 2 cores, a 1080p film takes about its own length or a little longer to process. More cores make it faster. A graphics card makes it several times faster.
 - **Graphics card:** you install the NVIDIA driver yourself: `sudo ubuntu-drivers install`, then restart the server. For Intel and AMD Tasma installs what is needed.
 - **Live channels:** a source in H.264 is passed on as is and puts almost no load on the server. Other formats and each lower quality are converted all the time while the channel is on. Without rewinding the last minutes are kept in memory, about 60 MB per channel.
+- **Receiving and social networks:** an IP camera behind a home router is not reachable by its link from outside: forward its port on the router, or let the camera send to Tasma itself over RTMP or SRT (the channel type “From OBS, a camera or a phone”). Instagram gives a new stream key for every broadcast, so it is not suited to a 24/7 channel. TikTok gives a server and a key not to every account. Rebroadcasting someone else’s TV channel to social networks can get the account restricted for copyright.
 - **Memory:** 2 GB of RAM for 1080p, at least 4 GB for 4K.
 - **Network:** a re-encoded 1080p takes up to 5 Mbit/s per viewer. The original quality is usually served as is, with the bitrate of your file.
 - **Statistics:** no IP addresses or personal data of viewers are stored, each opened page is counted by a random mark.
@@ -134,7 +135,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`, webinar page in `talk.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server

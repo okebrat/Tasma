@@ -1073,6 +1073,9 @@ def main():
             tidy.start()
         for vid, ch in list(channels.items()):
             r = rows.get(vid)
+            if r and ingest.wants(r):                      # qabul qilish holati panelda: dastur ishlamasa yoki kalit noto'g'ri bo'lsa, sababi ko'rinadi
+                bad, tried = door.health(), door.guard.refused.get(vid)
+                ch.set(inbox={"error": bad, "said": door.said if bad == ingest.FALLING else "", "refused": [round(tried[0]), tried[1]] if tried and now - tried[0] < 900 else None})
             if r:                                          # bular uchun kanal qayta ulanmaydi
                 ch.record, ch.title = bool(r["record"]), r["title"]
                 if now - ch.listed > 10 or ch.playlist != r["playlist"]:

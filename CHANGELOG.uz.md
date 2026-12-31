@@ -2,6 +2,27 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.0
+
+- Vebinar sahifasi: kanal oynasidagi “Vebinar sahifasi” bo‘limida efirga o‘z sahifasi beriladi: boshlanish vaqti va qolgan vaqt, tavsif, suhbat, tomoshabinlar qo‘llab-quvvatlay oladigan savollar, so‘rovnomalar va qo‘l ko‘tarish. Uni saytingizga kodi bilan qo‘yasiz, ruxsat bersangiz, o‘z havolasi bilan ham ochiladi
+- Boshlovchi kanal oynasida javob kutayotgan savollarni, qo‘l ko‘targanlarni va so‘rovnoma natijalarini ko‘radi, savolni javob berildi deb belgilaydi, xabarni yashiradi, xalaqit berganni bloklaydi va suhbatni tozalaydi. Tomoshabinlar ro‘yxatdan o‘tmaydi: o‘zi tanlagan ism bilan yozadi
+
+## 1.29.0
+
+- 24/7 kanal: tomoshabin playerida hozir nima ketayotgani va keyingisi tomoshabinning o‘z vaqti bilan qachon boshlanishi yoziladi
+- Playerdagi texnik ma’lumot: ko‘rish bosilgandan keyin video necha soniyada boshlangani va oxirgi beshta hodisa vaqti bilan: qotishlar, server almashishi va xatolar. Tomoshabin shikoyat qilganda sababini topishga yordam beradi
+- Serverlar: video bo‘lagi 0.3 soniyada kela boshlamasa, player o‘sha bo‘lakni ikkinchi serverdan ham so‘raydi va qaysi biri oldin kelsa, o‘shani oladi. Bir lahza qotib qolgan server endi filmni to‘xtatmaydi. Zaxira to‘la bo‘lsa bunday qilmaydi, ortiqcha trafik bo‘lmaydi
+- 24/7 kanal: dasturning o‘z vaqt mintaqasi bor, u kanal oynasida tanlanadi. Aniq boshlanish soatlari va jadval panelni boshqa mamlakatdan boshqarsangiz ham shunga qarab yuradi
+
+## 1.28.1
+
+- Yangi kanal: avval qayerdan olinishini tanlaysiz: havola orqali, OBS, kamera yoki telefondan, yoki o'z videolaringizdan 24/7. Havola faqat birinchi holatda so'raladi, kanal oynasida esa OBS uchun server va kalit darhol ko'rinib turadi
+- Kanal oynasi efir nega qabul qilinmayotganini aytadi: qabul qilish dasturi o'rnatilmagan yoki to'xtab qolyapti, yoki kimdir noto'g'ri kalit bilan efirga chiqmoqchi bo'ldi
+- Telefon kamerasi: serverning tashqi manzili tarmoq kartasida bo'lmasa (server NAT ortida), brauzerga panel va video domenlari ham beriladi, tasvir serverga yetib boradi
+- Yandex reklamasi: reklama qayta-qayta boshlanib, Yandex tugaganini aytmasa, ruxsat etilgan sondan keyin to'xtatiladi va film boshlanadi
+- P2P: almashinuv fayli yangi bo'lganda bir nechta panel ishchisi uni bir paytda ochsa, endi hech biriga “database is locked” xatosi chiqmaydi
+- Tor telefonlarda panel: menyu so'zlari uzun bo'lsa ham (masalan, qozoqchada) sozlamalar tugmasi ekrandan chiqib ketmaydi: menyu yonga suriladi, so'zlari kesilmaydi
+
 ## 1.28.0
 
 - O'z videolaringizdan 24/7 kanal: kanalning “Dastur” bo'limida video va seriallarni tanlab, tartibini belgilaysiz, kanal ularni kecha-kunduz ketma-ket ko'rsatadi. Videoga aniq soat qo'ysa bo'ladi, u har kuni aynan o'sha paytda chiqadi. Tomoshabin hozir nima ketayotganini va keyin nima borligini ko'radi

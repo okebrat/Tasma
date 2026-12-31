@@ -112,7 +112,17 @@ def book():
     con.execute("PRAGMA synchronous=OFF")
     con.execute("PRAGMA secure_delete=ON")         # xatlarda tomoshabinlarning IP manzili bor: o'chirilgach faylda izi qolmaydi
     if BOOK not in _made or not con.execute("SELECT 1 FROM sqlite_master WHERE name='shared'").fetchone():
-        con.executescript("""PRAGMA journal_mode=WAL;
+        # Yangi faylni bir vaqtda bir necha ishchi ochsa, WAL ga o'tish ulardan biriga "database is locked" beradi: qisqa tanaffus bilan qayta urinadi
+        for k in range(30):
+            try:
+                if con.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+                    con.execute("PRAGMA journal_mode=WAL")
+                break
+            except sqlite3.OperationalError as e:
+                if "locked" not in str(e) or k == 29:
+                    raise
+                time.sleep(0.02 * (k + 1))
+        con.executescript("""
             CREATE TABLE IF NOT EXISTS peers(id TEXT PRIMARY KEY, secret TEXT, room TEXT, level TEXT, seen REAL, first INT, last INT, free INT, links INT);
             CREATE INDEX IF NOT EXISTS peers_room ON peers(room, level);
             CREATE TABLE IF NOT EXISTS mail(n INTEGER PRIMARY KEY, target TEXT, source TEXT, body TEXT, at REAL);

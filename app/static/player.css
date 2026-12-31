@@ -119,7 +119,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #menu .x{display:none;opacity:.75}#menu .extra{font-weight:400}#menu .foot{flex:none;display:flex;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}#menu .bare{display:none}
 #tech{position:absolute;z-index:3;left:12px;top:12px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;background:var(--solid);border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:10px 12px;font-size:12px;line-height:1.35}
 #tech b{font-size:13px;padding-right:36px}#techx{position:absolute;right:4px;top:2px;width:34px;height:34px;display:grid;place-items:center}#techx svg{width:18px;height:18px}
-#tech dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:8px 0 0}#tech dt{opacity:.7}#tech dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#tech dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:8px 0 0}#tech dt{opacity:.7}#tech dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;white-space:pre-line}
 @media(hover:hover){#menu button:hover,#items button:hover{background:rgba(255,255,255,.1)}}
 
 #list{position:absolute;z-index:3;inset:0 0 0 auto;width:min(340px,86%);background:var(--solid);display:flex;flex-direction:column}

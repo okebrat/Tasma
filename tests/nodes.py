@@ -295,6 +295,24 @@ def main():
         q.context.close()
         n_.context.close()
 
+        # ---- server javobni kechiktirsa: bo'lak 0.3 soniyada kela boshlamasa, o'sha bo'lak ikkinchi serverdan ham so'raladi
+        calm()
+        k_, fk = viewer()
+        check("kechikishdan oldin: nusxasi bor serverdan", wait(lambda: fk.evaluate(TIME) > 4, 40) and hosts(k_) == {NAMES[home]}, hosts(k_))
+        alt = ctx.request.get("https://%s/play/v/%s/%s" % (VIDEO, vid, vid), params={"w": "sinov3", "t": fk.evaluate("() => CFG.token")}).json()
+        check("player ikkinchi server manzilini ham oldi", alt.get("alt") and NAMES[away] in alt["alt"] and NAMES[home] in alt["base"], (alt.get("base"), alt.get("alt")))
+        tc = ["sudo", "nsenter", "-t", pid, "-n", "tc", "qdisc"]
+        r = subprocess.run(tc + ["add", "dev", "eth0", "root", "netem", "delay", "1500ms"], capture_output=True, text=True)
+        check("sinov: %s javobi 1.5 s kechikadi" % home, r.returncode == 0, r.stderr)
+        fk.evaluate("() => { const v = document.querySelector('video'); window.__gap2 = 0; v.addEventListener('waiting', () => __gap2++); v.currentTime = v.currentTime + 100 }")
+        got = wait(lambda: int(re.sub(r"\D", "", info(fk).get("Ikkinchi serverdan", "0")) or 0) >= 2, 60, 1)
+        went = fk.evaluate(TIME)
+        check("kechikkan bo‘laklar ikkinchi serverdan olindi (%s)" % info(fk).get("Ikkinchi serverdan"), got and NAMES[away] in hosts(k_), (info(fk), hosts(k_)))
+        check("film davom etdi", wait(lambda: fk.evaluate(TIME) > went + 5, 20) and not fk.locator("#note:visible").count(), (went, fk.evaluate(TIME), info(fk)))
+        check("player xatosiz", not k_.errs, k_.errs)
+        subprocess.run(tc + ["del", "dev", "eth0", "root"], capture_output=True)
+        k_.context.close()
+
         # Endi haqiqiy chegarani o'lchash: sakkiz tomoshabin, hech biri shikoyat qilmaydi, server buni o'zi sezishi kerak
         calm()
         import ssl

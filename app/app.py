@@ -24,6 +24,7 @@ import p2p
 import probe
 import push
 import schedule
+import talk
 import vault
 import common as c
 import fetch as links
@@ -1027,8 +1028,10 @@ def channel_json(r, air, hours=6):
             "list": json.loads(r["playlist"] or '{"items": []}') if any(x["url"] == "list" for x in json.loads(r["sources"])) else None,
             "pushes": [dict(push.shown(x), **channel_push(x, s if on else None)) for x in json.loads(r["pushes"] or "[]")],
             "now": s.get("now") if on else None, "next": (s.get("next") or [])[:30] if on else [],
+            "inbox": dict(s["inbox"], error=say(s["inbox"]["error"])) if s and s.get("inbox") else {"error": "" if ingest.here() else say(ingest.NOT_HERE), "said": "", "refused": None},
             "rec": s.get("rec") if s and r["record"] else None, "full": bool(s and r["record"] and s.get("full")),
-            "poster": channel_poster(r, hours) if on or r["cover"] else ""}
+            "poster": channel_poster(r, hours) if on or r["cover"] else "",
+            "event": talk.read(r)}
 
 
 def channel_fields(d, row=None):
@@ -1060,6 +1063,8 @@ def channel_fields(d, row=None):
         out["asis"] = int(bool(d["asis"]))
     if "active" in d:
         out["active"] = int(bool(d["active"]))
+    if "event" in d:
+        out["event"] = json.dumps(talk.clean(d["event"], talk.read(row) if row else None))
     return out
 
 
@@ -1083,6 +1088,7 @@ def channel_edit(cid):
         abort(404)
     if request.method == "DELETE":
         g.db.execute("DELETE FROM channels WHERE id=?", (cid,))
+        talk.forget(g.db, cid)
         forget_stats(cid)
         shutil.rmtree(os.path.join(c.HLS, cid), ignore_errors=True)
         return jsonify(ok=True)
@@ -1106,6 +1112,49 @@ def channel_key(cid):
         abort(404)
     g.db.execute("UPDATE channels SET key=? WHERE id=?", (ingest.new_key(), cid))
     return jsonify(channel_json(channel_row(cid), live.state()))
+
+
+# ---- vebinar: panel tomoni ------------------------------------------------------------
+
+@app.route("/api/channels/<cid>/talk")
+@admin_api
+def talk_panel(cid):
+    if not channel_row(cid):
+        abort(404)
+    return jsonify(talk.all_for_panel(g.db, cid))
+
+
+@app.route("/api/channels/<cid>/talk", methods=["POST"])
+@admin_api
+def talk_do(cid):
+    """Bitta amal: xabarni yashirish, javob berildi deb belgilash, yozganni bloklash, qo'lni tushirish, hammasini tozalash,
+    so'rovnoma qo'shish, ochish-yopish yoki o'chirish."""
+    if not channel_row(cid):
+        abort(404)
+    d = body()
+    try:
+        act = d.get("do")
+        if act == "mark":
+            talk.mark(g.db, cid, int(d.get("id") or 0), d.get("state", ""))
+        elif act == "ban":
+            talk.ban(g.db, cid, int(d.get("id") or 0))
+        elif act == "lower":
+            talk.lower(g.db, cid, str(d.get("who") or ""))
+        elif act == "clear":
+            talk.clear(g.db, cid)
+        elif act == "poll":
+            talk.new_poll(g.db, cid, d.get("question"), d.get("options"))
+        elif act == "open":
+            talk.set_poll(g.db, cid, int(d.get("id") or 0), d.get("open"))
+        elif act == "drop":
+            talk.drop_poll(g.db, cid, int(d.get("id") or 0))
+        else:
+            return bad("Wrong value.")
+    except (ValueError, TypeError) as e:
+        return bad(str(e))
+    except LookupError as e:
+        return bad(str(e), 404)
+    return jsonify(talk.all_for_panel(g.db, cid))
 
 
 @app.route("/api/channels/<cid>/cover", methods=["PUT", "DELETE"])
@@ -1907,6 +1956,78 @@ def watch_channel(r):
         "title": r["title"], "token": c.page_token("v", r["id"]), "live": True, "items": [{"id": r["id"], "title": r["title"], "duration": 0}], **more})
 
 
+# ---- vebinar sahifasi: tomoshabin tomoni ----------------------------------------------
+
+def event_row(cid):
+    r = channel_row(cid)
+    return (r, talk.read(r)) if r and talk.read(r)["on"] else (None, None)
+
+
+@app.route("/e/<cid>")
+def event_page(cid):
+    """Sayt ichida (iframe) ochiladi. "Havola bilan ham ochilsin" yoqilgan bo'lsa, to'g'ridan-to'g'ri havola bilan ham."""
+    r, ev = event_row(cid)
+    if not r:
+        return viewer_page("message.html", 404, title="The page was not found", text="It may have been deleted.")
+    if not (ev["public"] or viewer_allowed()):
+        return denied()
+    if away(r):
+        return not_here()
+    resp = viewer_page("event.html", title=r["title"], cfg={
+        "id": cid, "title": r["title"], "at": ev["at"], "about": ev["about"], "chat": ev["chat"], "ask": ev["ask"], "hands": ev["hands"],
+        "t": i18n.player_book(tongue(), i18n.EVENT), "lang": tongue(), "token": c.page_token("e", cid), "look": c.get_settings(g.db)["look"]})
+    resp.headers["Content-Security-Policy"] = frame_policy()
+    return resp
+
+
+def event_call(cid):
+    """Tomoshabin so'rovi: sahifa bergan kalit va shu sahifaning o'zidan kelganmi."""
+    r, ev = event_row(cid)
+    if not r or not c.check_page_token("e", cid, request.values.get("t") or body().get("t")):
+        abort(404)
+    if request.method == "POST" and host_of(request.headers.get("Origin") or "") not in (own_host(), host_of(public_base())):
+        abort(403)
+    return r, ev
+
+
+@app.route("/e/<cid>/feed")
+def event_feed(cid):
+    event_call(cid)
+    who = request.args.get("w", "")
+    since = request.args.get("since", "0")
+    resp = jsonify(talk.feed(g.db, cid, who if talk.WHO.match(who) else "", int(since) if since.isdigit() else 0))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/e/<cid>/do", methods=["POST"])
+def event_do(cid):
+    r, ev = event_call(cid)
+    d, ip = body(), viewer_ip()
+    who = str(d.get("w") or "")
+    try:
+        act = d.get("do")
+        if act in talk.KINDS:
+            talk.say(g.db, cid, ev, act, who, d.get("name"), d.get("text"), ip)
+        elif act == "like":
+            talk.like(g.db, cid, who, int(d.get("id") or 0))
+        elif act == "hand":
+            talk.hand(g.db, cid, ev, who, d.get("name"), bool(d.get("up")), ip)
+        elif act == "vote":
+            talk.vote(g.db, cid, who, int(d.get("id") or 0), d.get("choice"), ip)
+        else:
+            return bad("Wrong value.")
+    except OverflowError as e:
+        return bad(str(e), 429)
+    except PermissionError as e:
+        return bad(str(e), 403)
+    except LookupError as e:
+        return bad(str(e), 404)
+    except (ValueError, TypeError) as e:
+        return bad(str(e))
+    return jsonify(ok=True)
+
+
 @app.route("/efir/<cid>-<key>")
 def camera(cid, key):
     """Telefon yoki kompyuter kamerasidan efirga chiqish. Havolaning o'zi ruxsat: kaliti almashtirilsa, eskisi ishlamay qoladi."""
@@ -1978,10 +2099,17 @@ def play(kind, ident, vid):
         cluster.complain(g.db, request.args["try"] + "?", who)
     if air:
         return play_live(r, hours, who)
-    server, more = cluster.pick(g.db, r, c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]))
+    avoid = set(request.args.get("not", "").split(",")[:8])
+    server, more = cluster.pick(g.db, r, c.get_settings(g.db), avoid)
     if server == "none":
         return bad("The server with this video is temporarily down. Try again a little later.", 503)
     base = cluster.base_url(server, vid, r["version"], hours, who)
+    alt = None                                    # bo'lak kechiksa player o'sha bo'lakni shu ikkinchi serverdan ham so'raydi
+    if more > 0:
+        mine = server["id"] if server else "main"
+        other, _ = cluster.pick(g.db, r, c.get_settings(g.db), avoid | {mine}, book=False)
+        if other != "none" and (other["id"] if other else "main") != mine:
+            alt = cluster.base_url(other, vid, r["version"], hours, who)
     audio = [{"name": say(a["name"]), "lang": a["lang"], "default": a["default"], "ch": a.get("ch", 2), "dir": "a%d" % a["n"], "wide": a.get("wide") and "a%d" % a["wide"]}
              for a in json.loads(r["audio"]) if not a.get("hidden")]
     tail, hevc = "?v=%d-%s" % (r["version"], cluster.rev(r)), c.original(r["hevc"])
@@ -1995,7 +2123,7 @@ def play(kind, ident, vid):
         room = "%s.%s" % (vid, p2p.mark(r))
         # Panel IP'si yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
         peers = {"room": room, "t": c.page_token("p", room, hours), "stun": p2p.helpers(g.db, server, host_of(public_base()))}
-    resp = jsonify(base=base, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
+    resp = jsonify(base=base, alt=alt, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
                    node=server["id"] if server else "main", more=more,
                    # Zaxiradagi panel serveri: asosiysi tiklangach player qaytadi. Hozir hamma node o'chiq bo'lsa ham shunday
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and bool(g.db.execute("SELECT 1 FROM nodes WHERE state='active'").fetchone()),
@@ -2011,7 +2139,7 @@ def play_live(r, hours, who):
         return jsonify(error=say("The broadcast is off now."), wait=10), 503
     server, more = cluster.pick(g.db, live.row(r, st), c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]), live.able)
     base = cluster.base_url(server, r["id"], r["version"], hours, who)
-    resp = jsonify(base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
+    resp = jsonify(now=st.get("now"), next=(st.get("next") or [])[:30], base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and more > 0, poster=channel_poster(r, hours, who),
                    audio=[], subs=[], frame=None, skips={}, partial=False, ttl=hours * 3600, levels=[{k: l.get(k) for k in ("q", "w", "fps", "avg")} for l in st["levels"]])
     resp.headers["Cache-Control"] = "no-store"

@@ -1,0 +1,141 @@
+"""Vebinar sahifasi: suhbat, savollar, qo'l ko'tarish, so'rovnoma va panel boshqaruvi (Flask test mijozi)."""
+import os
+import re
+import tempfile
+import unittest
+
+import regressions
+
+ROOT = tempfile.TemporaryDirectory()
+for key in ("DATA", "RUN", "RUN_STATS"):
+    os.environ["TASMA_" + key] = os.path.join(ROOT.name, key)
+import app
+import common as c
+import stats
+
+regressions.app, regressions.c, regressions.stats = app, c, stats
+Base = regressions.RegressionTests
+H = {"X-Panel": "1"}
+SITE = "https://sayt.test/sahifa"
+
+
+class Talk(Base):
+    def channel(self, **event):
+        cid = self.client.post("/api/channels", json={"title": "Dars", "sources": [{"url": "push"}]}, headers=H).json["id"]
+        if event:
+            r = self.client.patch("/api/channels/" + cid, json={"event": event}, headers=H)
+            self.assertEqual(r.status_code, 200, r.json)
+        return cid
+
+    def viewer(self):
+        """Panelga kirmagan tomoshabin, ruxsat berilgan sayt ichida."""
+        self.client.post("/api/domains", json={"domain": "sayt.test"}, headers=H)
+        v = app.app.test_client()
+        return v
+
+    def page(self, v, cid, **head):
+        r = v.get("/e/" + cid, headers=dict({"Referer": SITE, "Sec-Fetch-Dest": "iframe"}, **head))
+        token = re.search(r'"token": ?"([^"]+)"', r.get_data(as_text=True))
+        return r, token and token.group(1)
+
+    def do(self, v, cid, token, **d):
+        d.update(t=token, w=d.pop("w", "tomoshabin01"))
+        return v.post("/e/%s/do" % cid, json=d, headers={"Origin": "http://localhost"})
+
+    def feed(self, v, cid, token, who="tomoshabin01", since=0):
+        return v.get("/e/%s/feed?t=%s&w=%s&since=%d" % (cid, token, who, since)).json
+
+    def test_page_only_when_on_and_allowed(self):
+        cid = self.channel()
+        v = self.viewer()
+        self.assertEqual(self.page(v, cid)[0].status_code, 404)              # vebinar yoqilmagan
+        self.client.patch("/api/channels/" + cid, json={"event": {"on": True, "at": 2000000000, "about": "Mavzu"}}, headers=H)
+        r, token = self.page(v, cid)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("frame-ancestors", r.headers["Content-Security-Policy"])
+        self.assertTrue(token)
+        self.assertEqual(v.get("/e/" + cid, headers={"Sec-Fetch-Dest": "document"}).status_code, 403)   # begona joyda havola bilan
+        self.client.patch("/api/channels/" + cid, json={"event": {"public": True}}, headers=H)
+        self.assertEqual(v.get("/e/" + cid, headers={"Sec-Fetch-Dest": "document"}).status_code, 200)
+        ev = self.client.get("/api/state").json["channels"][0]["event"]
+        self.assertEqual((ev["on"], ev["at"], ev["about"], ev["public"]), (True, 2000000000, "Mavzu", True))
+
+    def test_chat_questions_and_moderation(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.assertEqual(v.get("/e/%s/feed?t=yomon&w=x" % cid).status_code, 404)
+        self.assertEqual(self.do(v, cid, token, do="chat", name="", text="salom").status_code, 400)
+        self.assertEqual(v.post("/e/%s/do" % cid, json={"t": token, "w": "tomoshabin01", "do": "chat", "name": "A", "text": "x"},
+                                headers={"Origin": "https://begona.test"}).status_code, 403)      # boshqa saytdan yuborilgan
+        self.assertEqual(self.do(v, cid, token, do="chat", name="Ali", text="<b>salom</b>").status_code, 200)
+        self.assertEqual(self.do(v, cid, token, do="chat", name="Ali", text="yana").status_code, 429)    # juda tez
+        self.assertEqual(self.do(v, cid, token, w="boshqa000001", do="ask", name="Vali", text="Savol?").status_code, 200)
+        f = self.feed(v, cid, token)
+        self.assertEqual([(m["kind"], m["name"], m["text"], m["mine"]) for m in f["items"]], [("chat", "Ali", "<b>salom</b>", True), ("ask", "Vali", "Savol?", False)])
+        ask = f["items"][1]["id"]
+        self.assertEqual(self.do(v, cid, token, do="like", id=ask).status_code, 200)
+        self.do(v, cid, token, do="like", id=ask)
+        f2 = self.feed(v, cid, token, since=f["rev"])
+        self.assertEqual([(m["id"], m["likes"]) for m in f2["items"]], [(ask, 1)])
+        self.assertEqual(f2["liked"], [ask])
+        panel = self.client.get("/api/channels/%s/talk" % cid).json
+        self.assertEqual(len(panel["items"]), 2)
+        chat = panel["items"][0]["id"]
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "mark", "id": ask, "state": "answered"}, headers=H)
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "ban", "id": chat}, headers=H)
+        f3 = self.feed(v, cid, token, who="boshqa000001", since=f2["rev"])
+        self.assertIn({"id": chat, "gone": True}, f3["items"])
+        self.assertEqual([m["state"] for m in f3["items"] if m["id"] == ask], ["answered"])
+        own = self.feed(v, cid, token, since=f2["rev"])                    # bloklangan odam o'zinikini ko'raveradi
+        self.assertEqual([m["text"] for m in own["items"] if m["id"] == chat], ["<b>salom</b>"])
+        self.assertEqual(self.do(v, cid, token, do="hand", up=True, name="Ali").status_code, 403)
+        self.client.patch("/api/channels/" + cid, json={"event": {"chat": False}}, headers=H)
+        self.assertEqual(self.do(v, cid, token, w="uchinchi0001", do="chat", name="S", text="x").status_code, 400)
+
+    def test_hands_and_polls(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.assertEqual(self.do(v, cid, token, do="hand", up=True, name="Ali").status_code, 200)
+        self.assertTrue(self.feed(v, cid, token)["hand"])
+        self.assertEqual([h["name"] for h in self.client.get("/api/channels/%s/talk" % cid).json["hands"]], ["Ali"])
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "lower", "who": "tomoshabin01"}, headers=H)
+        self.assertFalse(self.feed(v, cid, token)["hand"])
+        r = self.client.post("/api/channels/%s/talk" % cid, json={"do": "poll", "question": "Qaysi?", "options": ["A", "", "B"]}, headers=H)
+        self.assertEqual(r.json["polls"][0]["options"], ["A", "B"])
+        self.assertEqual(self.client.post("/api/channels/%s/talk" % cid, json={"do": "poll", "question": "Q", "options": ["bitta"]}, headers=H).status_code, 400)
+        pid = r.json["polls"][0]["id"]
+        self.assertEqual(self.do(v, cid, token, do="vote", id=pid, choice=5).status_code, 400)
+        self.do(v, cid, token, do="vote", id=pid, choice=1)
+        self.do(v, cid, token, w="boshqa000001", do="vote", id=pid, choice=1)
+        self.do(v, cid, token, do="vote", id=pid, choice=0)                 # fikrini o'zgartirdi
+        p = self.feed(v, cid, token)["polls"][0]
+        self.assertEqual((p["counts"], p["mine"], p["open"]), ([1, 1], 0, True))
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "open", "id": pid, "open": False}, headers=H)
+        self.assertEqual(self.do(v, cid, token, do="vote", id=pid, choice=1).status_code, 400)
+        self.client.delete("/api/channels/" + cid, headers=H)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM polls").fetchone()[0] + self.db.execute("SELECT COUNT(*) FROM votes").fetchone()[0], 0)
+
+    def test_clear_hides_for_everyone(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.do(v, cid, token, do="chat", name="Ali", text="bir")
+        rev = self.feed(v, cid, token)["rev"]
+        self.client.post("/api/channels/%s/talk" % cid, json={"do": "clear"}, headers=H)
+        self.assertTrue(all(m.get("gone") for m in self.feed(v, cid, token, who="boshqa000001", since=rev)["items"]))
+
+    def test_bad_settings(self):
+        cid = self.channel()
+        self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": {"at": "ertaga"}}, headers=H).status_code, 400)
+        self.assertEqual(self.client.patch("/api/channels/" + cid, json={"event": "ha"}, headers=H).status_code, 400)
+
+
+def load_tests(loader, tests, pattern):
+    """Faqat shu fayldagi sinovlar: umumiy sinovlar regressions.py da alohida ishlaydi."""
+    return unittest.TestSuite(Talk(n) for n in sorted(Talk.__dict__) if n.startswith("test_"))
+
+
+if __name__ == "__main__":
+    unittest.main()

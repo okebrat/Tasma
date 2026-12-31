@@ -120,12 +120,63 @@
     for (var k = 0; k < bases.length; k++) if (bases[k] !== here && u.indexOf(bases[k] + "/") === 0) return here + u.slice(bases[k].length);
     return u;
   }
+  // Bo'lak 0.3 soniyada kela boshlamasa, xuddi shu bo'lak ikkinchi serverdan ham so'raladi va qaysi biri oldin kelsa, o'sha olinadi.
+  // Server bir lahza qotib qolsa ham tomoshabin buni sezmaydi. Zaxira ko'p bo'lsa so'ralmaydi: ortiqcha trafik bo'lmasin
+  var HEDGE = 300, helped = 0;
+  function hedge(one, load, cfg, ctx, a, b) {
+    var alt = info && info.alt && abs(info.alt), rel = ctx.url.indexOf(here + "/") === 0 ? ctx.url.slice(here.length) : "", two = null, c2 = null, done = false, failed = null, timer;
+    if (!alt || alt === here || !rel || tv.on()) return load.call(one, ctx, a, b);
+    function finish() { done = true; clearTimeout(timer); one.cancel = null; }
+    function stop(x) { if (x && x.abortInternal) x.abortInternal(); }
+    one.cancel = function () { finish(); if (two) { stop(two); two.destroy(); } };      // hls.js bo'lakni tashlasa, ikkinchi so'rov ham tashlanadi
+    function side(mine) {
+      var c = {};
+      for (var k in b) c[k] = b[k];
+      if (mine !== one) c.onProgress = undefined;
+      c.onSuccess = function (r, st, cx, nd) {
+        if (done) return;
+        finish();
+        if (mine !== one) {                                  // ikkinchi server yutdi: birinchisi tashlanadi, o'lchovlar ikkinchisinikidan olinadi
+          stop(one);
+          for (var k in two.stats) if (k !== "loading" && k !== "parsing" && k !== "buffering") one.stats[k] = two.stats[k];
+          for (var j in two.stats.loading) one.stats.loading[j] = two.stats.loading[j];
+          one.stats.aborted = false;
+          helped++;
+          setTimeout(function () { two.destroy(); }, 0);
+        } else if (two) { stop(two); setTimeout(function () { two.destroy(); }, 0); }
+        b.onSuccess(r, one.stats, ctx, nd);
+      };
+      function fail(kind) {
+        return function () {
+          if (done) return;
+          var other = mine === one ? two : one;
+          if (other && failed === null) { failed = mine; return; }            // ikkinchisi hali kelyapti: o'shani kutamiz
+          if (!other && mine === one) { finish(); return b[kind].apply(this, arguments); }
+          finish();
+          if (two && mine === two) { stop(one); one.stats.aborted = false; }
+          b[kind].apply(this, [].slice.call(arguments).map(function (x) { return x === two.stats ? one.stats : x === c2 ? ctx : x; }));
+        };
+      }
+      c.onError = fail("onError");
+      c.onTimeout = fail("onTimeout");
+      return c;
+    }
+    timer = setTimeout(function () {
+      if (done || failed || one.stats.loading.first > 0 || ahead() > 12) return;
+      two = new Hls.DefaultConfig.loader(cfg);
+      c2 = {};
+      for (var k in ctx) c2[k] = ctx[k];
+      c2.url = alt + rel;
+      two.load(c2, a, side(two));
+    }, HEDGE);
+    load.call(one, ctx, a, side(one));
+  }
   function Detour(cfg) {                                     // hls.js yuklovchisi, manzili hozirgi serverga burilgan
     var one = new Hls.DefaultConfig.loader(cfg), load = one.load, ask = null, left = false, gone = null;
     one.load = function (ctx, a, b) {
       ctx.url = fuller(there(ctx.url));
-      var f = ctx.frag, key = peers && f && f.type === "main" && f.sn !== "initSegment" && !ctx.rangeEnd ? piece(ctx.url) : "", mine = peers, stats = one.stats;
-      if (!key) return load.call(one, ctx, a, b);
+      var f = ctx.frag, main = f && f.type === "main" && f.sn !== "initSegment" && !ctx.rangeEnd, key = peers && main ? piece(ctx.url) : "", mine = peers, stats = one.stats;
+      if (!key) return f && (f.type === "main" || f.type === "audio") && !ctx.rangeEnd ? hedge(one, load, cfg, ctx, a, b) : load.call(one, ctx, a, b);      // ovoz alohida bo'lsa, u ham kechikmasin
       // Avval boshqa tomoshabinlardan, bo'lmasa odatdagidek serverdan. Tezlik hisobiga bu bo'lak kirmaydi: u server tezligini ko'rsatmaydi
       gone = function () { if (b.onAbort) b.onAbort(stats, ctx, null); };
       ask = mine.take(key); f.peer = true; stats.loading.start = performance.now();
@@ -147,7 +198,7 @@
     function stats0(name) { one.stats.loading.start = 0; if (name === "abort") { one.stats.aborted = true; gone(); } }
     ["abort", "destroy"].forEach(function (name) {
       var was = one[name];
-      one[name] = function () { left = true; if (ask) { ask.stop(); ask = null; stats0(name); } return was.apply(one, arguments); };
+      one[name] = function () { left = true; if (one.cancel) one.cancel(); if (ask) { ask.stop(); ask = null; stats0(name); } return was.apply(one, arguments); };
     });
     return one;
   }
@@ -383,6 +434,16 @@
     seek.setAttribute("aria-valuetext", $("time").textContent || tr("LIVE"));
   }
   var thirst = 0;
+  // 24/7 kanalda sarlavha ostida hozir nima ketayotgani va keyingisi. Tomoshabin efirni biroz kechikib ko'radi, shuning uchun vaqt 15 soniya orqaga olinadi
+  function paintNow() {
+    if (!info || !info.now) return;
+    var all = [info.now].concat(info.next || []), t = Date.now() / 1000 - 15, k = 0, n;
+    while (k + 1 < all.length && all[k + 1].at <= t) k++;
+    n = all[k + 1];
+    var d = n && new Date(n.at * 1000), text = tr("Now: {0}", all[k].title) + (n ? " · " + tr("Next at {0}: {1}", ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2), n.title) : "");
+    if ($("sub").textContent !== text) $("sub").textContent = $("sub").title = text;
+  }
+  if (LIVE) setInterval(paintNow, 5000);
   if (LIVE) setInterval(function () {                       // tasvir tugab qoldi: efir uzilganmi yoki internetmi
     if (!info || turning || video.paused && !wantPlay || document.hidden || ads && ads.on() || tv.on() || ahead() > 0.5) { thirst = 0; return; }
     if (++thirst % 8) return;
@@ -528,6 +589,7 @@
   function onError(_, d) {
     if (turning) return;
     if (d.details === "aborted") return;                     // server almashganda player o'zi tashlagan so'rov: bu server aybi emas
+    if (d.fatal) happened(tr("Error") + ": " + d.details);
     var code = d.response && d.response.code;
     var down = d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || code >= 500 || code === 404) && info && info.more > 0;
     if (!d.fatal) { if (down && ++trouble >= 2) hop(false); return; }
@@ -714,7 +776,10 @@
   // ---- texnik ma'lumot: nima, qayerdan va qanday tezlikda kelyapti ------------------------
   var last = null, techT = 0;
   function hostAt(d) { return new URL(d.base, location.href).host; }
-  function moved(from, to, why) { last = { from: hostAt(from), to: hostAt(to), why: why, at: Date.now() }; }
+  function moved(from, to, why) { last = { from: hostAt(from), to: hostAt(to), why: why, at: Date.now() }; happened(tr("Server change") + ": " + last.from + " → " + last.to); }
+  // Tomoshabin shikoyat qilganda sababi tez topilsin: bosilgandan necha soniyada boshlangani va oxirgi hodisalar (qotish, server almashishi, xato)
+  var techAsked = 0, techTook = null, techStall = 0, techEvents = [];
+  function happened(text) { techEvents.push({ at: Date.now(), text: text }); if (techEvents.length > 5) techEvents.shift(); }
   function rate(b) { return !b ? "–" : b >= 1e6 ? tr("{0} Mbit/s", (b / 1e6).toFixed(1)) : tr("{0} Kbit/s", Math.round(b / 1000)); }
   function techRows() {
     var l = level() || {}, q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null, d = info || {}, p = peers && peers.state(), sum = p && p.got + p.servers;
@@ -731,6 +796,9 @@
       [tr("Server"), d.base ? hostAt(d) + (d.spare ? ", " + tr("spare") : "") : "–"],
       last ? [tr("Server change"), tr("{0} min ago", Math.round((Date.now() - last.at) / 60000)) + ": " + last.from + " → " + last.to + ", " + last.why] : null,
       d.peers ? [tr("From other viewers"), !p || p.ended ? tr("off") : tr("{0}%, connected: {1}", sum ? Math.round(100 * p.got / sum) : 0, p.links)] : null,
+      info && info.alt && !LIVE ? [tr("From the second server"), tr("{0} pieces", helped)] : null,
+      [tr("Started in"), techTook === null ? "–" : tr("{0} s", techTook.toFixed(1))],
+      techEvents.length ? [tr("Recent events"), techEvents.slice().reverse().map(function (e) { var d = new Date(e.at); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + " " + e.text; }).join("\n")] : null,
       [tr("Player"), "Tasma" + (hls && Hls.version ? ", hls.js " + Hls.version : "")]
     ].filter(Boolean);
   }
@@ -1035,6 +1103,12 @@
   ["playing", "canplay", "seeked", "pause"].forEach(function (e) { video.addEventListener(e, function () { $("spin").hidden = true; }); });
   video.addEventListener("canplay", function () { if (wantPlay && video.paused) video.play().catch(function () {}); });
   video.addEventListener("playing", function () { wantPlay = false; hideNote(); box.classList.remove("fresh", "cover"); tv.look(); });
+  video.addEventListener("play", function () { if (!techAsked) techAsked = Date.now(); });
+  video.addEventListener("playing", function () {
+    if (techTook === null && techAsked) techTook = (Date.now() - techAsked) / 1000;
+    if (techStall) { var s = (Date.now() - techStall) / 1000; if (s >= 0.5) happened(tr("stalled for {0} s", s.toFixed(1))); techStall = 0; }
+  });
+  video.addEventListener("waiting", function () { if (techTook !== null && !video.paused && !techStall) techStall = Date.now(); });
   video.addEventListener("seeked", function () { if (!box.classList.contains("fresh")) box.classList.remove("cover"); });
   video.addEventListener("resize", drawButtons);
 

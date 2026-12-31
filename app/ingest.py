@@ -51,6 +51,10 @@ paths:
 """
 
 
+NOT_HERE = "The receiving program (MediaMTX) is not installed: the server could not download it. Update Tasma again; it is downloaded from GitHub."
+FALLING = "The receiving program keeps stopping. Another program may be using port 1935, 8890 or 8189: the reason is in sudo tasma logs."
+
+
 def new_key():
     return secrets.token_hex(12)
 
@@ -99,6 +103,7 @@ class Guard:
         self.keys = {}                                           # kanal -> kalit, faqat yoqiq kanallar
         self.outs = set()                                        # ijtimoiy tarmoqlarga uzatayotgan kanallar: ichki oqimni live.py beradi
         self.srv = None
+        self.refused = {}                                        # kanal -> (vaqt, manzil): noto'g'ri kalit bilan urinish, panelda sababi aytiladi
 
     def allows(self, d):
         near = d.get("ip") in ("127.0.0.1", "::1")
@@ -107,7 +112,12 @@ class Guard:
         if near and d.get("action") == "publish" and str(d.get("path") or "").startswith("chiqish/"):
             return d["path"][8:] in self.outs
         m = re.fullmatch(r"efir/([a-z0-9]{10})-([0-9a-f]{24})", str(d.get("path") or ""))
-        return bool(d.get("action") == "publish" and m and hmac.compare_digest(self.keys.get(m[1], ""), m[2]))
+        ok = bool(d.get("action") == "publish" and m and hmac.compare_digest(self.keys.get(m[1], ""), m[2]))
+        if not ok and d.get("action") == "publish":
+            k = re.match(r"efir/([a-z0-9]{10})", str(d.get("path") or ""))
+            if k and k[1] in self.keys:
+                self.refused[k[1]] = (time.time(), str(d.get("ip") or ""))
+        return ok
 
     def serve(self):
         guard = self
@@ -134,10 +144,29 @@ class Ingest:
 
     def __init__(self, folder, public_ip):
         self.file, self.ip = os.path.join(folder, "mediamtx.yml"), public_ip
-        self.guard, self.proc, self.idle, self.again, self.wait = Guard(), None, 0, 0, 1
+        self.guard, self.proc, self.idle, self.again, self.wait, self.begun = Guard(), None, 0, 0, 1, 0
+        self.said, self.fails = "", 0                            # MediaMTX'ning oxirgi xato qatori va ketma-ket o'chib qolishlar soni
+
+    def hosts(self):
+        """Telefon tasvirni yuboradigan manzillar. Server NAT ortida bo'lsa (tashqi manzili tarmoq kartasida yo'q), domenlar ham qo'shiladi."""
+        out = []
+        for h in (self.ip(), os.environ.get("TASMA_VIDEO_DOMAIN"), os.environ.get("TASMA_DOMAIN")):
+            if h and re.fullmatch(r"[A-Za-z0-9.:-]+", h) and h not in out:
+                out.append(h)
+        return ", ".join(out)
 
     def config(self):
-        return CONFIG % {"guard": GUARD, "api": API, "rtsp": RTSP, "rtmp": RTMP, "srt": SRT, "whip": WHIP, "media": MEDIA, "hosts": self.ip() or ""}
+        return CONFIG % {"guard": GUARD, "api": API, "rtsp": RTSP, "rtmp": RTMP, "srt": SRT, "whip": WHIP, "media": MEDIA, "hosts": self.hosts()}
+
+    def health(self):
+        """Panel uchun: qabul qilish dasturining holati. "" – ishlayapti, aks holda sababi (inglizcha, panel tarjima qiladi)."""
+        if not here():
+            return NOT_HERE
+        if self.proc and time.time() - self.begun > 3:
+            return ""
+        if self.fails:
+            return FALLING
+        return ""
 
     def tick(self, rows):
         """Har soniyada: rows – hamma kanallar."""
@@ -148,7 +177,7 @@ class Ingest:
             self.idle = now
         if self.proc and self.proc.poll() is not None:
             print("Receiving stopped with code %s, starting again" % self.proc.returncode, flush=True)
-            self.proc, self.again, self.wait = None, now + self.wait, min(30, self.wait * 2)
+            self.proc, self.again, self.wait, self.fails = None, now + self.wait, min(30, self.wait * 2), self.fails + 1
         if need and not self.proc and now >= self.again and here():
             if not self.guard.srv:
                 self.guard.serve()
@@ -157,13 +186,18 @@ class Ingest:
             threading.Thread(target=self.hear, args=(self.proc,), daemon=True).start()
             self.begun = now
         elif self.proc and now - self.begun > 60:
-            self.wait = 1
+            self.wait, self.fails = 1, 0
         if self.proc and not need and now - self.idle > 30:
             self.stop()
 
     def hear(self, p):
         for line in iter(p.stdout.readline, b""):                # jurnalga kalitsiz yoziladi
-            print("mediamtx:", re.sub(r"(efir/[a-z0-9]{10})-[0-9a-f]+", r"\1", line.decode("utf-8", "replace").strip())[:300], flush=True)
+            text = re.sub(r"(efir/[a-z0-9]{10})-[0-9a-f]+", r"\1", line.decode("utf-8", "replace").strip())[:300]
+            if "[API] path not found" in text:                   # efir kutilayotganda har soniyada so'raladi: jurnalni to'ldirmasin
+                continue
+            if " ERR " in text:
+                self.said = text
+            print("mediamtx:", text, flush=True)
 
     def stop(self):
         p, self.proc = self.proc, None

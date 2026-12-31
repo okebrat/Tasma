@@ -2,6 +2,27 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.30.0
+
+- Webinar page: in the channel window, under “Webinar page”, the broadcast gets a page of its own with the start time and a countdown, a description, chat, questions that viewers can support, polls and raised hands. You put it on your site with its embed code, and if you allow it, it also opens by its own link
+- The host sees questions waiting for an answer, raised hands and poll results in the channel window, marks questions as answered, hides messages, blocks a person who disturbs and clears the chat. Viewers do not sign up: they write with a name of their choice
+
+## 1.29.0
+
+- 24/7 channel: the viewer’s player shows what is on now and what comes next, with its start time in the viewer’s own time
+- Technical information in the player: how many seconds the video took to start after it was asked to play, and the last five events with their time: stalls, server changes and errors. This helps find the cause when a viewer complains
+- Servers: when a piece of the video does not start arriving within 0.3 s, the player asks a second server for the same piece and takes whichever comes first. A server that freezes for a moment no longer stalls the film. With a full buffer it does not do this, so there is no extra traffic
+- 24/7 channel: the programme has its own time zone, chosen in the channel window. Exact start times and the schedule follow it even when you manage the panel from another country
+
+## 1.28.1
+
+- New channel: first choose where it comes from: by a link, from OBS, a camera or a phone, or your own videos around the clock. A link is asked for only in the first case, and the channel window shows the server and key for OBS at once
+- The channel window tells why a broadcast is not received: the receiving program is not installed or keeps stopping, or someone tried to go live with a wrong key
+- Phone camera: when the server’s outside address is not on its network card (the server is behind NAT), the panel and video domains are given to the browser too, so the picture reaches the server
+- Yandex ads: if the ad keeps starting again and Yandex does not say it has ended, it is stopped after the allowed number of ads and the film starts
+- P2P: when several panel workers open the new exchange file at the same moment, none of them gets “database is locked” any more
+- Panel on narrow phones: the settings button no longer goes past the edge of the screen when the menu words are long, as in Kazakh: the menu scrolls sideways and its words are not cut
+
 ## 1.28.0
 
 - 24/7 channels from your own videos: choose videos and series in the channel’s “Programme”, set the order, and the channel shows them one after another around the clock. A video can be given an exact time, and then it comes on at that time every day. Viewers see what is on now and what is next
