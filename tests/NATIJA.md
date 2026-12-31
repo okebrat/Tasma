@@ -1,3 +1,16 @@
+## Astra — 1.30.0 da bloklash chegarasi (main 1d99f68)
+
+**Yuqori.** PR #1, vebinar 4-bandi. Mahalliy Flask va SQLite bilan `python3 tests/ban130.py -v`. Bitta muallifning har 4 soniyada yozilgan xabarlarini boshqa tomoshabin to'liq oladi. Paneldan oxirgi xabar orqali muallif bloklanadi. Tomoshabin oxirgi rev dan, muallif esa boshidan barcha sahifalarni so'raydi.
+
+| Xabarlar | Tomoshabinga kelgan gone | Muallifga qaytgan matnlar |
+|---|---|---|
+| 300 | 300 | 300 |
+| 301 | 300 | 300 |
+
+301 ta holatda ikkala javobda ham aynan bloklash uchun tanlangan 301-ID yetishmadi. Ochiq suhbatdagi tomoshabinga shu xabarni olib tashlash belgisi kelmadi. Bloklangan muallif qayta kirganda o'z xabarlarining hammasini ko'rishi kerak edi. API darajasida tekshirildi, brauzerda takrorlanmadi.
+
+`app/talk.py` dagi `ban` bir muallifning barcha yozuvlariga bitta rev beradi. `feed` 300 qator oladi va keyin faqat kattaroq rev ni so'raydi. Avvalgi tozalash topilmasi bilan sabab bir xil. `python3 tests/event130.py` qayta ishga tushirildi, 11 testda 6 ta muvaffaqiyatsiz tekshiruv (tozalash, muallifdan yashirish va 4 ta sozlama turi).
+
 # Tasma 1.30.0 — vebinar, efir va player
 
 [main 1d99f68](https://github.com/okebrat/Tasma/commit/1d99f68), [codex/tests d7562fc](https://github.com/okebrat/Tasma/commit/d7562fc). [Birinchi topshiriq](https://github.com/okebrat/Tasma/pull/1#issuecomment-8243738184) va [vebinar topshirig'i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8246278072). Avvalgi versiyalarga tegishli bandlar ham 1.30.0 da tekshirildi. Mahalliy Debian 13, Flask test mijozi, SQLite, Playwright, Chromium 159 va WebKit 26.5. GitHub Actions ishga tushirilmadi. Haqiqiy sayt, RTMP xizmati yoki reklama serveriga so'rov yuborilmadi.
@@ -31,7 +44,7 @@ for i in $(seq 1 10); do python3 tests/meet252.py Meet.test_cold || exit 1; done
 
 ## Taxmin va chegaralar
 
-- Ko'p xabarni birdan bloklashda ham rev bir xil bo'lishi mumkin. Bu variant alohida takrorlanmadi.
+- Ko'p xabarni bloklash taxmini keyingi sinovda tasdiqlandi (yuqorida).
 - Haqiqiy NAT ortidan kamera, to'liq RTMP ulanishi va o'rnatilgan ikki Tasma node bilan uzluksiz ovoz/tasvir hali tasdiqlanmagan. Media soati va bufer boshqarilgan, qotish bo'lmaydi degan xulosa chiqarilmadi. Eski versiyadagi alohida GitHub sinovi bu natijalarga qo'shilmadi.
 
 ---
