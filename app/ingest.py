@@ -51,7 +51,7 @@ paths:
 """
 
 
-NOT_HERE = "The receiving program (MediaMTX) is not installed: the server could not download it. Update Tasma again; it is downloaded from GitHub."
+NOT_HERE = "The receiving program (MediaMTX) is not installed: the server could not download it. Run on the server: sudo tasma live on"
 FALLING = "The receiving program keeps stopping. Another program may be using port 1935, 8890 or 8189: the reason is in sudo tasma logs."
 
 

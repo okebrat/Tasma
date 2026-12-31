@@ -2,6 +2,30 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.32.0
+
+- Vebinar mehmonlari: vebinar bo‘limida «Mehmonlar brauzerdan gapiradi» ni belgilang, paneldagi studiyani oching va mehmonlar havolasini yuboring. Mehmonlar hech narsa o‘rnatmasdan istalgan brauzerdan kamera, mikrofon va ekrani bilan qo‘shiladi, tomoshabinlar hammasini bitta kadrda ko‘radi. Studiyada boshlovchi mehmonning mikrofoni yoki kamerasini o‘chira oladi, mehmonni chiqarib yuboradi va yangi havola yaratadi
+- Vebinar: qo‘l ko‘targan tomoshabinni bitta tugma bilan efirga chaqirish mumkin. Tomoshabin taklifni ko‘radi va mehmon bo‘lib qo‘shiladi
+- Studiya vebinarni siz belgilagan tugash vaqtida yoki 15 daqiqa jimlikdan keyin, 2 daqiqa ichida hech kim javob bermasa, o‘zi tugatadi
+- Mehmonlar LiveKit orqali ishlaydi. U efir bo‘limi bilan birga o‘rnatiladi (bo‘lim yoqiq serverlarga shu yangilanishda o‘rnatiladi), TCP 7881 va UDP 7882 portlarini ochadi. U faqat mehmonli vebinardan 2 soat oldin, vebinar davomida va studiya ochiq turganda ishlaydi, keyin o‘zi to‘xtaydi. Vebinar tugatilgach, mehmonlar havolasi ishlamay qoladi
+- Efir bo‘limini yoqishda endi ikkala dastur, ular egallaydigan joy va barcha portlar aytiladi
+- Vebinar: tomoshabinning o‘z savoli ostidagi «Boshlovchining javobi» belgisi yana o‘qiladi, vebinar tugagach qo‘l ko‘tarish tugmasi yo‘qoladi, paneldagi oldindan ko‘rish boshlovchining o‘ziga «boshlovchi hali boshlamadi» demaydi
+
+## 1.31.0
+
+- Efir bo‘limi endi ixtiyoriy va yangi serverda o‘chiq: uning uchun hech narsa o‘rnatilmaydi, efir xizmati ishlamaydi, portlari yopiq turadi. Panel «Efir» bo‘limida nima o‘rnatilishi, qancha joy olishi va qaysi portlar ochilishini aytadi va rozilik berganingizdan keyin o‘rnatadi
+- Efirli versiyaga yangilangan, lekin efirdan hech foydalanilmagan serverlarda (kanal ham, tugallanmagan yozuv ham yo‘q) shu yangilanishda bo‘lim o‘chadi, MediaMTX, uning portlari, xizmati va qolgan fayllari olib tashlanadi. Kanali bor serverlarda hammasi joyida qoladi, keyingi yangilanishlar tanlovingizni o‘zgartirmaydi
+- Panelni yangi serverga ko‘chirish va zaxiradan tiklashda efir bo‘limi eski serverdagidek qoladi
+- Yangi buyruq: sudo tasma live on (yoki off)
+- Vebinar: boshlanish vaqti, tavsif o‘zgarsa yoki suhbat va savollar o‘chirilsa, ochiq sahifa yangilanmasdan ko‘rsatadi
+- Paneldagi vebinar sozlamalari boshlanish vaqtida nima bo‘lishini aytadi
+- «Vebinar» endi «Yangi kanal» oynasida alohida tur: boshlanish vaqti, mavzu, efirga qanday chiqishingiz (OBS, kamera yoki telefon, yoki videolaringiz) va sahifa havola bilan ham ochilishi so‘raladi. «Qo‘shish»dan so‘ng darhol sahifa havolasi va joylash kodi chiqadi, kanal oynasida vebinar bo‘limi tepada turadi, kanallar ro‘yxatida u vaqti bilan vebinar deb belgilanadi
+- Vebinar: boshlovchi tomoshabinlarga yozadi va savolga yozib javob beradi. Tomoshabinlar ularni «Boshlovchi» belgisi bilan ko‘radi, buni ism tanlab soxtalashtirib bo‘lmaydi, undagi havolani bosish mumkin
+- Vebinar: «Vebinarni tugatish» tugmasi. Shundan keyin tomoshabinlar u tugaganini ko‘radi, yozish, yozib olish va ijtimoiy tarmoqlarga uzatish to‘xtaydi. Boshlanish vaqti o‘tib, boshlovchi hali chiqmagan bo‘lsa, tomoshabinlar buni ko‘radi
+- Vebinar: vebinardan keyin yangi boshlanish vaqti qo‘yilganda panel suhbatni bo‘sh boshlashni taklif qiladi va sizning so‘zingizsiz hech narsani o‘chirmaydi
+- Vebinar: sahifa havolasi panelda doim ko‘rinadi, hali havola bilan ochilmasa nima qilish kerakligi yozilgan. Boshlanish vaqti bo‘sh bo‘lsa nima bo‘lishini panel aytadi
+- Bo‘sh «Efir» sahifasi barcha kanal turlarini sanaydi. Vebinar bo‘limida yozilayotgan xabar yoki so‘rovnoma endi yangi xabarlar kelganda o‘chib ketmaydi
+
 ## 1.30.2
 
 - Vebinar boshlanish vaqti: vaqt kelguncha tomoshabin vebinar sahifasida ham, oddiy playerda ham video o‘rnida faqat sanoqni ko‘radi, server efirni oldinroq bermaydi. Vaqti kelganda ochiq sahifalarda efir o‘zi boshlanadi. Tayyor videolar kanali shu lahzada birinchi videoning boshidan boshlanib, ro‘yxatni bir marta ko‘rsatadi va tugaydi. Yozib olish va ijtimoiy tarmoqlar ham shu vaqtda boshlanadi. Tasvirni panelda oldindan tekshirsa bo‘ladi

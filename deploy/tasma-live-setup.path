@@ -1,0 +1,8 @@
+[Unit]
+Description=Tasma: watch the “Turn on live” button of the panel
+
+[Path]
+PathExists=/var/lib/tasma/live.request
+
+[Install]
+WantedBy=multi-user.target

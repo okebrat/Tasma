@@ -37,6 +37,7 @@ SERVICES=(panel); WATCH=(watch)
             "copy",
             "finish",
             "hand_over",
+            "live_here",
             "restore",
         )
     )

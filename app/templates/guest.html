@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{ lang }}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#000"><title>{{ title }}</title>
+<link rel="icon" href="{{ asset('icon-64.png') }}" type="image/png">
+<link rel="stylesheet" href="{{ asset('room.css') }}"></head>
+<body class="guest">
+<header><h1>{{ title }}</h1><span id="state" role="status" aria-live="polite"></span></header>
+<section id="hello">
+  <p id="told">{{ t("You are invited to the broadcast as a guest. The host and other guests will see and hear you, and viewers will see you once the host goes live.") }}</p>
+  <label for="name">{{ t("Your name") }}</label>
+  <input id="name" maxlength="40" autocomplete="name">
+  <button id="join" type="button">{{ t("Join") }}</button>
+</section>
+<main id="grid" hidden></main>
+<div id="sounds" hidden></div>
+<footer id="bar" hidden>
+  <button id="mic" type="button" aria-pressed="true">{{ t("Microphone") }}</button>
+  <button id="cam" type="button" aria-pressed="true">{{ t("Camera") }}</button>
+  <button id="screen" type="button" aria-pressed="false">{{ t("Show the screen") }}</button>
+  <button id="leave" type="button" class="danger">{{ t("Leave") }}</button>
+</footer>
+<script>window.CFG={{ cfg|js|safe }};</script>
+{% if cfg.ready %}<script src="{{ asset('livekit-client.umd.js') }}"></script>{% endif %}
+<script src="{{ asset('room.js') }}"></script>
+<script src="{{ asset('guest.js') }}"></script>
+</body></html>

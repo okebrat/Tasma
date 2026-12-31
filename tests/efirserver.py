@@ -102,8 +102,28 @@ def main():
         api("POST", "/api/domains", {"domain": "film.test"})
         channels = lambda: {x["title"]: x for x in api("GET", "/api/state")["channels"]}
 
-        # ---- paneldan qo'shish: tekshirish, User-Agent, zaxira
+        shots = os.environ.get("SHOTS")
+        # ---- yangi serverda efir bo'limi o'chiq: nima o'rnatilishi aytiladi, rozilikdan keyin server o'zi o'rnatadi
         page.click("#nav >> text=Efir")
+        page.wait_for_selector("#liveoffer")
+        offer = page.inner_text("#liveoffer")
+        check("efir bo'limi o'chiq: ikkala dastur, joy va hamma portlar yozilgan", all(x in offer for x in ("MediaMTX", "60 MB", "LiveKit", "62 MB", "1935", "8890", "8189", "7881", "7882")), offer)
+        check("o'chiq paytda serverda dastur, xizmat va port yo'q", sh("panel", "test -e /opt/tasma-mtx || echo yoq", False).stdout.strip() == "yoq"
+              and sh("panel", "systemctl is-active tasma-live", False).stdout.strip() != "active" and not ports(), (ports(), sh("panel", "ls /opt; systemctl is-active tasma-live", False).stdout))
+        code = page.evaluate("fetch('/api/channels', {method: 'POST', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({title: 'x', sources: [{url: 'push'}]})}).then(r => r.status)")
+        check("o'chiq paytda kanal qo'shilmaydi", code == 409, code)
+        if shots:
+            page.screenshot(path="%s/efir-ochiq-emas.png" % shots, full_page=True)
+        page.click("#liveoffer button.main")
+        check("rozilikdan keyin o'rnatildi va yoqildi", wait(lambda: page.locator("text=Kanal qo‘shish").count() > 0, 240, 1), page.inner_text("main")[:400])
+        check("MediaMTX o'rnatildi, efir xizmati ishlayapti", sh("panel", "cat /opt/tasma-mtx/version; systemctl is-active tasma-live", False).stdout.split() == [re.search(r"^MTX=([0-9.]+)", open("deploy/tasma").read(), re.M).group(1), "active"],
+              sh("panel", "ls -la /opt/tasma-mtx; systemctl status tasma-live --no-pager | tail -5; journalctl -u tasma-live-setup --no-pager | tail -20", False).stdout)
+        lk = lambda: sh("panel", "pgrep -x livekit-server >/dev/null && echo ishlayapti || echo yoq", False).stdout.strip()
+        check("LiveKit va uning kutubxonasi ham o'rnatildi, lekin vebinar yo'q paytda ishlamaydi",
+              sh("panel", "cat /opt/tasma-livekit/version; test -s /opt/tasma/static/livekit-client.umd.js && echo kutubxona", False).stdout.split() == [re.search(r"^LK=([0-9.]+)", open("deploy/tasma").read(), re.M).group(1), "kutubxona"] and lk() == "yoq",
+              sh("panel", "ls -la /opt/tasma-livekit /opt/tasma/static | head -30", False).stdout)
+
+        # ---- paneldan qo'shish: tekshirish, User-Agent, zaxira
         page.click("text=Kanal qo‘shish")
         page.fill("#sheetbody section input >> nth=0", "Asosiy")
         page.fill(".src > input", "http://%s:9100/hls/a.m3u8" % HOST)
@@ -437,6 +457,36 @@ def main():
         t.fill("input[type=password]", e2e.PASSWORD)
         t.click("button")
         t.wait_for_selector("#nav")
+        t.on("dialog", lambda d: d.accept())
+
+        # ---- vebinar yangi kanal oynasining o'zidan, birinchi marta ko'rayotgan odam kabi: tur, vaqt, mavzu, qanday efirga chiqish, havola bilan ochilishi
+        t.goto(BASE + "/#efir")
+        t.click("main .top button.main")
+        t.wait_for_selector("input[name=kind][value=webinar]")
+        t.fill("#sheetbody section input >> nth=0", "Dars")
+        t.check("input[name=kind][value=webinar]")
+        check("vebinar turi: vaqt, mavzu va efirga chiqish yo'li so'raladi, havola so'ralmaydi", t.locator("#sheetbody input[type=datetime-local]").count() == 1 and t.locator("input[name=way]").count() == 2
+              and t.locator("#sheetbody .src > input").count() == 0 and "havolasi bilan ham ochilsin" in t.inner_text("#sheetbody"), t.inner_text("#sheetbody")[:600])
+        soon = (int(time.time()) + 7200) // 60 * 60
+        t.fill("#sheetbody input[type=datetime-local]", t.evaluate("s => new Date(s * 1000 - new Date(s * 1000).getTimezoneOffset() * 60000).toISOString().slice(0, 16)", soon))
+        t.fill("#sheetbody textarea", "Birinchi dars")
+        t.locator("#sheetbody label.check", has_text="havolasi bilan ham ochilsin").locator("input").check()
+        t.locator("#sheetbody > .btns button.main").click()
+        t.wait_for_selector("#webinar", timeout=15000)
+        dars = channels()["Dars"]
+        check("vebinar qo'shildi: sahifa yoqiq, vaqt, mavzu va havola bilan ochilishi saqlandi", dars["event"]["on"] and dars["event"]["at"] == soon and dars["event"]["about"] == "Birinchi dars" and dars["event"]["public"]
+              and dars["sources"] == [{"url": "push"}], (dars["event"], dars["sources"]))
+        order = t.evaluate("[...document.querySelectorAll('#sheetbody section[id]')].map(s => s.id)")
+        check("vebinar kanalida vebinar bo'limi tepada, OBS bo'limidan oldin", "webinar" in order and "door" in order and order.index("webinar") < order.index("door"), order)
+        web = t.inner_text("#webinar")
+        check("qo'shilishi bilan sahifa havolasi va joylash kodi ko'rinadi", "/e/" + dars["id"] in t.locator("#webinar textarea[readonly]").first.input_value() and "Saytga qo‘yish kodi" in web and "da boshlanadi" in web, web[:700])
+        ids["Dars"] = dars["id"]
+        made.append(dars["id"])
+        if shots:
+            t.screenshot(path="%s/uz-vebinar-qoshildi.png" % shots)
+        t.keyboard.press("Escape")
+        check("ro'yxatda vebinar deb belgilangan, vaqti bilan", wait(lambda: "Vebinar, " in t.locator(".item", has_text="Dars").inner_text(), 10), t.locator(".item", has_text="Dars").inner_text())
+
         for lang in ("en", "uz", "ru", "kk", "be", "uk"):
             api("PATCH", "/api/settings", {"lang": lang})        # panel tili sozlamada: ?lang faqat kirish sahifasida ishlaydi
             for k in range(3):                                   # oldingi oyna yopilayotganda Chrome ochishni bekor qilishi mumkin
@@ -451,15 +501,16 @@ def main():
             t.wait_for_selector("main .top button.main")
             t.click("main .top button.main")
             t.wait_for_selector("input[name=kind]")
-            ok = t.locator("input[name=kind]").count() == 3
-            for k in ("link", "push", "list"):
+            ok = t.locator("input[name=kind]").count() == 4
+            for k in ("link", "push", "list", "webinar"):
                 t.check("input[name=kind][value=%s]" % k)
                 ok = ok and (t.locator("#sheetbody .src > input").count() == (1 if k == "link" else 0)) and t.locator("#sheetbody .adds button").count() == (1 if k == "link" else 0)
+                ok = ok and t.locator("input[name=way]").count() == (2 if k == "webinar" else 0)
                 if shots:
                     t.screenshot(path="%s/%s-yangi-%s.png" % (shots, lang, k))
-            check("%s: yangi kanalda uch tur, havola faqat birinchisida, panel shu tilda" % lang, ok and t.locator("html").get_attribute("lang") == lang, t.locator("html").get_attribute("lang"))
+            check("%s: yangi kanalda to'rt tur, havola faqat birinchisida, vebinarda efirga chiqish yo'li, panel shu tilda" % lang, ok and t.locator("html").get_attribute("lang") == lang, t.locator("html").get_attribute("lang"))
             t.keyboard.press("Escape")
-            for title, part in (("Studiya", "#door"), ("Kino 24/7", "#programme")):
+            for title, part in (("Studiya", "#door"), ("Kino 24/7", "#programme"), ("Dars", "#webinar")):
                 if title == "Kino 24/7" and not film:
                     continue
                 t.click(".item >> text=%s" % title)
@@ -468,7 +519,8 @@ def main():
                       and (part != "#programme" or t.locator("#programme select").input_value() == "Asia/Tashkent"))
                 if shots:
                     t.wait_for_timeout(600)
-                    t.screenshot(path="%s/%s-%s.png" % (shots, lang, "obs" if part == "#door" else "dastur"))
+                    t.screenshot(path="%s/%s-%s.png" % (shots, lang, {"#door": "obs", "#programme": "dastur", "#webinar": "vebinar"}[part]))
+                check("%s: “%s” oynasida “null” yoki “undefined” yo'q" % (lang, title), not re.search(r"\b(null|undefined)\b", t.inner_text("#sheetbody")), t.inner_text("#sheetbody")[:600])
                 t.keyboard.press("Escape")
         api("PATCH", "/api/settings", {"lang": "uz"})
 
@@ -517,6 +569,105 @@ def main():
         e.click("#tabs button >> nth=1")
         check("vebinar: javob berildi deb belgilangani tomoshabinda ko'rindi", wait(lambda: e.locator(".ask.answered").count() == 1, 15), e.inner_text("#list"))
 
+        # ---- boshlovchi yozadi va savolga yozib javob beradi; vaqt o'tib, u chiqmagan bo'lsa tomoshabin buni biladi; tugatadi
+        t.fill("#talkbox textarea[aria-label='Tomoshabinlarga yozish']", "Material: https://film.test/dars")
+        t.locator("#talkbox button", has_text="Yuborish").first.click()
+        e.click("#tabs button >> nth=0")
+        check("vebinar: boshlovchining xabari belgisi bilan, havolasi bosiladi", wait(lambda: e.locator(".msg.host .badge").count() == 1 and e.locator(".msg.host a[href='https://film.test/dars']").count() == 1, 15), e.inner_text("#list"))
+        t.locator("#talkbox button", has_text="Yozib javob berish").first.click()
+        t.locator("#talkbox textarea[aria-label^='«Yozuv qachon']").fill("Ertaga ertalab")
+        t.locator("#talkbox button", has_text="Javobni yuborish").click()
+        e.click("#tabs button >> nth=1")
+        check("vebinar: yozma javob savol ostida “Boshlovchining javobi” bo'lib chiqdi", wait(lambda: "Ertaga ertalab" in e.inner_text("#list") and "Boshlovchining javobi" in e.inner_text("#list"), 15), e.inner_text("#list"))
+        api("PATCH", "/api/channels/" + sid, {"event": {"at": int(time.time()) - 60}})
+        check("vebinar: vaqt o'tdi, boshlovchi chiqmagan — tomoshabin buni ko'radi", wait(lambda: "hali efirni boshlamadi" in note(e).inner_text(), 80), note(e).inner_text())
+        t.goto(BASE + "/#efir")
+        t.click(".item >> text=Studiya")
+        t.wait_for_selector("#webinar button.danger")
+        check("vebinar: panelda holat “Tomoshabinlar kutyapti”", "kutyapti" in t.inner_text("#webstate"), t.inner_text("#webinar")[:300])
+        t.locator("#webinar button.danger", has_text="Vebinarni tugatish").click()
+        check("vebinar tugatildi: tomoshabin playerda “Vebinar tugadi” ko'radi", wait(lambda: "Vebinar tugadi" in note(e).inner_text(), 90), note(e).inner_text())
+        check("vebinar tugatildi: sahifada yozuv, yozish yopiq", wait(lambda: e.locator("#over").is_visible() and e.locator("#text").is_disabled(), 15), e.inner_text("#side")[:300])
+        if shots:
+            e.screenshot(path="%s/vebinar-tugadi.png" % shots)
+            t.locator("#webinar").screenshot(path="%s/vebinar-panel-tugadi.png" % shots)
+
+        # ---- vebinar mehmonlari: boshlovchi panelda yoqadi, studiyaga kiradi, mehmon havola bilan qo'shiladi, efir tomoshabinga boradi
+        t.keyboard.press("Escape")
+        t.goto(BASE + "/#efir")
+        t.click(".item >> text=Dars")
+        t.wait_for_selector("#webinar")
+        check("LiveKit studiya ochilmaguncha ishlamaydi", lk() == "yoq", lk())
+        t.locator("#webinar label.check", has_text="Mehmonlar brauzerdan gapiradi").locator("input").check()
+        t.locator("#webinar button.main", has_text="Saqlash").click()
+        t.wait_for_selector("#guestsbox", timeout=15000)
+        gbox = t.inner_text("#guestsbox")
+        glink = t.locator("#guestsbox textarea").input_value()
+        check("panelda mehmonlar bo'limi: studiya tugmasi, mehmon havolasi, portlar", "Studiyani ochish" in gbox and "7881" in gbox and "7882" in gbox and "/g/%s-" % ids["Dars"] in glink, gbox[:600])
+        if shots:
+            t.locator("#webinar").screenshot(path="%s/vebinar-mehmonlar.png" % shots)
+        api("PATCH", "/api/channels/" + ids["Dars"], {"event": {"at": int(time.time()) - 30}})    # vebinar boshlandi
+        stc = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 860}, permissions=["camera", "microphone"])
+        stc.add_cookies(ctx.cookies())
+        st = stc.new_page()
+        st.errs = []
+        st.on("pageerror", lambda x: st.errs.append(str(x)))
+        st.on("dialog", lambda d: d.accept())
+        st.goto(BASE + "/studio/" + ids["Dars"])
+        st.click("#open")
+        check("studiyaga kirildi (LiveKit shu zahoti ishga tushdi)", wait(lambda: st.locator("#desk").is_visible(), 60), (st.inner_text("body")[:400], lk(), st.errs))
+        check("LiveKit studiya ochilgach ishlayapti", lk() == "ishlayapti", lk())
+        gc = browser.new_context(ignore_https_errors=True, viewport={"width": 390, "height": 780}, permissions=["camera", "microphone"])
+        gp = gc.new_page()
+        gp.errs = []
+        gp.on("pageerror", lambda x: gp.errs.append(str(x)))
+        gp.goto(glink)
+        gp.fill("#name", "Mehmon Ali")
+        gp.click("#join")
+        check("mehmon havola bilan qo'shildi", wait(lambda: "Siz efirdasiz" in gp.inner_text("#state"), 60), (gp.inner_text("body")[:400], gp.errs))
+        check("studiyada mehmon ko'rinadi", wait(lambda: "Mehmon Ali" in st.inner_text("#people"), 30), st.inner_text("#people"))
+        check("studiya mehmon kamerasini ko'ryapti, mehmon boshlovchinikini", wait(lambda: st.evaluate("[...document.querySelectorAll('#grid .cell')].filter(c => !c.classList.contains('dark')).length") >= 2
+              and gp.evaluate("[...document.querySelectorAll('#grid .cell')].filter(c => !c.classList.contains('dark')).length") >= 2, 30),
+              (st.inner_text("#grid"), gp.inner_text("#grid")))
+        check("studiyada tugash vaqti tugmalari to'g'ri chiqdi", "+15" in st.inner_text("#end") and "object" not in st.inner_text("#end") and "null" not in st.inner_text("#end"), st.inner_text("#end"))
+        look2 = lambda pg, js: pg.evaluate(js)
+        check("studiya va mehmon sahifasi bezatilgan, boshlovchi o'z tilida nomlangan",
+              look2(st, "getComputedStyle(document.body).backgroundColor") == "rgb(15, 17, 20)" and look2(gp, "getComputedStyle(document.getElementById('bar')).position") == "fixed"
+              and look2(st, "document.getElementById('frame').getBoundingClientRect().width < innerWidth - 300") and "Boshlovchi" in gp.inner_text("#grid"),
+              (look2(st, "getComputedStyle(document.body).backgroundColor"), gp.inner_text("#grid")))
+        check("panelda «Kanal to'xtatilgan» deb noto'g'ri aytilmaydi", "to‘xtatilgan" not in t.inner_text("#guestsbox"), t.inner_text("#guestsbox")[:300])
+        if shots:
+            st.screenshot(path="%s/studiya.png" % shots)
+            gp.screenshot(path="%s/mehmon.png" % shots)
+        st.click("#go")
+        check("studiyadan efirga chiqildi", wait(lambda: channels()["Dars"]["on"], 60, 1), (st.inner_text("#state"), channels()["Dars"]["state"]))
+        w, fw = viewer("Dars")
+        check("tomoshabin studiya efirini ko'ryapti, ovozi bilan", moves(fw, 6) and fw.evaluate("async () => { const v = document.getElementById('video'); const a = v.webkitAudioDecodedByteCount; await new Promise(r => setTimeout(r, 3000)); return v.webkitAudioDecodedByteCount > a; }"), (look(fw), w.errs))
+        w.context.close()
+        st.locator("#people button.danger").click()
+        check("boshlovchi mehmonni chiqardi, mehmon buni ko'rdi", wait(lambda: "chiqardi" in gp.inner_text("#told"), 30), gp.inner_text("body")[:300])
+        # qo'l ko'targan tomoshabinni efirga chaqirish
+        ev = evc.new_page()
+        ev.on("pageerror", lambda x: errors.append("vebinar mehmon: " + str(x)))
+        ev.goto("https://%s/e/%s" % (VIDEO, ids["Dars"]))
+        ev.wait_for_selector("#hand:not([hidden])")
+        ev.fill("#name", "Vali")
+        ev.click("#hand")
+        t.goto(BASE + "/#efir")
+        t.click(".item >> text=Dars")
+        t.wait_for_selector("#talkbox button:has-text('Efirga chaqirish')", timeout=20000)
+        t.locator("#talkbox button", has_text="Efirga chaqirish").click()
+        check("tomoshabin efirga taklifni ko'rdi, tugma mehmon sahifasiga olib boradi", wait(lambda: ev.locator("#invite").is_visible(), 15) and "/g/%s-" % ids["Dars"] in (ev.get_attribute("#go", "href") or "") and "n=Vali" in ev.get_attribute("#go", "href"),
+              ev.inner_text("#side")[:300])
+        st.click("#go")
+        api("POST", "/api/channels/%s/talk" % ids["Dars"], {"do": "finish"})
+        check("vebinar tugagach mehmon havolasi yopiq, taklif yo'qoldi", ctx.request.get(glink).status == 404 and wait(lambda: not ev.locator("#invite").is_visible(), 15))
+        check("studiya va mehmon sahifalari xatosiz", not st.errs and not gp.errs, (st.errs, gp.errs))
+        stc.close()
+        gc.close()
+        ev.close()
+        check("vebinar tugagach LiveKit o'zi to'xtadi", wait(lambda: lk() == "yoq", 150, 3), lk())
+
         # ---- vebinar vaqti panel orqali, foydalanuvchi qilgandek: tayyor videolar kanali, vaqt bir necha daqiqa keyin, sahifa va oddiy player ochiq turadi
         if film:
             kid = made[1]
@@ -531,6 +682,7 @@ def main():
             kino = lambda: channels()["Kino 24/7"]
             check("vebinar vaqti panelda saqlandi", wait(lambda: kino()["event"]["on"] and kino()["event"]["at"] == start, 15), (kino()["event"], start))
             check("vaqtigacha tayyor videolar kanali efirga chiqmaydi", wait(lambda: not kino()["on"], 60, 1), (kino()["state"], kino()["sources"]))
+            check("panelda kanal holati: vebinar qachon boshlanishi", wait(lambda: "da boshlanadi" in t.inner_text(".airnow"), 30), t.inner_text(".airnow"))
             kc = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 800})
             ke = kc.new_page()
             ke.on("pageerror", lambda x: errors.append("vebinar vaqti: " + str(x)))
@@ -550,6 +702,7 @@ def main():
                 ke.screenshot(path="%s/vebinar-boshlandi.png" % shots)
             check("ro'yxat bir marta ko'rsatilib, efir tugadi", wait(lambda: not kino()["on"] and kino()["state"] == "wait", film["duration"] + 60, 1), (kino()["state"], kino()["sources"]))
             check("tomoshabinga efir tugagani yozildi", wait(lambda: look(fv)["note"] != "", 30), look(fv))
+            check("panelda kanal holati: vebinar tugadi", wait(lambda: "Vebinar tugadi" in t.inner_text(".airnow"), 30), t.inner_text(".airnow"))
             kc.close()
             pv.context.close()
         evc.close()

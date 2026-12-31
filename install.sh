@@ -11,7 +11,6 @@ set -Eeuo pipefail
 REPO=okebrat/Tasma; REF="${TASMA_REF:-main}"
 APP=/opt/tasma; ETC=/etc/tasma; DATA=/var/lib/tasma
 HLSJS=1.7.5; HLSJS_SHA=maQwL8IULTbCIas0qIoIBO/h9GcLRCDajipxL0932Fo=
-MTX=1.23.0; MTX_AMD64=zYLFG6RQ8qSVpU46J4DGPP4G/CaG70UxcbcXWfHDC7w=; MTX_ARM64=ASAZ9KS2PztqD97RV+yEmwcx4WplDgdM4BEfZ2nbuO8=
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 step() { if [ -n "${TASMA_JOB:-}" ]; then tasma update-step "$@" || true; fi; }   # paneldagi yangilash chizig'i
@@ -45,21 +44,6 @@ migrate_old() {
   rm -f /etc/systemd/system/videoserver-{web,worker}.service /etc/nginx/sites-enabled/videoserver \
     /etc/nginx/sites-available/videoserver /etc/nginx/sites-available/videoserver.old /usr/local/bin/videoserver
   rm -rf /opt/videoserver /etc/videoserver
-}
-
-get_mediamtx() { # efirni qabul qilish dasturi (OBS, kamera, telefon; MIT). Olib bo'lmasa, qolgan hammasi ishlayveradi
-  local dir=/opt/tasma-mtx arch want t
-  case "$(uname -m)" in x86_64) arch=amd64; want=$MTX_AMD64 ;; aarch64|arm64) arch=arm64; want=$MTX_ARM64 ;; *) return 0 ;; esac
-  if [ -x "$dir/mediamtx" ] && [ "$(cat "$dir/version" 2>/dev/null)" = "$MTX" ]; then return 0; fi
-  t=$(mktemp -d)
-  if curl -fsSL --retry 3 -o "$t/m.tar.gz" "https://github.com/bluenviron/mediamtx/releases/download/v$MTX/mediamtx_v${MTX}_linux_$arch.tar.gz" &&
-     [ "$(sha "$t/m.tar.gz")" = "$want" ] && tar -xzf "$t/m.tar.gz" -C "$t" mediamtx LICENSE; then
-    install -d -m 755 "$dir"; install -m 755 "$t/mediamtx" "$dir/mediamtx.new"; mv "$dir/mediamtx.new" "$dir/mediamtx"
-    install -m 644 "$t/LICENSE" "$dir/LICENSE"; echo "$MTX" > "$dir/version"
-  else
-    echo "MediaMTX was not downloaded, so channels cannot receive from OBS, cameras and phones yet. It is tried again at the next update. Everything else works."
-  fi
-  rm -rf "$t"
 }
 
 get_hlsjs() { # get_hlsjs PAPKA : player kutubxonasi
@@ -176,9 +160,8 @@ main() {
   cp -r "$here/app/." "$APP.new/"
   find "$APP.new" -name __pycache__ -prune -exec rm -rf {} +
   if [ "$role" = main ]; then
-    if [ -f "$APP/static/hls.min.js" ]; then cp "$APP/static/hls.min.js" "$APP.new/static/"; fi
+    for f in hls.min.js livekit-client.umd.js; do if [ -f "$APP/static/$f" ]; then cp "$APP/static/$f" "$APP.new/static/"; fi; done
     get_hlsjs "$APP.new/static"
-    get_mediamtx
   else                                                    # panel sahifalari va konvertor node'da ishlatilmaydi
     rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py,ingest.py,push.py,schedule.py}
   fi
@@ -187,10 +170,10 @@ main() {
   systemctl stop tasma-refresh 2>/dev/null || true
   swap_app
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma.new; mv /usr/local/bin/tasma.new /usr/local/bin/tasma      # yarim yozilgan buyruq qolmasin
-  local units=(tasma-web.service tasma-worker.service tasma-stats.service tasma-live.service) u
+  local units=(tasma-web.service tasma-worker.service tasma-stats.service tasma-live-setup.path) u      # efir xizmatini "tasma live-apply" yoqadi yoki o'chiradi
   if [ "$role" = node ]; then units=(tasma-node.service); fi
   units+=(tasma-domain.path tasma-update.path)
-  for u in "${units[@]}" tasma-domain.service tasma-update.service tasma-recover.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
+  for u in "${units[@]}" tasma-domain.service tasma-update.service tasma-recover.service tasma-live.service tasma-live-setup.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
   if [ -n "$token" ]; then
@@ -222,8 +205,13 @@ main() {
   for u in "${units[@]}"; do
     if [ "$u" = tasma-worker.service ]; then tasma restart-worker; else systemctl restart "$u"; fi
   done
-  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; ufw allow 3478/udp
-    if [ "$role" = main ]; then ufw allow 1935/tcp; ufw allow 8890/udp; ufw allow 8189; fi      # efirni qabul qilish: shunday kanal yoqilmaguncha bu portlarda hech narsa yo'q
+  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null; then ufw allow 80/tcp; ufw allow 443/tcp; ufw allow 3478/udp; fi
+  if [ "$role" = main ]; then
+    # Efir bo'limi: yangi serverda o'chiq, panelda rozilik berilgach o'rnatiladi. Ishlatilgan bo'lsa (kanal yoki tugallanmagan yozuv) joyida qoladi,
+    # hech ishlatilmagan bo'lsa, uning dasturi, portlari va xizmati olib tashlanadi
+    local live; live=$(tasma live-decide | tail -1)
+    if [ "$live" = off ]; then tasma live-apply off; echo "The live section is off. It can be turned on in the panel, under “Live”."      # faqat aniq "off" bo'lsa
+    else tasma live-apply on || echo "Channels from OBS, cameras and phones will not receive until it is downloaded: run sudo tasma live on"; fi
   fi
   tasma nginx
 

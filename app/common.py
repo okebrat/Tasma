@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import socket
 import sqlite3
 import ssl
@@ -83,7 +84,10 @@ CREATE TABLE IF NOT EXISTS copies(
 
 # Eski bazaga qo'shiladigan ustunlar: (jadval, ustun, turi)
 COLUMNS = [("channels", "event", "TEXT NOT NULL DEFAULT ''"),        # vebinar sahifasi: talk.py
+           ("talk", "host", "INTEGER NOT NULL DEFAULT 0"),          # boshlovchining xabari: tomoshabin ismini tanlab buni soxtalashtira olmaydi
+           ("talk", "answer", "TEXT NOT NULL DEFAULT ''"),          # boshlovchining savolga yozgan javobi
            ("channels", "pushes", "TEXT NOT NULL DEFAULT ''"),       # ijtimoiy tarmoqlar: push.py
+           ("hands", "invited", "INTEGER NOT NULL DEFAULT 0"),     # qo'l ko'targan efirga chaqirilgan: talk.py
            ("channels", "playlist", "TEXT NOT NULL DEFAULT ''"),     # tayyor videolardan kanal: schedule.py
            ("channels", "key", "TEXT NOT NULL DEFAULT ''"),          # efirni qabul qilish kaliti (OBS, kamera, telefon)
            ("channels", "record", "INTEGER NOT NULL DEFAULT 0"),   # efir videoga yozib borilyaptimi
@@ -151,7 +155,8 @@ DEFAULTS = {
     "tech": False,                       # sifat menyusidagi "Texnik ma'lumot" hamma tomoshabinga ko'rinadi (panelda o'zi doim bor)
     "mark": {"on": False, "text": ""},   # player burchagidagi xira yozuv; matn bo'sh = player qo'yilgan sayt nomi
     "password": "",
-    "plain_login": False,                # parol HTTPS ulanmasdan oldin ishlatilgan: panel uni almashtirishni maslahat beradi
+    "plain_login": False,
+    "live_on": None,                     # efir bo'limi: None – hali qaror qilinmagan (yangi o'rnatish yoki undan oldingi versiya), True/False – rozilik berilgan yoki yo'q                # parol HTTPS ulanmasdan oldin ishlatilgan: panel uni almashtirishni maslahat beradi
 }
 
 
@@ -217,6 +222,32 @@ def set_setting(con, key, value):
     con.execute("INSERT INTO settings(key,value) VALUES(?,?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value)))
+
+
+def live_used(con):
+    """Efir bo'limi ishlatilganmi: kanal bor yoki tugallanmagan yozuv bor. Videoga aylangan yozuvlar hisobga olinmaydi."""
+    if con.execute("SELECT 1 FROM channels LIMIT 1").fetchone():
+        return True
+    rec = os.path.join(DATA, "rec")
+    return os.path.isdir(rec) and any(not x.startswith(".") for x in os.listdir(rec))
+
+
+def live_decide():
+    """Yangilash va o'rnatishda: efir bo'limi yoqiq qoladimi. Ishlatilgan bo'lsa doim yoqiq (ko'chirish va tiklashda ham),
+    hali qaror qilinmagan bo'lsa o'chiq, aks holda egasi tanlagani. Tekshirib bo'lmasa, yoqiq qoldiriladi -> "on" yoki "off" """
+    con = None
+    try:
+        init()
+        con = db()
+        on = live_used(con) or get_settings(con)["live_on"] is True
+        set_setting(con, "live_on", on)
+        return "on" if on else "off"
+    except Exception as e:                    # bazani o'qib bo'lmadi: hech narsa o'chirilmaydi
+        print("live: %s" % e, file=sys.stderr)
+        return "on"
+    finally:
+        if con:
+            con.close()
 
 
 def server_ip():

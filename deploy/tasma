@@ -7,12 +7,101 @@ SITE=/etc/nginx/sites-available/tasma; ACME=/var/www/letsencrypt
 [ "$(id -u)" = 0 ] || { echo "Run it as root: sudo tasma $*"; exit 1; }
 set -a; . "$ENVF"; set +a
 ROLE="${TASMA_ROLE:-main}"; : "${TASMA_OLD_DOMAINS:=}"
-if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats tasma-live); fi
+if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats)
+  if systemctl is-enabled --quiet tasma-live 2>/dev/null; then SERVICES+=(tasma-live); fi      # efir bo'limi yoqilgan bo'lsa
+fi
 
 setenv() { # setenv KALIT QIYMAT
   sed -i "/^$1=/d" "$ENVF"; echo "$1=$2" >> "$ENVF"; export "$1=$2"
 }
 as_app() { ( umask 027; cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 HOME="$DATA" "$@" ); }
+
+# ---- efir bo'limi: sukut bo'yicha o'chiq, panelda rozilik berilgach o'rnatiladi. Ishlatilmagan serverda yangilanganda tozalanadi
+MTX=1.23.0; MTX_AMD64=zYLFG6RQ8qSVpU46J4DGPP4G/CaG70UxcbcXWfHDC7w=; MTX_ARM64=ASAZ9KS2PztqD97RV+yEmwcx4WplDgdM4BEfZ2nbuO8=
+LK=1.14.1; LK_AMD64=KTQ8D+yf0O+H5o/TOet6rkuMnCIhfbe1aVuwKQ+R61Q=; LK_ARM64=scDmmu4Yf0OzG/gZq9JpRYodWSzqEKay57g5c5dA0hs=
+LKJS=2.26.3; LKJS_SHA=2C2dIHX9Cw37KNPwDy5hSZMvLwQonwDCnwu7GMwkbqw=
+LIVE_PORTS=(1935/tcp 8890/udp 8189 7881/tcp 7882/udp)          # OBS (RTMP), kameralar (SRT), telefon va kompyuter brauzeri (WebRTC), vebinar mehmonlari (LiveKit)
+sha() { openssl dgst -sha256 -binary "$1" | base64; }
+
+get_mediamtx() { # efirni qabul qilish dasturi (OBS, kamera, telefon; MIT)
+  local dir=/opt/tasma-mtx arch want t ok=""
+  case "$(uname -m)" in x86_64) arch=amd64; want=$MTX_AMD64 ;; aarch64|arm64) arch=arm64; want=$MTX_ARM64 ;; *) WHY="This processor type is not supported by MediaMTX."; return 1 ;; esac
+  if [ -x "$dir/mediamtx" ] && [ "$(cat "$dir/version" 2>/dev/null)" = "$MTX" ]; then return 0; fi
+  t=$(mktemp -d)
+  if curl -fsSL --retry 3 -o "$t/m.tar.gz" "https://github.com/bluenviron/mediamtx/releases/download/v$MTX/mediamtx_v${MTX}_linux_$arch.tar.gz" &&
+     [ "$(sha "$t/m.tar.gz")" = "$want" ] && tar -xzf "$t/m.tar.gz" -C "$t" mediamtx LICENSE; then
+    install -d -m 755 "$dir"; install -m 755 "$t/mediamtx" "$dir/mediamtx.new"; mv "$dir/mediamtx.new" "$dir/mediamtx"
+    install -m 644 "$t/LICENSE" "$dir/LICENSE"; echo "$MTX" > "$dir/version"; ok=1
+  fi
+  rm -rf "$t"
+  [ -n "$ok" ] || { WHY="MediaMTX could not be downloaded from GitHub. Check that the server can reach github.com and try again."; return 1; }
+}
+
+get_livekit() { # vebinar mehmonlari dasturi (LiveKit, Apache 2.0). Faqat mehmonli vebinar paytida ishlaydi
+  local dir=/opt/tasma-livekit arch want t ok=""
+  case "$(uname -m)" in x86_64) arch=amd64; want=$LK_AMD64 ;; aarch64|arm64) arch=arm64; want=$LK_ARM64 ;; *) WHY="This processor type is not supported by LiveKit."; return 1 ;; esac
+  if [ -x "$dir/livekit-server" ] && [ "$(cat "$dir/version" 2>/dev/null)" = "$LK" ]; then return 0; fi
+  t=$(mktemp -d)
+  if curl -fsSL --retry 3 -o "$t/l.tar.gz" "https://github.com/livekit/livekit/releases/download/v$LK/livekit_${LK}_linux_$arch.tar.gz" &&
+     [ "$(sha "$t/l.tar.gz")" = "$want" ] && tar -xzf "$t/l.tar.gz" -C "$t" livekit-server; then
+    tar -xzf "$t/l.tar.gz" -C "$t" LICENSE 2>/dev/null || true
+    install -d -m 755 "$dir"; install -m 755 "$t/livekit-server" "$dir/livekit-server.new"; mv "$dir/livekit-server.new" "$dir/livekit-server"
+    if [ -f "$t/LICENSE" ]; then install -m 644 "$t/LICENSE" "$dir/LICENSE"; fi
+    echo "$LK" > "$dir/version"; ok=1
+  fi
+  rm -rf "$t"
+  [ -n "$ok" ] || { WHY="LiveKit could not be downloaded from GitHub. Check that the server can reach github.com and try again."; return 1; }
+}
+
+get_lkjs() { # mehmon va studiya sahifalarining kutubxonasi
+  local to="$APP/static/livekit-client.umd.js" t
+  if [ -s "$to" ] && [ "$(sha "$to")" = "$LKJS_SHA" ]; then return 0; fi
+  t=$(mktemp)
+  if { curl -fsSL --retry 3 -o "$t" "https://cdn.jsdelivr.net/npm/livekit-client@$LKJS/dist/livekit-client.umd.js" && [ "$(sha "$t")" = "$LKJS_SHA" ]; } ||
+     { curl -fsSL --retry 3 -o "$t" "https://unpkg.com/livekit-client@$LKJS/dist/livekit-client.umd.js" && [ "$(sha "$t")" = "$LKJS_SHA" ]; }; then
+    install -m 644 "$t" "$to"; rm -f "$t"
+  else
+    rm -f "$t"; WHY="The LiveKit library could not be downloaded. Check that the server can reach cdn.jsdelivr.net and try again."; return 1
+  fi
+}
+
+live_ports() { # live_ports allow|delete : faqat ufw yoqilgan bo'lsa
+  local p
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    for p in "${LIVE_PORTS[@]}"; do
+      if [ "$1" = allow ]; then ufw allow "$p" >/dev/null; else ufw delete allow "$p" >/dev/null 2>&1 || true; fi
+    done
+  fi
+}
+
+live_apply() { # live_apply on|off [strict] : dasturlar, portlar va xizmat. strict: dastur olinmasa, hech narsa yoqilmaydi (paneldan yoqilganda)
+  if [ "$1" = on ]; then
+    local r=0
+    get_mediamtx || r=1
+    get_livekit || r=1
+    get_lkjs || r=1
+    if [ $r = 1 ] && [ "${2:-}" = strict ]; then return 1; fi
+    live_ports allow
+    install -d -m 750 -o tasma -g www-data "$DATA/live" "$DATA/rec"
+    systemctl enable tasma-live >/dev/null 2>&1 || true
+    systemctl restart tasma-live
+    return $r
+  fi
+  [ "$1" = off ] || { WHY="live_apply on|off"; return 1; }
+  systemctl disable --now tasma-live >/dev/null 2>&1 || true
+  live_ports delete
+  rm -rf /opt/tasma-mtx /opt/tasma-livekit /dev/shm/tasma-live "${DATA:?}/live" "${DATA:?}/livekit-used" "${APP:?}/static/livekit-client.umd.js"
+}
+
+live_request() { # panelda "O'rnatish va yoqish" bosildi
+  rm -f "$DATA/live.request"
+  [ "$ROLE" = main ] || return 0
+  trap 'job_status live error "" "The live section was not turned on. Details on the server: journalctl -u tasma-live-setup"' EXIT
+  job_status live running
+  if live_apply on strict && as_app python3 -c 'import common as c; con = c.db(); c.set_setting(con, "live_on", True)'; then job_status live ok
+  else job_status live error "" "${WHY:-The live section was not turned on. Details on the server: journalctl -u tasma-live-setup}"; fi
+  trap - EXIT
+}
 
 has_cert() { [ -n "${1:-}" ] && [ -s "/etc/letsencrypt/live/$1/fullchain.pem" ]; }
 
@@ -91,14 +180,29 @@ whip_block() { # telefon va kompyuter kamerasidan efirga chiqish: ulanish so'rov
 CONF
 }
 
+rtc_block() { # vebinar mehmonlari: LiveKit'ning signal ulanishi; tasvirning o'zi 7881/TCP va 7882/UDP orqali keladi
+  cat <<'CONF'
+    location ^~ /rtc {
+        proxy_pass http://127.0.0.1:7880;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $http_host;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        access_log off;
+    }
+CONF
+}
+
 static_block() { printf '    location ^~ /static/ {\n        alias %s/static/;\n        expires 30d;\n    }\n' "$APP"; }
 
 site_body() { # site_body panel|public|node
   hls_block
   case "$1" in
-    panel) static_block; whip_block; proxy_to /; wait_page ;;
+    panel) static_block; whip_block; rtc_block; proxy_to /; wait_page ;;
     public) # tomoshabinlar domeni: player ochiladi, panel esa umuman ko'rinmaydi
-      static_block; whip_block; proxy_to '~ ^/(v|s|e|play|sitemap|efir)/'; proxy_to '^~ /api/node/'; wait_page
+      static_block; whip_block; rtc_block; proxy_to '~ ^/(v|s|e|g|play|sitemap|efir)/'; proxy_to '^~ /api/node/'; wait_page
       echo '    location / { return 404; }' ;;
     node) cat <<CONF
     # Shu node'da nusxasi yo'q bo'lak: bir marta manbadan olinadi, keyin keshdan uzatiladi
@@ -245,7 +349,7 @@ get_ssl() {
 job_status() { # job_status domain|update HOLAT QIYMAT XABAR [FOIZ KEYINGI_FOIZ ORQAGA]
   mkdir -p /run/tasma
   printf '{"state":"%s","domain":"%s","message":"%s","at":%s,"percent":%d,"until":%d,"back":%s}\n' \
-    "$2" "$3" "${4:-}" "$(date +%s)" "${5:-0}" "${6:-0}" "${7:-false}" > "/run/tasma/$1.new"
+    "$2" "${3:-}" "${4:-}" "$(date +%s)" "${5:-0}" "${6:-0}" "${7:-false}" > "/run/tasma/$1.new"
   chmod 644 "/run/tasma/$1.new"; mv "/run/tasma/$1.new" "/run/tasma/$1.json"
 }
 domain_status() { job_status domain "$@"; }
@@ -439,6 +543,18 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
     kind=panel; if [ "$1" = video-domain ] && [ "$ROLE" = main ]; then kind=video; fi
     if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Done: https://$2"; else echo; echo "$WHY"; echo "Nothing has changed, the server works at the previous address."; exit 1; fi ;;
   domain-request) domain_request ;;
+  live-request) live_request ;;
+  live-decide) if [ "$ROLE" != main ]; then echo off; else as_app python3 -c 'import common as c; print(c.live_decide())' || echo on; fi ;;      # bilib bo'lmasa, hech narsa o'chirilmaydi
+  live-apply) [ "$ROLE" = main ] || exit 0; live_apply "${2:-}" "${3:-}" || { echo "${WHY:-}"; exit 1; } ;;
+  live)
+    [ "$ROLE" = main ] || { echo "This is a node. The live section is turned on in the panel."; exit 1; }
+    case "${2:-}" in
+      on) if live_apply on strict && as_app python3 -c 'import common as c; con = c.db(); c.set_setting(con, "live_on", True)'; then echo "The live section is on."; else echo "${WHY:-The live section was not turned on.}"; exit 1; fi ;;
+      off)
+        if [ "$(as_app python3 -c 'import common as c; print(c.live_used(c.db()))')" != False ]; then echo "There are channels or an unfinished recording: delete the channels in the panel first."; exit 1; fi
+        as_app python3 -c 'import common as c; con = c.db(); c.set_setting(con, "live_on", False)'; live_apply off; echo "The live section is off, its programs and ports are removed." ;;
+      *) if systemctl is-enabled --quiet tasma-live 2>/dev/null; then echo "on"; else echo "off"; fi ;;
+    esac ;;
   restart-worker) restart_worker ;;
   ssl) get_ssl ;;
   nginx) write_nginx ;;
@@ -484,6 +600,7 @@ tasma video-domain video.example.com   separate domain for viewers
 tasma move OLD_IP                move the panel from the old server to this new one
 tasma restore NODE_IP            if the panel server is lost: restore from the daily backup on a node
 tasma ssl                        request the SSL certificate again
+tasma live on | off              turn the live section on (installs MediaMTX, opens its ports) or off
 tasma update                     update to the latest version (a backup is made first)
 tasma rollback                   go back to the version before the last update
 tasma test                       check that everything works

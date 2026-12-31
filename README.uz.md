@@ -25,7 +25,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
 - **Seriallar:** barcha fasl va qismlar bitta havolada, bitta playerda. Tomoshabin fasl va qismni ro'yxatdan tanlaydi, tanlamasa keyingi qism o'zi boshlanadi.
-- **Jonli efir:** telekanal, IP kamera va boshqa oqimlar (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) havola orqali qo'shiladi va saytingizda o'sha playerda ketadi. Asosiy manba to'xtasa, zaxirasi ishga tushadi, tomoshabinga 6 soatgacha orqaga qaytarishga ruxsat bersa bo'ladi. Kanal OBS, kamera yoki telefondan efirni qabul qilib, yozib ham oladi, o'z videolaringizni dastur bo'yicha 24/7 ko'rsatadi va bir vaqtda ijtimoiy tarmoqlarga ham uzatadi. Vebinar uchun unga qolgan vaqt, suhbat, savollar, so'rovnomalar va qo'l ko'tarish bilan o'z sahifasi beriladi.
+- **Jonli efir:** telekanal, IP kamera va boshqa oqimlar (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) havola orqali qo'shiladi va saytingizda o'sha playerda ketadi. Asosiy manba to'xtasa, zaxirasi ishga tushadi, tomoshabinga 6 soatgacha orqaga qaytarishga ruxsat bersa bo'ladi. Kanal OBS, kamera yoki telefondan efirni qabul qilib, yozib ham oladi, o'z videolaringizni dastur bo'yicha 24/7 ko'rsatadi va bir vaqtda ijtimoiy tarmoqlarga ham uzatadi. Vebinar uchun unga qolgan vaqt, suhbat, savollar, so'rovnomalar va qo'l ko'tarish bilan o'z sahifasi beriladi. Vebinarda mehmonlar hech narsa o'rnatmasdan brauzerdan gapira oladi, qo'l ko'targan tomoshabinni ham efirga chaqirsa bo'ladi.
 - **Player ko'rinishi:** besh xil ko'rinish, o'z ranglaringiz va burchaklar, hammasi saqlashdan oldin ko'rinadi.
 - **Texnik ma'lumot:** playerning sifat menyusida kodek, bitreyt, tezlik va video qaysi serverdan kelayotganini, necha soniyada boshlangani hamda oxirgi qotish, server almashishi va xatolarni ko'rsatish mumkin. Sozlamalardan yoqiladi.
 - **Hudud:** videolarni faqat kerakli davlatlarda ko'rsatish yoki ayrim davlatlarda yopish mumkin, umumiy yoki har bir videoga alohida.
@@ -49,7 +49,7 @@ Kerak: toza Ubuntu 22.04, 24.04 yoki 26.04 server va ikkita subdomen, ikkalasini
 - `panel.sayt.uz` – panel, tomoshabinlar bu manzilni ko'rmaydi
 - `video.sayt.uz` yoki `cdn.sayt.uz` – saytlarga qo'yiladigan havolalar (ixtiyoriy: bo'lmasa, havolalar ham panel domenida bo'ladi)
 
-Hostingning alohida himoyasi (firewall) bo'lsa, u yerda TCP 80 va 443-portlarni oching. Tomoshabinlar almashinuvi (P2P) uchun UDP 3478 ham kerak, node serverlarda ham. Panel serverida efir qabul qilish uchun: TCP 1935 (OBS), UDP 8890 (SRT) va TCP hamda UDP 8189 (telefon va brauzer).
+Hostingning alohida himoyasi (firewall) bo'lsa, u yerda TCP 80 va 443-portlarni oching. Tomoshabinlar almashinuvi (P2P) uchun UDP 3478 ham kerak, node serverlarda ham. Panel serverida efir qabul qilish uchun: TCP 1935 (OBS), UDP 8890 (SRT) va TCP hamda UDP 8189 (telefon va brauzer). Yangi serverda efir bo'limi o'chiq: uni paneldagi «Efir» bo'limida yoqmaguningizcha, uning uchun hech narsa o'rnatilmaydi va bu portlar yopiq turadi. Vebinar mehmonlari TCP 7881 va UDP 7882 dan foydalanadi, ular boshqalari bilan birga ochiladi.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
@@ -134,7 +134,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`, qabul qilish `ingest.py`, dastur `schedule.py`, ijtimoiy tarmoqlar `push.py`, vebinar `talk.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`, qabul qilish `ingest.py`, dastur `schedule.py`, ijtimoiy tarmoqlar `push.py`, vebinar `talk.py`, vebinar mehmonlari `kit.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
 - `app/lang/` – tarjimalar, asosiy (inglizcha) matn kodning o'zida
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov

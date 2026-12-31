@@ -25,7 +25,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Black bars:** bars burned into the file are detected and hidden without re-encoding.
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
 - **Series:** all seasons and episodes in one link and one player. Viewers pick an episode, otherwise the next one starts by itself.
-- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time. For a webinar it gets a page of its own with a countdown, chat, questions, polls and raised hands.
+- **Live channels:** TV channels, IP cameras and other streams (HTTP, HLS, UDP, RTP, RTMP, RTSP, SRT) are added by link and play on your site in the same player. Spare sources take over when the main one stops, and viewers can be allowed to rewind by up to 6 hours. A channel can also receive a broadcast from OBS, a camera or a phone and record it, show your own videos around the clock by a programme, and be broadcast to social networks at the same time. For a webinar it gets a page of its own with a countdown, chat, questions, polls and raised hands. Guests can speak in a webinar from their browser, without installing anything, and a viewer who raised a hand can be called on air.
 - **Player styles:** five looks, with your own colours and rounding, previewed live.
 - **Technical information:** the quality menu can show the codec, bitrate, speed and which server the video comes from, how fast it started and the last stalls, server changes and errors. It is turned on in the settings.
 - **Regions:** show videos only in chosen countries or close them in some, for everything or per video.
@@ -49,7 +49,7 @@ You need a clean Ubuntu 22.04, 24.04 or 26.04 server and two subdomains whose DN
 - `panel.example.com` – the panel, viewers never see this address
 - `video.example.com` or `cdn.example.com` – links placed on sites (optional: without it, links use the panel domain)
 
-If your hosting has its own firewall, open TCP ports 80 and 443 there. The exchange between viewers (P2P) also needs UDP port 3478, on the nodes too. To receive broadcasts on the panel server: TCP 1935 (OBS), UDP 8890 (SRT) and TCP and UDP 8189 (phone and browser).
+If your hosting has its own firewall, open TCP ports 80 and 443 there. The exchange between viewers (P2P) also needs UDP port 3478, on the nodes too. To receive broadcasts on the panel server: TCP 1935 (OBS), UDP 8890 (SRT) and TCP and UDP 8189 (phone and browser). The live section is off on a new server: nothing for it is installed and these ports stay closed until you turn it on in the panel, under “Live”. Webinar guests use TCP 7881 and UDP 7882, which are opened together with the others.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/okebrat/Tasma/main/install.sh | sudo bash
@@ -135,7 +135,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`, webinar page in `talk.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`, webinar page in `talk.py`, webinar guests in `kit.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server

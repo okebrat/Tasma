@@ -12,6 +12,7 @@
     <div id="screen"><iframe id="play" src="/v/{{ cfg.id }}" title="{{ title }}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
 </div>
     <p id="about" hidden></p>
+    <p id="over" hidden></p>
   </div>
   <aside id="side">
     <div id="tabs" role="tablist"></div>
@@ -23,6 +24,7 @@
       <p id="said" class="note" role="status"></p>
     </form>
     <button id="hand" type="button" aria-pressed="false" hidden></button>
+    <div id="invite" role="status" hidden><p></p><a id="go" target="_blank" rel="noopener"></a></div>
   </aside>
 </main>
 <script>window.CFG={{ cfg|js|safe }};</script>
