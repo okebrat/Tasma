@@ -2,6 +2,12 @@
 
 Asos [8e59cc7](https://github.com/okebrat/Tasma/commit/8e59cc7), codex/tests [0db64a7](https://github.com/okebrat/Tasma/commit/0db64a7). [Mustaqil CI](https://github.com/okebrat/Tasma/actions/runs/52877271665) va [asosiy CI](https://github.com/okebrat/Tasma/actions/runs/52877271647) avvalgi sinovlarni bajaradi. Birinchi mustaqil run 11/12. Qo'shimcha tekshiruvlar [cb400ba](https://github.com/okebrat/Tasma/commit/cb400ba) da, [ikkinchi mustaqil run](https://github.com/okebrat/Tasma/actions/runs/52877744607) 10/13. Ikkala commitda dastur kodi bir xil.
 
+Asosiy CI yakuni — [birinchi run](https://github.com/okebrat/Tasma/actions/runs/52877271647) 10/10, [ikkinchi run](https://github.com/okebrat/Tasma/actions/runs/52877744542) 9/10.
+
+## Alohida kuzatuv — Ubuntu 22.04 da film boshlanmadi
+
+[Ikkinchi run logi](https://github.com/okebrat/Tasma/actions/runs/52877744542/job/163698650553), [tests/ads.py:205–217](https://github.com/okebrat/Tasma/blob/8e59cc7/tests/ads.py#L205-L217). Mavjud CI sinovi tashqi Yandex SDK ni yuklaydi. Playerda boshlash bosilgach 130 soniya ichida reklama tugashi, VAST ko'rsatkichi bir marta qayd etilishi va film 0,5 soniyadan o'tishi kutiladi. Logda reklama vaqti qayta-qayta nolga tushdi, film pauzada qoldi. Birinchi run va ikkinchi running 24.04, 26.04 variantlari o'tdi. Ta'siri yuqori bo'lishi mumkin, ammo sabab va takrorlanish chastotasi aniqlanmadi. Alohida tashqi sinov o'tkazilmadi.
+
 ## Yuqori — SIGTERM yoki xizmat tekshiruvi xatosidan keyin yangi yozuv yo'qoladi
 
 Mahalliy sinovda uch marta va [GitHub Actions](https://github.com/okebrat/Tasma/actions/runs/52877744607/job/163698651253) da takrorlandi. [app/move.sh:173–180](https://github.com/okebrat/Tasma/blob/8e59cc7/app/move.sh#L173-L180) va [204–214](https://github.com/okebrat/Tasma/blob/8e59cc7/app/move.sh#L204-L214). Takrorlash uchun `python3 tests/handover261.py`.
