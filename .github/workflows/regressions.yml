@@ -25,12 +25,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [restart234, body234, meet252, wait252, calls254, rollback254, tech254]
+        test: [restart234, body234, meet252, wait252, calls254, rollback254, tech254, disk255, move255, rtc255, mobile255]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           fetch-depth: ${{ matrix.test == 'rollback254' && '0' || '1' }}
+      - name: Baza, disk va ko'chirish
+        if: matrix.test == 'disk255' || matrix.test == 'move255'
+        run: python3 tests/${{ matrix.test }}.py -v
+      - name: WebKit mobil panel va brauzerlararo WebRTC
+        if: matrix.test == 'mobile255' || matrix.test == 'rtc255'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install Flask==3.1.3 playwright
+          .venv/bin/playwright install --with-deps firefox webkit
+          if [ "${{ matrix.test }}" = rtc255 ]; then
+            bash tests/rtc255.sh
+          else
+            .venv/bin/python tests/mobile255.py -v
+          fi
       - name: Chaqiruvlar va sahifa yopilishi
         if: matrix.test == 'calls254'
         run: python3 tests/calls254.py -v
