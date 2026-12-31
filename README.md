@@ -34,7 +34,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
 - **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.
 - **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one. A piece that is late from one server is also asked from another.
-- **Viewers help each other (P2P):** those who watch the same film at the same time can pass ready pieces to each other, so less traffic leaves the servers. Off by default.
+- **Viewers help each other (P2P):** those who watch the same film, series episode, recording or broadcast (a live or 24/7 channel, a webinar) at the same time can pass ready pieces to each other, so less traffic leaves the servers. Off by default. It works in browsers that play through the site's player; it does not work in the own player of iPhones with iOS older than 17.1 or when the video is cast to a TV. Computers pass pieces on; an Android phone or tablet does so only on Wi-Fi with enough battery, and iPhones, iPads and devices on mobile data only receive.
 - **Statistics:** live viewers and bandwidth in total, per video and per series, with 30 days of history.
 - **Search:** by title, episode or file name, Cyrillic and Latin alike, with sorting and filters.
 - **Languages:** the panel and the player speak English, Uzbek, Kazakh, Russian, Belarusian and Ukrainian. Light and dark themes.

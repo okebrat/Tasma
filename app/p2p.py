@@ -25,7 +25,8 @@ FRESH = 60                                         # shuncha soniya so'ramagan t
 HOLD = 6                                           # tanishtirilgan odam chaqiruv xatini shuncha soniyada yuborib ulguradi (odatda 1-3 soniya)
 SOON = 3                                           # xatini bundan tezroq o'qiydigan odamga yangi chaqiruv ulgurmaydi
 HEX = re.compile(r"[0-9a-f]{16}")
-LEVEL = re.compile(r"v\d{3,4}")
+TOP = 10 ** 11                                             # bo'lak raqami: filmda 0 dan, efirda vaqtdan olinadi (~10^9)
+LEVEL = re.compile(r"v\d{1,4}|a\d{1,3}")                 # tasvir sifatlari va alohida ovoz yo'laklari
 _made = set()
 
 
@@ -37,7 +38,7 @@ def mark(row):
 
 
 def sums_path(row):
-    return os.path.join(SUMS, "%s.%s.json" % (row["id"], mark(row)))
+    return os.path.join(SUMS, "%s.%s.2.json" % (row["id"], mark(row)))      # .2: ovoz yo'laklari ham bor (1.33.0)
 
 
 def count(folder):
@@ -162,7 +163,7 @@ def meet(room, d, now=None):
         else:
             con.execute("INSERT INTO peers VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room, level=excluded.level, seen=excluded.seen, "
                         "first=excluded.first, last=excluded.last, free=excluded.free, links=excluded.links",
-                        (me, secret, room, level, now, whole(d.get("first"), 99999), whole(d.get("last"), 99999), whole(d.get("free"), 8), whole(d.get("links"), 20)))
+                        (me, secret, room, level, now, whole(d.get("first"), TOP), whole(d.get("last"), TOP), whole(d.get("free"), 8), whole(d.get("links"), 20)))
         for x in d["send"][:8] if isinstance(d.get("send"), list) and not d.get("bye") else []:
             to, text = (str(x[0]), str(x[1])) if isinstance(x, list) and len(x) == 2 else ("", "")
             if len(text) <= 12000 and con.execute("SELECT 1 FROM peers WHERE id=? AND room=? AND seen>?", (to, room, now - FRESH)).fetchone() \
@@ -188,7 +189,7 @@ def meet(room, d, now=None):
         step = max(10, min(50, con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0] // 20))
         # Avval hozir kerak bo'lgan bo'lagi borlar. Filmning deyarli shu joyidagilar ham bo'ladi: ma'lumot eskirgan, u orada oldinga o'tgan bo'lishi mumkin.
         # Orqaroqdagisi esa bo'laklarni bizdan oladi, shuning uchun o'zi uzatmaydigan telefonga taklif qilinmaydi
-        got, wait, want, at = [], 0, whole(d.get("want"), 4), whole(d.get("at"), 99999)
+        got, wait, want, at = [], 0, whole(d.get("want"), 4), whole(d.get("at"), TOP)
         if free:                                       # o'ziga kelayotganlar joyini to'ldirsa, baribir hech kimni chaqira olmaydi: birovning joyi bekorga band bo'lmasin
             want = min(want, max(0, free - coming))
         if want and not d.get("bye"):

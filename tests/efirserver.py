@@ -84,7 +84,8 @@ def main():
     with sync_playwright() as p:
         rules = ["MAP %s %s" % (h, socket.gethostbyname(h)) for h in (BASE.split("/")[2], VIDEO, NODE)]
         browser = p.chromium.launch(executable_path=e2e.CHROME, args=["--host-resolver-rules=" + ", ".join(rules + ["MAP *.test 127.0.0.1"]), "--autoplay-policy=no-user-gesture-required", "--no-proxy-server",
-            "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--ignore-certificate-errors"])
+            "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--ignore-certificate-errors",
+            "--unsafely-treat-insecure-origin-as-secure=" + SITE])          # haqiqiy saytlar https: P2P faqat shunday sahifa ichida ishlaydi
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 420, "height": 900})
         page = ctx.new_page()
         errors = []
@@ -176,6 +177,8 @@ def main():
             pg.on("response", note)
             pg.on("pageerror", lambda e: pg.errs.append(str(e)))
             pg.add_init_script(WATCH)
+            pg.add_init_script("""(() => { let real; Object.defineProperty(window, 'TasmaPeers', {configurable: true, get: () => real,      // P2P holatini sinov ko'rsin
+                set: f => { real = new Proxy(f, {apply: (t, me, a) => window.__peers = Reflect.apply(t, me, a)}); }}); })()""")
             pg.goto("%s/%s.html" % (SITE, ids[title]))
             fr = wait(lambda: next((f for f in pg.frames if f != pg.main_frame and "/v/" in f.url), None), 10)
             try:
@@ -259,6 +262,22 @@ def main():
         check("pauzadan keyin to‘xtagan joyidan davom etdi", t0 < fb.evaluate(TIME) < t0 + 5, (t0, look(fb)))
         check("player xatosiz", not b.errs, b.errs)
         b.context.close()
+
+        # ---- P2P efirda: biri efirni ko'rib turibdi, ikkinchisi orqaga qaytdi va o'sha bo'laklarni undan oldi, yig'indisi bilan tekshirib
+        api("PATCH", "/api/settings", {"p2p": {"on": True}})
+        b, fb = viewer("Orqaga")
+        check("P2P efirda yoqildi: player davraga qo'shildi", moves(fb) and wait(lambda: fb.evaluate("!!window.__peers"), 20), (look(fb), b.errs))
+        time.sleep(40)                                         # birinchisi bo'laklarni yig'ib olsin
+        b2, fb2 = viewer("Orqaga")
+        moves(fb2)
+        fb2.evaluate(back)
+        peer = lambda f: f.evaluate("window.__peers ? window.__peers.state() : null")
+        check("P2P efirda: orqaga qaytgan tomoshabin bo'laklarni boshqasidan oldi", wait(lambda: (peer(fb2) or {}).get("got", 0) > 0, 120, 2), (peer(fb), peer(fb2), b.errs + b2.errs))
+        check("P2P efirda: tasvir to'xtamadi", not look(fb2)["note"] and not look(fb)["note"], (look(fb), look(fb2)))
+        check("P2P efirda player xatosiz", not b.errs and not b2.errs, b.errs + b2.errs)
+        b.context.close()
+        b2.context.close()
+        api("PATCH", "/api/settings", {"p2p": {"on": False}})
 
         # Orqaga qaytarish o'chiq kanalda pauzadan keyin hozirgi efirga o'tiladi
         fa.evaluate("document.getElementById('play').click()")

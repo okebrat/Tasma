@@ -202,8 +202,8 @@ def main():
         others = lambda f: info(f).get("Boshqa tomoshabinlardan", "")
         inside = lambda f: f.evaluate("""() => ({holat: window.__peers && window.__peers.state(), beradi: window.TasmaPeers && TasmaPeers.gives(), ulanish: window.__rtc.map(p => [p.connectionState, p.iceConnectionState, p.iceGatheringState, p.bad,
             ...(p.localDescription ? p.localDescription.sdp : '').split('\\r\\n').filter(x => /^a=candidate/.test(x)), '|', ...(p.remoteDescription ? p.remoteDescription.sdp : '').split('\\r\\n').filter(x => /^a=candidate/.test(x))])})""")
-        # serverdan olingan tasvir bo'laklari: ovoz alohida yo'lakda, u doim serverdan keladi
-        plain = lambda: (f2.evaluate("1"), len([u for u in h2.seg if "/v720/" in u]))[1]
+        # serverdan olingan bo'laklar: tasvir ham, alohida yo'lakdagi ovoz ham (1.33.0 dan ovoz ham tomoshabinlardan keladi)
+        plain = lambda: (f2.evaluate("1"), len([u for u in h2.seg if "/v720/" in u or re.search(r"/a\d+/", u)]))[1]
         h1, f1 = viewer()
         wait(lambda: f1.evaluate(TIME) > 8, 40)
         h2, f2 = viewer()

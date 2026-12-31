@@ -10,11 +10,20 @@ window.TasmaPeers = function (o) {
   var url = "/play/peers/" + o.room + "?t=" + encodeURIComponent(o.t);
 
   // ---- o'zidagi bo'laklar: faqat uzatadigan qurilmada saqlanadi, xotirada, eskisi birinchi o'chadi ----
-  var store = Object.create(null), order = [], size = 0, room = (navigator.deviceMemory || 8) < 4 ? 60e6 : 150e6;
+  // Xotira: televizor brauzeri xotirasini aytmaydi va kam bo'ladi, shuning uchun unda oz saqlanadi. Kompyuterdagi Firefox va Safari ham aytmaydi: ularda odatdagicha
+  var store = Object.create(null), order = [], size = 0, mem = navigator.deviceMemory, room = TasmaPeers.tv() ? 25e6 : mem && mem < 4 ? 60e6 : mem >= 8 ? 300e6 : 150e6;      // 300 MB: 1080p da ~8 daqiqa, uzoqroqdagilar ham almashadi
+  // Uzatadimi: hozirgi holatga qarab. Android telefon Wi-Fi'dan mobil internetga o'tsa, berish shu zahoti to'xtaydi
+  function sharing() { return typeof o.share === "function" ? !!o.share() : !!o.share; }
   function keep(key, data) {
     plain += data.byteLength; allPlain += data.byteLength;
-    if (o.share) put(key, data);
+    if (sharing()) put(key, data);
   }
+  function unshare() {
+    if (sharing() || !order.length) return;
+    order.forEach(function (k) { tell({ d: k }); });
+    store = Object.create(null); order = []; size = 0;
+  }
+  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", unshare);
   function put(key, data) {
     if (store[key] || ended) return;
     store[key] = data.slice(0); order.push(key); size += data.byteLength;       // nusxa: hls.js o'zinikini boshqa oqimga berib yuboradi
@@ -25,9 +34,24 @@ window.TasmaPeers = function (o) {
   function say(l, m) { try { l.ch.send(JSON.stringify(m)); } catch (e) { drop(l.id); } }
 
   // ---- nazorat yig'indisi ----
+  // Efirda bo'laklar ketma-ket qo'shiladi: yig'indilar so'ralgan raqamdan boshlab olinadi, yangisi kerak bo'lsa qayta so'raladi
+  var LIVE = !!o.live, NEED = LIVE ? 6 : 12, KEEP = LIVE ? 4 : 10;
   var sums = Object.create(null);
+  function liveSum(level, n) {
+    var s = sums[level];
+    function cut(x) { var at = n - x.first; if (at < 0 || x.all.length < at * 16 + 16) throw 0; return x.all.subarray(at * 16, at * 16 + 16); }
+    if (s && s.x && n >= s.x.first && s.x.all.length >= (n - s.x.first) * 16 + 16) return Promise.resolve(cut(s.x));
+    if (s && s.wait) return s.wait.then(function () { return cut(sums[level].x); });
+    if (s && Date.now() - s.at < 1500) return Promise.reject(0);                 // hozirgina so'ralgan edi: bu bo'lak serverdan olinsin
+    var next = sums[level] = { at: Date.now(), x: s && s.x };
+    next.wait = fetch("/play/sums/" + o.room + "/" + level + "?from=" + Math.max(0, n - 20) + "&t=" + encodeURIComponent(o.t)).then(function (r) { if (!r.ok) throw r; return r.text(); })
+      .then(function (t) { var i = t.indexOf(":"); next.x = { first: parseInt(t.slice(0, i), 10), all: Uint8Array.from(atob(t.slice(i + 1)), function (x) { return x.charCodeAt(0); }) }; })
+      .finally(function () { next.wait = null; });
+    return next.wait.then(function () { return cut(next.x); });
+  }
   function sumOf(key) {
     var level = key.split("/")[0], n = parseInt(key.split("/")[1], 10);
+    if (LIVE) return liveSum(level, n);
     sums[level] = sums[level] || fetch("/play/sums/" + o.room + "/" + level + "?t=" + encodeURIComponent(o.t)).then(function (r) { if (!r.ok) throw r; return r.text(); })
       .then(function (t) { return Uint8Array.from(atob(t), function (x) { return x.charCodeAt(0); }); });
     return sums[level].then(function (all) { if (all.length < n * 16 + 16) throw 0; return all.subarray(n * 16, n * 16 + 16); });
@@ -88,7 +112,7 @@ window.TasmaPeers = function (o) {
   function letter(id, m) {
     if (foes[id]) return;
     if (m.o && links[id] && links[id].mine && !links[id].on && me < id) drop(id);      // ikkalasi bir paytda chaqirdi: bittasi qoladi
-    if (m.o && !links[id] && o.share && count() < MAX) {
+    if (m.o && !links[id] && sharing() && count() < MAX) {
       var l = link(id, false);
       l.pc.setRemoteDescription({ type: "offer", sdp: open_(String(m.o)) }).then(function () { return l.pc.createAnswer(); }).then(function (d) { return l.pc.setLocalDescription(d); })
         .then(function () { return gathered(l.pc); }).then(function (sdp) { post(id, { r: sdp }); }).catch(function () { drop(id); });
@@ -103,7 +127,7 @@ window.TasmaPeers = function (o) {
     var level = o.level(), mine = order.filter(function (k) { return k.indexOf(level + "/") === 0; }).map(function (k) { return parseInt(k.split("/")[1], 10); }).sort(function (a, b) { return a - b; });
     var first = mine.length ? mine.length - 1 : 0;
     while (first > 0 && mine[first - 1] === mine[first] - 1) first--;                                  // oxirgi uzluksiz qismi
-    var d = { id: me, secret: secret, level: level, at: o.at(), first: mine.length ? mine[first] : 0, last: mine.length ? mine[mine.length - 1] : 0, free: o.share ? Math.max(0, MAX - count()) : 0,
+    var d = { id: me, secret: secret, level: level, at: o.at(), first: mine.length ? mine[first] : 0, last: mine.length ? mine[mine.length - 1] : 0, free: sharing() ? Math.max(0, MAX - count()) : 0,
       links: count(function (l) { return l.on; }), known: Object.keys(foes).concat(Object.keys(links)).slice(-40), want: Math.max(0, Math.min(MAX - count(), OUT - count(function (l) { return l.mine; }))), send: box.splice(0, 8), peers: got, servers: plain };
     got = plain = 0;
     for (var k in more) d[k] = more[k];
@@ -138,7 +162,7 @@ window.TasmaPeers = function (o) {
     if (m.h) m.h.slice(0, 5000).forEach(function (y) { l.has[y] = true; });
     if (m.a) l.has[m.a] = true;
     if (m.d) delete l.has[m.d];
-    if (m.q) { k = store[m.q]; if (!k || uploads >= 2 || l.sending || o.ahead() < 10) return say(l, { no: m.n }); give(l, m.n, k); }
+    if (m.q) { k = store[m.q]; if (!k || !sharing() || uploads >= 2 || l.sending || o.ahead() < KEEP) return say(l, { no: m.n }); give(l, m.n, k); }
     if (m.x) l.stop = m.x;
     if (l.ask && m.no === l.ask.n) l.ask.fail();
     if (l.ask && m.is === l.ask.n) l.ask.begin(m.size);
@@ -152,6 +176,7 @@ window.TasmaPeers = function (o) {
     (function more() {
       try {
         while (at < data.byteLength) {
+          if (!sharing()) { say(l, { no: n }); return end(); }        // mobil internetga o'tdi: oluvchi bo'lakni serverdan oladi
           if (l.gone || l.stop === n || l.ch.readyState !== "open") return end();
           if (l.ch.bufferedAmount > HIGH) { l.ch.onbufferedamountlow = more; return; }
           var bit = data.slice(at, at + SLICE);
@@ -165,13 +190,13 @@ window.TasmaPeers = function (o) {
   // Bo'lakni tomoshabinlardan so'rash. Topilmasa, kechiksa yoki buzuq bo'lsa, rad javobi qaytadi va player serverdan oladi
   function take(key) {
     var spare = o.ahead(), able = [];
-    if (spare < 12 || ended) return { data: Promise.reject(0), stop: function () {} };
+    if (spare < NEED || ended) return { data: Promise.reject(0), stop: function () {} };
     for (var id in links) if (links[id].on && !links[id].ask && links[id].has[key]) able.push(links[id]);
     if (!able.length) return { data: Promise.reject(0), stop: function () {} };
     var l = able[Math.floor(Math.random() * able.length)], n = ++seq, buf = null, at = 0, over = false, settle;
     var data = new Promise(function (ok, no) { settle = { ok: ok, no: no }; });
     function done(good) { if (over) return; over = true; clearTimeout(late); if (l.ask === ask) l.ask = null; if (!good) { say(l, { x: n }); settle.no(0); } }
-    var late = setTimeout(function () { l.slow = (l.slow || 0) + 1; done(false); if (l.slow > 2) drop(l.id); }, Math.min(8000, (spare - 7) * 700));
+    var late = setTimeout(function () { l.slow = (l.slow || 0) + 1; done(false); if (l.slow > 2) drop(l.id); }, Math.min(LIVE ? 4000 : 8000, (spare - NEED + 5) * 700));
     var ask = l.ask = {
       n: n, fail: function () { if (over) return; over = true; clearTimeout(late); if (l.ask === ask) l.ask = null; settle.no(0); },
       begin: function (size) { if (!(size > 0 && size < 64e6)) return drop(l.id, true); buf = new Uint8Array(size); },
@@ -185,7 +210,7 @@ window.TasmaPeers = function (o) {
         genuine(key, whole).then(function (good) {
           if (!good) { drop(l.id, true); return settle.no(0); }
           l.slow = 0; got += whole.byteLength; allGot += whole.byteLength;
-          if (o.share) put(key, whole);
+          if (sharing()) put(key, whole);
           settle.ok(whole);
         }).catch(settle.no);
       }
@@ -205,11 +230,27 @@ window.TasmaPeers = function (o) {
   return { take: take, keep: keep, close: close, room: o.room,
     state: function () { return { links: count(function (l) { return l.on; }), known: count(), pieces: order.length, bytes: size, ended: ended, got: allGot, servers: allPlain, gave: allGave }; } };
 };
+// Smart TV, pristavka va Chromecast: brauzer nomidan bilinadi
+window.TasmaPeers.tv = function () { return /SmartTV|SMART-TV|Tizen|Web0S|WebOS|NetCast|HbbTV|BRAVIA|VIDAA|CrKey|GoogleTV|Android TV|AFT[A-Z]|AppleTV|Roku|PlayStation|Xbox/i.test(navigator.userAgent || ""); };
 window.TasmaPeers.able = function () { return !!(window.RTCPeerConnection && window.crypto && crypto.subtle && window.Promise && !(navigator.connection && navigator.connection.saveData)); };
 // Internetdagi manzilmi? Ichki tarmoqlar, shu qurilmaning o'zi va .local nomlari emas
 window.TasmaPeers.outside = function (a) {
   if (/^\d+\.\d+\.\d+\.\d+$/.test(a)) return !/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|198\.1[89]|22[4-9]|2[3-5]\d)\./.test(a);
   return /^[23][0-9a-f]{3}:[0-9a-f:]+$/i.test(a);
 };
-// Telefon va planshet faqat oladi: mobil trafik boshqalar uchun sarflanmasin
-window.TasmaPeers.gives = function () { return !matchMedia("(pointer: coarse)").matches && !(navigator.connection && navigator.connection.type === "cellular"); };
+// Kompyuter beradi (mobil internetda emas). Telefon va planshet faqat Wi-Fi yoki simli tarmoqda ekani aniq bo'lsa beradi (Android aytadi);
+// tarmoq turi noma'lum bo'lsa (iPhone, iPad), trafik tejash yoqilgan bo'lsa yoki mobil internetda faqat oladi
+window.TasmaPeers.gives = function () {
+  var n = navigator.connection;
+  if (n && n.saveData) return false;
+  if (!matchMedia("(pointer: coarse)").matches) return !(n && n.type === "cellular");
+  return !!(n && (n.type === "wifi" || n.type === "ethernet")) && TasmaPeers.power.ok;
+};
+// Telefon batareyasi: quvvatlanayotgan bo'lsa yoki 30% dan ko'p qolgan bo'lsa beradi. Brauzer aytmasa, bu shart qo'yilmaydi
+window.TasmaPeers.power = { ok: true };
+try {
+  if (navigator.getBattery) navigator.getBattery().then(function (b) {
+    function look() { TasmaPeers.power.ok = b.charging || b.level >= 0.3; }
+    look(); b.addEventListener("chargingchange", look); b.addEventListener("levelchange", look);
+  }).catch(function () {});
+} catch (e) {}

@@ -1984,8 +1984,7 @@ def watch_channel(r):
     """Efir hozir uzilgan yoki o'chirilgan bo'lsa ham player ochiladi: u kutib turadi va efir boshlanganda o'zi davom etadi."""
     if away(r):
         return not_here()
-    more = player_extra()
-    more.pop("p2p", None)
+    more = player_extra()                         # P2P efirda ham: bo'laklar vaqtdan olingan raqam bilan, yig'indisi efir yozayotganda hisoblanadi
     return viewer_page("player.html", title=r["title"], cfg={
         "title": r["title"], "token": c.page_token("v", r["id"]), "live": True, "items": [{"id": r["id"], "title": r["title"], "duration": 0}], **more})
 
@@ -2294,7 +2293,11 @@ def play_live(r, hours, who):
         return jsonify(error=say("The broadcast is off now."), wait=10, host=talk.read(r)["on"] and not is_admin()), 503     # host: vebinar vaqti o'tgan, boshlovchi hali efirga chiqmagan (paneldagi oldindan ko'rishda emas)
     server, more = cluster.pick(g.db, live.row(r, st), c.get_settings(g.db), set(request.args.get("not", "").split(",")[:8]), live.able)
     base = cluster.base_url(server, r["id"], r["version"], hours, who)
-    resp = jsonify(now=st.get("now"), next=(st.get("next") or [])[:30], base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=None, node=server["id"] if server else "main", more=more,
+    peers = None
+    if c.get_settings(g.db)["p2p"]["on"] and not robot() and not guest():
+        room = "%s.L%d" % (r["id"], r["version"])          # efir: bo'lak raqamlari vaqtdan olinadi, qayta ulanganda ham takrorlanmaydi
+        peers = {"room": room, "t": c.page_token("p", room, hours), "stun": p2p.helpers(g.db, server, host_of(public_base())), "live": True}
+    resp = jsonify(now=st.get("now"), next=(st.get("next") or [])[:30], base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=peers, node=server["id"] if server else "main", more=more,
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and more > 0, poster=channel_poster(r, hours, who),
                    audio=[], subs=[], frame=None, skips={}, partial=False, ttl=hours * 3600, levels=[{k: l.get(k) for k in ("q", "w", "fps", "avg")} for l in st["levels"]])
     resp.headers["Cache-Control"] = "no-store"
@@ -2305,7 +2308,13 @@ def peer_room(room):
     """P2P so'rovi shu videoning ochiq sahifasidan kelganmi? -> video"""
     if not c.get_settings(g.db)["p2p"]["on"] or not c.check_page_token("p", room, request.args.get("t")):
         abort(403)
-    r = video_row(room.partition(".")[0])
+    vid, _, mark = room.partition(".")
+    if mark.startswith("L"):                          # jonli efir yoki 24/7 kanal
+        r = channel_row(vid)
+        if not r or room != "%s.L%d" % (r["id"], r["version"]) or not r["active"]:
+            abort(404)
+        return r
+    r = video_row(vid)
     if room != "%s.%s" % (r["id"], p2p.mark(r)) or away(r):
         abort(404)
     return r
@@ -2322,7 +2331,15 @@ def peers_meet(room):
 
 @app.route("/play/sums/<room>/<level>")
 def peers_sums(room, level):
-    text = p2p.sums(peer_room(room), level)
+    r = peer_room(room)
+    if ".L" in room:                                  # efir: ro'yxat oldinga siljiydi, shuning uchun so'ralgan raqamdan boshlab beriladi
+        got = live.sums(r["id"], level, int(request.args.get("from", "0")) if re.fullmatch(r"[0-9]{1,12}", request.args.get("from", "0")) else 0) if re.fullmatch(r"v[0-9]", level) else None
+        if not got:
+            abort(404)
+        resp = Response("%d:%s" % (got[0], base64.b64encode(got[1]).decode()), mimetype="text/plain")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    text = p2p.sums(r, level)
     if not text:
         abort(404)
     resp = Response(text, mimetype="text/plain")
