@@ -1,3 +1,41 @@
+# Tasma 1.30.0 — vebinar, efir va player
+
+[main 1d99f68](https://github.com/okebrat/Tasma/commit/1d99f68), [codex/tests d7562fc](https://github.com/okebrat/Tasma/commit/d7562fc). [Birinchi topshiriq](https://github.com/okebrat/Tasma/pull/1#issuecomment-8243738184) va [vebinar topshirig'i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8246278072). Avvalgi versiyalarga tegishli bandlar ham 1.30.0 da tekshirildi. Mahalliy Debian 13, Flask test mijozi, SQLite, Playwright, Chromium 159 va WebKit 26.5. GitHub Actions ishga tushirilmadi. Haqiqiy sayt, RTMP xizmati yoki reklama serveriga so'rov yuborilmadi.
+
+Takrorlash uchun repo ildizidan quyidagi sinovlarni alohida jarayonlarda ishlating. Flask, FFmpeg, Playwright va brauzerlar kerak. CHROME o'zgaruvchisi Chromium bajariluvchi fayliga ishora qiladi.
+
+```sh
+python3 tests/event130.py
+python3 tests/web130.py
+python3 tests/dual130.py
+python3 tests/roll130.py
+python3 tests/mobile255.py Panel.test_kazakh_settings
+for i in $(seq 1 10); do python3 tests/meet252.py Meet.test_cold || exit 1; done
+```
+
+## Tasdiqlangan holatlar
+
+1. **Yuqori — suhbatni tozalash ochiq sahifada 701 xabarni qoldirdi.** [app/talk.py 204–216](https://github.com/okebrat/Tasma/blob/1d99f68/app/talk.py#L204-L216), [230–234](https://github.com/okebrat/Tasma/blob/1d99f68/app/talk.py#L230-L234), app/static/event.js 104–118. event130.py Event.test_clear_many va web130.py Browser.test_event. Vebinarga to'rt soniya oraliqli 1 001 ta test xabari yozish, boshqa tomoshabin hammasini olgach paneldan tozalash. Kutilgan — ochiq chat bo'shaydi. Olingan — 300 ta o'chirish belgisi, keyingi so'rovda 0 ta. Chromium da 5,6 soniyadan keyin 701 ta eski xabar ko'rinadi. clear bir xil rev beradi, feed bitta sahifada 300 ta bilan cheklanadi va keyin faqat rev kattaroq qatorlarni oladi.
+2. **O'rta — oddiy yashirishdan keyin ham muallif matnni ko'radi.** [app/talk.py 110–115](https://github.com/okebrat/Tasma/blob/1d99f68/app/talk.py#L110-L115), 207–214. Event.test_hide_for_author. Panelda bitta xabarni yashirib, rev orqali ikki tomoshabinning javobini solishtirish. Kutilgan — ikkalasiga gone. Olingan — boshqa tomoshabinga gone, muallifga xabar matni. Bloklash uchun muallif o'z xabarini ko'rishi topshiriqqa mos va o'sha alohida sinov o'tdi.
+3. **O'rta — noto'g'ri turdagi sozlamalar qabul qilinadi.** [app/talk.py 31–46](https://github.com/okebrat/Tasma/blob/1d99f68/app/talk.py#L31-L46). Event.test_form_types. Kanal sozlamasining event maydonida at=true, at=[], chat="false" va about={} ni alohida jo'natish. Kutilgan 400, to'rttasi ham 200. Xususan, matn ko'rinishidagi "false" rost qiymatga aylanadi. Manfiy vaqt va "ertaga" rad etildi.
+4. **Past — SRT manzili darhol ko'rinmaydi.** [app/static/panel.js 1543–1558](https://github.com/okebrat/Tasma/blob/1d99f68/app/static/panel.js#L1543-L1558). Browser.test_channel va Browser.test_srt_visible. Efir → kanal qo'shish → OBS → nom → qo'shish. Talab bo'yicha SRT manzili ham darhol ko'rinishi kerak. Olingan — OBS serveri va niqoblangan kalit maydoni mavjud, SRT esa yopiq details ichidagi niqoblangan maydonda. Qiymat mavjud. Maxfiy qismni ochiq chiqarish tavsiya qilinmaydi.
+
+## O'tgan tekshiruvlar
+
+- Vebinar oynasidan yoqish, boshlanish sanasi, tavsif va havola bilan ochishni saqlash o'tdi. Ruxsatli iframe, begona saytga 403, to'g'ridan ochish o'chiq/yoqiq, test video domeni, bo'sh ism, begona Origin, 2 soniyalik cheklov, bir IP uchun 20 ta xabar va 21-siga 429 tekshirildi. Video domeni Flask Host orqali, real nginx ishlatilmadi.
+- Bir marta qo'llab-quvvatlash, javob berildi, bloklash, qo'l ko'tarish/tushirish, 2 va 8 variant, 1 va 9 ni rad etish, ovozni o'zgartirish, yopiq so'rovnoma, 25%/75% natija o'tdi. Kanal o'chirilgach talk, talk_likes, votes, hands, banned va polls bo'sh.
+- Chromium da uz, en, ru, uk, be, kk va har birida 320/390 px. 1 001 ta xabar yuklandi, HTML oddiy matn bo'lib qoldi, sahifa enidan chiqmadi, sozlamalar tugmasi sig'di va bosildi. Alohida o'tishda navigatsiyadan 1 001 xabar ko'ringuncha 0,65–1,60 s. WebKit da kk tugma kengligi ikkala holatda ham 32 px. Mahalliy o'lchov ko'p bir vaqtdagi tomoshabin yukini ifodalamaydi.
+- P2P yangi faylda 100 guruh × 32 parallel chaqiruv, database is locked takrorlanmadi. Soxta SDK va 5 soniyali mahalliy videoda quiet/start aylanishlari har biri 4 marta tugagach film 0,5 soniyadan o'tdi. Ubuntu 22.04 dagi haqiqiy SDK bilan natija tasdiqlanmadi.
+- Link, OBS, 24/7 tanlovlari, faqat link turida manzil maydoni, Asia/Tashkent tanlovi o'tdi. Guard noto'g'ri kalitni rad etdi, vaqt va IP ni qaytardi. Shu qiymatlardan yaratilgan inbox bilan panel ogohlantirishi tekshirildi. MediaMTX yo'q yoki to'xtagan holatdagi health javoblari hamda tashqi IP bo'lmaganda hosts() ikkala domenni qaytarishi o'tdi.
+- dual130.py. 24/7 playerda Now: First · Next at 00:02: Second, keyin Now: Second. Texnik oynada boshlanish, 2 soniyalik qotish, 503 xatosi va server almashishi ko'rindi. /play ikki alohida manzil va a0 ni berdi, node tanlash ushbu qismda taqlid qilindi. Alohida ikki loopback HTTP server, FFmpeg video va alohida ovoz, birinchi javob 1,5 s kechiktirildi. Haqiqiy player.js Detour va sinov XHR yuklovchisida 3 s zaxira bilan ikkinchi serverga taxminan 300 ms da har ikkala so'rov ketdi. Ikkala bo'lak to'liq olindi. 13 s zaxira bilan qo'shimcha so'rov 0.
+
+## Taxmin va chegaralar
+
+- Ko'p xabarni birdan bloklashda ham rev bir xil bo'lishi mumkin. Bu variant alohida takrorlanmadi.
+- Haqiqiy NAT ortidan kamera, to'liq RTMP ulanishi va o'rnatilgan ikki Tasma node bilan uzluksiz ovoz/tasvir hali tasdiqlanmagan. Media soati va bufer boshqarilgan, qotish bo'lmaydi degan xulosa chiqarilmadi. Eski versiyadagi alohida GitHub sinovi bu natijalarga qo'shilmadi.
+
+---
+
 # Tasma 1.27.0 va 1.28.0 — efir, yozuv va ko'chirish
 
 Asos [main 1.27.0](https://github.com/okebrat/Tasma/commit/d2d54ac), [codex/tests ga qo'shildi](https://github.com/okebrat/Tasma/commit/0df7121). 1.28.0 — [efir-dastur b1526ba](https://github.com/okebrat/Tasma/commit/b1526ba) ning alohida sinov nusxasi. U branchga yozilmadi. Keyin aynan b1526ba main ga o'tdi va [codex/tests ga qo'shildi](https://github.com/okebrat/Tasma/commit/12b79fa). Mahalliy Linux, SQLite, Bash va FFmpeg. 1.28.0 da takrorlash uchun b1526ba arxiviga faqat shu hisobot bilan kelgan tests/live127.py, tests/programme128.py, tests/net128.py va tests/handover261.py ni nusxalang. Har birini alohida python3 jarayonida ishlating.
