@@ -78,12 +78,13 @@ live_ports() { # live_ports allow|delete : faqat ufw yoqilgan bo'lsa
 live_apply() { # live_apply on|off [strict] : dasturlar, portlar va xizmat. strict: dastur olinmasa, hech narsa yoqilmaydi (paneldan yoqilganda)
   if [ "$1" = on ]; then
     local r=0
-    get_mediamtx || r=1
-    get_livekit || r=1
-    get_lkjs || r=1
+    lstep 3 40 "Downloading MediaMTX"; get_mediamtx || r=1
+    lstep 40 75 "Downloading LiveKit"; get_livekit || r=1
+    lstep 75 85 "Downloading the LiveKit browser part"; get_lkjs || r=1
     if [ $r = 1 ] && [ "${2:-}" = strict ]; then return 1; fi
-    live_ports allow
+    lstep 85 90 "Opening the ports"; live_ports allow
     install -d -m 750 -o tasma -g www-data "$DATA/live" "$DATA/rec"
+    lstep 90 98 "Starting the live service"
     systemctl enable tasma-live >/dev/null 2>&1 || true
     systemctl restart tasma-live
     return $r
@@ -94,12 +95,14 @@ live_apply() { # live_apply on|off [strict] : dasturlar, portlar va xizmat. stri
   rm -rf /opt/tasma-mtx /opt/tasma-livekit /dev/shm/tasma-live "${DATA:?}/live" "${DATA:?}/livekit-used" "${APP:?}/static/livekit-client.umd.js"
 }
 
+lstep() { [ -z "${LIVE_JOB:-}" ] || job_status live running "" "$3" "$1" "$2"; }      # paneldagi foizli chiziq uchun: bosqich boshlanishi va oxiri
+
 live_request() { # panelda "O'rnatish va yoqish" bosildi
   rm -f "$DATA/live.request"
   [ "$ROLE" = main ] || return 0
   trap 'job_status live error "" "The live section was not turned on. Details on the server: journalctl -u tasma-live-setup"' EXIT
-  job_status live running
-  if live_apply on strict && as_app python3 -c 'import common as c; con = c.db(); c.set_setting(con, "live_on", True)'; then job_status live ok
+  LIVE_JOB=1; lstep 1 3 "Installation started"
+  if live_apply on strict && as_app python3 -c 'import common as c; con = c.db(); c.set_setting(con, "live_on", True)'; then job_status live ok "" "" 100 100
   else job_status live error "" "${WHY:-The live section was not turned on. Details on the server: journalctl -u tasma-live-setup}"; fi
   trap - EXIT
 }

@@ -2,6 +2,11 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.34.0
+
+- Turning the live section on shows a progress bar in percent with the step being done, as the panel's own update does
+- Recording: the background cleanup no longer shortens a recording that is still being written (found by Astra, lost up to half of the last part), and no longer deletes a just started recording whose details are not written yet
+
 ## 1.33.0
 
 - Viewers help each other (P2P) now also on live channels, 24/7 channels and webinars, not only in films. Each piece taken from another viewer is checked against the server's checksum, as in films, and a viewer who rewound gets the pieces from those who watched them a moment ago

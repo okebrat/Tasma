@@ -116,6 +116,18 @@ def main():
         if shots:
             page.screenshot(path="%s/efir-ochiq-emas.png" % shots, full_page=True)
         page.click("#liveoffer button.main")
+        seen, bar = set(), lambda: page.evaluate("(() => { const b = document.getElementById('livebar'); return b ? [b.querySelector('span').textContent, parseInt(b.querySelector('b').textContent)] : null; })()")
+        for _ in range(240):                                   # o'rnatish chizig'i: bosqich nomi va foizi, panel yangilanishidagidek
+            x = bar()
+            if x:
+                seen.add(tuple(x))
+                if shots and len(seen) == 2:
+                    page.screenshot(path="%s/efir-ornatilyapti.png" % shots)
+            elif page.locator("text=Kanal qo‘shish").count():
+                break
+            time.sleep(0.5)
+        steps = sorted({t for t, _ in seen})
+        check("o'rnatishda foizli chiziq: bosqichlar nomi bilan, foiz oshib boradi", len(steps) >= 2 and max(p for _, p in seen) > min(p for _, p in seen), sorted(seen))
         check("rozilikdan keyin o'rnatildi va yoqildi", wait(lambda: page.locator("text=Kanal qo‘shish").count() > 0, 240, 1), page.inner_text("main")[:400])
         check("MediaMTX o'rnatildi, efir xizmati ishlayapti", sh("panel", "cat /opt/tasma-mtx/version; systemctl is-active tasma-live", False).stdout.split() == [re.search(r"^MTX=([0-9.]+)", open("deploy/tasma").read(), re.M).group(1), "active"],
               sh("panel", "ls -la /opt/tasma-mtx; systemctl status tasma-live --no-pager | tail -5; journalctl -u tasma-live-setup --no-pager | tail -20", False).stdout)

@@ -377,6 +377,36 @@ class Interrupted(unittest.TestCase):
             self.assertEqual(self.frames(rec.folder + "/p000.ts"), 100, why)
             shutil.rmtree(rec.folder)
 
+    def test_cleanup_does_not_shorten_a_running_recording(self):
+        """Astra (record132): tozalash oqimi bo'lak faylga qo'shilib, info.json hali yozilmagan lahzada yozuvni ko'rsa, uni kesmasligi kerak."""
+        c.init()
+        box = tempfile.mkdtemp(dir=BOX)
+        for n in (1, 2):
+            self.piece("%s/%d.ts" % (box, n))
+        tape = type("T", (), {"parts": [{"n": 1, "cut": True, "s": [2.0], "size": [os.path.getsize(box + "/1.ts")]}], "path": lambda self, k, n: "%s/%d.ts" % (box, n)})()
+        rec = live.Recorder.begin("kanalrun01", "Davom", 0)
+        rec.take(tape, ["k"], time.time())
+        tape.parts.append({"n": 2, "cut": False, "s": [2.0], "size": [os.path.getsize(box + "/2.ts")]})
+        real, seen = live.c.write_text, []
+
+        def slow(path, text):                              # bo'lak faylga tushdi, info.json hali eski: shu lahzada tozalash bir marta aylanadi
+            if path == rec.file and not seen:
+                seen.append([x.info["secs"] for x in live.recordings(own=False)])
+            real(path, text)
+        live.c.write_text = slow
+        try:
+            rec.take(tape, ["k"], time.time())
+        finally:
+            live.c.write_text = real
+        rec.close()
+        self.assertEqual(seen, [[2.0]])
+        self.assertEqual(self.frames(rec.folder + "/p000.ts"), 100)
+        os.makedirs(os.path.join(live.REC, "kanalnew01-1"))    # info.json hali yozilmagan yangi yozuv: o'chirilmaydi
+        live.recordings(own=False)
+        self.assertTrue(os.path.isdir(os.path.join(live.REC, "kanalnew01-1")))
+        shutil.rmtree(os.path.join(live.REC, "kanalnew01-1"))
+        shutil.rmtree(rec.folder)
+
 
 class Programme(unittest.TestCase):
     """24/7 kanal dasturi: tartib, belgilangan soat, xizmat to'xtab turgandan keyin."""
