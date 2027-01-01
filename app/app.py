@@ -1,5 +1,7 @@
 """Veb qism: boshqaruv paneli API, player sahifalari, domen tekshiruvi."""
 import base64
+import fcntl
+import hashlib
 import hmac
 import json
 import ipaddress
@@ -51,6 +53,7 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=30 * 86400,
 )
 CHUNK_MAX = 32 * 1024 * 1024
+PROOF_BLOCK, PROOF_BLOCKS = 8 * 1024 * 1024, 32       # davom ettirishdan oldin solishtirish: bitta yig'indi shuncha baytdan, bitta so'rovda shuncha yig'indi
 QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
 PRESETS = ["ultrafast", "veryfast", "faster", "medium"]
 
@@ -340,6 +343,7 @@ def samples(vid, received):
 def upload_reply(row, d, note=None):
     """Davom ettirilayotgan yuklashda brauzer (compare) namunalarni ham oladi: hajmi bir xil boshqa fayl aralashib ketmasin."""
     c.unstick(g.db)                                           # hammasi kelib bo'lgan-u, navbatga turmagan bo'lsa
+    row = c.trim(g.db, video_row(row["id"]))
     return jsonify(id=row["id"], received=row["received"], note=note, samples=samples(row["id"], row["received"]) if d.get("compare") and row["received"] and row["status"] == "uploading" else [])
 
 
@@ -418,20 +422,72 @@ def upload_urls():
     return jsonify(added=len(urls))
 
 
+def unproved(vid, at, proof):
+    """Nom va hajm bir xil bo'lsa ham, boshqa fayl bo'lishi mumkin. Mavjud qismga ulanadigan har bir so'rov shu qism o'zida ham borligini isbotlaydi."""
+    if at and not hmac.compare_digest(str(proof or "").encode(), c.upload_proof(vid, at).encode()):
+        return jsonify(error=say("Refresh the panel page and choose the file again: it has to be compared with the part that is already uploaded."), need="proof"), 409
+
+
+@app.route("/api/videos/<vid>/proof", methods=["POST"])
+@admin_api
+def upload_proof(vid):
+    """Davom ettirishdan oldin: `at` dan `to` gacha har 8 MB ning SHA-256 yig'indisi serverdagi bilan solishtiriladi.
+
+    Hammasi mos kelsa, `to` uchun isbot beriladi: davomini shu bilan yuklasa ham, keyingi qismini shundan boshlab solishtirsa ham bo'ladi.
+    """
+    d, row = body(), c.trim(g.db, video_row(vid))
+    at, to, sums = d.get("at"), d.get("to"), d.get("sums")
+    if type(at) is not int or type(to) is not int or not isinstance(sums, list) or not 0 <= at < to or not len(sums) == -((at - to) // PROOF_BLOCK) <= PROOF_BLOCKS:
+        return bad("Wrong chunk size.")
+    if row["status"] != "uploading" and row["received"] < row["size"]:
+        return bad("The upload was cancelled.", 404)
+    if to > row["received"]:
+        return jsonify(error="offset", received=row["received"]), 409
+    wrong = unproved(vid, at, d.get("proof"))
+    if wrong:
+        return wrong
+    try:
+        f = open(c.source_path(vid), "rb")
+    except FileNotFoundError:                                 # tayyorlanib bo'lgan, asl fayli o'chirilgan: boshi mos kelgan bo'lsa, o'sha fayl
+        return jsonify(proof=c.upload_proof(vid, to)) if at else bad("This upload no longer exists. Upload the file from the beginning.", 404)
+    with f:
+        f.seek(at)
+        for want in sums:
+            have, left = hashlib.sha256(), min(PROOF_BLOCK, to - f.tell())
+            while left:
+                part = f.read(min(1 << 20, left))
+                if not part:
+                    break
+                have.update(part)
+                left -= len(part)
+            if left or have.hexdigest() != want:
+                return jsonify(error="differs", differs=True), 409
+    return jsonify(proof=c.upload_proof(vid, to))
+
+
 @app.route("/api/videos/<vid>/data", methods=["PUT"])
 @admin_api
 def upload_chunk(vid):
-    row = video_row(vid)
-    if row["status"] != "uploading":
-        return jsonify(received=row["received"]) if row["received"] >= row["size"] else bad("The upload was cancelled.", 404)
+    row = c.trim(g.db, video_row(vid))
+    if row["status"] != "uploading" and row["received"] < row["size"]:
+        return bad("The upload was cancelled.", 404)
     offset = request.args.get("offset", type=int)
     length = request.content_length or 0
-    if offset != row["received"]:
+    if offset != row["received"] or row["status"] != "uploading":      # hammasi kelib bo'lgan bo'lsa ham "qabul qilindi" deyilmaydi: boshqa qurilma boshqa faylni yuklagan bo'lishi mumkin
         return jsonify(error="offset", received=row["received"]), 409
+    wrong = unproved(vid, offset, request.headers.get("X-Proof"))
+    if wrong:
+        return wrong
     if not 0 < length <= CHUNK_MAX or offset + length > row["size"]:
         return bad("Wrong chunk size.")
     got = 0
+    if not offset:
+        open(c.source_path(vid), "ab").close()                # fayl yo'qolgan bo'lsa, boshidan yig'iladi
     with open(c.source_path(vid), "r+b") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)                         # shu joyga boshqa so'rov yozayotgan bo'lsa, kutadi: qabul qilingan bo'lak ustidan yozilmaydi
+        now = video_row(vid)
+        if now["received"] != offset or now["status"] != "uploading":
+            return jsonify(error="offset", received=now["received"]), 409
         f.seek(offset)
         while got < length:
             part = request.stream.read(min(1 << 20, length - got))
@@ -439,16 +495,19 @@ def upload_chunk(vid):
                 break
             f.write(part)
             got += len(part)
-    if got != length:
-        return bad("The chunk did not arrive in full.")
-    done = offset + got
-    # Oxirgi bo'lakda hajmi va holati bitta yozuvda o'zgaradi: orada server o'chsa, yuklash 100% da qotib qolmaydi
-    full = done == row["size"]
-    if not g.db.execute("UPDATE videos SET received=?, status=?, queued=? WHERE id=? AND received=? AND status='uploading'",
-                        (done, "queued" if full else "uploading", time.time() if full else row["queued"], vid, offset)).rowcount:
-        now = video_row(vid)
-        return jsonify(error="offset", received=now["received"]), 409
-    return jsonify(received=done)
+        if got != length:
+            return bad("The chunk did not arrive in full.")
+        done = offset + got
+        # Oxirgi bo'lakda hajmi va holati bitta yozuvda o'zgaradi: orada server o'chsa, yuklash 100% da qotib qolmaydi
+        full = done == row["size"]
+        f.flush()
+        if full:
+            os.fsync(f.fileno())                              # navbatga turgan fayl tok o'chsa ham diskda butun
+        if not g.db.execute("UPDATE videos SET received=?, status=?, queued=? WHERE id=? AND received=? AND status='uploading'",
+                            (done, "queued" if full else "uploading", time.time() if full else row["queued"], vid, offset)).rowcount:
+            now = video_row(vid)
+            return jsonify(error="offset", received=now["received"]), 409
+    return jsonify(received=done, proof=c.upload_proof(vid, done))
 
 
 def quality_list(q):

@@ -1,4 +1,5 @@
 """Run directly in a new Python process with Flask installed. No worker required."""
+import hashlib
 import json
 import os
 import re
@@ -12,6 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+
+BLOCK = 8 << 20
 
 
 class RegressionTests(unittest.TestCase):
@@ -30,6 +33,20 @@ class RegressionTests(unittest.TestCase):
                 done = subprocess.run([node, "--check", str(probe)], capture_output=True, text=True, timeout=30)
             self.assertEqual(done.returncode, 0, path.name + ": " + done.stderr[:400])
 
+    def test_js_sha256(self):
+        """The panel on http:// has no crypto.subtle and counts SHA-256 itself."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        code = re.search(r"\n  function sha256js\(.*?\n  }\n", (Path(__file__).parent.parent / "app/static/panel.js").read_text(encoding="utf-8"), re.S).group(0)
+        probe = code + """
+            const real = b => require("crypto").createHash("sha256").update(b).digest("hex"), mine = b => Buffer.from(sha256js(new Uint8Array(b))).toString("hex");
+            const all = require("crypto").randomBytes(9000001);
+            for (const n of [...Array(200).keys(), 4096, 8388608, 9000001]) if (mine(all.subarray(0, n)) !== real(all.subarray(0, n))) throw new Error("length " + n);
+            console.log(mine(Buffer.from("abc")));"""
+        done = subprocess.run([node, "-e", probe], capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, hashlib.sha256(b"abc").hexdigest()), done.stderr[-400:])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -40,6 +57,7 @@ class RegressionTests(unittest.TestCase):
             self.enter_patch(c, key, str(path))
         self.enter_patch(c, "DB_PATH", str(self.root / "test.db"))
         c.init()
+        self.proofs = {}
         self.db = c.db()
         self.addCleanup(self.db.close)
         c.set_setting(self.db, "password", "local-test-session")
@@ -56,9 +74,23 @@ class RegressionTests(unittest.TestCase):
         return self.client.post("/api/videos", json=dict(filename=name, size=8, **fields),
                                 headers={"X-Panel": "1"})
 
-    def send(self, vid, offset, data):
-        return self.client.put(f"/api/videos/{vid}/data?offset={offset}", data=data,
-                               headers={"X-Panel": "1"}, content_type="application/octet-stream")
+    def send(self, vid, offset, data, **other):
+        """Like the panel: every answer carries the proof for the next chunk. proof=... replaces it, None sends none."""
+        proof = other.get("proof", self.proofs.get(vid))
+        response = self.client.put(f"/api/videos/{vid}/data?offset={offset}", data=data, content_type="application/octet-stream",
+                                   headers={"X-Panel": "1", **({"X-Proof": proof} if proof else {})})
+        if response.status_code == 200:
+            self.proofs[vid] = response.json.get("proof")
+        return response
+
+    def prove(self, vid, data, at=0, to=None, proof=None):
+        """What the panel sends before it resumes: SHA-256 of every 8 MB block of its own file."""
+        to = len(data) if to is None else to
+        sums = [hashlib.sha256(data[i:min(i + BLOCK, to)]).hexdigest() for i in range(at, to, BLOCK)]
+        return self.client.post(f"/api/videos/{vid}/proof", json=dict(at=at, to=to, proof=proof, sums=sums), headers={"X-Panel": "1"})
+
+    def disk(self, vid):
+        return Path(c.source_path(vid)).read_bytes()
 
     def partial(self):
         response = self.start()
@@ -91,8 +123,10 @@ class RegressionTests(unittest.TestCase):
     def test_resume_original(self):
         vid = self.partial()
         self.assertEqual(self.start(resume=vid).json["received"], 4)
-        self.assertEqual(self.send(vid, 4, b"aaaa").status_code, 200)
-        self.assertEqual(Path(c.source_path(vid)).read_bytes(), b"AAAAaaaa")
+        proof = self.prove(vid, b"AAAA")
+        self.assertEqual(proof.status_code, 200)
+        self.assertEqual(self.send(vid, 4, b"aaaa", proof=proof.json["proof"]).status_code, 200)
+        self.assertEqual(self.disk(vid), b"AAAAaaaa")
         self.assertEqual(self.state(vid), (8, "queued"))
 
     def state(self, vid):
@@ -104,11 +138,166 @@ class RegressionTests(unittest.TestCase):
         vid = self.partial()
         response = self.start("B.mp4", resume=vid)
         if response.status_code == 200 and response.json["id"] == vid and response.json["received"] == 4:
-            self.send(vid, 4, b"bbbb")
+            self.send(vid, 4, b"bbbb", proof=None)
         else:
             self.assertIn(response.status_code, (200, 400, 409, 422))
         self.assertNotEqual((self.state(vid), Path(c.source_path(vid)).read_bytes()),
                             ((8, "queued"), b"AAAAbbbb"), "Ikki fayl aralashib navbatga tushdi")
+
+    def untouched(self, vid, response, data=b"AAAA"):
+        self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+        self.assertEqual((self.state(vid), self.disk(vid)), ((len(data), "uploading"), data))
+
+    def test_resume_other_file_same_name(self):
+        """BBBBbbbb has the name and the size of the unfinished AAAAaaaa: whatever way it comes, nothing is written."""
+        ways = {"resume": dict(resume=True), "compare asked, samples ignored": dict(resume=True, compare=True), "found by name and size": {}, "direct PUT": None}
+        for way, ask in ways.items():
+            with self.subTest(way):
+                vid = self.partial()
+                if ask is not None:
+                    found = self.start(**{**ask, **({"resume": vid} if ask.get("resume") else {})})
+                    self.assertEqual((found.status_code, found.json["id"], found.json["received"]), (200, vid, 4))
+                self.untouched(vid, self.send(vid, 4, b"bbbb", proof=None))
+                other = self.prove(vid, b"BBBB")
+                self.untouched(vid, other)
+                self.assertTrue(other.json["differs"])
+                self.assertNotIn("proof", other.json)
+                self.api("DELETE", "videos/" + vid)
+
+    def test_resume_renamed(self):
+        vid = self.partial()
+        self.assertEqual(self.start("IMG_1.mp4", resume=vid, compare=True).json["received"], 4)
+        self.assertEqual(self.send(vid, 4, b"aaaa", proof=self.prove(vid, b"AAAA").json["proof"]).status_code, 200)
+        self.assertEqual((self.state(vid), self.disk(vid)), ((8, "queued"), b"AAAAaaaa"))
+
+    def test_proof_is_bound(self):
+        """A proof opens one upload at one offset only."""
+        first, second = self.partial(), None
+        self.db.execute("UPDATE videos SET filename='old.mp4' WHERE id=?", (first,))
+        second = self.partial()
+        self.assertNotEqual(first, second)
+        good = self.prove(first, b"AAAA").json["proof"]
+        self.untouched(second, self.send(second, 4, b"aaaa", proof=good))
+        short = self.prove(first, b"AAAA", to=2).json["proof"]
+        for wrong in (short, good[:-1] + ("0" if good[-1] != "0" else "1"), "", "x" * 40, "\u00e9"):
+            self.untouched(first, self.send(first, 4, b"bbbb", proof=wrong))
+        # the part that is already proved is not read again, the rest is
+        self.assertEqual(self.prove(first, b"AAAA", at=2, proof=short).json["proof"], good)
+        self.untouched(first, self.prove(first, b"AABB", at=2, proof=short))
+        self.untouched(first, self.prove(first, b"AAAA", at=2, proof=good))
+        self.untouched(first, self.prove(first, b"AAAA", at=2))
+        self.assertEqual(self.send(first, 4, b"aa", proof=good).json["received"], 6)
+        stale = self.send(first, 4, b"bb", proof=good)
+        self.assertEqual((stale.status_code, stale.json["received"], self.disk(first)), (409, 6, b"AAAAaa"))
+        self.assertEqual(self.send(first, 6, b"bb", proof=good).status_code, 409)
+        self.assertEqual(self.disk(first), b"AAAAaa")
+
+    def test_proof_wrong_request(self):
+        vid = self.partial()
+        ask = lambda **d: self.client.post(f"/api/videos/{vid}/proof", json=d, headers={"X-Panel": "1"})
+        x = hashlib.sha256(b"AAAA").hexdigest()
+        for d in ({}, dict(at=0, to=4), dict(at=0, to=4, sums=[]), dict(at=0, to=4, sums=[x, x]), dict(at=4, to=4, sums=[x]), dict(at=-4, to=4, sums=[x]),
+                  dict(at="0", to=4, sums=[x]), dict(at=False, to=4, sums=[x]), dict(at=0, to=4, sums=x), dict(at=0, to=10**15, sums=[x] * 33)):
+            self.assertEqual(ask(**d).status_code, 400, d)
+        ahead = ask(at=0, to=8, sums=[x])
+        self.assertEqual((ahead.status_code, ahead.json["received"]), (409, 4))
+        self.untouched(vid, ask(at=0, to=4, sums=[None]))
+        self.assertEqual(self.client.post(f"/api/videos/{vid}/proof", json=dict(at=0, to=4, sums=[x])).status_code, 403)
+        self.assertEqual(app.app.test_client().post(f"/api/videos/{vid}/proof", json=dict(at=0, to=4, sums=[x]), headers={"X-Panel": "1"}).status_code, 401)
+
+    def test_proof_covers_every_byte(self):
+        """The samples cover 16 KB. One changed byte anywhere else is found too."""
+        import base64
+        old, size = os.urandom(2 * BLOCK + 5), 3 * BLOCK
+        ask = lambda **d: self.client.post("/api/videos", json=dict(filename="G.mp4", size=size, compare=True, **d), headers={"X-Panel": "1"}).json
+        vid = ask()["id"]
+        self.assertEqual(self.send(vid, 0, old).json["received"], len(old))
+        samples = ask(resume=vid)["samples"]
+        for at in (samples[0][0] + 5000, BLOCK - 1, BLOCK, 2 * BLOCK + 2):
+            new = bytearray(old)
+            if at < len(old) - 2048:
+                new[at] ^= 1
+                self.assertTrue(all(new[a:a + 2048] == base64.b64decode(b) for a, b in samples), at)
+            else:
+                new[at] ^= 1
+            got = self.prove(vid, bytes(new))
+            self.assertEqual((got.status_code, got.json.get("differs")), (409, True), at)
+        self.assertEqual(self.prove(vid, old).status_code, 200)
+
+    def test_two_writers_at_one_offset(self):
+        """While one chunk is being written, another file's chunk for the same place must not get over it."""
+        import io
+        from threading import Event, Thread
+        vid, started, go, answers = self.start().json["id"], Event(), Event(), {}
+
+        class Slow(io.BytesIO):
+            def readinto(self, into):
+                started.set()
+                go.wait(10)
+                return super().readinto(into)
+
+        def put(name, stream):
+            client = app.app.test_client()
+            with client.session_transaction() as s:
+                s["admin"] = "local-test-session"[-16:]
+            answers[name] = client.put(f"/api/videos/{vid}/data?offset=0", content_length=4, headers={"X-Panel": "1"},
+                                       environ_overrides={"wsgi.input": stream}).status_code
+        slow = Thread(target=put, args=("slow", Slow(b"BBBB")))
+        fast = Thread(target=put, args=("fast", io.BytesIO(b"AAAA")))
+        slow.start()
+        self.assertTrue(started.wait(10))
+        fast.start()
+        fast.join(1)
+        go.set()
+        slow.join(10)
+        fast.join(10)
+        self.assertEqual(sorted(answers.values()), [200, 409])
+        self.assertEqual(self.disk(vid), b"BBBB" if answers["slow"] == 200 else b"AAAA")
+
+    def test_truncated_file_is_not_queued(self):
+        """The database says that everything arrived, the disk has less (power loss): the upload goes on from what is really there."""
+        for left in (b"AAAA", b""):
+            with self.subTest(left):
+                vid = self.partial()
+                self.db.execute("UPDATE videos SET received=8 WHERE id=?", (vid,))
+                Path(c.source_path(vid)).write_bytes(left)
+                c.init()
+                self.assertEqual(self.state(vid), (len(left), "uploading"))
+                self.assertEqual(self.start(resume=vid, compare=True).json["received"], len(left))
+                proof = self.prove(vid, left).json["proof"] if left else None
+                self.assertEqual(self.send(vid, len(left), b"AAAAaaaa"[len(left):], proof=proof).status_code, 200)
+                self.assertEqual((self.state(vid), self.disk(vid)), ((8, "queued"), b"AAAAaaaa"))
+
+    def test_lost_file_starts_again(self):
+        vid = self.partial()
+        self.db.execute("UPDATE videos SET received=8 WHERE id=?", (vid,))
+        os.remove(c.source_path(vid))
+        c.init()
+        self.assertEqual(self.state(vid), (0, "uploading"))
+        self.assertEqual(self.send(vid, 0, b"AAAAaaaa", proof=None).status_code, 200)
+        self.assertEqual((self.state(vid), self.disk(vid)), ((8, "queued"), b"AAAAaaaa"))
+
+    def test_short_file_gets_no_hole(self):
+        vid = self.partial()
+        Path(c.source_path(vid)).write_bytes(b"AA")
+        got = self.send(vid, 4, b"aaaa")
+        self.assertEqual((got.status_code, got.json["received"]), (409, 2))
+        self.assertEqual((self.state(vid), self.disk(vid)), ((2, "uploading"), b"AA"))
+        self.assertEqual(self.send(vid, 2, b"AAaaaa", proof=self.prove(vid, b"AA").json["proof"]).status_code, 200)
+        self.assertEqual((self.state(vid), self.disk(vid)), ((8, "queued"), b"AAAAaaaa"))
+
+    def test_restart_after_last_bytes(self):
+        """Stopped between the disk and the database: the last chunk is sent again. Stopped in an old version after `received`: it is queued."""
+        vid = self.partial()
+        Path(c.source_path(vid)).write_bytes(b"AAAAaaaa")
+        c.init()
+        self.assertEqual(self.state(vid), (4, "uploading"))
+        self.assertEqual(self.send(vid, 4, b"aaaa").status_code, 200)
+        self.assertEqual((self.state(vid), self.disk(vid)), ((8, "queued"), b"AAAAaaaa"))
+        self.db.execute("UPDATE videos SET status='uploading', queued=0 WHERE id=?", (vid,))
+        c.init()
+        self.assertEqual(self.state(vid), (8, "queued"))
+        self.assertGreater(self.db.execute("SELECT queued FROM videos WHERE id=?", (vid,)).fetchone()[0], 0)
 
     def test_last_chunk_atomic(self):
         vid = self.partial()
@@ -133,6 +322,92 @@ class RegressionTests(unittest.TestCase):
         stats.save(self.db, minute, {vid: [500, 1, 3]}, now)
         self.assertEqual(self.client.get("/api/stats").json["views"][vid], 20,
                          "400 kunlik tozalash jami ko‘rishlarni kamaytirdi")
+
+    def views(self):
+        return self.client.get("/api/stats").json["views"]
+
+    def old_views(self, key, days, views, size=5):
+        self.db.execute("INSERT INTO stats_video(vid,t,bytes,viewers,views) VALUES(?,?,?,1,?)", (key, int(time.time()) // 3600 * 3600 - days * 86400, size, views))
+
+    def past(self):
+        return {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT vid,bytes,views FROM stats_past")}
+
+    def test_views_repeated_cleanup(self):
+        """Cleaning again adds nothing twice, and what gets old later is added to what is already there."""
+        vid, none = self.ready(), {"bytes": 0, "peak": 0}
+        self.old_views(vid, 401, 17)
+        self.old_views(vid, 500, 4)
+        self.old_views(vid, 0, 3)
+        for _ in range(3):
+            stats.save(self.db, none, {}, time.time())
+            self.assertEqual((self.views()[vid], self.past()), (24, {vid: (10, 21)}))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM stats_video").fetchone()[0], 1)
+        self.old_views(vid, 402, 6)
+        stats.save(self.db, none, {}, time.time())
+        self.assertEqual((self.views()[vid], self.past()), (30, {vid: (15, 27)}))
+
+    def test_views_boundary(self):
+        """Exactly 400 days is still history, one hour more is archive; the sum does not depend on the side."""
+        vid, now = self.ready(), int(time.time()) // 3600 * 3600
+        for age, views in ((400 * 86400 - 3600, 100), (400 * 86400, 1), (400 * 86400 + 3600, 10)):
+            self.db.execute("INSERT INTO stats_video(vid,t,bytes,viewers,views) VALUES(?,?,1,1,?)", (vid, now - age, views))
+        stats.save(self.db, {"bytes": 0, "peak": 0}, {}, now)
+        self.assertEqual((self.views()[vid], self.past()[vid][1]), (111, 10))
+
+    def test_views_failed_cleanup(self):
+        """The disk is full in the middle of the cleanup: nothing is lost or doubled, the views of this minute are written next time on the same connection."""
+        from threading import Event
+        vid, stop = self.ready(), Event()
+        stop.set()                                        # one round of the service, then it stops
+        self.old_views(vid, 401, 17)
+        self.old_views(vid, 0, 2)
+        col, now = stats.Collector(), int(time.time())
+        for t in range(now - 40, now, 10):
+            col.feed(f"{t} {vid} p1 ping 0 0 200", t)
+        con = c.db()
+        self.addCleanup(con.close)
+
+        def round_():
+            with patch.object(c, "db", lambda: con):
+                stats.writer(col, stop)
+        self.db.execute("CREATE TRIGGER full BEFORE DELETE ON stats_video BEGIN SELECT RAISE(ABORT,'disk is full'); END")
+        round_()
+        self.assertFalse(con.in_transaction)
+        self.assertEqual((self.views()[vid], self.past()), (19, {}))
+        self.db.execute("DROP TRIGGER full")
+        round_()
+        self.assertEqual((self.views()[vid], self.past()[vid][1]), (20, 17))
+        round_()
+        self.assertEqual((self.views()[vid], self.past()[vid][1]), (20, 17))
+
+    def test_views_delete_and_replace(self):
+        """A replaced file keeps the archived views, a deleted video leaves none behind, its neighbour and the series keep theirs."""
+        import worker
+        sid = self.series()
+        one, two = self.ready("A.S01E01.mp4", series_id=sid), self.ready("A.S01E02.mp4", series_id=sid)
+        self.db.execute("INSERT INTO channels(id,title,created) VALUES('kanal00001','K',1)")
+        for key, views in ((one, 7), (two, 9), ("s:" + sid, 12), ("kanal00001", 5)):
+            self.old_views(key, 401, views)
+            self.old_views(key, 0, 1)
+        stats.save(self.db, {"bytes": 0, "peak": 0}, {}, time.time())
+        full = {one: 8, two: 10, "s:" + sid: 13, "kanal00001": 6}
+        self.assertEqual(self.views(), full)
+        self.assertEqual(len(self.past()), 4)
+        new = self.start("new.mp4", replace=one).json["id"]
+        self.assertEqual(self.send(new, 0, b"newvideo").status_code, 200)
+        self.db.execute("UPDATE videos SET version=1,status='ready' WHERE id=?", (new,))
+        for key in (one, new):
+            (Path(c.HLS) / key).mkdir(exist_ok=True)
+        worker.swap(self.db)
+        self.assertEqual(Path(c.source_path(one)).read_bytes(), b"newvideo")
+        self.assertEqual(self.views(), full)
+        self.api("DELETE", "videos/" + one)
+        del full[one]
+        self.assertEqual(self.views(), full)
+        self.assertNotIn(one, self.past())
+        self.api("DELETE", "channels/kanal00001")
+        self.api("DELETE", "series/" + sid)
+        self.assertEqual((self.views(), set(self.past())), ({two: 10}, {two}))
 
 
     def api(self, method, path, expected=200, **fields):
@@ -172,6 +447,21 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(self.state(v), (8, "queued"))
         self.assertEqual(Path(c.source_path(v)).read_bytes(), b"AAAAaaaa")
 
+    def test_finished_upload_is_not_confirmed_to_another_file(self):
+        """AAAAaaaa is in the queue. The device that has AAAAbbbb must not hear that its file has arrived."""
+        v = self.partial()
+        half = self.proofs[v]
+        self.assertEqual(self.send(v, 4, b"aaaa").status_code, 200)
+        late = self.send(v, 4, b"bbbb", proof=half)
+        self.assertEqual((late.status_code, late.json["received"]), (409, 8))
+        differs = self.prove(v, b"AAAAbbbb", at=4, proof=half)
+        self.assertEqual((differs.status_code, differs.json["differs"]), (409, True))
+        self.assertEqual(self.prove(v, b"AAAAaaaa", at=4, proof=half).status_code, 200)
+        self.assertEqual((self.state(v), self.disk(v)), ((8, "queued"), b"AAAAaaaa"))
+        os.remove(c.source_path(v))                       # processed, the original is deleted
+        self.assertEqual(self.prove(v, b"AAAAaaaa", at=4, proof=half).status_code, 200)
+        self.assertEqual(self.prove(v, b"AAAAaaaa").status_code, 404)
+
     def test_parallel_distinct_uploads(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
@@ -185,8 +475,8 @@ class RegressionTests(unittest.TestCase):
                 s["admin"] = "local-test-session"[-16:]
             for offset in (0, 4):
                 gate.wait()
-                r = client.put(f"/api/videos/{v}/data?offset={offset}", data=data,
-                               headers={"X-Panel": "1"}, content_type="application/octet-stream")
+                r = client.put(f"/api/videos/{v}/data?offset={offset}", data=data, content_type="application/octet-stream",
+                               headers={"X-Panel": "1", **({"X-Proof": r.json["proof"]} if offset else {})})
                 self.assertEqual(r.status_code, 200)
             return Path(c.source_path(v)).read_bytes()
 

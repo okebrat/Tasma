@@ -40,7 +40,7 @@
           clearTimeout(watch);
           if (r.status < 500) link.alive = Date.now();
           if (r.status === 401) { location.reload(); throw new Error(tr("Sign in to the panel again.")); }
-          if (!r.ok) throw Object.assign(new Error(d.error || tr("The server did not respond ({0}).", r.status)), { code: r.status, tight: !!d.tight });
+          if (!r.ok) throw Object.assign(new Error(d.error || tr("The server did not respond ({0}).", r.status)), { code: r.status, tight: !!d.tight, final: /^40[014]$/.test(r.status), received: d.received, need: d.need, differs: !!d.differs });
           return d;
         });
       }, function () { clearTimeout(watch); throw new Error(tr("No connection to the server. Check your internet.")); });
@@ -157,22 +157,25 @@
         ask.anyway = true; return begin();
       });
     }
-    var r = await begin();
-    if (r.samples && r.samples.length && !await alike(u.file, r.samples)) {
-      if (u.resume) throw Object.assign(new Error(tr("“{0}” is a different file: the size matches, but its content does not match the unfinished upload.", u.file.name)), { differs: true, other: true });
-      ask.fresh = true; r = await begin();                     // nomi va hajmi tasodifan bir xil: alohida yangi yuklash
+    async function go() {
+      var r = await begin();
+      if (r.samples && r.samples.length && !await alike(u.file, r.samples)) throw stranger(u);
+      if (r.note) toast(r.note);
+      if (u.gone) throw new Error(tr("Stopped"));
+      u.id = r.id;
+      // Bitta faylni ikki oyna birdaniga yuklamasin
+      if (!navigator.locks) return pour(u, r.received);
+      return navigator.locks.request("tasma-" + u.id, { ifAvailable: true }, function (own) {
+        if (!own) throw Object.assign(new Error(tr("This file is being uploaded in another panel window.")), { other: true });
+        return pour(u, r.received);
+      });
     }
-    var at = r.received;
-    if (r.note) toast(r.note);
-    if (u.gone) throw new Error(tr("Stopped"));
-    u.id = r.id;
-    // Bitta faylni ikki oyna birdaniga yuklamasin
-    if (!navigator.locks) return pour(u, at);
-    return navigator.locks.request("tasma-" + u.id, { ifAvailable: true }, function (own) {
-      if (!own) throw Object.assign(new Error(tr("This file is being uploaded in another panel window.")), { other: true });
-      return pour(u, at);
+    return go().catch(function (e) {
+      if (!e.differs || u.resume) throw e;
+      ask.fresh = true; return go();                           // nomi va hajmi tasodifan bir xil: alohida yangi yuklash
     });
   }
+  function stranger(u) { return Object.assign(new Error(tr("“{0}” is a different file: the size matches, but its content does not match the unfinished upload.", u.file.name)), { differs: true, other: true }); }
   // Serverdagi yarim faylning bir necha joyidan olingan namunalar shu fayldagi bilan bir xilmi
   async function alike(file, samples) {
     for (var i = 0; i < samples.length; i++) {
@@ -183,20 +186,86 @@
     }
     return true;
   }
+  // Namunalar tez javob beradi, lekin faylning ozgina joyini ko'radi. Shuning uchun davom ettirishdan oldin serverda bor qismning hammasi
+  // 8 MB lik bo'laklarda solishtiriladi (SHA-256). Server mos kelganini tasdiqlab, isbot beradi, isbotsiz davomini olmaydi.
+  // Shu sahifada yuklangan qismning isboti har javobda keladi: internet uzilib qaytsa, fayl boshidan o'qilmaydi
+  async function prove(u, to) {
+    var p = u.proof;
+    if (!p || p.id !== u.id || p.at > to) p = u.proof = { id: u.id, at: 0, key: "" };
+    try {
+      while (p.at < to) {
+        var end = Math.min(to, p.at + 32 * CHUNK), sums = [];
+        for (var i = p.at; i < end; i += CHUNK) {
+          if (u.state === "stop") throw Object.assign(new Error(tr("Stopped")), { final: true });
+          u.check = i / to; meter(u);
+          var part = u.file.slice(i, Math.min(end, i + CHUNK)), data = await part.arrayBuffer().catch(function () { return { byteLength: -1 }; });
+          if (data.byteLength !== part.size) throw lostFile();
+          sums.push(await sha256(data));
+        }
+        var r = await api("POST", "/api/videos/" + u.id + "/proof", { at: p.at, to: end, proof: p.key, sums: sums });
+        p.at = end; p.key = r.proof;
+      }
+    } catch (e) { throw e.differs ? stranger(u) : e; }
+    finally { u.check = null; }
+  }
+  async function sha256(data) {
+    var out = window.crypto && crypto.subtle ? new Uint8Array(await crypto.subtle.digest("SHA-256", data)) : sha256js(new Uint8Array(data));
+    return [].map.call(out, function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+  }
+  // Panel http:// orqali ochilganda (domen ulanmagan) brauzer crypto.subtle bermaydi
+  function sha256js(data) {
+    var K = sha256js.K, H = [], n, i, j;
+    function cut(x) { return (x - Math.floor(x)) * 4294967296 | 0; }
+    for (n = 2, K = K || (sha256js.K = new Int32Array(64)), i = 0; i < 64; n++) {        // birinchi 64 ta tub sonning kub, 8 tasining kvadrat ildizidan
+      for (j = 2; j * j <= n && n % j; j++);
+      if (j * j <= n) continue;
+      if (i < 8) H.push(cut(Math.sqrt(n)));
+      K[i++] = cut(Math.cbrt(n));
+    }
+    var tail = new Uint8Array((data.length % 64 < 56 ? 64 : 128)), whole = data.length - data.length % 64, view = new DataView(tail.buffer), w = new Int32Array(64);
+    tail.set(data.subarray(whole)); tail[data.length - whole] = 128;
+    view.setUint32(tail.length - 8, Math.floor(data.length / 536870912)); view.setUint32(tail.length - 4, data.length << 3 >>> 0);
+    function eat(b, end) {
+      for (var at = 0; at < end; at += 64) {
+        var a = H[0], bb = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7], t = 0, x, y;
+        for (; t < 64; t++) {
+          if (t < 16) w[t] = b[at + t * 4] << 24 | b[at + t * 4 + 1] << 16 | b[at + t * 4 + 2] << 8 | b[at + t * 4 + 3];
+          else {
+            x = w[t - 15]; y = w[t - 2];
+            w[t] = w[t - 16] + w[t - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) | 0;
+          }
+          x = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K[t] + w[t] | 0;
+          y = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & bb ^ a & c ^ bb & c) | 0;
+          h = g; g = f; f = e; e = d + x | 0; d = c; c = bb; bb = a; a = x + y | 0;
+        }
+        H[0] = H[0] + a | 0; H[1] = H[1] + bb | 0; H[2] = H[2] + c | 0; H[3] = H[3] + d | 0; H[4] = H[4] + e | 0; H[5] = H[5] + f | 0; H[6] = H[6] + g | 0; H[7] = H[7] + h | 0;
+      }
+    }
+    eat(data, whole); eat(tail, tail.length);
+    var out = new DataView(new ArrayBuffer(32));
+    for (i = 0; i < 8; i++) out.setInt32(i * 4, H[i]);
+    return new Uint8Array(out.buffer);
+  }
   async function pour(u, at) {
     var tries = 0;
     if (!await legible(u, at)) throw lostFile();
-    u.t0 = Date.now(); u.from = at;
+    u.t0 = 0;
     load().catch(quiet);
-    setTimeout(function () { if (ups.indexOf(u) >= 0) keepFile(u); }, 3000);
-    while (at < u.file.size) {
+    for (;;) {
       if (u.state === "stop") throw new Error(tr("Stopped"));
       try {
+        await prove(u, at);
+        if (at >= u.file.size) return;                         // oxirgi javob yo'qolgan yoki faylni boshqa qurilma yuklab bo'lgan: shu fayl ekani yuqorida solishtirildi
+        if (!u.t0) {
+          u.t0 = Date.now(); u.from = at;
+          setTimeout(function () { if (ups.indexOf(u) >= 0) keepFile(u); }, 3000);
+        }
         at = await put(u, at);
         tries = 0;
       } catch (e) {
         if (e.received !== undefined) { at = e.received; continue; }
-        if (e.final || ++tries > 60) throw e;          // internet uzilsa, 5 daqiqagacha kutadi
+        if (e.need) u.proof = null;                             // isbot o'tmadi: boshidan solishtiriladi
+        if (e.final || e.lost || e.differs || ++tries > 60) throw e;          // internet uzilsa, 5 daqiqagacha kutadi
         if (!await legible(u, at)) throw lostFile();
         u.wait = true; redraw();
         await new Promise(function (ok) { setTimeout(ok, 5000); });
@@ -212,6 +281,7 @@
       function stall(ms) { clearTimeout(watch); watch = setTimeout(function () { x.abort(); }, ms); }       // osilib qolgan so'rov kutib o'tirilmaydi
       x.open("PUT", "/api/videos/" + u.id + "/data?offset=" + at);
       x.setRequestHeader("X-Panel", "1");
+      if (at) x.setRequestHeader("X-Proof", u.proof.key);
       x.upload.onprogress = function (e) { if (e.loaded) { flows(u); link.alive = Date.now(); } u.sent = at + e.loaded; meter(u); stall(40000); };
       x.upload.onload = function () { stall(120000); };
       x.onload = function () {
@@ -220,11 +290,12 @@
         flows(u);
         if (x.status === 200) {
           if (part >= PART) u.part = Math.round(Math.max(PART, Math.min(CHUNK, part / Math.max(Date.now() - t0, 1) * 10000)));
+          u.proof = { id: u.id, at: d.received, key: d.proof };
           return ok(d.received);
         }
         var err = new Error(d.error || tr("The server did not respond ({0})", x.status));
         err.code = x.status;
-        if (x.status === 409) err.received = d.received;
+        if (x.status === 409) { err.received = d.received; err.need = d.need; }
         err.final = x.status === 401 || x.status === 404 || x.status === 400;
         if (x.status === 404) err.message = tr("Upload cancelled");
         no(err);
@@ -237,6 +308,7 @@
   function meter(u, now) {
     // Bitta yuklash bir necha joyda ko'rinadi: ro'yxatda ham, ochiq oynada ham. Sahifadan ketganlari tashlab yuboriladi
     u.views = (u.views || []).filter(function (w) { return w.bar.isConnected || Date.now() - w.at < 5000; });
+    if (u.check != null) return u.views.forEach(function (w) { w.bar.style.width = u.check * 100 + "%"; w.text.textContent = tr("Comparing with the uploaded part: {0}%", Math.floor(u.check * 100)); });
     if (!u.t0 || !now && !u.views.length) return;
     var p = u.sent / u.file.size, sec = (Date.now() - u.t0) / 1000, sp = (u.sent - u.from) / Math.max(sec, 1);
     var t = Math.floor(p * 100) + "%, " + size(sp) + "/s" + (sec > 5 && sp > 0 ? tr(", {0} left", span((u.file.size - u.sent) / sp)) : "");

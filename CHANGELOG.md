@@ -9,6 +9,13 @@
 - Read the text before showing it: press ▶ next to a line to hear it, correct the words and times. Viewers see it after you press “Show in the player”. You can also download it as SRT or VTT. Your other subtitles stay as they are
 - What your server needs: at least 4 GB of memory and about 1.5 GB of free disk space. A film takes a few times less than its own length to listen to. Video processing goes first, and the work continues by itself after a restart. You can remove it in Settings at any time, the finished subtitles stay
 
+## 1.35.1
+
+- An interrupted upload now resumes only with the same file. If you choose another file by mistake, even one with the same name and size, the panel notices it and the two are not mixed. A file that you have only renamed still resumes. With a large file this check takes a little while, and the page shows it in percent
+- If different files with the same name and size are uploaded from two devices at once, each becomes a video of its own
+- If the server loses power during an upload, an incomplete file is no longer processed: the upload resumes from the part that was saved
+- What you need to do: if a video is being uploaded in another panel window while you update, refresh that window after the update. The upload then goes on, and for some files the panel asks you to choose the same file again
+
 ## 1.35.0
 
 - Panel: the window of a video that is still being processed opens again, and the “Servers” page opens again while copies are moving back to the panel server
