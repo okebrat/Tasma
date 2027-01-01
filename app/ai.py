@@ -259,8 +259,14 @@ def hear(task):
     # davom etganda -ss manbadan keyin turadi: HLS'da oldin qo'yilsa, bo'lak boshiga sakrab, vaqtlar bir necha soniyaga surilib ketadi
     p = subprocess.Popen(["ffmpeg", "-hide_banner", "-nostdin", "-v", "error", *remote, "-i", task["src"], *(["-ss", "%.3f" % task["at"]] if task["at"] else []),
                           "-map", "0:a:0", "-vn", *mix, "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"], stdout=subprocess.PIPE)
-    told, got = task["at"], 0
+    told, kept, got = task["at"], task["at"], 0
     with open(task["out"], "a", encoding="utf-8") as out:
+        def note(to, words=()):
+            nonlocal kept
+            kept = to
+            out.write(json.dumps({"to": round(to, 2), "words": words}, ensure_ascii=False) + "\n")
+            out.flush()
+
         def write(parts):
             for a, b, sound in parts:
                 s = rec.create_stream()
@@ -268,8 +274,7 @@ def hear(task):
                 rec.decode_stream(s)
                 words = spread(s.result.tokens, s.result.timestamps, a, b)
                 if words:
-                    out.write(json.dumps({"to": round(b, 2), "words": words}, ensure_ascii=False) + "\n")
-                    out.flush()
+                    note(b, words)
         while True:
             data = p.stdout.read(RATE * 2)                          # bir soniyalik ovoz
             pcm = array.array("h")
@@ -278,6 +283,8 @@ def hear(task):
             write(ears.take(pcm))
             if ears.now() - told >= 2 or not data:
                 told = ears.now()
+                if told - kept >= 20:                               # gapirilmagan joy ham belgilanadi: davom etganda qayta tinglanmaydi
+                    note(told)
                 print(json.dumps({"at": round(told, 2)}), flush=True)
             if len(data) < RATE * 2:
                 break
@@ -373,7 +380,7 @@ def work(con, job, box, stop=lambda: False):
     os.makedirs(c.meta_path(v["id"]), exist_ok=True)
     length, src, shift, child = v["duration"] or 0, where[0], where[1], None
     try:
-        at, began = max(read_raw(job)[1], job["at"]), time.time()
+        at, began = read_raw(job)[1], time.time()                    # bazadagi vaqt faqat panel uchun: fayl yo'qolgan bo'lsa (zaxiradan tiklangan), boshidan tinglanadi
         print("AI subtitles", job["id"], v["id"], "from %d s" % at, flush=True)
         done, moved, last = at, False, 0
         child = subprocess.Popen([sys.executable, os.path.abspath(__file__), "hear", json.dumps({"src": src, "at": at, "ch": ch, "out": raw_path(job)})],

@@ -312,6 +312,19 @@ class Queue(Base):
             self.assertEqual(ai.read_raw(row), ([[3, 4, "a"]], 4.2))
             self.assertEqual(Path(ai.raw_path(row)).read_text(), good)
 
+    def test_restored(self):
+        """The database came from a backup, the unfinished text did not: it is heard from the start, not from the time in the database."""
+        job = self.begin(self.video(tones=self.TONES))
+        self.db.execute("UPDATE ai SET at=40, state='queued'")
+        self.run_one(job)
+        self.assertEqual(self.words(job), [(a, "Gap%d." % n) for a, n in self.TONES.items()])
+
+    def test_silence_is_not_heard_twice(self):
+        job = self.begin(self.video(seconds=60))
+        with patch.object(ai, "finish", side_effect=ai.Halt):
+            self.run_one(job)
+        self.assertGreater(ai.read_raw(self.row(job))[1], 30)
+
     def test_stop_delete_replace(self):
         """Stop, delete and a new file all work while the audio is being listened to."""
         for what in ("stop", "delete", "replace"):
