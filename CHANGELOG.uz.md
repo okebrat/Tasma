@@ -8,7 +8,7 @@
 - Qayerda: videoni oching va “Subtitrlar” bo‘limidagi “AI subtitr” tugmasini bosing. Dastlab o‘chiq: panel nima o‘rnatilishini va qancha joy olishini aytadi, rozi bo‘lganingizdan keyin o‘rnatadi
 - Ko‘rsatishdan oldin matnni o‘qib chiqing: yozuv yonidagi ▶ uni eshittiradi, so‘z va vaqtlarni tuzatish mumkin. Tomoshabinlar uni “Playerda ko‘rinsin” tugmasini bosganingizdan keyin ko‘radi. SRT yoki VTT qilib olsa ham bo‘ladi. Boshqa subtitrlaringiz o‘zgarmaydi
 - Serverga nima kerak: kamida 4 GB xotira va diskda taxminan 2 GB bo‘sh joy. Filmni tinglash uning uzunligidan bir necha baravar kam vaqt oladi. Video tayyorlash birinchi navbatda turadi, server qayta yonsa, ish o‘zi davom etadi. Istagan payt Sozlamalarda olib tashlash mumkin, tayyor subtitrlar qoladi
-- Filmda bir necha ovoz bo‘lib, tanlangani ochilmasa, film endi to‘xtab qolmaydi: player uni boshqa serverdan qidiradi, u yerda ham bo‘lmasa, o‘sha soniyadan asosiy ovozda davom etadi va buni aytadi. Tomoshabin tanlagan til keyingi video uchun saqlanib qoladi
+- Bir necha ovozli film endi bitta ovoz tufayli to‘xtab qolmaydi. Ilgari tomoshabin, masalan, o‘zbekcha ovozni tanlagan bo‘lsa-yu, uning fayli yo‘q yoki buzuq bo‘lsa, film boshlanmasdi yoki o‘rtasida qotib qolardi. Endi player o‘sha ovozni boshqa serverdan qidiradi, u yerda ham bo‘lmasa, xuddi shu soniyadan asosiy ovozda davom etadi va buni tomoshabinga aytadi. Keyingi videoda tanlangan til yana sinab ko‘riladi
 
 ## 1.35.1
 
