@@ -1,7 +1,6 @@
 name: Tests
 on:
   push:
-    branches-ignore: ['claude/ai-subtitr-xlgpwr']        # VAQTINCHA
   workflow_dispatch:
 permissions:
   contents: read
