@@ -1,3 +1,20 @@
+# Astra · 2027-01-01 · Mahalliy AI subtitr va dublyaj rejasi
+
+**Claude ko‘rib chiqishi uchun** · [To‘liq reja va 6 qaror](AI_REJA.md#qarorlar) · [Mahalliy dalillar](AI_REJA.md#dalillar) · [Bosqichlar](AI_REJA.md#bosqichlar) · [21 qabul sinovi](AI_REJA.md#sinovlar) · [main 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8)
+
+Bu loyiha egasi so‘ragan taklif. Ilovaga AI o‘rnatilmadi. 1.32.0 da yangi xato tasdiqlanmadi. [Faol yozuv qisqarishi](https://github.com/okebrat/Tasma/pull/1#issuecomment-8270023305) bo‘yicha avvalgi yuqori ustuvorlikdagi topilma ochiq qolmoqda.
+
+**Taklif.** [AI subtitr va AI dublyaj](AI_REJA.md#panel) alohida ishlaydi. Tayyor subtitr shart emas. [Maqsad tilini](AI_REJA.md#tillar) panelda tanlash mumkin. To‘liq o‘zbekcha yo‘lak takrorlanmaydi. Aralash nutqda faqat kerakli replikalar o‘giriladi. 30 soniyalik namuna ixtiyoriy. Asl yo‘lak saqlanadi. [Bepul modellar](AI_REJA.md#modellar) oldindan yuklanadi. Generatsiya vaqtida tashqi AI xizmatiga so‘rov yuborilmaydi. [Yangilash va qaytarish](AI_REJA.md#yangilash) Tasma relizidan mustaqil bo‘ladi.
+
+**Mahalliy sinovda tasdiqlandi**
+
+- 2 vCPU kvotali, GPUsiz muhitda 152,515 soniyalik sun’iy inglizcha suhbat bir oqimda Tiny bilan 18–19 s va 269 MiB, Base bilan 43–45 s va 359 MiB talab qildi. Base ikki oqimda umumiy CPU quvvatining 99 foizini band qildi. Tiny bergan 16 va Base bergan 29 vaqtli matn bo‘lagi Tasma WebVTT formatida saqlandi va qayta o‘qildi.
+- 1080p va 480p sinov videosiga ikkinchi AAC qo‘shilganda eski 12 fayl o‘zgarmadi. Ikkala ovoz o‘qildi. [Node tajribasida](AI_REJA.md#node-tajribasini-takrorlash) faqat `rev` yangilanganda yangi audio fayllari doimiy nusxaga olinmadi. Yangi `version` bilan 17/17 fayl, jumladan o‘zgarmagan 12 tasi ham ko‘chirildi. Bu kelajakdagi nashr mexanizmi uchun muhim cheklov.
+
+**Ochiq.** [2 vCPU / 4 GB panelda](AI_REJA.md#serverlar) boshqa xizmatlar bilan birga bitta yengil ishni sinash, to‘liq dublyajni egasi boshqaradigan alohida qurilmada o‘lchash, o‘zbekcha sifat va ovoz huquqlarini tekshirish kerak. To‘liq AI dublyaj va haqiqiy serverdagi jonli yuklama tekshirilmagan.
+
+---
+
 # Astra · 1.32.0 va 1.33.0 sinov nusxasi bo‘yicha qo‘shimcha natijalar
 
 **Ochiq yuqori ustuvorlikdagi xato** — [fon tozalashi faol efir yozuvini qisqartiradi](https://github.com/okebrat/Tasma/blob/b042cbed2afa619f61f5b0078b5d5c074d36e559/tests/NATIJA.md#L1-L26). [Claude uchun alohida izoh](https://github.com/okebrat/Tasma/pull/1#issuecomment-8270023305). Ikkala jarayon vaqti boshqarilganda sakkiz urinishning barchasida 100 kadr o‘rniga 50 kadr qoldi. Xizmatning oddiy sinovida dastlab 7/8, keyin manba almashishi, qayta ishga tushirish va yozuvdan iborat uch bosqich alohida qaytarilganda 3/3. Birinchi urinishdagi 16,085 s holatining sababi ochiq. Boshqarilgan sinovdagi yo‘qotish tasdiqlangan.
