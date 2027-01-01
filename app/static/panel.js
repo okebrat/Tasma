@@ -1030,7 +1030,7 @@
   function openAiText(job, id) {
     var v = byId(S.videos, id), box = el("section", { id: "aitext" }, el("p", { className: "mute" }, tr("Loading…"))), cues = [], j = null, from = 0, lang = "";
     var note = el("span", { className: "small mute", role: "status", id: "ainote" }), list = el("div", { id: "ailines" }), pager = el("div", { className: "btns aipager" }), bar = el("div", { className: "aibar" }, note), last = el("div", { className: "btns" }), dirty = false, saving = null, timer, lit = null;
-    var player = el("iframe", { src: "/v/" + id, allow: "autoplay; fullscreen", title: v.title }), out = el("div", { className: "btns" });
+    var player = el("iframe", { allow: "autoplay; fullscreen", title: v.title }), out = el("div", { className: "btns" });
     function says(t, bad) { note.textContent = t; note.className = "small " + (bad ? "err" : "mute"); }
     function touch() { dirty = true; says(tr("Not saved yet")); clearTimeout(timer); timer = setTimeout(function () { save().catch(quiet); }, 1200); }
     function save() {                                         // bir vaqtda bitta saqlash: navbatdagisi oldingisi tugagach ketadi
@@ -1096,6 +1096,7 @@
     show(tr("AI subtitles: the text"), [el("div", { className: "aiplayer" }, player, bar), box], { id: "at:" + job, title: tr("AI subtitles: the text"), again: function () { openAiText(job, id); }, up: { title: tr("AI subtitles"), again: function () { openAi(id); } } });
     Promise.all([api("GET", "/api/ai/" + job), A ? null : api("GET", "/api/ai").then(function (d) { A = d; })]).then(function (r) {
       j = r[0].job; cues = r[0].cues; lang = j.lang;
+      player.src = "/v/" + id + "#audio=" + encodeURIComponent((v.audio.filter(function (a) { return a.n === j.audio; })[0] || {}).name || "");
       fill(box, el("p", { className: "small mute" }, tr("Press ▶ to hear a line. Names, numbers and places with loud music deserve a closer look. Changes are saved by themselves; viewers see them after you press the button below.")),
         j.stale ? el("p", { className: "small err" }, j.stale) : null,
         el("label", {}, tr("Language of the subtitles"), el("select", { id: "f-ailang", on: { change: function () { lang = this.value; buttons(); } } }, el("option", { value: "", selected: !lang }, tr("Not chosen")), A.langs.concat(Object.keys(A.names).filter(function (x) { return A.langs.indexOf(x) < 0; })).map(function (x) { return el("option", { value: x, selected: x === lang }, A.names[x]); }))),

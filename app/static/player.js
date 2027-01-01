@@ -640,7 +640,8 @@
     for (var i = 0; i < video.audioTracks.length; i++) video.audioTracks[i].enabled = i === id;
   }
   function applyAudio() {                                   // oldin tanlangan til keyingi videoda ham qoladi
-    var want = mem("audio"), list = tracks();
+    var asked = /[#&]audio=([^&]+)/.exec(location.hash), want = mem("audio"), list = tracks();
+    try { if (asked) want = { name: decodeURIComponent(asked[1]) }; } catch (e) { /* buzuq havola */ }      // paneldagi AI subtitr oynasi: aynan tekshirilayotgan ovoz
     if (!want || list.length < 2) return;
     var hit = list.filter(function (t) { return t.name === want.name; })[0] ||
               list.filter(function (t) { return want.lang && t.lang === want.lang; })[0];
