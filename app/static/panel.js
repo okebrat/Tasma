@@ -342,7 +342,7 @@
   function steps(n, u, swap) {
     var lost = n && n.status === "error" && !n.has_source, first = !!u || lost || /uploading|fetching/.test(n.status), bad = !first && n.status === "error", run = !first && n.status === "processing";
     function step(kind) { return el("li", { className: kind, "aria-current": kind === "now" ? "step" : null }, [].concat.apply([], [].slice.call(arguments, 1))); }
-    function short() { var s = status(n); t = s.textContent, up = tr("Uploaded, processing").split(", ")[0] + ", ";      // "Yuklandi" tepadagi bosqichda aytilgan
+    function short() { var s = status(n), t = s.textContent, up = tr("Uploaded, processing").split(", ")[0] + ", ";      // "Yuklandi" tepadagi bosqichda aytilgan
       if (!t.indexOf(up)) s.textContent = t.charAt(up.length).toUpperCase() + t.slice(up.length + 1);
       return s; }
     return el("ol", { className: "steps" },
@@ -2133,7 +2133,7 @@
     if (!box) return;
     var key = JSON.stringify([mode, N.copies, N.main.role, k, D.away, Math.round(D.back / 1e8), Math.round(D.here / 1e8), Math.round(D.room / 1e9)]);
     var tight = D.back > D.room, wide = k > 1 ? tr("other servers") : k && all[0].name, Wide = k > 1 ? tr("Other servers") : wide;
-    paintGoing(mode, wide, tight);
+    paintGoing(mode, wide, Wide, tight);
     if (box.dataset.key === key || box.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
     box.dataset.key = key;
     if (!k) return fill(box, el("h2", {}, tr("Where should the videos be kept?")), el("p", { className: "small mute" }, tr("Everything is on this server for now. Once you add another server, you can choose the place here.")));
@@ -2160,10 +2160,10 @@
       mode !== "main" && k > 1 ? pick(tr("How many servers keep each video"), "copies", N.copies, many.concat([[0, tr("On all")]])) : null,
       mode !== "away" ? pick(tr("Should the panel server stream to viewers"), "main_role", N.main.role, [["backup", tr("Only when these are down or full: {0}", wide)], ["stream", mode === "main" ? tr("Yes, the panel first; when it fills up: {0}", wide) : tr("Yes, equally with: {0}", wide)]]) : null,
       el("div", { id: "going" })].filter(Boolean));
-    paintGoing(mode, wide, tight);
+    paintGoing(mode, wide, Wide, tight);
   }
   // Ko'chish borishi: panelga qaytayotgani, qolgani va boshqa serverlardan o'chadigan nusxalar
-  function paintGoing(mode, wide, tight) {
+  function paintGoing(mode, wide, Wide, tight) {
     var box = $("going"), D = N.store, left = N.nodes.reduce(function (a, n) { return a + n.ready; }, 0); if (!box) return;
     var bar = el("i"); bar.style.width = (D.pull ? D.pull.part * 100 : 0) + "%";
     box.replaceChildren.apply(box, mode === "away" || !D.away && !(mode === "main" && left) ? [] : [

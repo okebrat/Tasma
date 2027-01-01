@@ -18,6 +18,8 @@ jobs:
       - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
       - name: Yuklash, serial, statistika va tayyorlash
         run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/talk.py && python3 tests/search.py && python3 tests/seo23.py && python3 tests/p2p.py && node tests/p2p24.js
+      - name: Panel va playerda e'lon qilinmagan nom yo'q (bunday joyda oyna jim ochilmay qoladi)
+        run: npx --yes eslint@8 --no-eslintrc --no-ignore --env browser,es2022 --parser-options=ecmaVersion:2022 --global DAVLATLAR,LANGS,TasmaTv,TasmaRoll,TasmaPeers,TasmaText,Hls --rule 'no-undef:2' app/static/panel.js app/static/player.js
       - name: Yangilanish har bir qadamida uzilib ko'riladi
         run: python3 tests/upgrade23.py && python3 tests/uzilish.py && python3 tests/disk255.py && python3 tests/move255.py
       - name: Jonli efir - manbalar, uzluksiz ro'yxat, zaxiraga o'tish
