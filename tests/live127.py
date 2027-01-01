@@ -50,6 +50,10 @@ class Capture(unittest.TestCase):
                         "-preset", "ultrafast", "-g", "50", "-f", "segment", "-segment_time", "2", BOX+"/part%d.ts"], check=True)
 
     def setUp(self):
+        self.begin_recording()
+        self.r.close()
+
+    def begin_recording(self):
         self.vid = c.new_id()
         self.r = live.Recorder.begin(self.vid, self.vid, 0)
         self.addCleanup(self.r.close)
@@ -57,7 +61,6 @@ class Capture(unittest.TestCase):
         self.tape = live.Tape(str(self.folder), ["v0"])
         self.begin(self.tape)
         self.take(self.r, 1)
-        self.r.close()
 
     def begin(self, tape):
         if hasattr(tape, "space"):

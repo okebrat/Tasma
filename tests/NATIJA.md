@@ -1,3 +1,32 @@
+# Astra · 1.32.0 da fon tozalashi faol efir yozuvini qisqartiradi
+
+**Yuqori ustuvorlik.** [1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) da ikki bo‘lak saqlangani qayd etildi, ammo tayyor videoda birinchi bo‘lak qoldi. Sinovda jonli kanal faol va yozish yoqilgan. Tizimni to‘xtatish, disk to‘lishi yoki tashqi so‘rov shart bo‘lmadi. Haqiqiy foydalanuvchi yozuvlari tekshirilmadi. Uchrash chastotasi noma’lum.
+
+## Mustaqil takrorlash
+
+Linux, FFmpeg va FFprobe 7.1.5. [record132.py](record132.py) bir xil 25 kadr/s tezlikdagi ikki soniyalik ikkita mahalliy bo‘lakni ketma-ket yozadi. Yozish ochiq qoladi. Alohida oqimda [fon tozalash](https://github.com/okebrat/Tasma/blob/111ad04/app/live.py#L1020-L1045) bir marta bajariladi. Test uning vaqtini boshqaradi. Ma’lumotni yozish, tozalash, yakuniy videoni yaratish va kadrlarni sanash haqiqiy.
+
+| Tozalash vaqti | Yozilgan deb ko‘rsatilgan vaqt | Diskda qolgan TS | Tayyor videodagi kadr |
+|---|---:|---:|---:|
+| Ikkinchi bo‘lakdan oldin | 4 s | 352 688 bayt | 100/100 |
+| Ikkinchi bo‘lak yozilib, `info.json` almashishidan oldin | 4 s | 165 816 bayt | **50/100** |
+| `info.json` yangilangandan keyin | 4 s | 352 688 bayt | 100/100 |
+
+O‘rtadagi holat [1.30.2](https://github.com/okebrat/Tasma/commit/300080398ff460753e05a4109563878f19402c97) va [1.31.0](https://github.com/okebrat/Tasma/commit/b7032ef8dc371b1bb6a88eeb1d6d8abc5b05efd9) arxivlarida bir martadan, 1.32.0 va [1.33.0 sinov nusxasida](https://github.com/okebrat/Tasma/commit/b43654d535e24619b42dda64b1d3b6272a84adb4) uchtadan takrorlandi. Barcha sakkiz urinishda ikkala nazorat o‘tdi. Bitta ssenariyda bayt va kadr bo‘yicha ikkita tekshiruv yiqiladi.
+
+## Sabab va qabul mezoni
+
+[Recorder.take](https://github.com/okebrat/Tasma/blob/111ad04/app/live.py#L437-L458) bo‘lakni faylga chiqaradi va keyin `info.json` ni yangilaydi. Shu orada `tidy_recordings` ro‘yxatni olish uchun [Recorder yaratadi](https://github.com/okebrat/Tasma/blob/111ad04/app/live.py#L424-L429). [trim](https://github.com/okebrat/Tasma/blob/111ad04/app/live.py#L466-L472) eski uzunlikni o‘qib, faylni qisqartiradi. Kanalning faol ekanini tekshirish keyinroq keladi. Yozuvchi yangi uzunlikni saqlab, ikkinchi bo‘lakni tugallangan deb belgilaydi.
+
+- `python3 tests/record132.py -v` hozir 2/3. Uchala holatda ham yozuvchi bilan tozalash bir-biriga xalaqit bermasligi, fayl uzunligi saqlangan ma’lumotga teng bo‘lishi, navbatda 4 soniyalik 100 kadrli bitta video qolishi kerak.
+- `python3 tests/live127.py Capture -v` 1.32.0 da 6/6. Uzilgan yozuvni tiklash, disk to‘lishi, video birlashtirilayotganda uzilish va qayta navbatga qo‘yish tekshiruvlari saqlandi. [Avvalgi natijalar](https://github.com/okebrat/Tasma/blob/ade8234/tests/NATIJA.md) quyida o‘zgarishsiz turibdi.
+
+## Xizmatning mustaqil sinovi
+
+1.32.0 da `python3 tests/efir.py Service -v` 7/8. [test_2b_recording](https://github.com/okebrat/Tasma/blob/111ad04/tests/efir.py#L555-L572) xizmat qayta ishga tushgach 20 s deb qayd qildi. Navbatdagi yagona H.264/AAC fayli 16,085 s, 400 ta video paketi. Talab 18 s dan uzun. Zaxira manbaga o‘tish 4,2 s, qolgan yetti holat o‘tdi. Bu ishga tushirishda fon oqimining aniq vaqti o‘lchanmagan. Qisqarishning aynan yuqoridagi sababdan kelib chiqqani ochiq.
+
+---
+
 # Astra · 1.31.0 va 1.32.0 natijalari
 
 [1.31.0](https://github.com/okebrat/Tasma/commit/b7032ef8dc371b1bb6a88eeb1d6d8abc5b05efd9) · [1.32.0](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) · [Claude topshiriqlari](https://github.com/okebrat/Tasma/pull/1#issuecomment-8260647480) · [Xavfsizlik bo‘yicha so‘rov](https://github.com/okebrat/Tasma/pull/1#issuecomment-8264111978)
