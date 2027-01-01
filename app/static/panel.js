@@ -1255,6 +1255,7 @@
   // Efir bo'limi yangi serverda o'chiq: nima o'rnatilishi, qancha joy olishi va qaysi portlar ochilishi aytiladi, rozilikdan keyin server o'zi o'rnatadi
   function liveOffer() {
     var job = S.live_job || {}, busy = job.state === "running";
+    if (busy) setLprog(job.percent ? job : { percent: 1, until: 3, message: tr("Installation started") }); else lprog = null;
     return [el("div", { className: "top" }, el("h1", {}, tr("Live"))),
       el("section", { className: "block", id: "liveoffer" }, el("h2", {}, tr("Turn on live broadcasts")),
         el("p", {}, tr("Live channels by link, broadcasts from OBS, a camera or a phone with recording, 24/7 channels from your videos, sending to social networks and webinars.")),
@@ -1264,7 +1265,7 @@
         el("p", {}, tr("These ports will be opened in the server firewall: 1935 (TCP), 8890 (UDP), 8189 (UDP and TCP), 7881 (TCP), 7882 (UDP). If your hosting has a firewall of its own, open them there too.")),
         el("p", { className: "small mute" }, tr("The programs are downloaded from GitHub and the browser part from npm, and the checksum of each is checked. Recordings take most of the space, not the programs.")),
         job.state === "error" ? el("p", { className: "err", role: "alert" }, job.message || tr("The live section was not turned on.")) : null,
-        busy ? el("p", { role: "status" }, tr("Installing. It takes up to a minute, the page updates by itself.")) : null,
+        busy && lprog ? [progBar(lprog, "livebar", tr("Installing")), el("p", { className: "small mute" }, tr("It takes up to a minute, the page updates by itself."))] : null,
         el("div", { className: "btns" }, el("button", { type: "button", className: "main", disabled: busy, on: { click: function () {
           this.disabled = true;
           api("POST", "/api/live").then(function (d) { S.live_job = d.job; S.settings.live_on = d.on; draw(true); later(); }).catch(function (e) { toast(e.message); draw(true); });
@@ -1850,22 +1851,33 @@
     if (prog && prog.from === from && prog.back === !!job.back) return;
     prog = { from: from, to: to, at: Date.now(), text: job.message || tr("Updating"), back: !!job.back, last: prog && prog.back === !!job.back ? prog.last : 0 };
   }
-  function progNow() {
-    return prog.last = Math.max(prog.last, prog.from + (prog.to - prog.from) * (1 - Math.exp((prog.at - Date.now()) / 9000)));
+  function progNow(x) {
+    x = x || prog;
+    return x.last = Math.max(x.last, x.from + (x.to - x.from) * (1 - Math.exp((x.at - Date.now()) / 9000)));
   }
-  function progBar() {
-    var p = Math.floor(progNow()), i = el("i"); i.style.width = p + "%";
-    return el("div", { id: "updbar", className: "updbar" + (prog.back ? " back" : p >= 100 ? " done" : "") },
-      el("div", {}, el("span", { role: "status" }, prog.text), el("b", {}, p + "%")),
-      el("div", { className: "track", role: "progressbar", "aria-label": tr("Update"), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": p }, i));
+  function progBar(x, id, label) {
+    x = x || prog;
+    var p = Math.floor(progNow(x)), i = el("i"); i.style.width = p + "%";
+    return el("div", { id: id || "updbar", className: "updbar" + (x.back ? " back" : p >= 100 ? " done" : "") },
+      el("div", {}, el("span", { role: "status" }, x.text), el("b", {}, p + "%")),
+      el("div", { className: "track", role: "progressbar", "aria-label": label || tr("Update"), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": p }, i));
+  }
+  // Efir bo'limini o'rnatish ham xuddi shunday chiziq bilan: server bosqich foizini yozadi, chiziq keyingisigacha sekin yuradi
+  var lprog = null;
+  function setLprog(job) {
+    var from = job.percent || 1, to = job.until || from;
+    if (lprog && lprog.from === from && lprog.text === (job.message || lprog.text)) return;
+    lprog = { from: from, to: to, at: Date.now(), text: job.message || tr("Installing"), back: false, last: lprog ? lprog.last : 0 };
   }
   setInterval(function () {
-    var box = $("updbar"); if (!box || !prog) return;
-    var p = Math.floor(progNow());
-    box.className = "updbar" + (prog.back ? " back" : p >= 100 ? " done" : "");
-    if (box.querySelector("span").textContent !== prog.text) box.querySelector("span").textContent = prog.text;
-    box.querySelector("b").textContent = p + "%"; box.querySelector("i").style.width = p + "%";
-    box.querySelector(".track").setAttribute("aria-valuenow", p);
+    [["updbar", prog], ["livebar", lprog]].forEach(function (b) {
+      var box = $(b[0]), x = b[1]; if (!box || !x) return;
+      var p = Math.floor(progNow(x));
+      box.className = "updbar" + (x.back ? " back" : p >= 100 ? " done" : "");
+      if (box.querySelector("span").textContent !== x.text) box.querySelector("span").textContent = x.text;
+      box.querySelector("b").textContent = p + "%"; box.querySelector("i").style.width = p + "%";
+      box.querySelector(".track").setAttribute("aria-valuenow", p);
+    });
   }, 250);
   function loadUpdate(fresh) { return api("GET", "/api/update" + (fresh ? "?fresh=1" : "")).then(function (d) { U = d; if (d.job.state === "running" && !upd.busy) follow(0); draw(); return d; }); }
   function passNote() {      // HTTPS ulanmasdan oldin parol ochiq yo'ldan yuborilgan: uni kimdir ko'rgan bo'lishi mumkin
@@ -2519,7 +2531,8 @@
   function later() {
     clearTimeout(tickT);
     var hot = S && S.videos.some(function (v) { return v.moving.length || /processing|queued|fetching/.test(v.status + (v.swap ? v.swap.status : "")); }) || S && S.channels.some(function (x) { return x.active && !x.on; }) || S && S.live_job && S.live_job.state === "running";
-    tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : link.miss || link.down ? 2000 : hot || busy ? 3000 : 10000);
+    var fast = S && S.live_job && S.live_job.state === "running";       // efir bo'limi o'rnatilyapti: bosqichlar bir necha soniyada almashadi
+    tickT = setTimeout(function () { load().catch(quiet); }, document.hidden ? 15000 : link.miss || link.down ? 2000 : fast ? 1000 : hot || busy ? 3000 : 10000);
   }
   load().catch(quiet);
   addEventListener("hashchange", function () { if (!find.keep) find.q = ""; find.keep = false; find.state = ""; find.n = STEP; scrollTo(0, 0); draw(true); });

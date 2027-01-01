@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.34.0
+
+- Efir bo‘limini yoqishda, panelning o‘z yangilanishidagidek, foizli chiziq va hozir bajarilayotgan bosqich ko‘rinadi
+- Yozib olish: orqa fondagi tozalash hali yozilayotgan yozuvni endi qisqartirmaydi (Astra topgan, oxirgi bo‘lakning yarmigacha yo‘qolardi) va ma’lumotlari hali yozilmagan, endigina boshlangan yozuvni o‘chirmaydi
+
 ## 1.33.0
 
 - Tomoshabinlar bir-biriga yordami (P2P) endi faqat filmlarda emas, jonli efir, 24/7 kanallar va vebinarlarda ham ishlaydi. Boshqa tomoshabindan olingan har bir bo‘lak, filmlardagidek, server bergan nazorat yig‘indisi bilan tekshiriladi, orqaga qaytgan tomoshabin bo‘laklarni ularni hozirgina ko‘rganlardan oladi
