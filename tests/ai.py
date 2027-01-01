@@ -674,16 +674,27 @@ class Install(unittest.TestCase):
 
 class Replaced(Base):
     def test_new_file(self):
-        """The film's file is replaced: the text and its draft stay, but are marked as possibly not matching."""
-        self.assertIn("UPDATE ai SET stale=1", (ROOT / "app/worker.py").read_text())
-        vid = self.video(files=False)
-        job = self.begin(vid)
-        self.write(job, [[1, 2, "a"]])
-        self.db.execute("UPDATE ai SET stale=1")
-        self.assertIn("replaced", self.call("GET", "/api/videos/%s/ai" % vid)["jobs"][0]["stale"])
-        self.assertNotEqual(self.begin(vid), job)
-        self.call("PUT", "/api/ai/" + job, rev=1, cues=[[1, 2, "b"]])
-        self.assertTrue(worker)
+        """The film's file is replaced: the text stays with a warning, unfinished work stops, what viewers see is not touched."""
+        old, new = self.video(files=False, tracks=2), self.video("film000002", files=False)
+        for v in (old, new):
+            for folder, name in ((Path(c.HLS) / v, "master.m3u8"), (Path(c.meta_path(v)), "1.vtt")):
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_text(v)
+        done, going = self.begin(old), self.begin(old, 1)
+        self.write(done, [[1, 2, "a"]])
+        self.call("POST", "/api/ai/%s/publish" % done, rev=1, lang="uz")
+        self.db.execute("UPDATE videos SET replaces=? WHERE id=?", (old, new))
+        self.assertEqual(self.call("GET", "/api/state")["videos"][0]["id"], old)
+        self.call("POST", "/api/videos/%s/ai" % new, 400, audio=0)
+        worker.waiting.clear()
+        worker.swap(self.db)
+        self.assertEqual((Path(c.HLS) / old / "master.m3u8").read_text(), new, "the replacement itself did not go through")
+        self.assertEqual([(self.row(x)["state"], self.row(x)["stale"]) for x in (done, going)], [("ready", 1), ("stopped", 1)])
+        self.assertEqual(self.call("GET", "/api/ai/" + done)["cues"], [[1, 2, "a"]])
+        self.assertIn("replaced", next(j for j in self.call("GET", "/api/videos/%s/ai" % old)["jobs"] if j["id"] == done)["stale"])
+        self.assertIn("(AI)", json.loads(self.db.execute("SELECT subs FROM videos WHERE id=?", (old,)).fetchone()[0])[0]["name"])
+        self.call("PUT", "/api/ai/" + done, rev=1, cues=[[1, 2, "b"]])
+        self.assertNotEqual(self.begin(old), done)
 
 
 if __name__ == "__main__":
