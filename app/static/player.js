@@ -642,8 +642,8 @@
     var code = d.response && d.response.code;
     var down = d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || code >= 500 || code === 404) && info && info.more > 0;
     var dub = known !== true && dubbed(d), l = lost();
-    if (!d.fatal && !(dub && (code === 404 || d.details === "fragParsingError"))) { if (down && ++trouble >= 2) hop(false); return; }
-    if (dub && !((code === 403 || code === 410) && refreshes < 3)) {      // fayl yo'q yoki ichi buzuq: qayta so'rash befoyda
+    if (!d.fatal && !(dub && !LIVE && (code === 404 || d.details === "fragParsingError"))) { if (down && ++trouble >= 2) hop(false); return; }
+    if (dub && !((code === 403 || code === 410) && refreshes < 3)) {      // filmda fayl yo'q yoki ichi buzuq bo'lsa, qayta so'rash befoyda. Efirda bitta bo'lakning xatosi o'tkinchi
       if (hopping) return;
       if (down && l.tries < 2 && bad.length < 4) { l.tries++; l.track = dub; return hop(true); }
       return plain(dub, d.fatal && d.type !== Hls.ErrorTypes.NETWORK_ERROR, function () { onError(_, d, true); });
