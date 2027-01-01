@@ -84,6 +84,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 #note{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.8)}
 #note p{margin:0;max-width:34ch}#note div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#note #other{background:rgba(255,255,255,.16);color:#fff}
 #note button,#leapgo{background:#fff;color:#10161b;font-weight:600;padding:10px 18px;border-radius:var(--r)}
+/* Qisqa xabar: 8 soniyadan keyin o'zi yo'qoladi, bosishga xalaqit bermaydi */
+#say{position:absolute;z-index:1;left:50%;top:64px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:9px 14px;border-radius:var(--r);background:var(--solid);color:var(--text);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;line-height:1.35;text-align:center;pointer-events:none;overflow-wrap:anywhere}.rolling #say{display:none}
 /* Pastki paneldan (#bar) ustun turadi: aks holda tugma bosilganda vaqt chizig'i bosilib ketadi */
 #nextbig,#leap{position:absolute;z-index:1;right:16px;bottom:96px}#menu{z-index:2}
 /* Introni o'tkazish: 8 soniyadan keyin boshqaruv tugmalari bilan birga yashirinadi va ular bilan qaytadi */

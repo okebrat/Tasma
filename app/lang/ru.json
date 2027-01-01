@@ -1289,7 +1289,8 @@
   "Write the time like this: 1:02:03.5": "Пишите время так: 1:02:03.5",
   "You can close this window: the installation goes on by itself.": "Это окно можно закрыть: установка продолжится сама.",
   "{0}–{1} of {2}": "{0}–{1} из {2}",
-  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Сейчас не установлено. Чтобы включить, сервер скачает программу распознавания речи (sherpa-onnx) и модель {0}: примерно {1}. Если основной источник не ответит, из запасного возьмётся копия побольше, всего до {2}."
+  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Сейчас не установлено. Чтобы включить, сервер скачает программу распознавания речи (sherpa-onnx) и модель {0}: примерно {1}. Если основной источник не ответит, из запасного возьмётся копия побольше, всего до {2}.",
+  "The audio “{0}” did not open. “{1}” is on.": "Озвучка «{0}» не открылась. Включена «{1}»."
  },
  "server": {
   "The list of qualities is wrong.": "Неверный список качеств.",

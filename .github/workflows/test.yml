@@ -78,6 +78,11 @@ jobs:
       - name: Uzilgan yuklashga boshqa fayl aralashmaydi, uch brauzerda (tarmoqsiz)
         if: matrix.os == '24.04'
         run: CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/resume.py chromium firefox webkit
+      - name: Tanlangan ovoz ochilmasa, film asosiy ovozda davom etadi (tarmoqsiz)
+        if: matrix.os == '24.04'
+        run: |
+          docker cp server:/opt/tasma/static/hls.min.js /tmp/hls.min.js
+          HLS_JS=/tmp/hls.min.js CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/ovoz.py
       - name: Yangilash ma'lumotni saqlaydi
         run: |
           docker exec server bash -ec '

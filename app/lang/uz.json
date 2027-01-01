@@ -1289,7 +1289,8 @@
   "Write the time like this: 1:02:03.5": "Vaqtni shunday yozing: 1:02:03.5",
   "You can close this window: the installation goes on by itself.": "Bu oynani yopsangiz ham bo‘ladi: o‘rnatish o‘zi davom etadi.",
   "{0}–{1} of {2}": "{0}–{1}, jami {2}",
-  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Hozir o‘rnatilmagan. Yoqilsa, server nutqni taniydigan dasturni (sherpa-onnx) va {0} modelini yuklab oladi: taxminan {1}. Asosiy manba javob bermasa, zaxiradagi kattaroq nusxa olinadi, unda hammasi ko‘pi bilan {2}."
+  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Hozir o‘rnatilmagan. Yoqilsa, server nutqni taniydigan dasturni (sherpa-onnx) va {0} modelini yuklab oladi: taxminan {1}. Asosiy manba javob bermasa, zaxiradagi kattaroq nusxa olinadi, unda hammasi ko‘pi bilan {2}.",
+  "The audio “{0}” did not open. “{1}” is on.": "“{0}” ovozi ochilmadi. “{1}” yoqildi."
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",
