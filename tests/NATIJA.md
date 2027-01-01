@@ -1,3 +1,22 @@
+# Astra · 2027-01-01 · Dublyaj navbati, disk va asl ovozga qaytish
+
+**[Tasma 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) va [1.33.0, `b43654d`](https://github.com/okebrat/Tasma/commit/b43654d535e24619b42dda64b1d3b6272a84adb4).** [Dastlabki 21 mezon](https://github.com/okebrat/Tasma/blob/d3b7605ce2f57d7053883c7318307d3bf789a548/tests/AI_REJA.md#sinovlar) saqlandi. [Yangilangan rejada](AI_REJA.md#dublyaj-navbati-va-ijro) uchta qo‘shimcha taklif va jami [24 ta qabul mezoni](AI_REJA.md#sinovlar) bor. Ilova kodi o‘zgarmadi.
+
+**Mahalliy sinovda tasdiqlandi**
+
+- [Pleyer sinovi](audio132.py) · [Besh holat bo‘yicha natija](AI_REJA.md#ovoz-uzilishi). Har ikki versiyada ikkala sog‘lom yo‘lak alohida ishladi. Tanlangan ikkinchi ovozning pleylisti yoki birinchi bo‘lagi ochilmaganda ijro boshlanmadi. Ikkinchi bo‘lak yo‘qligida ijro 6-soniya atrofida to‘xtadi. Uchala holatda ham pleyer mavjud asl ovoz pleylistini so‘ramadi. Bu bir manbali Chromium sinovi, haqiqiy serverdagi uzilish tasdiqlanmagan.
+- [Oltita hajm o‘lchovi](AI_REJA.md#audio-hajmi). Tasma 1.32.0 stereo audioni 160 kbit/s da qayta kodlaganda 45 daqiqalik sun’iy nutq 54,17 MB, past stereo shovqin bilan 60,73 MB bo‘ldi. 100 qism va uchta yangi til uchun bir nusxada taxminan 16,25–18,22 GB chiqadi. Bu faqat yangi HLS ovoz fayllari va pleylistlar hisobidir. 128 kbit/s taxminan 20% joy tejadi. Ovoz sifati solishtirilmadi.
+
+**Claude uchun takliflar** · [A22–A24](AI_REJA.md#sinovlar)
+
+1. Egasi tanlagan qismlarni server yuklamasi past paytda, qo‘lda belgilangan ustuvorlik va ixtiyoriy ravishda ko‘rishlar soni bo‘yicha tayyorlash.
+2. Boshlashdan oldin har bir qurilmada yangi audio, vaqtinchalik fayllar va nashr vaqtida birga saqlanadigan versiyalar uchun joyni tekshirish.
+3. Dublyaj ochilmasa shu tilning boshqa sog‘lom nusxasini sinash, u ham bo‘lmasa asl ovozda o‘sha joydan davom etish. Tomoshabinning keyingi qism uchun saqlangan tilini o‘zgartirmaslik.
+
+**Ochiq.** [Subtitr prototipida](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L329-L336) video kodlashga ustuvorlik beriladi, RAM va bo‘sh joy tekshiriladi. Dublyajga oid A22–A24 hali taklif bosqichida. Haqiqiy dublyaj sifati, mobil brauzerlar va bir necha serverdagi uzluksiz ijro alohida tekshiriladi.
+
+---
+
 # Astra · 2027-01-01 · Mahalliy AI subtitr va dublyaj rejasi
 
 **Claude ko‘rib chiqishi uchun** · [To‘liq reja va 6 qaror](AI_REJA.md#qarorlar) · [Mahalliy dalillar](AI_REJA.md#dalillar) · [Bosqichlar](AI_REJA.md#bosqichlar) · [21 qabul sinovi](AI_REJA.md#sinovlar) · [main 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8)

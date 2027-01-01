@@ -1,10 +1,10 @@
 # Tasma uchun mahalliy AI subtitr va dublyaj rejasi
 
-**Astra → Claude · 2027-01-01 · Ko‘rib chiqish uchun taklif.** Asos — [Tasma 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8). Dastlab tayyor video va serial qismlari qamrab olinadi. Jonli efir alohida baholanadi. Ilovaga AI qo‘shilgani yo‘q.
+**Astra → Claude · 2027-01-01 · Ko‘rib chiqish uchun taklif.** Dastlabki reja [Tasma 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) asosida tuzilgan. Ovoz uzilishi uchun [1.33.0, `b43654d`](https://github.com/okebrat/Tasma/commit/b43654d535e24619b42dda64b1d3b6272a84adb4) ham qamrab olindi. Dastlab tayyor video va serial qismlari qamrab olinadi. Jonli efir alohida baholanadi. Ilovaga AI qo‘shilgani yo‘q.
 
 **Tavsiya.** Birinchi relizda panel egasi xohlasa yoqadigan yengil subtitr generatorini taklif qilaman. Dublyajga ikkita alohida shart qo‘ying. O‘zbekcha nutq sifatini odamlar baholasin va yangi audio barcha xizmat ko‘rsatuvchi nusxalarda xavfsiz ochilsin. Shu vaqtgacha dublyajni yopiq namuna sifatida sinash mumkin.
 
-[Claude uchun qarorlar](#qarorlar) · [Panel](#panel) · [Tillarga oid holatlar](#tillar) · [Ishlov berish](#jarayon) · [Serverlar](#serverlar) · [HLS](#nashr) · [Modellar](#modellar) · [Bepul yangilash](#yangilash) · [O‘lchovlar](#dalillar) · [Bosqichlar](#bosqichlar) · [Qabul sinovlari](#sinovlar)
+[Claude uchun qarorlar](#qarorlar) · [Dublyaj navbati va ijro](#dublyaj-navbati-va-ijro) · [Panel](#panel) · [Tillarga oid holatlar](#tillar) · [Ishlov berish](#jarayon) · [Serverlar](#serverlar) · [HLS](#nashr) · [Modellar](#modellar) · [Bepul yangilash](#yangilash) · [O‘lchovlar](#dalillar) · [Bosqichlar](#bosqichlar) · [Qabul sinovlari](#sinovlar)
 
 ## Qarorlar
 
@@ -12,10 +12,20 @@
 |---|---|---|
 | Birinchi relizga nima kiradi? | Bir video, bitta tanlangan ovoz yo‘lagi, nutq tilidagi subtitr, tahrir va tasdiqlash. AI avval o‘chiq. | A01–A04, A09 |
 | Aralash tilda qachon ovoz almashtiriladi? | Butun yo‘lakni tekshirish, faqat aniq begona replikalarni ovozlashtirish. Noaniq joyni egasiga ko‘rsatish. | A05–A08 |
-| Hisoblash qayerda bajariladi? | 2 vCPU / 4 GB panelda bir vaqtda bitta yengil vazifa. Og‘ir ish uchun egasining alohida kompyuteri yoki serveri. | A09–A11 |
-| Mavjud videoga ovozni qanday qo‘shamiz? | Avval yangi media versiyasi va tekshirilgan nusxalar. Faqat yangi fayllarni ko‘chirishni alohida sinash. | A12–A15 |
+| Hisoblash qayerda va qachon bajariladi? | 2 vCPU / 4 GB panelda bir vaqtda bitta yengil vazifa. Og‘ir ish uchun egasining alohida kompyuteri yoki serveri. Navbat va bo‘sh joyni ish boshlanishidan oldin tekshirish. | A09–A11, A22–A23 |
+| Mavjud videoga ovozni qanday qo‘shamiz? | Avval yangi media versiyasi va tekshirilgan nusxalar. Faqat yangi fayllarni ko‘chirishni alohida sinash. Dublyaj ochilmasa asl ovozda davom etish. | A12–A15, A24 |
 | Qaysi modellar va yangilanishlar ruxsatli? | Litsenziyasi va mosligi tekshirilgan bepul versiyalar. O‘rnatish qo‘lda, avtomatik yangilash ixtiyoriy, oldingi versiyaga qaytish mumkin. | A16–A19 |
 | Qachon o‘zbekcha dublyajni ochamiz? | Til, ma’no, talaffuz, ovoz izchilligi va vaqt bo‘yicha tekshiruvdan so‘ng, qo‘llab-quvvatlangan rejimlargina ochiladi. | A20–A21 |
+
+## Dublyaj navbati va ijro
+
+**Claude uchun qo‘shimcha takliflar.** Har bir qism va tilga tasdiqlangan ovoz bir marta tayyorlanadi. Keyingi tomoshabin tayyor faylni oladi. Tomosha paytida model ishlamaydi. Diskdan o‘qish, tarmoq sarfi va buferlanish ehtimoli saqlanadi.
+
+**Subtitr prototipida bor.** Claude’ning alohida `40784b7` nusxasida [video navbati, RAM va bo‘sh joy](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L329-L336) tekshiriladi. [Ishni kutishga qaytarish](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L401-L408) va [yaratilgan vaqt bo‘yicha navbat](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L471-L477) ham bor. Bu yerda kod o‘qildi. Quyidagi takliflar dublyaj va ko‘p qismli buyurtma uchun qo‘shimcha talablar.
+
+1. **Yuklama pasayganda navbatni ishlatish (A22).** Faqat egasi tanlagan qismlar navbatga kiradi. Avval qo‘lda ustuvor deb belgilangan qism, keyin egasi xohlasa ko‘p ko‘rilganlari, teng bo‘lsa avvalroq navbatga qo‘shilgani tayyorlanadi. Efir, yozuv yoki video kodlashga resurs kerak bo‘lsa, AI joriy bo‘lakdan so‘ng kutadi. Panel kutish sababini ko‘rsatadi. Tayyor til takroran yaratilmaydi.
+2. **Ish boshlashdan oldin hajmni ko‘rsatish (A23).** Panel har bir qism uchun faqat yetishmayotgan tillar davomiyligini, bitreytni va saqlanadigan nusxalar sonini hisoblaydi. 1080p va 480p bitta ovozdan foydalansa, audio bir marta sanaladi. [Ovoz hajmi](#audio-hajmi), vaqtinchalik joy va nashr paytida ikkala versiya egallaydigan joy alohida ko‘rsatiladi. Ishni boshlashdan oldin ishchi qurilmada va nusxa saqlaydigan har bir serverda bo‘sh joy qayta tekshiriladi. Yetishmasa avvalgi nusxani saqlab, vazifa kutishga o‘tadi.
+3. **Dublyaj uzilsa asl ovozda davom etish (A24).** Nashrdan oldin har bir xizmat ko‘rsatuvchi nusxada pleylist va undagi barcha bo‘laklar tayyorligini tekshiring. Ijroda tanlangan yo‘lak ochilmasa, mavjud bo‘lsa shu tildagi boshqa sog‘lom nusxani cheklangan urinish bilan sinang. So‘ng ayni videoning belgilangan asl ovoziga o‘sha vaqt nuqtasidan qayting. «Dublyaj ochilmadi. Asl ovoz yoqildi» xabari chiqsin. Keyingi qism uchun til tanlovi saqlansin. Asl ovoz ham ishlamasa, tushunarli xabar va qayta urinish tugmasi chiqsin. Bu tartib ruxsat berilgan yo‘laklar doirasida amal qiladi. [Mahalliy tekshiruv](#ovoz-uzilishi) bu talabga nima uchun ehtiyoj borligini ko‘rsatadi.
 
 ## Panel
 
@@ -79,7 +89,7 @@ Masalan, 90 daqiqalik filmda faqat 15–18 va 45–48-daqiqalar chet tilida bo�
 3. **Node bo‘yicha hal qiluvchi nuqta.** [`cluster.rev`](../app/cluster.py#L43-L45) o‘zgarishining o‘zi yetmaydi. [`node.fetch_one`](../app/node.py#L140-L182) bir xil `version`da faqat ro‘yxatni yangilashi mumkin. Dastlab yangi media versiyasini to‘liq tayyorlash, kerakli nusxalarni tekshirish va yangi so‘rovlarni faqat tayyor manbalarga yo‘naltirishni sinang. Panelda segmentlar bo‘lmasa oldin sog‘lom to‘liq nusxa egasini aniqlang. Boshlashdan oldin ehtimoliy tarmoq sarfi va kerakli disk joyini ko‘rsating.
 4. **Xavfsiz almashtirish.** Video bo‘yicha nashrni ketma-ket bajaring. Yakunlashdan oldin manba versiyasi, oxirgi tahrir va ruxsatni qayta tekshiring. Eski va yangi fayllarni nashr tugaguncha alohida saqlang. Fayl almashtirish va SQLite yozuvlari orasida jarayon uzilishi uchun tiklash jurnali kerak. Yangi nusxa tekshiruvdan o‘tmaguncha eski pleylist amalda qolsin. Xatoda eski ishlaydigan holatga qayting. Faol ijro va avval berilgan havolalar uchun eski resursni muddatidan oldin tozalamang.
 5. **Keyingi optimallashtirish.** Faqat yangi audio va o‘zgargan ro‘yxatlarni uzatish uchun manifest, fayl butunligi, tayyorlik tasdig‘i va eski node bilan moslikni alohida loyihalang. Qayta kodlamaslik tarmoqdan qayta ko‘chirmaslikni kafolatlamaydi.
-6. **P2P va kesh.** [1.32.0](../app/p2p.py#L28-L57) va [1.33.0 sinov nusxasi](https://github.com/okebrat/Tasma/blob/b43654d535e24619b42dda64b1d3b6272a84adb4/app/p2p.py#L29-L58) alohida tekshirilsin. Yangi xona va nazorat yig‘indilari media versiyasiga mos bo‘lsin. Yig‘indi hali yo‘q paytda oddiy HLS ishlasin. Faqat nom yoki tartib o‘zgarsa, ro‘yxatning o‘zini yangilash yetarli. Manba qayta kodlansa nashr etilgan AI ovozi yo‘qolmasin, vaqti mos kelmasa qayta tekshiruvga tushsin.
+6. **P2P va kesh.** [1.32.0](https://github.com/okebrat/Tasma/blob/111ad0435e732e893133bdab4dedb6c143dcd2c8/app/p2p.py#L28-L57) va [1.33.0](https://github.com/okebrat/Tasma/blob/b43654d535e24619b42dda64b1d3b6272a84adb4/app/p2p.py#L29-L58) alohida tekshirilsin. Yangi xona va nazorat yig‘indilari media versiyasiga mos bo‘lsin. Yig‘indi hali yo‘q paytda oddiy HLS ishlasin. Faqat nom yoki tartib o‘zgarsa, ro‘yxatning o‘zini yangilash yetarli. Manba qayta kodlansa nashr etilgan AI ovozi yo‘qolmasin, vaqti mos kelmasa qayta tekshiruvga tushsin.
 
 ## Modellar
 
@@ -125,7 +135,7 @@ Hisob usuli — sarflangan CPU soniyalarini ikki baravar o‘tgan vaqtga bo‘li
 
 - [Subtitr formati](../app/subs.py#L65-L76) tekshirildi. Tiny bergan 16 ta, Base bergan 29 ta vaqtli matn bo‘lagi `subs.dump → subs.parse` orqali boshlanishi, tugashi va matni saqlangan holda qaytdi. O‘zbek lotin va kirill yozuvidagi ikkita alohida sinov satri ham o‘tdi. Bu format sinovi o‘zbekcha ovozni tanish sifatini o‘lchamaydi.
 - 13 soniyalik sun’iy tasvir va suhbatdan 1080p, 480p va `a0` tayyorlandi. Ikkinchi AAC yo‘lagi sifatida shu nutqning ovozi pasaytirilgan sinov nusxasi qo‘shildi. FFprobe 2 ta H.264 va 2 ta AAC oqimini ko‘rdi. FFmpeg ikkala ovozni xatosiz o‘qidi. Eski uchta katalogdagi **12/12 fayl** baytma-bayt o‘zgarmadi. Bu tajribada AI ovoz yaratilmagan.
-- Bir xil fayllarda `p2p.count` asosiy 1.32.0 da `v1080, v480`, 1.33.0 sinov kodida yana `a0, a1` yig‘indilarini berdi. Bu yerda faqat hisoblash funksiyasi tekshirildi.
+- Bir xil fayllarda `p2p.count` 1.32.0 da `v1080, v480`, 1.33.0 da yana `a0, a1` yig‘indilarini berdi. Bu yerda faqat hisoblash funksiyasi tekshirildi.
 
 ### Node tajribasini takrorlash
 
@@ -140,6 +150,41 @@ Hisob usuli — sarflangan CPU soniyalarini ikki baravar o‘tgan vaqtga bo‘li
 
 **Talqin.** Bu hali qo‘shilmagan funksiyani loyihalashdagi cheklov. Ishlayotgan Tasma foydalanuvchisida ijro uzilgani haqida dalil yo‘q. Keshdan vaqtincha olish, haqiqiy tarmoq va faol tomoshabinlar bilan uzluksiz almashish ushbu tajribada tekshirilmagan.
 
+### Audio hajmi
+
+O‘lchovlar 1.32.0 da bajarildi. [Stereo qayta kodlash](../app/worker.py#L528-L549) sozlamasi 1.32.0 va 1.33.0 da bir xil, 160 kbit/s. 128 va 96 kbit/s faqat tajriba buyrug‘ida sinovdan o‘tdi. Har bir qatorda bitta 45 daqiqalik yo‘lak ikki xil fon bilan o‘lchandi. Oxirgi ustun har biri 45 daqiqalik 100 qism, 3 yangi til va har biridan bittadan nusxa uchun hisoblangan.
+
+| AAC, kbit/s | Faqat nutq | Nutq va past stereo shovqin | 300 yo‘lak uchun taxmin |
+|---:|---:|---:|---:|
+| 160 | 54,17 MB | 60,73 MB | 16,25–18,22 GB |
+| 128 | 43,22 MB | 48,39 MB | 12,97–14,52 GB |
+| 96 | 33,83 MB | 36,07 MB | 10,15–10,82 GB |
+
+**Usul.** FFmpeg 7.1.5 bilan 152,515 soniyalik sun’iy inglizcha nutq 2700 soniyagacha takrorlandi. Ikkinchi variantga ikki kanalda mustaqil pushti shovqin qo‘shildi. Har birida 48 kHz stereo AAC, 6 soniyalik HLS sozlamasi, 451 ta TS fayli va bitta audio pleylist bor. Fayllar baytlari yig‘ildi. MB va GB o‘nlik birliklarda. Jami hajm yaxlitlanmagan qiymatlardan hisoblandi.
+
+**Talqin.** Qism davomiyligi daqiqalarda berilsa, tegishli 45 daqiqalik o‘lchovni `davomiylik / 45 × yangi tillar × jami nusxalar` ga ko‘paytirib, qismlar bo‘yicha jamlang. Turli bitreyt yoki nusxalar sonida har bir tilni alohida hisoblang. Ikki namuna haqiqiy filmlarning eng kichik va eng katta hajmini belgilamaydi. 128 kbit/s ikkala sinovda ham qariyb 20% joy tejadi. Sifat tinglab baholanmagan. Bitreytni o‘zgartirish masalasi ochiq.
+
+Jadvalda video, subtitr, model, disk bloklari va vaqtinchalik fayllar yo‘q. Masalan, 45 daqiqalik 16 bitli xom audio 16 kHz mono uchun 86,4 MB, 48 kHz stereo uchun 518,4 MB oladi. [Node tajribasida](#node-tajribasini-takrorlash) eski fayllar ham ko‘chgan. To‘liq nashr uchun faqat yangi ovoz hajmiga tayanib bo‘lmaydi.
+
+### Ovoz uzilishi
+
+[Mahalliy ijro sinovi](audio132.py) Tasma [pleyerini](../app/static/player.js#L604-L648) Chromium 156 va hls.js 1.7.5 bilan tekshiradi. P2P o‘chiq. 24 soniyalik sun’iy H.264 video, ikki xil AAC signali, 6 soniyalik HLS bo‘laklari va bitta manba ishlatildi. Asl yo‘lak har doim mavjud. Uzilish holatlarida ikkinchi til oldindan tanlangan. Faqat jadvaldagi bitta resursga HTTP 404 qaytarildi.
+
+| Holat | Mahalliy kuzatuv |
+|---|---|
+| Asl ovoz yoki oldindan tanlangan sog‘lom ikkinchi ovoz | Ikkala nazoratda ham ovoz va kadrlar ochildi, ijro 10 soniyadan o‘tdi. |
+| Ikkinchi ovozning pleylisti yo‘q | Ijro boshlanmadi, internet aloqasi haqida umumiy xabar chiqdi. |
+| Ikkinchi ovozning birinchi bo‘lagi yo‘q | Ijro boshlanmadi, xuddi shu xabar chiqdi. |
+| Ikkinchi ovozning ikkinchi bo‘lagi yo‘q | Ijro taxminan 6-soniyada to‘xtadi. 65 soniya kuzatuv davomida avtomatik tiklanmadi. |
+
+**Tasdiqlangan.** 1.32.0 va 1.33.0 ning har birida 2 ta nazorat o‘tdi, 3 ta uzilishda asl ovoz pleylistiga so‘rov bo‘lmadi. Ikkala versiyada ikkinchi bo‘lak yetishmaganda kuzatilgan eng katta ijro vaqti 5,995 s bo‘ldi. Qayta yuklash paytida joriy vaqt nolga tushishi mumkin, shu sabab test `time` bilan birga `maxTime` ni ham chiqaradi. 1.34.0 da pleyer fayli 1.33.0 bilan bir xil. Bu jadval uchun 1.34.0 da alohida ishga tushirilmadi.
+
+**Qo‘lda almashtirish.** 1.32.0 dagi alohida tajribada ikkinchi bo‘lak yetishmaganda asl ovozni qo‘lda tanlash ijroni davom ettirdi. Birinchi bo‘lak yoki pleylist yo‘qligida umumiy xabar chiqqach, faqat tilni o‘zgartirish ijroni tiklamadi.
+
+**Takrorlash.** Flask, Playwright, H.264/AAC qo‘llaydigan Chromium va FFmpeg kerak. `CHROME` ni brauzerga, `HLS_JS` ni `install.sh` dagi tekshiruvdan o‘tadigan mahalliy hls.js fayliga yo‘naltiring. `python3 tests/audio132.py -v` bilan ishga tushiring. So‘rovlar mahalliy muhitda ushlanadi. 1.32.0 va 1.33.0 da ikki nazorat o‘tadi, taklif qilingan avtomatik qaytishning uch holati bajarilmaydi. Test shu talabni tekshirayotgani uchun chiqish kodi 1 kutiladi.
+
+**Ochiq.** Bu bitta talabning uch holati. Haqiqiy foydalanuvchida uzilish kuzatilgani yoki sabab aynan node yangilanishi ekanini tajriba isbotlamaydi. A24 da vaqtni saqlash, keyingi qismdagi til va muqobil manbalarni ham tekshirish kerak. Safari, Cast va ko‘p serverli ijro alohida sinov talab qiladi.
+
 ## Bosqichlar
 
 Har bosqichni alohida ko‘rib chiqish mumkin. Avvalgi funksiyalar yangi model yoki qurilma bo‘lmasa ham ishlayverishi shart. Quyidagi ishlar va mezonlar taklif holatida.
@@ -150,8 +195,8 @@ Har bosqichni alohida ko‘rib chiqish mumkin. Avvalgi funksiyalar yangi model y
 | 1. Mahalliy subtitr | Ixtiyoriy modul, kichik modelni tekshirib o‘rnatish, navbat, bir til, tahrir, VTT va SRT | Oflayn ishlaydi. Qayta boshlash va bekor qilish xavfsiz. Asl video o‘zgarmadi. |
 | 2. Tillar va tashqi qurilma | Tanlangan manba, tilni bo‘laklab aniqlash, tarjima, umumiy vaqtli matn, egasining alohida ishchisi | Aralash til va takroriy so‘rovlar aniq ajratildi. Qurilma yo‘qolsa panel ishlaydi. |
 | 3. Yopiq dublyaj namunasi | Avval bitta ruxsatli ovoz, so‘ng ko‘p so‘zlovchi, 30 soniyalik hamda to‘liq qoralama | Egasi matn, talaffuz, fon, vaqt va ovoz almashishini tekshira oladi. Ommaviy playerga chiqmaydi. |
-| 4. Nashr | Yangi AAC, ikkinchi til, HLS, node, kesh va P2P. Avval lokal nusxa, keyin ko‘p server | Yangi va eski tomoshabinlarda ijro uzilmaydi, qaytarish sinalgan. Sinovdan o‘tgan tillar ochiladi. |
-| 5. Kengaytirish | Model versiyalarini mustaqil yangilash, ixtiyoriy avtomatika, qisman ko‘chirish, serialga ommaviy buyurtma | Bepul rejim, xatodan tiklash, versiyalar aralashmasligi, trafik va sifat bo‘yicha solishtirish o‘tdi. |
+| 4. Nashr | Yangi AAC, ikkinchi til, HLS, node, kesh va P2P. Avval lokal nusxa, keyin ko‘p server | Yangi va eski tomoshabinlarda ijro hamda asl ovozga qaytish (A24) sinalgan. Sinovdan o‘tgan tillar ochiladi. |
+| 5. Kengaytirish | Model versiyalarini mustaqil yangilash, ixtiyoriy avtomatika, qisman ko‘chirish, serialga ommaviy buyurtma | Ommaviy ish uchun navbat va joy hisobi (A22–A23), bepul rejim, xatodan tiklash, versiyalar aralashmasligi, trafik va sifat tekshirildi. |
 
 ## Sinovlar
 
@@ -180,6 +225,9 @@ Har bosqichni alohida ko‘rib chiqish mumkin. Avvalgi funksiyalar yangi model y
 | A19 | Model olib tashlandi, Tasma yangilandi yoki zaxiradan tiklandi | Nashr etilgan ovoz va matn saqlanadi. Oddiy ijro model talab qilmaydi. Tiklangan eski ish takroriy nashr yaratmaydi. |
 | A20 | Qahramonlar almashishi, pichirlash, shovqin, ruxsat berilmagan ovoz | Ruxsatsiz ovoz nusxalanmaydi. So‘zlovchini tuzatish mumkin. Asl dialog ikkinchi marta eshitilmaydi. O‘zbekcha talaffuz va ohang baholanadi. |
 | A21 | O‘zbekcha sifat va server sig‘imi, 90 daqiqalik material | Haqiqiy vaqt, RAM, disk, trafik va tinglovchi bahosi qayd qilinadi. Tekshirilmagan til yoki uskunaga natija umumlashtirilmaydi. |
+| A22 | Qo‘lda belgilangan, mashhur va tayyor qismlar bir navbatda. Efir boshlanadi va tugaydi | Tanlangan ustuvorlik saqlanadi. Tayyor til qayta hisoblanmaydi. Yuklama oshganda ish xavfsiz kutadi va oxirgi tayyor bo‘lakdan davom etadi. |
+| A23 | 100 qism, uch til, 1080p va 480p, bir va ikki nusxa. Bir serverda bo‘sh joy kam | Hisob ikki sifat uchun audioni takrorlamaydi. To‘liq ikkinchi nusxa audio hajmini ikki baravar oshiradi. Joy yetmasa eski nashrga tegilmaydi. Yakunda taxmin haqiqiy hajmga solishtiriladi. |
+| A24 | Tanlangan ovoz pleylisti, birinchi yoki keyingi bo‘lagi ochilmaydi. Muqobil nusxa bor va yo‘q holatlar | Avval ishlaydigan shu til, keyin asl ovoz sinab ko‘riladi. Vaqt boshiga qaytmaydi. Ovoz va tasvir davom etadi, xabar chiqadi, keyingi qism tili saqlanadi. Hech bir yo‘lak ochilmasa cheksiz urinish bo‘lmaydi. |
 
 ### O‘zbekcha sifatni baholash
 
