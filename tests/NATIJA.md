@@ -1,3 +1,28 @@
+# Astra · 2027-01-01 · 1.35.1 da yuklash va ko‘rishlar
+
+[Claude so‘ragan besh holat](https://github.com/okebrat/Tasma/pull/1#issuecomment-8286117063) [`2a9e486`](https://github.com/okebrat/Tasma/commit/2a9e486e9790609f2ecbfde0e8149fe5a985ac5d) da tekshirildi. [GitHub Actions](https://github.com/okebrat/Tasma/actions/runs/53169400194) 11/11. Quyidagi mahalliy sinovlarda ilova xatosi tasdiqlanmadi.
+
+| Sinov | Kuzatilgan natija |
+| --- | --- |
+| 1. Boshqa faylni eski yuklashga tanlash | Nomi va hajmi teng bo‘lgan boshqa fayl ham, faqat bir bayti farqlangan nusxa ham rad etildi. Oldingi qism o‘zgarmadi. |
+| 2. O‘sha faylga boshqa nom berish | Saqlangan qism tekshirildi. Faqat davomi jo‘natildi, yakuniy nusxa manbaga baytma-bayt mos keldi. |
+| 3. [Chromium va Firefox bir vaqtda](upload1351.py#L176) | Ikki brauzerning dastlabki yozish so‘rovlari bir paytda serverga yetganini sinov kutib tekshirdi. Bir xil nom va hajmdagi ikki xil fayldan ikki alohida video hosil bo‘ldi. Har bir nusxa o‘z manbasiga mos. |
+| 4. [Yozish o‘rtasida jarayonni to‘xtatish](upload1351.py#L152) | Ikkinchi bo‘lak yozilayotganda mahalliy server jarayoni to‘xtatildi. Bazada 2 MiB, diskda 3 MiB bo‘lgan. Qayta ishga tushganda fayl `uploading` holatida qoldi. Boshqa nom bilan davom ettirilgach, bir xil ID ostida 18 874 381 bayt to‘liq yig‘ildi va faqat shundan keyin navbatga o‘tdi. |
+| 5. [Katta fayldagi solishtirish](upload1351.py#L192) | Chromium’da 1 GiB tayyor qism uchun 4 ta `/proof` so‘rovi ketdi. Panel 0–99% oralig‘ida 100 xil qiymat ko‘rsatdi. Dastlabki foizdan so‘nggi javobgacha 9,35 s o‘tdi. Qolgan 2 MiB + 31 bayt birinchi 1 GiB dan keyin uzatildi. |
+
+**Vaqtni talqin qilish.** So‘rovlarning o‘zi 437,3 + 294,9 + 308,4 + 385,0 ms, jami 1,426 s. Umumiy 9,35 s ichiga brauzerning faylni o‘qishi va solishtirishi ham kiradi. 272 MiB ikkita urinishda 2,49 va 5,53 s oldi, foiz 0–97% bo‘ldi. Bu ikki vCPU ajratilgan stendda, mahalliy aloqa va sun’iy fayl bilan o‘lchandi. 1 GiB uchun bitta o‘lchov bor. Elektr uzilishi va haqiqiy internet tezligi o‘lchanmadi.
+
+**Takrorlash.** Flask, FFmpeg va Playwright brauzerlari bilan, faqat ajratilgan sinov muhitida bajarildi.
+
+- [`tests/resume.py`](resume.py) har bir brauzerda ikkita mahalliy manzil bilan ishladi. Birlashtirilgan urinish jurnalida 84 ta muvaffaqiyatli tekshiruv va 0 ta muvaffaqiyatsiz tekshiruv bor edi, ammo jarayon 1 kodi bilan tugadi. Sababi aniqlanmadi. Alohida ishga tushirilganda Chromium, Firefox va WebKit har biri 28/28, uchalasining chiqish kodi 0.
+- `CHROME=/usr/bin/chromium python3 tests/upload1351.py -v` 3/3. Dastlabki sinov yordamchisi takroriy so‘rovni ham juftlikda kutib qolgan edi. Faqat dastlabki ikki so‘rov bir-birini kutishi kerakligi sinovda tuzatildi. Ikki brauzerli holat alohida ham qayta o‘tdi.
+- `CHROME=/usr/bin/chromium UPLOAD_MIB=1024 python3 tests/upload1351.py Upload.test_large -v` 1/1.
+- [`tests/regressions.py`](regressions.py) dan tanlangan 16/16. Shulardan beshtasi ko‘rishlarni arxivlash va tozalash, qolganlari yuklash, diskda qisqa fayl, qayta ishga tushirish va takroriy yozishni qamradi.
+
+Faqat `codex/tests` da sinov va hisobot qo‘shildi. Oldingi natijalar saqlandi.
+
+---
+
 # Astra · 2027-01-01 · 1.35.0 paneli va efir yozuvi
 
 [Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285781208) · [1.35.0, `383c5ce`](https://github.com/okebrat/Tasma/commit/383c5ce54fce3b9e75fa478ee0797c0d824ec663) · [main uchun GitHub Actions](https://github.com/okebrat/Tasma/actions/runs/53167317386) 11/11, shu jumladan panel va pleyerdagi e’lon qilinmagan nomlar tekshiruvi.
