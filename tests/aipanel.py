@@ -96,6 +96,12 @@ def mistakes(want, got):
     return 100 * row[-1] / len(want)
 
 
+def upload(page, path):
+    with page.expect_file_chooser() as chosen:
+        page.click("main button:has-text('Upload video')")
+    chosen.value.set_files(path)
+
+
 def main():
     uz, ru = clips("uz_uz", 40), clips("ru_ru", 40 if not LONG else 10)
     a, at, secs = track("uz.wav", uz * (8 if LONG else 1))
@@ -124,8 +130,9 @@ def main():
         page.click("button")
         page.wait_for_selector("#nav")
         page.click("#nav >> text=Videos")
-        page.set_input_files("input[type=file] >> nth=0", film)
-        check("the film is ready", wait(lambda: (video() or {}).get("status") == "ready", 600, 2), video() and video()["status"])
+        upload(page, film)
+        check("the film is being uploaded", wait(video, 60), page.inner_text("body")[:500])
+        check("the film is ready", wait(lambda: video()["status"] == "ready", 600, 2), video())
         vid = video()["id"]
 
         # ---- find it and agree
@@ -135,7 +142,7 @@ def main():
         check("what will be installed is said before anything happens", "MB in total" in text and "not sent anywhere" in text and "Uz" not in asked, text[:900])
         check("nothing is there before the consent", sh("ls /opt/tasma-ai 2>/dev/null; systemctl is-active tasma-ai; systemctl is-enabled tasma-ai").split() in (["inactive", "disabled"], ["failed", "disabled"]), sh("ls /opt/tasma-ai 2>&1; systemctl is-active tasma-ai; systemctl is-enabled tasma-ai"))
         began = time.time()
-        page.click("#aibox button >> text=Install")
+        page.click("#aibox button:has-text('Install')")
         seen = []
 
         def progress():
@@ -161,7 +168,7 @@ def main():
         print(sh("du -sh /opt/tasma-ai; cat /opt/tasma-ai/ready.json; systemctl is-active tasma-ai"), flush=True)
 
         # ---- the text
-        page.click("text=Make subtitles")
+        page.click("#ainew button")
         check("the work is seen at once", wait(lambda: re.search("In the queue|Listening|Waiting", box()), 10), box()[:200])
         began, peak, lag, last = time.time(), 0, [], 0
         while time.time() - began < (3000 if LONG else 900) and job()["state"] in ("queued", "running"):
@@ -216,7 +223,7 @@ def main():
 
             # ---- everything that can interrupt it, one after another
             page.select_option("#f-aiaudio", "1")
-            page.click("text=Make subtitles")
+            page.click("#ainew button")
             heard = lambda: get("/api/videos/%s/ai" % vid)["jobs"][0]
             check("the second audio track is being listened to", wait(lambda: heard()["audio"] == 1 and heard()["at"] > 25, 120), heard())
             sh("pkill -9 -f '[a]i.py hear'")
@@ -226,7 +233,7 @@ def main():
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=24:d=40", "-c:v", "mpeg4", "-q:v", "3", small], check=True)
             other_tab = ctx.new_page()
             other_tab.goto(BASE + "/#videos")
-            other_tab.set_input_files("input[type=file] >> nth=0", small)
+            upload(other_tab, small)
             check("a video came in: it steps aside and says so", wait(lambda: heard()["why"] == "video" and "a video is being processed" in box(), 60, 0.2), (heard(), box()[:300]))
             check("and its memory is free", not sh("pgrep -f '[a]i.py hear'"))
             check("the video is done: goes on", wait(lambda: heard()["state"] == "running", 400, 1), heard())
@@ -234,9 +241,9 @@ def main():
             was = heard()["at"]
             sh("systemctl restart tasma-ai")
             check("the service restarted: goes on", wait(lambda: heard()["state"] == "running" and heard()["at"] > was, 60), (was, heard()))
-            page.click("#aibox .aijob button >> text=Stop")
+            page.click("#aibox .aijob button:has-text('Stop')")
             check("stopped by hand", wait(lambda: "Stopped at" in box() and heard()["state"] == "stopped", 15), box()[:200])
-            page.click("#aibox .aijob button >> text=Continue")
+            page.click("#aibox .aijob button:has-text('Continue')")
             check("finished", wait(lambda: heard()["state"] == "ready", 400, 1), heard())
             got = get("/api/ai/" + heard()["id"])["cues"]
             rate = mistakes(words(" ".join(x for x, _ in ru)), words(" ".join(c[2] for c in got)))
@@ -246,7 +253,7 @@ def main():
             # ---- remove it
             page.keyboard.press("Escape")
             page.click("#nav >> text=Settings")
-            page.click("text=Remove AI subtitles")
+            page.click("#aiset button:has-text('Remove')")
             check("removed after a question", wait(lambda: "not installed" in page.inner_text("#aiset"), 60), (asked[-1:], page.inner_text("#aiset")[:200]))
             check("the server is clean", wait(lambda: not sh("ls -A /opt/tasma-ai 2>/dev/null; pgrep -f '[a]i.py'") and sh("systemctl is-enabled tasma-ai") == "disabled", 20), sh("ls -la /opt/tasma-ai 2>&1; pgrep -af ai.py; systemctl is-enabled tasma-ai"))
             check("the subtitles stay", [s["name"] for s in video()["subs"] if s.get("ai")] == ["O‘zbekcha (AI)"], video()["subs"])
