@@ -2,6 +2,14 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.33.0
+
+- Viewers help each other (P2P) now also on live channels, 24/7 channels and webinars, not only in films. Each piece taken from another viewer is checked against the server's checksum, as in films, and a viewer who rewound gets the pieces from those who watched them a moment ago
+- P2P: a separate audio track of a film is also passed between viewers, so the server sends even less
+- The P2P description in the panel and the README say where it works: not in the own player of iPhones with iOS older than 17.1, not when the video is cast to a TV, and only on https:// sites
+- P2P: an Android phone or tablet on Wi-Fi now also passes pieces to other viewers, while the battery is charging or above 30%. It stops at once when it moves to mobile data. iPhones and iPads, devices on mobile data and those with data saving turned on only receive
+- P2P: old Smart TVs and set-top boxes, which do not report their memory, keep only 25 MB of pieces, so they no longer slow down. Computers with 8 GB of memory or more keep up to 300 MB, about 8 minutes of 1080p, so viewers further apart in a film can exchange too
+
 ## 1.32.0
 
 - Webinar guests: tick “Guests speak from their browser” in the webinar section, open the studio in the panel and send the guest link. Guests join from any browser with a camera, a microphone and their screen, without installing anything, and viewers see everyone in one frame. In the studio the host can turn off a guest's microphone or camera, remove a guest and make a new link

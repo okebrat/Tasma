@@ -175,7 +175,7 @@
     var one = new Hls.DefaultConfig.loader(cfg), load = one.load, ask = null, left = false, gone = null;
     one.load = function (ctx, a, b) {
       ctx.url = fuller(there(ctx.url));
-      var f = ctx.frag, main = f && f.type === "main" && f.sn !== "initSegment" && !ctx.rangeEnd, key = peers && main ? piece(ctx.url) : "", mine = peers, stats = one.stats;
+      var f = ctx.frag, main = f && (f.type === "main" || f.type === "audio") && f.sn !== "initSegment" && !ctx.rangeEnd, key = peers && main ? piece(ctx.url) : "", mine = peers, stats = one.stats;
       if (!key) return f && (f.type === "main" || f.type === "audio") && !ctx.rangeEnd ? hedge(one, load, cfg, ctx, a, b) : load.call(one, ctx, a, b);      // ovoz alohida bo'lsa, u ham kechikmasin
       // Avval boshqa tomoshabinlardan, bo'lmasa odatdagidek serverdan. Tezlik hisobiga bu bo'lak kirmaydi: u server tezligini ko'rsatmaydi
       gone = function () { if (b.onAbort) b.onAbort(stats, ctx, null); };
@@ -204,11 +204,11 @@
   }
   // ---- P2P (p2p.js faqat paneldan yoqilganda yuklanadi) ----
   var peers = null;
-  function piece(u) { var m = /\/(v\d+\/\d{5}\.(?:ts|m4s))(?:\?|$)/.exec(u); return m && m[1]; }
+  function piece(u) { var m = /\/([va]\d+\/\d{5,12}\.(?:ts|m4s))(?:\?|$)/.exec(u); return m && m[1]; }      // filmda 00012.ts, efirda vaqtdan olingan raqam
   function mingle() {                                        // shu filmning davrasiga qo'shiladi, avvalgisidan chiqadi
     var p = info && info.peers, on = p && hls && !tv.on() && window.TasmaPeers && TasmaPeers.able();
     if (peers && (!on || peers.room !== p.room)) { peers.close(); peers = null; }
-    if (on && !peers) peers = TasmaPeers({ room: p.room, t: p.t, stun: p.stun, share: TasmaPeers.gives(), ahead: ahead,
+    if (on && !peers) peers = TasmaPeers({ room: p.room, t: p.t, stun: p.stun, live: !!p.live, share: TasmaPeers.gives, ahead: ahead,
       level: function () { var f = cargo || prior, m = f && piece(f.url); return m ? m.split("/")[0] : ""; },
       at: function () { var f = cargo || prior; return f ? f.sn + (cargo ? 0 : 1) : 0; } });
   }

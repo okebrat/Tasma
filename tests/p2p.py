@@ -168,6 +168,48 @@ class Sums(search.Search):
         self.finish()
         self.assertTrue(p2p.sums(self.row(), "v720"))
 
+    def test_separate_audio_is_checked_too(self):
+        shutil.rmtree(p2p.SUMS, ignore_errors=True)
+        folder = self.film(levels=("v720", "a1"), n=4)
+        self.set(p2p={"on": True})
+        self.finish()
+        got = base64.b64decode(p2p.sums(self.row(), "a1"))
+        self.assertEqual(got[16:32], hashlib.sha256((folder / "a1/00001.ts").read_bytes()).digest()[:16])
+        self.assertTrue(p2p.sums_path(self.row()).endswith(".2.json"), "sums made before audio was counted are made again")
+
+    def test_live_room_and_sums(self):
+        import live
+        self.set(p2p={"on": True})
+        c.set_setting(self.db, "live_on", True)
+        cid = self.boss.post("/api/channels", json={"title": "Efir", "sources": [{"url": "push"}]}, headers={"X-Panel": "1"}).json["id"]
+        self.db.execute("UPDATE channels SET version=3 WHERE id=?", (cid,))
+        folder = Path(live.DIR) / cid
+        (folder / "v0").mkdir(parents=True, exist_ok=True)
+        parts = []
+        for n in (900000010, 900000011, 900000012):
+            path = folder / "v0" / ("%d.ts" % n)
+            path.write_bytes(b"efir-%d" % n * 500)
+            parts.append({"n": n, "s": [4.0], "at": 1, "cut": False, "size": [1], "h": [live.digest(str(path))]})
+        parts.insert(0, {"n": 900000009, "s": [4.0], "at": 1, "cut": False, "size": [1]})        # older version without a sum
+        (folder / "tape.json").write_text(json.dumps({"dirs": ["v0"], "gone": 0, "target": 5, "last": 900000012, "parts": parts}))
+        first, raw = live.sums(cid, "v0", 900000011)
+        self.assertEqual((first, raw), (900000011, bytes.fromhex(parts[2]["h"][0] + parts[3]["h"][0])))
+        self.assertEqual(live.sums(cid, "v0", 0)[0], 900000010)
+        self.assertIsNone(live.sums(cid, "v9", 0))
+        room = "%s.L3" % cid
+        t = c.page_token("p", room)
+        r = self.guest.get("/play/sums/%s/v0?from=900000011&t=%s" % (room, t))
+        self.assertEqual(r.data.decode(), "900000011:" + base64.b64encode(raw).decode())
+        self.assertEqual(self.guest.get("/play/sums/%s/v0?from=x&t=%s" % (room, t)).status_code, 200)
+        self.assertEqual(self.guest.get("/play/sums/%s.L2/v0?t=%s" % (cid, c.page_token("p", cid + ".L2"))).status_code, 404)      # old settings of the channel
+        self.assertEqual(self.guest.get("/play/sums/%s/v0" % room).status_code, 403)
+        ok = self.guest.post("/play/peers/%s?t=%s" % (room, t), json={"id": A, "secret": A * 2, "level": "v0", "first": 900000010, "last": 900000012, "at": 900000013, "free": 2})
+        self.assertEqual(ok.status_code, 200)
+        found = p2p.meet(room, {"id": B, "secret": B * 2, "level": "v0", "at": 900000012, "first": 0, "last": 0, "free": 0, "want": 4})
+        self.assertEqual(found["peers"], [A], "live piece numbers are not cut")
+        self.db.execute("UPDATE channels SET active=0 WHERE id=?", (cid,))
+        self.assertEqual(self.guest.get("/play/sums/%s/v0?t=%s" % (room, t)).status_code, 404)
+
     def test_who_may_ask(self):
         self.film()
         play = lambda: self.guest.get("/play/v/filmaaaa11/filmaaaa11?w=1&t=" + c.page_token("v", "filmaaaa11")).json

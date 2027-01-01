@@ -6,6 +6,7 @@ tushsa ham, tomoshabindagi ro'yxat to'xtamaydi: raqamlar davom etadi, uzilgan jo
 Papka: live/<kanal>/ (qisqa kanallarda xotiradagi diskka havola). v0 – asosiy sifat, v1, v2 ... – pastroqlari.
 """
 import collections
+import hashlib
 import json
 import math
 import os
@@ -263,6 +264,37 @@ def film(reels, sound, offset, folder):
 
 # ---- tomoshabinlarga beriladigan ro'yxat ---------------------------------------------
 
+def digest(path):
+    """Bo'lakning nazorat yig'indisi (SHA-256 ning boshi, 16 bayt, hex). O'qib bo'lmasa bo'sh: bu bo'lak P2P orqali berilmaydi."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).digest()[:16].hex()
+    except OSError:
+        return ""
+
+
+def sums(vid, level, start):
+    """Efir bo'laklarining yig'indilari start raqamidan boshlab, uzluksiz -> (birinchi raqam, baytlar) yoki None."""
+    try:
+        with open(os.path.join(DIR, vid, "tape.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        k = d["dirs"].index(level)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    first, out = None, b""
+    for x in d["parts"]:
+        h = (x.get("h") or [""] * (k + 1))[k] if isinstance(x, dict) else ""
+        if x["n"] < start:
+            continue
+        if not h or first is not None and x["n"] != first + len(out) // 16:
+            if first is not None:
+                break
+            continue
+        first = x["n"] if first is None else first
+        out += bytes.fromhex(h)
+    return (first, out) if first is not None else None
+
+
 class Tape:
     """Kanalning uzluksiz ro'yxati: tayyor bo'laklar raqamlanib qo'shiladi, eskilari chiqarib tashlanadi. Xizmat qayta ishga tushsa ham davom etadi."""
 
@@ -337,7 +369,8 @@ class Tape:
                 else:
                     os.rename(os.path.join(self.run, d, "r%09d.ts" % r), self.path(k, n))
             size = [os.path.getsize(self.path(k, n)) for k in range(len(self.dirs))]
-            self.parts.append({"n": n, "s": secs, "at": round(now - sum(f[x] for x in new if x >= r for f in found[:1]), 3), "cut": self.cut, "size": size})
+            self.parts.append({"n": n, "s": secs, "at": round(now - sum(f[x] for x in new if x >= r for f in found[:1]), 3), "cut": self.cut, "size": size,
+                               "h": [digest(self.path(k, n)) for k in range(len(self.dirs))]})      # P2P: tomoshabin boshqasidan olgan bo'lakni shu bilan tekshiradi
             self.last, self.taken, self.cut = n, r, False
             self.target = max(self.target, math.ceil(max(secs)))
         if new:

@@ -83,5 +83,43 @@ function viewer(reply) {
   assert.equal(v.peers.state().links, 1);
   const tail = v.posts[v.posts.length - 1].d.known;
   assert(id > 45 && tail.length === 40 && tail.includes(B), "the linked one is missing from the list");
-  console.log("p2p.js: waiting for an answer, late answer, no answer, addresses OK");
+  // who gives: a computer unless on mobile data, a phone only on Wi-Fi it is told about, never with Data Saver or a low battery
+  const gives = (coarse, connection, battery) => {
+    const s = { navigator: Object.assign({ sendBeacon() {} }, connection ? { connection } : {}, battery ? { getBattery: () => ({ then: f => { f(battery); return { catch() {} }; } }) } : {}),
+      matchMedia: () => ({ matches: coarse }), addEventListener() {}, Math, Date, JSON, Promise, Object, Array, Uint8Array, String, parseInt };
+    s.window = s;
+    vm.runInNewContext(code, s);
+    return s.TasmaPeers.gives();
+  };
+  const bat = (charging, level) => ({ charging, level, addEventListener() {} });
+  assert.deepEqual([gives(false), gives(false, { type: "cellular" }), gives(true), gives(true, { type: "wifi" }), gives(true, { type: "cellular" }),
+    gives(true, { type: "wifi", saveData: true }), gives(true, { type: "wifi" }, bat(false, 0.2)), gives(true, { type: "wifi" }, bat(true, 0.2)), gives(false, { type: "wifi", saveData: true })],
+    [true, false, false, true, false, false, false, true, false], "who gives");
+  // switched from Wi-Fi to mobile data: the pieces it kept for others are dropped at once
+  {
+    let net = true, change = null;
+    const s = { navigator: { sendBeacon() {}, connection: { type: "wifi", addEventListener: (e, f) => { change = f; } } }, matchMedia: () => ({ matches: true }), addEventListener() {},
+      crypto: { getRandomValues: a => a.fill(7), subtle: {} }, setTimeout: () => 0, clearTimeout() {}, Math, Date, JSON, Promise, Object, Array, Uint8Array, String, parseInt, encodeURIComponent };
+    s.window = s;
+    vm.runInNewContext(code, s);
+    const p = s.TasmaPeers({ room: "f.L1", t: "t", stun: [], live: true, share: () => net, ahead: () => 20, level: () => "v0", at: () => 900000001 });
+    p.keep("v0/900000000.ts", new Uint8Array(100).buffer);
+    assert.equal(p.state().pieces, 1, "kept for others on Wi-Fi");
+    net = false; change();
+    assert.deepEqual([p.state().pieces, p.state().bytes], [0, 0], "still keeps pieces on mobile data");
+    p.keep("v0/900000001.ts", new Uint8Array(100).buffer);
+    assert.equal(p.state().pieces, 0, "keeps new pieces on mobile data");
+  }
+  // an old TV does not report its memory: it keeps little; a computer that does not report it either (Firefox, Safari) keeps the usual amount
+  for (const [ua, mem, most] of [["Mozilla/5.0 (SMART-TV; Linux; Tizen 4.0) AppleWebKit/537.36", undefined, 25e6], ["Mozilla/5.0 (Web0S; Linux/SmartTV)", undefined, 25e6],
+    ["Mozilla/5.0 (Macintosh) Firefox/140.0", undefined, 150e6], ["Mozilla/5.0 (Windows NT 10.0) Chrome/150", 2, 60e6], ["Mozilla/5.0 (Windows NT 10.0) Chrome/150", 8, 300e6]]) {
+    const s = { navigator: { sendBeacon() {}, userAgent: ua, deviceMemory: mem }, matchMedia: () => ({ matches: false }), addEventListener() {},
+      crypto: { getRandomValues: a => a.fill(7), subtle: {} }, setTimeout: () => 0, clearTimeout() {}, Math, Date, JSON, Promise, Object, Array, Uint8Array, String, parseInt, encodeURIComponent };
+    s.window = s;
+    vm.runInNewContext(code, s);
+    const p = s.TasmaPeers({ room: "f.1-x", t: "t", stun: [], share: true, ahead: () => 60, level: () => "v720", at: () => 1 });
+    for (let i = 0; i < 90; i++) p.keep("v720/" + String(i).padStart(5, "0") + ".ts", new Uint8Array(4e6).buffer);
+    assert(p.state().bytes <= most && p.state().bytes > most - 4e6, ua + ": " + p.state().bytes);
+  }
+  console.log("p2p.js: waiting for an answer, late answer, no answer, addresses, who gives OK");
 })().catch(e => { console.error(e); process.exit(1); });

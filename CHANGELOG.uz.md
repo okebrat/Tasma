@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.33.0
+
+- Tomoshabinlar bir-biriga yordami (P2P) endi faqat filmlarda emas, jonli efir, 24/7 kanallar va vebinarlarda ham ishlaydi. Boshqa tomoshabindan olingan har bir bo‘lak, filmlardagidek, server bergan nazorat yig‘indisi bilan tekshiriladi, orqaga qaytgan tomoshabin bo‘laklarni ularni hozirgina ko‘rganlardan oladi
+- P2P: filmning alohida ovoz yo‘lagi ham tomoshabinlar o‘rtasida uzatiladi, server yana ham kamroq yuboradi
+- Paneldagi P2P tavsifi va README u qayerda ishlashini aytadi: iOS 17.1 dan eski iPhone’ning o‘z playerida va video televizorga uzatilganda ishlamaydi, faqat https:// saytlarda ishlaydi
+- P2P: Wi-Fi’dagi Android telefon yoki planshet endi bo‘laklarni boshqa tomoshabinlarga ham uzatadi, batareya quvvatlanayotgan yoki 30% dan ko‘p bo‘lsa. Mobil internetga o‘tishi bilan to‘xtaydi. iPhone va iPad, mobil internetdagi va trafik tejash yoqilgan qurilmalar faqat oladi
+- P2P: xotirasini aytmaydigan eski Smart TV va pristavkalar faqat 25 MB bo‘lak saqlaydi va endi sekinlashmaydi. Xotirasi 8 GB va undan ko‘p kompyuterlar 300 MB gacha, 1080p da taxminan 8 daqiqa saqlaydi, film ichida bir-biridan uzoqroqdagi tomoshabinlar ham almasha oladi
+
 ## 1.32.0
 
 - Vebinar mehmonlari: vebinar bo‘limida «Mehmonlar brauzerdan gapiradi» ni belgilang, paneldagi studiyani oching va mehmonlar havolasini yuboring. Mehmonlar hech narsa o‘rnatmasdan istalgan brauzerdan kamera, mikrofon va ekrani bilan qo‘shiladi, tomoshabinlar hammasini bitta kadrda ko‘radi. Studiyada boshlovchi mehmonning mikrofoni yoki kamerasini o‘chira oladi, mehmonni chiqarib yuboradi va yangi havola yaratadi

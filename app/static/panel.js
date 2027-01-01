@@ -2252,14 +2252,15 @@
     var now = el("div", { id: "peers-now" });
     if (st.p2p.on) api("GET", "/api/p2p").then(function (d) {
       fill(now, d.ready < d.all ? el("p", { className: "small mute" }, tr("Preparing the videos for this: {0} of {1}. Until then they are streamed as usual.", d.ready, d.all)) : "",
-        el("p", { className: "small " + (d.linked ? "good" : "mute") }, d.linked ? tr("Exchanging now: {0} viewers. In the last 10 minutes {1}% of the video came from other viewers.", d.linked, d.share) : tr("Nobody is exchanging now: it starts when several people watch the same film at nearly the same place.")),
+        el("p", { className: "small " + (d.linked ? "good" : "mute") }, d.linked ? tr("Exchanging now: {0} viewers. In the last 10 minutes {1}% of the video came from other viewers.", d.linked, d.share) : tr("Nobody is exchanging now: it starts when several people watch the same film or broadcast at nearly the same place.")),
         d.saved > 1e8 ? el("p", { className: "small mute" }, tr("Saved server traffic in 24 hours: {0} ({1}%)", size(d.saved), d.day)) : "");
     }).catch(quiet);
     return el("div", { className: "field", id: "peers" },
       el("label", { className: "check" }, el("input", { type: "checkbox", id: "f-p2p", checked: st.p2p.on, on: { change: function () { save({ p2p: { on: this.checked } }); } } }), el("h2", {}, tr("Viewers pass the video to each other (P2P)"))),
-      el("p", { className: "small mute" }, tr("Those who watch the same film at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one film at once. If a piece does not come in time, it is taken from the server as usual, the film does not stop.")),
-      el("p", { className: "small mute" }, tr("The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. Phones and tablets only receive and send nothing, so mobile traffic is not spent on others.")),
-      el("p", { className: "small mute" }, tr("Works on sites that open over https://: on others browsers do not allow it. Viewers find each other through UDP port 3478 of your servers: if the hosting has its own firewall, open the port there. If the video domain is behind a proxy (Cloudflare, Niqob), the port is needed on the other servers: a proxy does not pass it.")), now);
+      el("p", { className: "small mute" }, tr("Those who watch the same film or broadcast at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one at once. If a piece does not come in time, it is taken from the server as usual, the video does not stop.")),
+      el("p", { className: "small mute" }, tr("The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.")),
+      el("p", { className: "small mute" }, tr("Works on sites that open over https://: on others browsers do not allow it. Viewers find each other through UDP port 3478 of your servers: if the hosting has its own firewall, open the port there. If the video domain is behind a proxy (Cloudflare, Niqob), the port is needed on the other servers: a proxy does not pass it.")),
+      el("p", { className: "small mute" }, tr("It does not work in the own player of iPhones with iOS older than 17.1 or when the video is cast to a TV: these viewers get everything from the server as usual.")), now);
   }
 
   // ---- reklama ---------------------------------------------------------------------------
