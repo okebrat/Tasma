@@ -1097,7 +1097,6 @@
   "This section is off now, so nothing extra is installed or running on the server. To turn it on, the server will install:": "Сейчас этот раздел выключен, поэтому на сервере ничего лишнего не установлено и не работает. Чтобы включить его, сервер установит:",
   "MediaMTX: receives broadcasts from OBS, cameras and phones and sends them to social networks. About 60 MB on disk.": "MediaMTX: принимает эфиры из OBS, с камер и телефонов и передаёт их в социальные сети. Около 60 МБ на диске.",
   "The live section was not turned on.": "Раздел эфира не включён.",
-  "Installing. It takes up to a minute, the page updates by itself.": "Устанавливается. Это занимает до минуты, страница обновится сама.",
   "Installing…": "Устанавливается…",
   "Install and turn on": "Установить и включить",
   "Viewers see a countdown until this time. Then the videos of the programme are shown one after another from the first, once, and the broadcast ends. The times set in the programme are not used.": "До этого времени зрители видят обратный отсчёт. Затем видео из программы показываются одно за другим с первого, один раз, и эфир заканчивается. Время, заданное в программе, не учитывается.",
@@ -1217,7 +1216,10 @@
   "Those who watch the same film or broadcast at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one at once. If a piece does not come in time, it is taken from the server as usual, the video does not stop.": "Те, кто одновременно смотрит один фильм или эфир, передают готовые части друг другу, и с ваших серверов уходит меньше трафика. Эффект заметен, когда одно видео одновременно смотрит много людей. Если часть не пришла вовремя, она берётся с сервера как обычно, видео не останавливается.",
   "Nobody is exchanging now: it starts when several people watch the same film or broadcast at nearly the same place.": "Сейчас никто не обменивается: обмен начинается, когда один фильм или эфир почти с одного места смотрят несколько человек.",
   "It does not work in the own player of iPhones with iOS older than 17.1 or when the video is cast to a TV: these viewers get everything from the server as usual.": "Не работает в собственном плеере iPhone с iOS старше 17.1 и при выводе видео на телевизор: такие зрители получают всё с сервера как обычно.",
-  "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеер никому не показывает чужие IP-адреса, но знающий человек может найти в браузере адреса тех, с кем он сейчас обменивается. Телефон или планшет отдаёт части, только когда браузер сообщает, что он в Wi-Fi (Android сообщает), а батарея заряжается или заряжена больше чем на 30%. iPhone и iPad, устройства в мобильной сети и с включённой экономией трафика только получают: мобильный трафик на других не тратится."
+  "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеер никому не показывает чужие IP-адреса, но знающий человек может найти в браузере адреса тех, с кем он сейчас обменивается. Телефон или планшет отдаёт части, только когда браузер сообщает, что он в Wi-Fi (Android сообщает), а батарея заряжается или заряжена больше чем на 30%. iPhone и iPad, устройства в мобильной сети и с включённой экономией трафика только получают: мобильный трафик на других не тратится.",
+  "Installing": "Установка",
+  "Installation started": "Установка началась",
+  "It takes up to a minute, the page updates by itself.": "Это занимает до минуты, страница обновится сама."
  },
  "server": {
   "The list of qualities is wrong.": "Неверный список качеств.",
@@ -1509,6 +1511,12 @@
   "The webinar is over": "Вебинар закончился",
   "To hold another one, set a new start time in the channel window and save.": "Чтобы провести ещё один, задайте новое время начала в окне канала и сохраните.",
   "The program for webinar guests (LiveKit) is not installed: the server could not download it. Run on the server: sudo tasma live on": "Программа для гостей вебинара (LiveKit) не установлена: сервер не смог её скачать. Выполните на сервере: sudo tasma live on",
-  "Host": "Ведущий"
+  "Host": "Ведущий",
+  "Installation started": "Установка началась",
+  "Downloading MediaMTX": "Скачивается MediaMTX",
+  "Downloading LiveKit": "Скачивается LiveKit",
+  "Downloading the LiveKit browser part": "Скачивается браузерная часть LiveKit",
+  "Opening the ports": "Открываются порты",
+  "Starting the live service": "Запускается служба эфира"
  }
 }
