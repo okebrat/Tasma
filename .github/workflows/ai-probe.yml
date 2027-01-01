@@ -1,0 +1,36 @@
+name: AI probe
+on:
+  push:
+    branches: ['claude/ai-subtitr-xlgpwr']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: giga, repo: mercxry/sherpa-onnx-gigaam-multilingual-v2-e2e-int8, langs: uz ru en kk uk tr }
+          - { kind: giga, repo: iamrlufe/GigaAM-Multilingual-v2-sherpa-onnx, langs: uz ru }
+          - { kind: ctc, repo: i2z1/gigaam-multilingual-ctc-onnx-int8, langs: uz ru kk en }
+          - { kind: whisper, repo: whisper-small, langs: uz ru uk tr ko hi en }
+          - { kind: whisper, repo: whisper-base, langs: uz ru uk tr }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Files
+        run: |
+          mkdir -p m; cd m
+          case "${{ matrix.repo }}" in
+            whisper-*) curl -fsSLO https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-${{ matrix.repo }}.tar.bz2; tar -xjf *.bz2; sha256sum *.bz2; rm *.bz2 ;;
+            *) curl -fsSL "https://huggingface.co/api/models/${{ matrix.repo }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['sha']); [print(x['rfilename']) for x in d['siblings']]" | tee ../list
+               rev=$(head -1 ../list)
+               for f in $(tail -n +2 ../list | grep -E '\.(onnx|txt|json)$|^(LICENSE|README.md)$'); do mkdir -p "$(dirname "$f")"; curl -fsSL --retry 3 -o "$f" "https://huggingface.co/${{ matrix.repo }}/resolve/$rev/$f"; done ;;
+          esac
+          find . -type f | xargs sha256sum; find . -type f | xargs ls -la; nproc; grep -m1 'model name' /proc/cpuinfo
+      - name: Measure
+        run: |
+          docker run --rm --cpus 2 --cpuset-cpus 0,1 --memory 4g -v "$PWD:/w" -w /w python:3.12-slim bash -ec '
+            apt-get update -q >/dev/null; apt-get install -yq ffmpeg >/dev/null; pip -q install sherpa-onnx==2.0.4 2>/dev/null
+            for d in $(find m -name "*coder*.onnx" -o -name "model*.onnx" | xargs -n1 dirname | sort -u); do echo "######## $d"; python tests/ai_probe/probe.py ${{ matrix.kind }} "$d" 50 ${{ matrix.langs }} || true; done'
