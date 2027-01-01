@@ -106,15 +106,15 @@ def main():
     uz, ru = clips("uz_uz", 40), clips("ru_ru", 40 if not LONG else 10)
     a, at, secs = track("uz.wav", uz * (8 if LONG else 1))
     b, _, other = track("ru.wav", ru)
-    film = os.path.join(WORK, "Film.mkv")
+    film, length = os.path.join(WORK, "Film.mkv"), max(secs, other) + 4
     # quiet music and noise under the speech; the audio starts two seconds after the picture, as it does in many films
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=%d" % (secs + 4), "-itsoffset", "2", "-i", a, "-itsoffset", "2", "-i", b,
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=%d" % length, "-itsoffset", "2", "-i", a, "-itsoffset", "2", "-i", b,
                     "-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.02:r=48000", "-f", "lavfi", "-i", "aevalsrc='0.012*sin(2*PI*220*t)+0.012*sin(2*PI*277*t)+0.012*sin(2*PI*330*t)':s=48000", "-filter_complex",
                     "[3][4]amix=2:normalize=0,asplit[m][n];[1][m]amix=2:normalize=0:duration=first[x];[2][n]amix=2:normalize=0:duration=first[y]", "-map", "0:v", "-map", "[x]", "-map", "[y]",
-                    "-t", str(secs + 4), "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-ac", "2", "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", film], check=True)
+                    "-t", str(length), "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-ac", "2", "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", film], check=True)
     small = os.path.join(WORK, "Kichik.avi")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=24:d=40", "-c:v", "mpeg4", "-q:v", "3", small], check=True)
-    print("film: %d s, %d MB" % (secs + 4, os.path.getsize(film) >> 20), flush=True)
+    print("film: %d s, %d MB" % (length, os.path.getsize(film) >> 20), flush=True)
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--autoplay-policy=no-user-gesture-required", "--no-proxy-server"])
