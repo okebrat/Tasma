@@ -1097,7 +1097,6 @@
   "This section is off now, so nothing extra is installed or running on the server. To turn it on, the server will install:": "Зараз цей розділ вимкнено, тому на сервері нічого зайвого не встановлено і не працює. Щоб увімкнути його, сервер встановить:",
   "MediaMTX: receives broadcasts from OBS, cameras and phones and sends them to social networks. About 60 MB on disk.": "MediaMTX: приймає ефіри з OBS, камер і телефонів і передає їх у соціальні мережі. Близько 60 МБ на диску.",
   "The live section was not turned on.": "Розділ ефіру не увімкнено.",
-  "Installing. It takes up to a minute, the page updates by itself.": "Встановлюється. Це триває до хвилини, сторінка оновиться сама.",
   "Installing…": "Встановлюється…",
   "Install and turn on": "Встановити та увімкнути",
   "Viewers see a countdown until this time. Then the videos of the programme are shown one after another from the first, once, and the broadcast ends. The times set in the programme are not used.": "До цього часу глядачі бачать зворотний відлік. Потім відео з програми показуються одне за одним з першого, один раз, і ефір завершується. Час, заданий у програмі, не враховується.",
@@ -1217,7 +1216,10 @@
   "Those who watch the same film or broadcast at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one at once. If a piece does not come in time, it is taken from the server as usual, the video does not stop.": "Ті, хто одночасно дивиться один фільм або ефір, передають готові частини одне одному, і з ваших серверів іде менше трафіку. Ефект помітний, коли одне відео одночасно дивиться багато людей. Якщо частина не прийшла вчасно, вона береться із сервера як зазвичай, відео не зупиняється.",
   "Nobody is exchanging now: it starts when several people watch the same film or broadcast at nearly the same place.": "Зараз ніхто не обмінюється: обмін починається, коли один фільм або ефір майже з одного місця дивляться кілька людей.",
   "It does not work in the own player of iPhones with iOS older than 17.1 or when the video is cast to a TV: these viewers get everything from the server as usual.": "Не працює у власному плеєрі iPhone з iOS, старішою за 17.1, і коли відео передається на телевізор: такі глядачі отримують усе із сервера як зазвичай.",
-  "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеєр нікому не показує чужі IP-адреси, але обізнана людина може знайти в браузері адреси тих, з ким вона зараз обмінюється. Телефон або планшет віддає частини, лише коли браузер повідомляє, що він у Wi-Fi (Android повідомляє), а батарея заряджається або заряджена більш ніж на 30%. iPhone та iPad, пристрої в мобільній мережі та з увімкненою економією трафіку лише отримують: мобільний трафік на інших не витрачається."
+  "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеєр нікому не показує чужі IP-адреси, але обізнана людина може знайти в браузері адреси тих, з ким вона зараз обмінюється. Телефон або планшет віддає частини, лише коли браузер повідомляє, що він у Wi-Fi (Android повідомляє), а батарея заряджається або заряджена більш ніж на 30%. iPhone та iPad, пристрої в мобільній мережі та з увімкненою економією трафіку лише отримують: мобільний трафік на інших не витрачається.",
+  "Installing": "Встановлення",
+  "Installation started": "Встановлення почалося",
+  "It takes up to a minute, the page updates by itself.": "Це триває до хвилини, сторінка оновиться сама."
  },
  "server": {
   "The list of qualities is wrong.": "Хибний список якостей.",
@@ -1509,6 +1511,12 @@
   "The webinar is over": "Вебінар завершився",
   "To hold another one, set a new start time in the channel window and save.": "Щоб провести ще один, задайте новий час початку у вікні каналу та збережіть.",
   "The program for webinar guests (LiveKit) is not installed: the server could not download it. Run on the server: sudo tasma live on": "Програму для гостей вебінару (LiveKit) не встановлено: сервер не зміг її завантажити. Виконайте на сервері: sudo tasma live on",
-  "Host": "Ведучий"
+  "Host": "Ведучий",
+  "Installation started": "Встановлення почалося",
+  "Downloading MediaMTX": "Завантажується MediaMTX",
+  "Downloading LiveKit": "Завантажується LiveKit",
+  "Downloading the LiveKit browser part": "Завантажується браузерна частина LiveKit",
+  "Opening the ports": "Відкриваються порти",
+  "Starting the live service": "Запускається служба ефіру"
  }
 }

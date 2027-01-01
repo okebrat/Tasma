@@ -1097,7 +1097,6 @@
   "This section is off now, so nothing extra is installed or running on the server. To turn it on, the server will install:": "Hozir bu bo‘lim o‘chiq, shuning uchun serverda ortiqcha hech narsa o‘rnatilmagan va ishlamayapti. Yoqish uchun server quyidagini o‘rnatadi:",
   "MediaMTX: receives broadcasts from OBS, cameras and phones and sends them to social networks. About 60 MB on disk.": "MediaMTX: OBS, kamera va telefondan efirni qabul qiladi va ijtimoiy tarmoqlarga uzatadi. Diskda taxminan 60 MB.",
   "The live section was not turned on.": "Efir bo‘limi yoqilmadi.",
-  "Installing. It takes up to a minute, the page updates by itself.": "O‘rnatilyapti. Bir daqiqagacha vaqt oladi, sahifa o‘zi yangilanadi.",
   "Installing…": "O‘rnatilyapti…",
   "Install and turn on": "O‘rnatish va yoqish",
   "Viewers see a countdown until this time. Then the videos of the programme are shown one after another from the first, once, and the broadcast ends. The times set in the programme are not used.": "Shu vaqtgacha tomoshabinlar sanoqni ko‘radi. Keyin dasturdagi videolar birinchisidan boshlab ketma-ket bir marta ko‘rsatiladi va efir tugaydi. Dasturda belgilangan soatlar hisobga olinmaydi.",
@@ -1217,7 +1216,10 @@
   "Those who watch the same film or broadcast at the same time pass ready pieces to each other, so less traffic leaves your servers. The effect is noticeable when many people watch one at once. If a piece does not come in time, it is taken from the server as usual, the video does not stop.": "Bir film yoki efirni bir paytda ko‘rayotganlar tayyor bo‘laklarni bir-biriga uzatadi, serverlaringizdan kamroq trafik chiqadi. Bittasini bir vaqtda ko‘p odam ko‘rganda foydasi seziladi. Bo‘lak vaqtida kelmasa, odatdagidek serverdan olinadi, video to‘xtamaydi.",
   "Nobody is exchanging now: it starts when several people watch the same film or broadcast at nearly the same place.": "Hozir hech kim almashmayapti: bir film yoki efirni deyarli bir joyidan bir necha kishi ko‘rganda boshlanadi.",
   "It does not work in the own player of iPhones with iOS older than 17.1 or when the video is cast to a TV: these viewers get everything from the server as usual.": "iOS 17.1 dan eski iPhone’ning o‘z playerida va video televizorga uzatilganda ishlamaydi: bu tomoshabinlar hammasini odatdagidek serverdan oladi.",
-  "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Playerda hech kimning IP manzili ko‘rinmaydi, lekin bilgan odam brauzerdan o‘zi bilan almashayotganlarning manzilini topa oladi. Telefon yoki planshet bo‘laklarni faqat brauzeri Wi-Fi’da ekanini aytsa (Android aytadi) va batareya quvvatlanayotgan yoki 30% dan ko‘p bo‘lsa uzatadi. iPhone va iPad, mobil internetdagi va trafik tejash yoqilgan qurilmalar faqat oladi: mobil trafik boshqalar uchun sarflanmaydi."
+  "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Playerda hech kimning IP manzili ko‘rinmaydi, lekin bilgan odam brauzerdan o‘zi bilan almashayotganlarning manzilini topa oladi. Telefon yoki planshet bo‘laklarni faqat brauzeri Wi-Fi’da ekanini aytsa (Android aytadi) va batareya quvvatlanayotgan yoki 30% dan ko‘p bo‘lsa uzatadi. iPhone va iPad, mobil internetdagi va trafik tejash yoqilgan qurilmalar faqat oladi: mobil trafik boshqalar uchun sarflanmaydi.",
+  "Installing": "O‘rnatilyapti",
+  "Installation started": "O‘rnatish boshlandi",
+  "It takes up to a minute, the page updates by itself.": "Bir daqiqagacha vaqt oladi, sahifa o‘zi yangilanadi."
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",
@@ -1509,6 +1511,12 @@
   "The webinar is over": "Vebinar tugadi",
   "To hold another one, set a new start time in the channel window and save.": "Yana birini o‘tkazish uchun kanal oynasida yangi boshlanish vaqtini qo‘ying va saqlang.",
   "The program for webinar guests (LiveKit) is not installed: the server could not download it. Run on the server: sudo tasma live on": "Vebinar mehmonlari uchun dastur (LiveKit) o‘rnatilmagan: server uni yuklab ololmadi. Serverda buni ishga tushiring: sudo tasma live on",
-  "Host": "Boshlovchi"
+  "Host": "Boshlovchi",
+  "Installation started": "O‘rnatish boshlandi",
+  "Downloading MediaMTX": "MediaMTX yuklab olinyapti",
+  "Downloading LiveKit": "LiveKit yuklab olinyapti",
+  "Downloading the LiveKit browser part": "LiveKit’ning brauzer qismi yuklab olinyapti",
+  "Opening the ports": "Portlar ochilyapti",
+  "Starting the live service": "Efir xizmati ishga tushirilyapti"
  }
 }

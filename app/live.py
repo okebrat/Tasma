@@ -454,11 +454,14 @@ class Recorder:
     """Efirning asosiy sifatini faylga yig'adi: har bir uzluksiz bo'lagi alohida pNNN.ts. Tugagach, ular bitta videoga birlashtirilib, navbatga qo'yiladi.
     Xizmat qayta ishga tushsa, yozish shu papkaning o'zida davom etadi."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, own=True):
+        """own – yozishni shu yerdan davom ettiradigan kanal oqimi. Faqat u ortiqcha qismni kesadi: tozalash oqimi yozuvni faqat o'qiydi,
+        aks holda u bo'lak faylga qo'shilib, info.json hali yangilanmagan lahzada yozilayotgan efirni qisqartirib yuborardi."""
         self.folder, self.file = folder, os.path.join(folder, "info.json")
         with open(self.file, encoding="utf-8") as f:
             self.info = json.load(f)
-        trim(folder, self.info)
+        if own:
+            trim(folder, self.info)
         self.out = None
 
     @classmethod
@@ -1050,15 +1053,20 @@ class Channel(threading.Thread):
 PAUSE = 300                                # efir shuncha uzilib tursa, yozuv tugagan hisoblanadi
 
 
-def recordings(vid=None):
-    """Tugallanmagan yozuvlar."""
+def recordings(vid=None, own=True):
+    """Tugallanmagan yozuvlar. own=False – faqat ko'rish uchun (tozalash oqimi): fayllarga tegilmaydi."""
     out = []
     for name in sorted(os.listdir(REC)) if os.path.isdir(REC) else []:
         if re.fullmatch(r"[a-z0-9]+-\d+", name) and (not vid or name.startswith(vid + "-")):
             try:
-                out.append(Recorder(os.path.join(REC, name)))
+                out.append(Recorder(os.path.join(REC, name), own))
             except (OSError, ValueError):
-                shutil.rmtree(os.path.join(REC, name), ignore_errors=True)
+                try:                                      # yangi yozuvning info.json i hali yozilmagan bo'lishi mumkin: faqat eskisi buzuq deb olinadi
+                    young = os.path.getmtime(os.path.join(REC, name)) > time.time() - 60
+                except OSError:
+                    young = True
+                if not young:
+                    shutil.rmtree(os.path.join(REC, name), ignore_errors=True)
     return out
 
 
@@ -1066,7 +1074,7 @@ def tidy_recordings(known, stop):
     """Alohida oqim: efiri tugagan, to'xtatilgan yoki kanali o'chirilgan yozuvlar videoga aylantiriladi."""
     while not stop.wait(3):
         try:
-            for r in recordings():
+            for r in recordings(own=False):
                 row = known["rows"].get(r.info["id"])
                 if not row or not row["active"] or not row["record"] or r.info["seen"] < time.time() - PAUSE:
                     if r.info["seen"] < time.time() - 8:           # kanal oqimi oxirgi bo'lagini yozib ulgursin
