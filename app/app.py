@@ -711,7 +711,7 @@ def ai_section():
         if on != bool(box):
             ask_root("ai", "on\n" if on else "off\n")
             job = root_job("ai", 900)
-    return jsonify(on=bool(box), job=job, offer=aiset.offer(), langs=aiset.MODEL["langs"],
+    return jsonify(on=bool(box), job=job, offer=aiset.offer(), langs=aiset.MODEL["langs"], names=NAMES,
                    queue=[dict(ai_json(j), title=j["title"], duration=j["duration"]) for j in g.db.execute(
                        "SELECT a.*, v.title, v.duration FROM ai a JOIN videos v ON v.id=a.video_id WHERE a.state IN ('queued','running') ORDER BY a.state<>'running', a.created")])
 
