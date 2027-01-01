@@ -136,7 +136,7 @@ def main():
         vid = video()["id"]
 
         # ---- find it and agree
-        page.click("main >> text=Film")
+        page.click("main button.item:has-text('Film')")
         page.click("#vsubs >> text=AI subtitles")
         text = wait(lambda: "Install" in box() and box())
         check("what will be installed is said before anything happens", "MB in total" in text and "not sent anywhere" in text and "Uz" not in asked, text[:900])
@@ -158,7 +158,7 @@ def main():
             page.wait_for_selector("#aiset #aibar, #aiset >> text=Installed")
             check("the progress is in Settings too", True, page.inner_text("#aiset")[:120])
             page.click("#nav >> text=Videos")
-            page.click("main >> text=Film")
+            page.click("main button.item:has-text('Film')")
             page.click("#vsubs >> text=AI subtitles")
         ok = wait(progress, 900, 0.3) and page.locator("#ainew").count()
         check("installed in %d s, the percent only grew" % (time.time() - began), ok and seen == sorted(seen) and len(seen) > 3, (seen, box()[:300]))

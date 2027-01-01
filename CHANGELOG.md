@@ -2,12 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
-## 1.35.0
+## 1.36.0
 
-- AI subtitles: the server listens to the audio of a film and writes subtitles with exact times by itself. It is free and works on your own server, nothing is sent anywhere. It knows Uzbek, Russian, English, Kazakh, Kyrgyz, Tajik, Turkmen, Azerbaijani, Belarusian and 12 more languages
-- The text is checked next to the video: press a line to hear it, correct the words and times, add or delete lines. Viewers see it only after you press “Show in the player”. It can be downloaded as SRT and VTT, and the subtitles you already have are not touched
-- It is off by default: the program and the model (about 500 MB) are installed only after you agree in the panel, and one button removes them. At least 4 GB of memory is needed. It works on one film at a time, gives way to video processing and goes on from the same place after any stop
-- The side window of the panel scrolls to the end in older browsers too
+- Your server can now write subtitles for a film by itself: it listens to the speech and puts the text on the right seconds. It is free, and neither the audio nor the text leaves your server. Uzbek, Russian, English, Kazakh, Kyrgyz, Tajik, Turkmen, Azerbaijani, Belarusian and 12 more languages; the subtitles are in the language spoken in the film
+- Where to find it: open a video, and under “Subtitles” press “AI subtitles”. It is off at first: the panel says what will be installed and how much space it takes, and installs it after you agree
+- Read the text before showing it: press ▶ next to a line to hear it, correct the words and times. Viewers see it after you press “Show in the player”. You can also download it as SRT or VTT. Your other subtitles stay as they are
+- What your server needs: at least 4 GB of memory and about 1.5 GB of free disk space. A film takes a few times less than its own length to listen to. Video processing goes first, and the work continues by itself after a restart. You can remove it in Settings at any time, the finished subtitles stay
 
 ## 1.34.0
 

@@ -2,12 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
-## 1.35.0
+## 1.36.0
 
-- AI subtitr: server film ovozini tinglab, aniq vaqtlari bilan subtitrni o‘zi yozadi. Bu bepul va o‘z serveringizda ishlaydi, hech narsa tashqariga yuborilmaydi. O‘zbek, rus, ingliz, qozoq, qirg‘iz, tojik, turkman, ozarbayjon, belarus va yana 12 ta tilni biladi
-- Matn videoning yonida tekshiriladi: yozuvni bosib eshitasiz, so‘z va vaqtlarni tuzatasiz, yozuv qo‘shasiz yoki o‘chirasiz. Tomoshabinlar uni faqat “Playerda ko‘rinsin” tugmasini bossangiz ko‘radi. SRT va VTT qilib olish mumkin, bor subtitrlaringizga tegilmaydi
-- Dastlab o‘chiq: dastur va model (taxminan 500 MB) faqat panelda rozi bo‘lganingizdan keyin o‘rnatiladi, bitta tugma bilan olib tashlanadi. Kamida 4 GB xotira kerak. Bir vaqtda bitta film bilan ishlaydi, video tayyorlashga yo‘l beradi va har qanday to‘xtashdan keyin qolgan joyidan davom etadi
-- Panelning yon oynasi eski brauzerlarda ham oxirigacha aylanadi
+- Endi serveringiz filmga subtitrni o‘zi yozadi: gapni tinglaydi va matnni kerakli soniyaga qo‘yadi. Bu bepul, ovoz ham, matn ham serveringizdan chiqmaydi. O‘zbek, rus, ingliz, qozoq, qirg‘iz, tojik, turkman, ozarbayjon, belarus va yana 12 til; subtitr filmda gapirilgan tilda bo‘ladi
+- Qayerda: videoni oching va “Subtitrlar” bo‘limidagi “AI subtitr” tugmasini bosing. Dastlab o‘chiq: panel nima o‘rnatilishini va qancha joy olishini aytadi, rozi bo‘lganingizdan keyin o‘rnatadi
+- Ko‘rsatishdan oldin matnni o‘qib chiqing: yozuv yonidagi ▶ uni eshittiradi, so‘z va vaqtlarni tuzatish mumkin. Tomoshabinlar uni “Playerda ko‘rinsin” tugmasini bosganingizdan keyin ko‘radi. SRT yoki VTT qilib olsa ham bo‘ladi. Boshqa subtitrlaringiz o‘zgarmaydi
+- Serverga nima kerak: kamida 4 GB xotira va diskda taxminan 1,5 GB bo‘sh joy. Filmni tinglash uning uzunligidan bir necha baravar kam vaqt oladi. Video tayyorlash birinchi navbatda turadi, server qayta yonsa, ish o‘zi davom etadi. Istagan payt Sozlamalarda olib tashlash mumkin, tayyor subtitrlar qoladi
 
 ## 1.34.0
 
