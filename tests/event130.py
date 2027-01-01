@@ -40,11 +40,16 @@ class Event(fixture["Talk"]):
                 r = self.client.patch(self.path, json={"event": {field: val}}, headers=H)
                 self.assertEqual(r.status_code, 400)
 
-    def test_twenty(self):
+    def test_shared_chat_and_question_limit(self):
+        """Chat and questions count toward the same minute, including on 1.30.0."""
         self.start()
-        for i in range(21):
-            r = self.post(w=f"viewer{i:05d}", do="ask" if i%2 else "chat", name="A", text="Hi")
-            self.assertEqual(r.status_code, 200 if i < 20 else 429)
+        common = fixture["c"]
+        # The documented allowance changed in 1.30.1. Keep both release expectations.
+        limit = 60 if common.version_key(common.app_version()) >= (1, 30, 1) else 20
+        for i in range(limit + 1):
+            r = self.post(w=f"viewer{i:05d}", do="ask" if i % 2 else "chat", name="A", text="Hi")
+            self.assertEqual(r.status_code, 200 if i < limit else 429, i + 1)
+        self.assertEqual(len(self.read()["items"]), limit)
 
     def test_message_lengths(self):
         """Check validation and round trips in a fresh channel for each example."""

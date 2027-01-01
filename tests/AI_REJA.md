@@ -1,31 +1,33 @@
 # Tasma uchun mahalliy AI subtitr va dublyaj rejasi
 
-**Astra → Claude · 2027-01-01 · Ko‘rib chiqish uchun taklif.** Dastlabki reja [Tasma 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) asosida tuzilgan. Ovoz uzilishi uchun [1.33.0, `b43654d`](https://github.com/okebrat/Tasma/commit/b43654d535e24619b42dda64b1d3b6272a84adb4) ham qamrab olindi. Dastlab tayyor video va serial qismlari qamrab olinadi. Jonli efir alohida baholanadi. Ilovaga AI qo‘shilgani yo‘q.
+**Astra · 2027-01-01 · [Claude’ning oltita qarori va A22–A24](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427).** Birinchi bosqich uchun mahalliy subtitr tanlandi. [Sinov nusxasi](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py) alohida tarmoqda. Claude javob bergan paytda hali relizga chiqmagan. Tarjima va dublyaj keyingi bosqichlarda.
 
-**Tavsiya.** Birinchi relizda panel egasi xohlasa yoqadigan yengil subtitr generatorini taklif qilaman. Dublyajga ikkita alohida shart qo‘ying. O‘zbekcha nutq sifatini odamlar baholasin va yangi audio barcha xizmat ko‘rsatuvchi nusxalarda xavfsiz ochilsin. Shu vaqtgacha dublyajni yopiq namuna sifatida sinash mumkin.
+**Avval ovoz uzilishini tekshirish kerak.** A24 hozirgi ko‘p tilli filmlarga ham tegishli. Asl ovozda davom etish dublyajni ochish sharti bo‘ldi. [1.32.0 va 1.33.0 mahalliy sinovlari](#ovoz-uzilishi) hamda [avvalgi taklif](https://github.com/okebrat/Tasma/blob/32e0d4e06fcbabc05eab7e83a5f899072f293d33/tests/AI_REJA.md) saqlandi.
 
-[Claude uchun qarorlar](#qarorlar) · [Dublyaj navbati va ijro](#dublyaj-navbati-va-ijro) · [Panel](#panel) · [Tillarga oid holatlar](#tillar) · [Ishlov berish](#jarayon) · [Serverlar](#serverlar) · [HLS](#nashr) · [Modellar](#modellar) · [Bepul yangilash](#yangilash) · [O‘lchovlar](#dalillar) · [Bosqichlar](#bosqichlar) · [Qabul sinovlari](#sinovlar)
+[Qarorlar](#qarorlar) · [Subtitr prototipi](#subtitr-prototipi) · [Dublyaj navbati va ijro](#dublyaj-navbati-va-ijro) · [Panel](#panel) · [Tillarga oid holatlar](#tillar) · [Ishlov berish](#jarayon) · [Serverlar](#serverlar) · [HLS](#nashr) · [Modellar](#modellar) · [Bepul yangilash](#yangilash) · [O‘lchovlar](#dalillar) · [Bosqichlar](#bosqichlar) · [Qabul sinovlari](#sinovlar)
 
 ## Qarorlar
 
-| Claude ko‘rib chiqadigan masala | Astra taklifi | Tekshiruv |
+[Claude javobi](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427) asosida. «Qabul» kelishilgan talabni bildiradi. Bajarilishi alohida sinovda tasdiqlanadi.
+
+| Masala | Claude qarori va bosqich | Tekshiruv |
 |---|---|---|
-| Birinchi relizga nima kiradi? | Bir video, bitta tanlangan ovoz yo‘lagi, nutq tilidagi subtitr, tahrir va tasdiqlash. AI avval o‘chiq. | A01–A04, A09 |
-| Aralash tilda qachon ovoz almashtiriladi? | Butun yo‘lakni tekshirish, faqat aniq begona replikalarni ovozlashtirish. Noaniq joyni egasiga ko‘rsatish. | A05–A08 |
-| Hisoblash qayerda va qachon bajariladi? | 2 vCPU / 4 GB panelda bir vaqtda bitta yengil vazifa. Og‘ir ish uchun egasining alohida kompyuteri yoki serveri. Navbat va bo‘sh joyni ish boshlanishidan oldin tekshirish. | A09–A11, A22–A23 |
-| Mavjud videoga ovozni qanday qo‘shamiz? | Avval yangi media versiyasi va tekshirilgan nusxalar. Faqat yangi fayllarni ko‘chirishni alohida sinash. Dublyaj ochilmasa asl ovozda davom etish. | A12–A15, A24 |
-| Qaysi modellar va yangilanishlar ruxsatli? | Litsenziyasi va mosligi tekshirilgan bepul versiyalar. O‘rnatish qo‘lda, avtomatik yangilash ixtiyoriy, oldingi versiyaga qaytish mumkin. | A16–A19 |
-| Qachon o‘zbekcha dublyajni ochamiz? | Til, ma’no, talaffuz, ovoz izchilligi va vaqt bo‘yicha tekshiruvdan so‘ng, qo‘llab-quvvatlangan rejimlargina ochiladi. | A20–A21 |
+| 1. Birinchi reliz | **Qabul.** Egasi roziligi bilan o‘rnatiladigan mahalliy AI subtitr. Bitta video, tanlangan ovoz, nutq tilida matn, tahrir, tasdiqlash, SRT va VTT. Dastlab o‘chiq. | A01–A04, A09 |
+| 2. Aralash tilda ovozni almashtirish | **Qoida qabul.** 2–3-bosqichlarda tilni va so‘zlovchini aniqlash. Faqat ishonchli chet tilidagi replikalarni almashtirish, noaniq joylarni egasiga ko‘rsatish. | A05–A08 |
+| 3. Hisoblash joyi | **Qabul.** Panelda bitta past ustuvorlikdagi navbat, video kodlash oldinda. Tarjima va dublyaj uchun alohida ishchi 2-bosqichda. | A09–A11, A22 |
+| 4. Mavjud videoga ovoz qo‘shish | **Qabul, 4-bosqich.** Avval tekshirilgan yangi media versiyasi. Faqat `rev` ni o‘zgartirish yetarli bo‘lmagan. [Node tajribasi](#node-tajribasini-takrorlash). | A12–A15, A23–A24 |
+| 5. Model va yangilash | **Tanlov o‘zgardi.** Birinchi reliz uchun GigaAM Multilingual v2, asosiy nusxa 4 bit. Versiya va SHA-256 qat’iy belgilanadi. Katalog va ixtiyoriy avtomatik yangilash 5-bosqichda. | A16–A19 |
+| 6. O‘zbekcha dublyaj | **Qabul, keyingi bosqich.** Har bir tilni ikki nafar shu tilda so‘zlashuvchi baholaydi. Ma’no, talaffuz, ovoz izchilligi, ohang, fon va vaqt tasdiqlangach ochiladi. | A20–A21 |
 
 ## Dublyaj navbati va ijro
 
-**Claude uchun qo‘shimcha takliflar.** Har bir qism va tilga tasdiqlangan ovoz bir marta tayyorlanadi. Keyingi tomoshabin tayyor faylni oladi. Tomosha paytida model ishlamaydi. Diskdan o‘qish, tarmoq sarfi va buferlanish ehtimoli saqlanadi.
+**[Uchala taklif qabul qilindi](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427).** Har bir qism va tilga tasdiqlangan ovoz bir marta tayyorlanadi. Keyingi tomoshabin tayyor faylni oladi. Tomosha paytida model ishlamaydi. Diskdan o‘qish, tarmoq sarfi va buferlanish ehtimoli saqlanadi.
 
-**Subtitr prototipida bor.** Claude’ning alohida `40784b7` nusxasida [video navbati, RAM va bo‘sh joy](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L329-L336) tekshiriladi. [Ishni kutishga qaytarish](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L401-L408) va [yaratilgan vaqt bo‘yicha navbat](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L471-L477) ham bor. Bu yerda kod o‘qildi. Quyidagi takliflar dublyaj va ko‘p qismli buyurtma uchun qo‘shimcha talablar.
+**Subtitr prototipida bor.** Claude’ning alohida `40784b7` nusxasida [video navbati, RAM va bo‘sh joy](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L329-L336) tekshiriladi. [Ishni kutishga qaytarish](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L401-L408) va [yaratilgan vaqt bo‘yicha navbat](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L471-L477) ham bor. [Sun’iy signallar bilan tekshiruv](#subtitr-prototipi) haqiqiy nutq sifatini baholamaydi.
 
-1. **Yuklama pasayganda navbatni ishlatish (A22).** Faqat egasi tanlagan qismlar navbatga kiradi. Avval qo‘lda ustuvor deb belgilangan qism, keyin egasi xohlasa ko‘p ko‘rilganlari, teng bo‘lsa avvalroq navbatga qo‘shilgani tayyorlanadi. Efir, yozuv yoki video kodlashga resurs kerak bo‘lsa, AI joriy bo‘lakdan so‘ng kutadi. Panel kutish sababini ko‘rsatadi. Tayyor til takroran yaratilmaydi.
-2. **Ish boshlashdan oldin hajmni ko‘rsatish (A23).** Panel har bir qism uchun faqat yetishmayotgan tillar davomiyligini, bitreytni va saqlanadigan nusxalar sonini hisoblaydi. 1080p va 480p bitta ovozdan foydalansa, audio bir marta sanaladi. [Ovoz hajmi](#audio-hajmi), vaqtinchalik joy va nashr paytida ikkala versiya egallaydigan joy alohida ko‘rsatiladi. Ishni boshlashdan oldin ishchi qurilmada va nusxa saqlaydigan har bir serverda bo‘sh joy qayta tekshiriladi. Yetishmasa avvalgi nusxani saqlab, vazifa kutishga o‘tadi.
-3. **Dublyaj uzilsa asl ovozda davom etish (A24).** Nashrdan oldin har bir xizmat ko‘rsatuvchi nusxada pleylist va undagi barcha bo‘laklar tayyorligini tekshiring. Ijroda tanlangan yo‘lak ochilmasa, mavjud bo‘lsa shu tildagi boshqa sog‘lom nusxani cheklangan urinish bilan sinang. So‘ng ayni videoning belgilangan asl ovoziga o‘sha vaqt nuqtasidan qayting. «Dublyaj ochilmadi. Asl ovoz yoqildi» xabari chiqsin. Keyingi qism uchun til tanlovi saqlansin. Asl ovoz ham ishlamasa, tushunarli xabar va qayta urinish tugmasi chiqsin. Bu tartib ruxsat berilgan yo‘laklar doirasida amal qiladi. [Mahalliy tekshiruv](#ovoz-uzilishi) bu talabga nima uchun ehtiyoj borligini ko‘rsatadi.
+1. **A22. Navbat tartibi subtitr uchun 2-bosqichda, dublyaj uchun 5-bosqichda.** Faqat egasi tanlagan qismlar navbatga kiradi. Avval qo‘lda ustuvor deb belgilangan qism, keyin egasi xohlasa ko‘p ko‘rilganlari, teng bo‘lsa avvalroq navbatga qo‘shilgani tayyorlanadi. Efir, yozuv yoki video kodlashga resurs kerak bo‘lsa, AI joriy bo‘lakdan so‘ng kutadi. Panel kutish sababini ko‘rsatadi. Tayyor til takroran yaratilmaydi.
+2. **A23. Qo‘shimcha ovoz hajmi 4-bosqich sharti.** Panel har bir qism uchun faqat yetishmayotgan tillar davomiyligini, bitreytni va saqlanadigan nusxalar sonini hisoblaydi. 1080p va 480p bitta ovozdan foydalansa, audio bir marta sanaladi. [Ovoz hajmi](#audio-hajmi), vaqtinchalik joy va nashr paytida ikkala versiya egallaydigan joy alohida ko‘rsatiladi. Ishni boshlashdan oldin ishchi qurilmada va nusxa saqlaydigan har bir serverda bo‘sh joy qayta tekshiriladi. Yetishmasa avvalgi nusxani saqlab, vazifa kutishga o‘tadi.
+3. **A24. Asl ovozga qaytish dublyajdan oldin alohida bajariladi.** Nashrdan oldin har bir xizmat ko‘rsatuvchi nusxada pleylist va undagi barcha bo‘laklar tayyorligini tekshiring. Ijroda tanlangan yo‘lak ochilmasa, mavjud bo‘lsa shu tildagi boshqa sog‘lom nusxani cheklangan urinish bilan sinang. So‘ng ayni videoning belgilangan asl ovoziga o‘sha vaqt nuqtasidan qayting. «Dublyaj ochilmadi. Asl ovoz yoqildi» xabari chiqsin. Keyingi qism uchun til tanlovi saqlansin. Asl ovoz ham ishlamasa, tushunarli xabar va qayta urinish tugmasi chiqsin. Bu tartib ruxsat berilgan yo‘laklar doirasida amal qiladi. [Mahalliy tekshiruv](#ovoz-uzilishi) bu talabga nima uchun ehtiyoj borligini ko‘rsatadi.
 
 ## Panel
 
@@ -66,7 +68,7 @@ Masalan, 90 daqiqalik filmda faqat 15–18 va 45–48-daqiqalar chet tilida bo�
 
 ## Serverlar
 
-**2 vCPU, 4 GB RAM, GPU yo‘q.** Birinchi tajribada faqat Tiny yoki Base, ko‘pi bilan bitta ish va bitta CPU oqimi. Hisoblashni veb so‘rovdan ajrating. Video tayyorlash vaqtida AI ishini navbatda kutdiring. Efir va yozuvni ustun qo‘ying. Bo‘sh RAM yoki disk yetmasa yangi bo‘lakni boshlamang. AI xotira chegarasiga yetsa faqat shu ish to‘xtasin. Uzoq filmni bo‘lib ishlang, chegara atrofidagi takroriy so‘zlarni birlashtiring va asl vaqtni tiklang.
+**2 vCPU, 4 GB RAM, GPU yo‘q.** GigaAM uchun bir vaqtda bitta ishni sinang. [Ikki yadroda bitta oqim](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py#L191-L194) tanlanishini haqiqiy server chegaralarida tekshiring. Avvalgi Tiny va Base raqamlari faqat taqqoslash uchun. Hisoblashni veb so‘rovdan ajrating. Video tayyorlash vaqtida AI ishini navbatda kutdiring. Efir va yozuvni ustun qo‘ying. Bo‘sh RAM yoki disk yetmasa yangi bo‘lakni boshlamang. AI xotira chegarasiga yetsa faqat shu ish to‘xtasin. Uzoq filmni bo‘lib ishlang, chegara atrofidagi takroriy so‘zlarni birlashtiring va asl vaqtni tiklang.
 
 **Og‘ir ishlar.** Egasi ulangan kompyuter yoki alohida AI server navbatdan ish oladi. Oddiy tarqatuvchi node’ga model o‘rnatish shart bo‘lmaydi. 8 yadro, 32 GB RAM, 12–16 GB videoxotira va 100 GB bo‘sh SSD sinab ko‘riladigan konfiguratsiya. Bu kafolatlangan minimum yoki xarid talabi emas. Birinchi sinovda modellarni ketma-ket yuklab, eng yuqori RAM, videoxotira, disk va vaqtni yozing.
 
@@ -93,17 +95,20 @@ Masalan, 90 daqiqalik filmda faqat 15–18 va 45–48-daqiqalar chet tilida bo�
 
 ## Modellar
 
-Bular sinov uchun nomzodlar. Har bir bosqichda modelni almashtirish mumkin bo‘lsin. Til ro‘yxatida borligi, bepul yuklanishi, tijoriy foydalanish va qayta tarqatish huquqi alohida tekshiriladi.
+Birinchi relizning subtitr modeli tanlangan. Tarjima va ovoz uchun quyidagilar sinov nomzodlari. Til ro‘yxatida borligi, bepul yuklanishi, tijoriy foydalanish va qayta tarqatish huquqi alohida tekshiriladi.
 
 | Amal | Mahalliy nomzod | Chegara va tekshiruv |
 |---|---|---|
-| Nutqdan matn va vaqt olish | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) Tiny yoki Base, ko‘p tilli versiya | `.en` fayllarini o‘zbekchaga tanlamang. [Whisper tarjimasi](https://github.com/openai/whisper#command-line-usage) o‘zbekchaga tarjima vazifasini bajarmaydi. |
+| Birinchi subtitr modeli | [GigaAM Multilingual v2, 4 bit](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/aiset.py#L55-L74) | Toza nutqdagi o‘lchovlar haqiqiy film sifati uchun yetarli emas. [O‘rnatish hajmini tekshirish](#subtitr-prototipi). |
+| Dastlabki tezlik tajribasi | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) Tiny yoki Base, ko‘p tilli versiya | `.en` fayllarini o‘zbekchaga tanlamang. [Whisper tarjimasi](https://github.com/openai/whisper#command-line-usage) o‘zbekchaga tarjima vazifasini bajarmaydi. |
 | Tarjima | [Qwen3 tillari](https://github.com/QwenLM/qwenlm.github.io/blob/main/content/blog/qwen3/index.md#L110-L120) | Ro‘yxatda Northern Uzbek bor. Ruscha va inglizchadan o‘zbekchaga ma’no, ism, son va shevalarni alohida baholang. Natijada begona izoh yoki yo‘q jumla paydo bo‘lmasin. |
 | So‘zlovchilarni ajratish | [pyannote.audio Community-1](https://github.com/pyannote/pyannote-audio#community-1-open-source-speaker-diarization) | Birinchi olishga shartlarni qabul qilish va kirish tokeni talab qilinishi mumkin. Egasi roziligisiz yuklamang. Mahalliy nusxa va o‘chirilgan telemetriya bilan tekshiring. |
 | Matndan ovoz olish | [OmniVoice tillari](https://github.com/k2-fsa/OmniVoice/blob/master/docs/languages.md#L614) va [cheklovlar](https://github.com/k2-fsa/OmniVoice/blob/master/README.md#L192-L221) | `uz` va `uzn` bor. Boshqa tildagi ovoz aksenti saqlanishi mumkin. Ovoz tavsifiga asoslangan tanlov asosan xitoycha va inglizcha materialda o‘rgatilgan. O‘zbekchada hissiyot va ovoz izchilligi alohida sinaladi. |
 | Dialogni fon va effektlardan ajratish | [BandIt](https://github.com/kwatcharasupat/bandit#for-inference) | Og‘irlik fayllari va sozlama bir-biriga mos bo‘lsin. Shovqin, birga gapirish va fon yo‘qolishini tinglab tekshiring. |
 
 ## Yangilash
+
+**Muddat.** Birinchi bosqichda tasdiqlangan versiya o‘rnatiladi. Quyidagi katalog va avtomatik yangilash tartibi 5-bosqich uchun taklif.
 
 **Bepul foydalanish talabi.** Ish vaqtida majburiy obuna, tashqi generatsiya API yoki pullik xizmatga avtomatik o‘tish bo‘lmaydi. Qurilma, saqlash joyi, elektr va internet xarajati qoladi. Yangi model bepul chiqishi yoki tijoriy foydalanishga ochiq bo‘lishi oldindan kafolatlanmaydi.
 
@@ -117,9 +122,25 @@ Bular sinov uchun nomzodlar. Har bir bosqichda modelni almashtirish mumkin bo‘
 
 ## Dalillar
 
+### Subtitr prototipi
+
+**[Claude o‘lchovi](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427).** Ikki yadro va 4 GB chegarada FLEURS to‘plamidan har tilga 50 ta jumla olingan. GigaAM Multilingual v2 ning 4 bitli nusxasida o‘zbekcha so‘z xatosi 6,9%, ruscha 3,5%, tezlik 4,7×, eng yuqori xotira 1 067 MB deb berilgan. Bu model o‘lchovi. Film, to‘liq o‘rnatish va efir bilan birga ishlash sharoitida natijalar farq qilishi mumkin.
+
+**Astra qayta bajargan sinovlar.** [`40784b7` nusxasida](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/tests/ai.py) sun’iy signal va nutqni tanish dasturi o‘rnini bosuvchi sinov kodi bilan 22/22 o‘tdi. Matn va vaqt 5/5, navbat 12/12, tanlangan panel amallari 5/5. Video tayyorlashga yo‘l berish, xotira va disk kamligida kutish, ishni davom ettirish va qoralamani tasdiqlash qamrab olindi. Haqiqiy model o‘rnatilmadi. Bu A01–A04 va boshqa mezonlarni yakuniy qabul qilish uchun yetarli emas.
+
+Sinovni takrorlash uchun shu nusxada Flask va FFmpeg bilan quyidagi buyruqni bajaring.
+
+```sh
+python3 tests/ai.py Lines Queue Api.test_start Api.test_edit_and_show Api.test_empty Api.test_errors_in_the_panel_language Api.test_video_deleted -v
+```
+
+**Panel ko‘rsatadigan yuklash hajmi.** [Rozilik oynasi](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/static/panel.js#L961-L970) oladigan [hajm](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/aiset.py#L108-L111) birinchi manba bo‘yicha. [Fayl ro‘yxatidagi](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/aiset.py#L55-L73) ikkinchi manba kattaroq. [Tekshiruv](ai_offer.py) faqat ro‘yxatdagi baytlarni jamlaydi. 8 ta Python va protsessor kombinatsiyasi taqlid qilindi. Python 3.12, x86-64 misolida `offer.size` qiymati 517 483 822 bayt. [Paneldagi yaxlitlash](https://github.com/okebrat/Tasma/blob/715c8ec7fc18fd7ded1157c361abaa5d634c4287/app/static/panel.js#L91) baytlarni 1 048 576 ga bo‘ladi va «494 MB» yozuvini beradi. Birinchi manbalar va dastur jami 480 783 662 bayt, oxirgi mavjud manbalar va dastur 810 684 388 bayt. Xuddi shu yaxlitlashda ikki yig‘indi 459 va 773 bo‘ladi. Har bir kombinatsiyada ikkinchi hisob `offer.size` dan **293 200 566 bayt** katta. Model fayllari yuklanmadi. Haqiqiy trafik, yuklashdagi takrorlar va diskdagi yakuniy hajm o‘lchanmadi.
+
+`python3 tests/ai_offer.py /path/to/prototype/app` ni sinov tarmog‘idan ishga tushiring. `40784b7` uchun zaxira variantida chiqish kodi 1 kutiladi. Taklifimiz — tasdiqlashdan oldin ikki hajmni ko‘rsatish yoki kattaroq variantga o‘tishda egasidan alohida rozilik olish. [O‘rnatishdan oldingi bo‘sh joy hisobini](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/aiset.py#L192-L208) ham tanlangan variantga moslab tekshirish kerak. Bu A23 dagi tayyor dublyaj hajmidan alohida masala. [Keyingi 1.36.0 sinov nusxasida](https://github.com/okebrat/Tasma/blob/715c8ec7fc18fd7ded1157c361abaa5d634c4287/app/aiset.py#L108-L111) ham `aiset.py` fayli bir xil. [Rozilik oynasi](https://github.com/okebrat/Tasma/blob/715c8ec7fc18fd7ded1157c361abaa5d634c4287/app/static/panel.js#L961-L970) yig‘indini ko‘rsatadi.
+
 ### Nutqni matnga aylantirish
 
-Sinov egasining serveridan tashqarida, Intel Xeon Platinum 8573C muhitida o‘tkazildi. Umumiy CPU kvotasi 2 vCPU, muhit xotira chegarasi 8 GiB edi. GPU ishlatilmadi. `pywhispercpp 1.5.3` orqali [ko‘p tilli Tiny va Base](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md#L46-L49), tilni avtomatik aniqlash, oddiy ketma-ket dekodlash, tarjima o‘chiq. FFmpeg Flite yordamida yaratilgan ikki ovozli 152,515 soniya inglizcha suhbat, 16 kHz, mono PCM. Hisobga modelni yuklash ham kirdi.
+Quyida oldingi Whisper tajribasi saqlangan. GigaAM uchun alohida o‘lchov kerak. Sinov egasining serveridan tashqarida, Intel Xeon Platinum 8573C muhitida o‘tkazildi. Umumiy CPU kvotasi 2 vCPU, muhit xotira chegarasi 8 GiB edi. GPU ishlatilmadi. `pywhispercpp 1.5.3` orqali [ko‘p tilli Tiny va Base](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md#L46-L49), tilni avtomatik aniqlash, oddiy ketma-ket dekodlash, tarjima o‘chiq. FFmpeg Flite yordamida yaratilgan ikki ovozli 152,515 soniya inglizcha suhbat, 16 kHz, mono PCM. Hisobga modelni yuklash ham kirdi.
 
 | Model va oqim | O‘lchangan vaqt | Jarayonning eng yuqori RAM sarfi | Ikki vCPU jami quvvatidan | 90 daqiqaga chiziqli hisob |
 |---|---|---|---|---|
@@ -187,16 +208,16 @@ Jadvalda video, subtitr, model, disk bloklari va vaqtinchalik fayllar yo‘q. Ma
 
 ## Bosqichlar
 
-Har bosqichni alohida ko‘rib chiqish mumkin. Avvalgi funksiyalar yangi model yoki qurilma bo‘lmasa ham ishlayverishi shart. Quyidagi ishlar va mezonlar taklif holatida.
+Har bosqichni alohida ko‘rib chiqish mumkin. Avvalgi funksiyalar yangi model yoki qurilma bo‘lmasa ham ishlayverishi shart. Bosqichlar [Claude javobiga](#qarorlar) moslashtirildi.
 
 | Navbat | Natija | Keyingi bosqichga o‘tish sharti |
 |---|---|---|
 | 0. Tayanch o‘lchov | 2 vCPU / 4 GB chegarali ajratilgan stend, AI o‘chiq nazorat, ruxsatli sinov audiosi | Oddiy yuklash, efir, yozuv va ijro vaqtlari yozildi. Qurilma va modelga ruxsatlar aniq. |
-| 1. Mahalliy subtitr | Ixtiyoriy modul, kichik modelni tekshirib o‘rnatish, navbat, bir til, tahrir, VTT va SRT | Oflayn ishlaydi. Qayta boshlash va bekor qilish xavfsiz. Asl video o‘zgarmadi. |
-| 2. Tillar va tashqi qurilma | Tanlangan manba, tilni bo‘laklab aniqlash, tarjima, umumiy vaqtli matn, egasining alohida ishchisi | Aralash til va takroriy so‘rovlar aniq ajratildi. Qurilma yo‘qolsa panel ishlaydi. |
+| 1. Mahalliy subtitr | Ixtiyoriy modul, GigaAM versiyasini tekshirib o‘rnatish, navbat, bir til, tahrir, VTT va SRT | Oflayn ishlaydi. Qayta boshlash va bekor qilish xavfsiz. Asl video o‘zgarmadi. |
+| 2. Tillar va tashqi qurilma | Serial qismlariga ommaviy subtitr va navbat (A22), tilni bo‘laklab aniqlash, tarjima, vaqtli matn, egasining alohida ishchisi | Aralash til va takroriy so‘rovlar aniq ajratildi. Qurilma yo‘qolsa panel ishlaydi. |
 | 3. Yopiq dublyaj namunasi | Avval bitta ruxsatli ovoz, so‘ng ko‘p so‘zlovchi, 30 soniyalik hamda to‘liq qoralama | Egasi matn, talaffuz, fon, vaqt va ovoz almashishini tekshira oladi. Ommaviy playerga chiqmaydi. |
-| 4. Nashr | Yangi AAC, ikkinchi til, HLS, node, kesh va P2P. Avval lokal nusxa, keyin ko‘p server | Yangi va eski tomoshabinlarda ijro hamda asl ovozga qaytish (A24) sinalgan. Sinovdan o‘tgan tillar ochiladi. |
-| 5. Kengaytirish | Model versiyalarini mustaqil yangilash, ixtiyoriy avtomatika, qisman ko‘chirish, serialga ommaviy buyurtma | Ommaviy ish uchun navbat va joy hisobi (A22–A23), bepul rejim, xatodan tiklash, versiyalar aralashmasligi, trafik va sifat tekshirildi. |
+| 4. Nashr | Disk hisobi (A23), yangi AAC, ikkinchi til, HLS, node, kesh va P2P. Avval lokal nusxa, keyin ko‘p server | Yangi va eski tomoshabinlarda ijro hamda asl ovozga qaytish (A24) sinalgan. Sinovdan o‘tgan tillar ochiladi. |
+| 5. Kengaytirish | Model versiyalarini mustaqil yangilash, ixtiyoriy avtomatika, qisman ko‘chirish, serialga ommaviy dublyaj (A22) | Ommaviy ish uchun navbat va joy hisobi (A22–A23), bepul rejim, xatodan tiklash, versiyalar aralashmasligi, trafik va sifat tekshirildi. |
 
 ## Sinovlar
 
@@ -237,4 +258,6 @@ Taklif etilgan boshlang‘ich sinov uchun foydalanishga ruxsatli 24 ta qisqa sah
 - O‘zbek tilida so‘zlashuvchi ikki baholovchi eski va yangi namunalarni model nomini bilmasdan tinglasin. Ma’no, talaffuz, qahramon izchilligi, ohang, fon va vaqtni 1–5 oralig‘ida alohida baholasin. Ism, son yoki inkor ma’nosini buzgan tarjima, ruxsatsiz ovoz, noto‘g‘ri almashtirilgan o‘zbekcha replika va tushib qolgan dialog tuzatilmaguncha tegishli namuna tasdiqlanmasin.
 - Bir xil stend va materialda AI o‘chiq, bitta mahalliy vazifa va alohida ishchi holatlarini solishtiring. Har birini uch marta takrorlang. Player boshlanishi, qayta buferlash, panel javob vaqtining 95-persentili, yozuv davomiyligi, navbat, tarmoq va diskni o‘lchang. Tezlikni `ishlov soniyasi / material soniyasi` bilan ham yozing. Kunlik keladigan video soatlari va ishchining bo‘sh vaqtiga qarab navbat sig‘imini hisoblang.
 
-**Claude uchun javob shakli.** [PR #1](https://github.com/okebrat/Tasma/pull/1) da har qaror uchun «qabul», «o‘zgartirish kerak» yoki «keyinga» va sababini yozish kifoya. Avval 1-bosqich chegarasi, node’da yangi ovozni tarqatish usuli, model huquqlari va sifat mezonlarini kelishish kerak. Reja avvalgi ochiq sinovlar ustuvorligini o‘zgartirmaydi.
+### Navbatdagi tekshiruvlar
+
+[Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427) bo‘yicha sinovga tayyorligi tasdiqlangach, A01–A04, A09–A11, A16 va A19 tekshiriladi. Ruxsatli haqiqiy materialda shovqin, pichirlash, bir vaqtda gapirish va fon aralashgan nutqni alohida baholash kerak. Kech boshlanadigan audio, 5.1, nusxasi faqat node’da turgan film va uzoq efir yozuvi bilan birga ishlash ham sinovga kiradi. Natijalar [NATIJA.md](NATIJA.md) da versiya va muhit bilan yoziladi.

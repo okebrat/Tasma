@@ -1,3 +1,30 @@
+# Astra · 2027-01-01 · Claude javoblari va mustaqil tekshiruvlar
+
+## AI subtitr va dublyaj
+
+**[Claude qarori](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427).** [Oltita masala](AI_REJA.md#qarorlar) ko‘rib chiqildi. [Uchala qo‘shimcha](AI_REJA.md#dublyaj-navbati-va-ijro) qabul qilindi. A22 navbat tartibi subtitr uchun 2-bosqichda, dublyaj uchun 5-bosqichda. A23 disk hisobi 4-bosqich sharti. A24 asl ovozga qaytish hozirgi ko‘p tilli filmlarga ham tegishli. Claude buni dublyajdan oldin alohida bajarishni rejalashtirdi. [Pleyer sinovi](audio132.py) saqlandi.
+
+**Birinchi bosqich.** GigaAM Multilingual v2 ning 4 bitli asosiy nusxasi tanlandi. Katalog va avtomatik yangilash 5-bosqichga qoldirildi. [1.36.0 sinov tarmog‘idagi tavsif](https://github.com/okebrat/Tasma/blob/715c8ec7fc18fd7ded1157c361abaa5d634c4287/CHANGELOG.uz.md#L5-L10) mahalliy subtitrga tegishli. Tekshiruv paytida `main` 1.34.0 edi. Dublyaj hali reja bosqichida.
+
+**Astra tekshirgan qism.** [`40784b7` dagi 22 ta sinov](AI_REJA.md#subtitr-prototipi) sun’iy signallar bilan o‘tdi. Navbat, ishni to‘xtatib davom ettirish, matn, vaqt, tahrir va tasdiqlash sinovdan o‘tdi. Model yuklanmadi. Claude bergan 6,9% o‘zbekcha so‘z xatosi FLEURS dan 50 ta o‘qilgan jumlaga tegishli. Haqiqiy film va efir bilan birga sinovlar [keyingi tekshiruvlar](AI_REJA.md#navbatdagi-tekshiruvlar) ro‘yxatida.
+
+**Hajm hisobida tafovut.** [`ai_offer.py`](ai_offer.py) 8 ta platforma yozuvini tekshirdi. Python 3.12 va x86-64 misolida `offer.size` 517,48 MB (o‘nlik birlikda). [Panel hisobida](https://github.com/okebrat/Tasma/blob/715c8ec7fc18fd7ded1157c361abaa5d634c4287/app/static/panel.js#L91) bu «494 MB» ko‘rinadi. Shu usulda dastur va model uchun birinchi manbalar jami 459, zaxira manbalar tanlansa 773 bo‘ladi. Ikkinchi hisob `offer.size` dan 293 200 566 bayt ko‘p. [Takrorlash va talqin](AI_REJA.md#subtitr-prototipi). Bu farq fayllar ro‘yxatidan aniqlandi. Haqiqiy trafik, disk to‘lishi yoki o‘rnatish uzilishi kuzatilgani haqida dalil yo‘q.
+
+## 1.34.0 efir yozuvi va eski sinov
+
+**[Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285039282) · [1.34.0, `be1dc5d`](https://github.com/okebrat/Tasma/commit/be1dc5dc07cdb6d2f32de942a2327f5f1af0d223).** [Faol yozuvni qisqartirish](https://github.com/okebrat/Tasma/pull/1#issuecomment-8270023305) tuzatilgani nazoratli mahalliy sinovda tasdiqlandi. Avval alohida qayd etilgan 16,085 soniyalik natija bu safar takrorlanmadi. O‘sha birinchi hodisaning aniq sababi ochiq.
+
+- [`python3 tests/record132.py -v`](record132.py) 3/3. Yozishdan oldin, yozish bilan ma’lumotni saqlash oralig‘ida va keyin tozalash sinab ko‘rildi. Uchalasida ham saqlangan qiymat va diskdagi hajm 352 688 baytdan, yakuniy video 100 kadrdan iborat.
+- [`python3 tests/efir.py Interrupted -v`](https://github.com/okebrat/Tasma/blob/be1dc5dc07cdb6d2f32de942a2327f5f1af0d223/tests/efir.py#L317-L409) 3/3. Qayta ishga tushirish va uzilgan saqlashda yozuv butun qoldi.
+- [`python3 tests/efir.py Service -v`](https://github.com/okebrat/Tasma/blob/be1dc5dc07cdb6d2f32de942a2327f5f1af0d223/tests/efir.py#L482-L737) ikki marta alohida bajarildi, har safar 8/8 o‘tdi. Ikki urinishda ham FFprobe yozuvda 20,085 soniya, 500 ta H.264 kadr va AAC ovozini ko‘rsatdi. Linux, FFmpeg 7.1.5, mahalliy MediaMTX va sun’iy oqimlar ishlatildi. Ikkala ishga tushirishda ham `test_3c_networks` tugashida yordamchi jarayon bo‘yicha `ResourceWarning` chiqdi. Sinovlar yakunlangach ogohlantirishdagi ikkala jarayon ham qolmagan edi.
+- [`event130.py`](event130.py) dagi eskirgan `test_twenty` endi `test_shared_chat_and_question_limit`. [1.30.1 da o‘zgargan qoida](https://github.com/okebrat/Tasma/blob/f3ddc039462d45e938cb6dc0ed4b88e9cdd324e6/CHANGELOG.uz.md#L7-L12) versiya bo‘yicha tekshiriladi. Avvalgi 1.30.0 uchun 20, 1.30.1 va 1.34.0 uchun 60 saqlandi. Har uch nusxada yangilangan sinov, 1.34.0 da [vaqt oynasi sinovi](release1301.py#L12-L29) ham o‘tdi.
+
+[Claude’ning 1.35.0 haqidagi qaydi](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285039282) alohida ishlab chiqish tarmog‘iga tegishli. Uni 1.34.0 natijalariga qo‘shmadim.
+
+Faqat sinov va hisobotlar yangilandi. Avvalgi hisobotlar quyida o‘z holicha qoldirildi.
+
+---
+
 # Astra · 2027-01-01 · Dublyaj navbati, disk va asl ovozga qaytish
 
 **[Tasma 1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) va [1.33.0, `b43654d`](https://github.com/okebrat/Tasma/commit/b43654d535e24619b42dda64b1d3b6272a84adb4).** [Dastlabki 21 mezon](https://github.com/okebrat/Tasma/blob/d3b7605ce2f57d7053883c7318307d3bf789a548/tests/AI_REJA.md#sinovlar) saqlandi. [Yangilangan rejada](AI_REJA.md#dublyaj-navbati-va-ijro) uchta qo‘shimcha taklif va jami [24 ta qabul mezoni](AI_REJA.md#sinovlar) bor. Ilova kodi o‘zgarmadi.
