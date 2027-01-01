@@ -2,6 +2,13 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.35.1
+
+- An interrupted upload now resumes only with the same file. If you choose another file by mistake, even one with the same name and size, the panel notices it and the two are not mixed. A file that you have only renamed still resumes. With a large file this check takes a little while, and the page shows it in percent
+- If different files with the same name and size are uploaded from two devices at once, each becomes a video of its own
+- If the server loses power during an upload, an incomplete file is no longer processed: the upload resumes from the part that was saved
+- What you need to do: if a video is being uploaded in another panel window while you update, refresh that window after the update. The upload then goes on, and for some files the panel asks you to choose the same file again
+
 ## 1.35.0
 
 - Panel: the window of a video that is still being processed opens again, and the “Servers” page opens again while copies are moving back to the panel server
