@@ -82,22 +82,42 @@ def clean(url):
     return urlunsplit((u.scheme, host, u.path or "/", query, ""))
 
 
-def note(con, kind, ident, url, site):
-    """Player shu sahifada ochildi. Tomoshabin haqida hech narsa yozilmaydi, faqat sahifaning manzili."""
+def note(con, kind, ident, url, site, viewer=""):
+    """Player shu sahifada ochildi. Bazaga tomoshabin haqida hech narsa yozilmaydi, faqat sahifaning manzili.
+    Bitta tomoshabin sahifaga yarim soatda bir marta hisoblanadi: ko'p odam ochgan haqiqiy sahifani bitta qurilmadan
+    qayta-qayta yuborilgan soxta manzil ortda qoldira olmaydi. Tomoshabin belgisi faqat xotirada turadi."""
     page, now = clean(url), time.time()
-    if not page or noted.get((kind, ident, page), 0) > now - 1800:      # har ko'rishda bazaga yozilmaydi
+    if not page or noted.get((kind, ident, page, viewer), 0) > now - 1800:      # har ko'rishda bazaga yozilmaydi
         return
     if len(noted) > 20000:
         noted.clear()
-    noted[kind, ident, page] = now
+    noted[kind, ident, page, viewer] = now
     con.execute("INSERT INTO pages(kind,ident,url,site,hits,seen) VALUES(?,?,?,?,1,?) "
                 "ON CONFLICT(kind,ident,url) DO UPDATE SET hits=hits+1, seen=excluded.seen, site=excluded.site", (kind, ident, page, site, now))
     con.execute("DELETE FROM pages WHERE kind=? AND ident=? AND url NOT IN "
-                "(SELECT url FROM pages WHERE kind=? AND ident=? ORDER BY hits DESC, seen DESC LIMIT 10)", (kind, ident, kind, ident))
+                "(SELECT url FROM pages WHERE kind=? AND ident=? ORDER BY hits DESC, seen DESC LIMIT 10) "
+                "AND url NOT IN (SELECT url FROM page_pins WHERE kind=? AND ident=?)", (kind, ident, kind, ident, kind, ident))
+
+
+def pin(con, kind, ident, url, site):
+    """Administrator tasdiqlagan sahifa: tashriflar uni almashtira olmaydi. Bo'sh manzil tasdiqni olib tashlaydi."""
+    if not url:
+        con.execute("DELETE FROM page_pins WHERE kind=? AND ident=?", (kind, ident))
+        return
+    con.execute("INSERT OR REPLACE INTO page_pins(kind, ident, url, site) VALUES(?,?,?,?)", (kind, ident, url, site))
+    con.execute("INSERT OR IGNORE INTO pages(kind,ident,url,site,hits,seen) VALUES(?,?,?,?,0,?)", (kind, ident, url, site, time.time()))   # sayt xaritasida ko'rinsin
+
+
+def pinned(con, kind, ident):
+    r = con.execute("SELECT url FROM page_pins WHERE kind=? AND ident=?", (kind, ident)).fetchone()
+    return r["url"] if r else ""
 
 
 def page_of(con, kind, ident, site=None):
-    """Shu video eng ko'p ochilgan sahifa."""
+    """Shu videoning sahifasi: administrator tasdiqlagani, u bo'lmasa, eng ko'p tomoshabin ochgani."""
+    r = con.execute("SELECT url FROM page_pins WHERE kind=? AND ident=? AND (? IS NULL OR site=?)", (kind, ident, site, site)).fetchone()
+    if r:
+        return r["url"]
     r = con.execute("SELECT url FROM pages WHERE kind=? AND ident=? AND (? IS NULL OR site=?) ORDER BY hits DESC, seen DESC LIMIT 1", (kind, ident, site, site)).fetchone()
     return r["url"] if r else ""
 

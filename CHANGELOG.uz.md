@@ -9,10 +9,20 @@
 - Ko‘rsatishdan oldin matnni o‘qib chiqing: yozuv yonidagi ▶ uni eshittiradi, so‘z va vaqtlarni tuzatish mumkin. Tomoshabinlar uni “Playerda ko‘rinsin” tugmasini bosganingizdan keyin ko‘radi. SRT yoki VTT qilib olsa ham bo‘ladi. Boshqa subtitrlaringiz o‘zgarmaydi
 - Serverga nima kerak: kamida 4 GB xotira va diskda taxminan 1,5 GB bo‘sh joy. Filmni tinglash uning uzunligidan bir necha baravar kam vaqt oladi. Video tayyorlash birinchi navbatda turadi, server qayta yonsa, ish o‘zi davom etadi. Istagan payt Sozlamalarda olib tashlash mumkin, tayyor subtitrlar qoladi
 
+## 1.35.0
+
+- Panel: hali tayyorlanayotgan videoning oynasi yana ochiladi, nusxalar panel serveriga qaytayotgan paytda “Serverlar” sahifasi ham yana ochiladi
+- Vebinar: tomoshabin endi o‘z savoliga ovoz bera olmaydi. Bitta internet manzildan layk, so‘rovnoma ovozi va qo‘l ko‘tarish daqiqasiga 60 ta bilan cheklandi: bitta odam yangi brauzer ochib ovoz yig‘a olmaydi. Panel “So‘rovnomalar” ostida ovozlar qanday sanalishini tushuntiradi
+- Kirish: boshqa saytdan yuborilgan kirish urinishlari rad etiladi va sizni paneldan 15 daqiqaga bloklab qo‘ymaydi
+- Qidiruv tizimlari: video ichidagi “Qidiruv tizimlari uchun tavsifli kod” bo‘limida shu video uchun qidiruv tizimlariga saytingizning qaysi sahifasi berilishini endi o‘zingiz belgilaysiz. Belgilanmasa, sahifa tashriflarga qarab tanlanadi va bitta tashrifchi videoni qayta-qayta ochib uni o‘zgartira olmaydi
+- Serverlar: bitta tomoshabin endi sog‘ serverni sekin qilib ko‘rsata olmaydi, tomoshabinlar undan bekorga boshqa serverga o‘tkazilmaydi
+- P2P: juda gavjum saytda chegaradan keyin yangi tomoshabinlar shunchaki serverdan ko‘radi, server xotirasi me’yordan oshmaydi
+- README ruxsat etilgan saytlar ro‘yxati nimadan himoya qilishi va nimadan qilmasligini, yangilanishlar qanday yuklanishini tushuntiradi
+
 ## 1.34.0
 
-- Efir bo‘limini yoqishda, panelning o‘z yangilanishidagidek, foizli chiziq va hozir bajarilayotgan bosqich ko‘rinadi
-- Yozib olish: orqa fondagi tozalash hali yozilayotgan yozuvni endi qisqartirmaydi (Astra topgan, oxirgi bo‘lakning yarmigacha yo‘qolardi) va ma’lumotlari hali yozilmagan, endigina boshlangan yozuvni o‘chirmaydi
+- “Efir” bo‘limini yoqqaningizda, panelning o‘z yangilanishidagidek, foizli chiziq va hozir bajarilayotgan bosqich ko‘rinadi
+- Yozuvlar: davom etayotgan yozuv endi oxiriga yaqin bir necha soniyasini yo‘qotmaydi, endigina boshlangan yozuv esa adashib o‘chirilmaydi. Hech narsa qilish shart emas: yangilanishdan keyingi yozuvlar to‘liq bo‘ladi
 
 ## 1.33.0
 

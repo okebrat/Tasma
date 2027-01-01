@@ -667,7 +667,15 @@
       last = key;
       api("GET", "/api/search/" + kind + "/" + id).then(function (d) {
         var text = '<div itemscope itemtype="https://schema.org/VideoObject">\n' + d.html + "\n" + plain + "\n</div>";
-        if (d.html && place.isConnected) fill(place, el("p", { className: "small mute" }, tr("For a site where the line from the settings cannot be added. If you change the title, description, picture or countries, copy it again.")),
+        // Video turgan sahifa: administrator yozib qo'ysa, tashriflar uni almashtira olmaydi
+        var pg = el("input", { type: "url", value: d.pinned || "", placeholder: d.page || "https://", maxLength: 1000, "aria-label": tr("Page of this video on your site") });
+        var pageForm = el("form", { on: { submit: function (e) { e.preventDefault(); act(api("POST", "/api/search/" + kind + "/" + id, { page: pg.value }), tr("Saved")).then(function () { last = ""; embedAgain(); }).catch(quiet); } } },
+          el("label", { className: "small" }, tr("Page of this video on your site")),
+          el("div", { className: "inline" }, pg, el("button", {}, tr("Save"))),
+          el("p", { className: "small mute" }, d.pinned ? tr("Search engines get this page. Leave it empty to choose it by visits again.")
+            : d.page ? tr("Chosen by visits: the page where most viewers opened the video. Write the address to fix it.") : tr("No page yet. Write the address, or it is found as viewers open the video.")));
+        if (place.isConnected) fill(place, pageForm);
+        if (d.html && place.isConnected) place.append(el("p", { className: "small mute" }, tr("For a site where the line from the settings cannot be added. If you change the title, description, picture or countries, copy it again.")),
           el("textarea", { readOnly: true, rows: 4, value: text, "aria-label": tr("Code with the description for search engines"), on: { focus: function () { this.select(); } } }),
           el("div", { className: "btns" }, btn(tr("Copy"), function () { copy(text); })));
       }).catch(quiet);
@@ -1776,6 +1784,7 @@
           x.event.guests && !h.invited ? btn(tr("Call on air"), function () { act2({ do: "invite", who: h.who }, tr("“{0}” sees an invitation to join the broadcast", h.name)); }, "link") : h.invited ? el("span", { className: "small mute" }, tr("invited")) : null,
           btn(tr("Lower"), function () { act2({ do: "lower", who: h.who }); }, "link"))); })) : null,
         el("h3", {}, tr("Polls")),
+        el("p", { className: "small mute" }, tr("Viewers vote without signing in: one vote per browser, and no more than 60 votes a minute from one internet address. For important decisions, count the results as an estimate.")),
         T.polls.length ? el("div", { className: "talklist" }, T.polls.slice().reverse().map(function (p) {
           var total = p.counts.reduce(function (a, b) { return a + b; }, 0);
           return el("div", { className: "talkrow" }, el("div", {}, el("b", {}, p.question), " ", el("span", { className: "small mute" }, (p.open ? tr("open") : tr("closed")) + " · " + tr("votes: {0}", total)),

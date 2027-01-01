@@ -167,6 +167,30 @@ class Search(unittest.TestCase):
         self.assertNotIn("filmaaaa11", self.open("/sitemap/film.test.xml").get_data(as_text=True))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM pages WHERE ident='filmaaaa11'").fetchone()[0], 0)
 
+    def test_one_viewer_cannot_push_out_the_real_page(self):
+        """Astra V6: bitta qurilmadan qayta-qayta yuborilgan manzil ko'p odam ochgan sahifani siqib chiqarmaydi; administrator tasdiqlagani esa o'zgarmaydi."""
+        self.set(search={"on": True})
+        real = "https://film.test/kino/haqiqiy.html"
+        for n in range(5):
+            self.assertEqual(self.open("/v/filmaaaa11", "1.1.1.%d" % (n + 1), Referer=real).status_code, 200)
+        for _ in range(20):
+            self.open("/v/filmaaaa11", "1.1.1.9", Referer="https://film.test/soxta.html")
+        self.assertEqual(seo.page_of(self.db, "v", "filmaaaa11"), real)
+        H = {"X-Panel": "1"}
+        r = self.boss.post("/api/search/v/filmaaaa11", json={"page": "https://begona.test/x.html"}, headers=H)
+        self.assertEqual(r.status_code, 400)
+        r = self.boss.post("/api/search/v/filmaaaa11", json={"page": "https://film.test/tasdiq.html?utm_source=x"}, headers=H)
+        self.assertEqual((r.status_code, r.json["pinned"], r.json["page"]), (200, "https://film.test/tasdiq.html", "https://film.test/tasdiq.html"))
+        for n in range(30):
+            seo.noted.clear()
+            self.open("/v/filmaaaa11", "1.1.2.%d" % n, Referer=real)
+        self.assertEqual(seo.page_of(self.db, "v", "filmaaaa11"), "https://film.test/tasdiq.html")
+        self.assertIn("https://film.test/tasdiq.html</loc>", self.open("/sitemap/film.test.xml", "66.249.66.1", GOOGLE).get_data(as_text=True))
+        self.assertEqual(self.guest.post("/api/search/v/filmaaaa11", json={"page": ""}, headers=H).status_code, 401)
+        r = self.boss.post("/api/search/v/filmaaaa11", json={"page": ""}, headers=H)
+        self.assertEqual((r.json["pinned"], r.json["page"]), ("", real))
+        self.assertEqual(self.boss.post("/api/search/v/yoqvideo01", json={"page": real}, headers=H).status_code, 404)
+
     def test_page_list_does_not_grow(self):
         self.set(search={"on": True})
         self.visit("/v/filmaaaa11", "https://film.test/asosiy.html", 3)

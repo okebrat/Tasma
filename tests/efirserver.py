@@ -583,6 +583,7 @@ def main():
         e.fill("#text", "Yozuv qachon chiqadi?")
         e.click("#send")
         check("vebinar: savol ro'yxatda", wait(lambda: "Yozuv qachon chiqadi?" in e.inner_text("#list"), 15), e.inner_text("#side"))
+        check("vebinar: o'z savoliga layk tugmasi yopiq", e.locator("#list .like").first.is_disabled(), e.inner_text("#list"))
         e.click("#hand")
         check("vebinar: qo'l ko'tarildi", wait(lambda: e.get_attribute("#hand", "aria-pressed") == "true", 10))
         e.click("#tabs button >> nth=2")
@@ -600,6 +601,7 @@ def main():
         box = t.inner_text("#webinar")
         check("vebinar: boshlovchi panelda savol, qo'l va ovozni ko'rdi", "Yozuv qachon chiqadi?" in box and "Ali" in box and "Ikkinchi — 1" in box, box[:600])
         check("vebinar bo'limida “null” yoki “undefined” degan so'z yo'q", not re.search(r"\b(null|undefined)\b", box), box[:900])
+        check("vebinar: panel ovozlar qanday sanalishini aytadi", "bitta brauzerdan bitta ovoz" in box, box[:900])
         if shots:
             t.locator("#webinar").screenshot(path="%s/vebinar-panel.png" % shots)
         t.locator("#talkbox button", has_text="Javob berildi").first.click()

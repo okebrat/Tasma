@@ -33,7 +33,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Search engines:** Google and Yandex can show the page of your site with the picture and length of the video. The video sitemap and the markup for the page are ready-made.
 - **TV:** AirPlay (Safari) and Chromecast (Chrome) right from the player.
 - **Ads:** Yandex (РСЯ) video ads and VAST links are connected in the panel. They play in a row before the film ("Ad 1/3") and one at a time during it.
-- **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary.
+- **Allowed domains:** the player does not open on other sites, and m3u8 addresses are signed and temporary. This stops other sites from embedding and hotlinking your videos; it does not identify viewers and is not a login: anyone who can open your page can watch.
 - **Several servers:** videos can live on servers separate from the panel. When a channel fills up, the load is shared, and if a server goes down, the player moves to another one. A piece that is late from one server is also asked from another.
 - **Viewers help each other (P2P):** those who watch the same film, series episode, recording or broadcast (a live or 24/7 channel, a webinar) at the same time can pass ready pieces to each other, so less traffic leaves the servers. Off by default. It works in browsers that play through the site's player; it does not work in the own player of iPhones with iOS older than 17.1 or when the video is cast to a TV. Computers pass pieces on; an Android phone or tablet does so only on Wi-Fi with enough battery, and iPhones, iPads and devices on mobile data only receive.
 - **Statistics:** live viewers and bandwidth in total, per video and per series, with 30 days of history.
@@ -84,7 +84,7 @@ When the panel says there is a new version, press "Update" under **Settings**. O
 sudo tasma update
 ```
 
-Videos, series, domains, settings and the password stay in place. The program and the database are backed up first (`/var/backups/tasma`, the last 5 are kept). The new version checks itself, and if it does not work, or the update is cut off halfway, the previous one comes back by itself.
+Videos, series, domains, settings and the password stay in place. The program and the database are backed up first (`/var/backups/tasma`, the last 5 are kept). The new version checks itself, and if it does not work, or the update is cut off halfway, the previous one comes back by itself. The new version is downloaded over HTTPS from the project's GitHub page; it has no separate signature.
 
 ## Moving to a new server
 

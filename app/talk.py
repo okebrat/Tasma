@@ -22,11 +22,14 @@ CREATE TABLE IF NOT EXISTS polls(
   open INTEGER NOT NULL DEFAULT 1, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS votes(poll INTEGER NOT NULL, who TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY(poll, who));
 CREATE TABLE IF NOT EXISTS banned(cid TEXT NOT NULL, who TEXT NOT NULL, ip TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY(cid, who));
+CREATE TABLE IF NOT EXISTS acts(cid TEXT NOT NULL, ip TEXT NOT NULL, at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS acts_ip ON acts(cid, ip, at);
 """
 
 KINDS = ("chat", "ask")
 TEXT, NAME, OPTIONS, KEEP = 500, 40, 8, 5000
 PER_IP, IP_KEEP = 60, 600            # bitta manzildan daqiqasiga (ofis, mobil operator ortida ko'p odam bo'ladi); manzil belgisi 10 daqiqadan keyin o'chadi
+HANDS = 1000                         # bir kanalda bir vaqtda ko'tarilgan qo'llar: undan ko'pi boshlovchiga ham foydasiz
 GONE = ("hidden", "cleared")         # cleared: suhbat tozalangan, yozganning o'zida ham yo'qoladi
 WHO = re.compile(r"^[a-z0-9]{8,24}$")
 DEFAULT = {"on": False, "at": 0, "about": "", "chat": True, "ask": True, "hands": True, "public": False, "end": 0,      # end: boshlovchi vebinarni tugatgan vaqt
@@ -196,13 +199,28 @@ def say(con, cid, ev, kind, who, name, text, ip, now=None):
         return cur.lastrowid
 
 
-def like(con, cid, who, mid):
+def busy(con, cid, ip, now=None):
+    """Layk, ovoz va qo'l: bitta manzildan daqiqasiga PER_IP tadan ko'p emas. Brauzer belgisini almashtirib ovoz yig'ish qiyinlashadi.
+    Manzilning o'zi emas, belgisi yoziladi, u ham bir daqiqada o'chadi."""
+    if not ip:
+        return
+    now = now or time.time()
+    con.execute("DELETE FROM acts WHERE at<?", (now - 60,))
+    if con.execute("SELECT COUNT(*) FROM acts WHERE cid=? AND ip=?", (cid, ip)).fetchone()[0] >= PER_IP:
+        raise OverflowError("Too fast. Wait a few seconds.")
+    con.execute("INSERT INTO acts(cid, ip, at) VALUES(?,?,?)", (cid, ip, now))
+
+
+def like(con, cid, who, mid, ip=""):
     if not WHO.match(who or ""):
         raise ValueError("Refresh the page and try again.")
     with tx(con):
-        row = con.execute("SELECT 1 FROM talk WHERE id=? AND cid=? AND kind='ask' AND state NOT IN ('hidden', 'cleared')", (mid, cid)).fetchone()
+        row = con.execute("SELECT who FROM talk WHERE id=? AND cid=? AND kind='ask' AND state NOT IN ('hidden', 'cleared')", (mid, cid)).fetchone()
         if not row:
             raise LookupError("The question was not found.")
+        if row["who"] == who:
+            raise ValueError("You cannot vote for your own question.")
+        busy(con, cid, ip)
         if con.execute("INSERT OR IGNORE INTO talk_likes(mid, who) VALUES(?,?)", (mid, who)).rowcount:
             con.execute("UPDATE talk SET likes=likes+1, rev=? WHERE id=?", (_next(con, cid), mid))
 
@@ -238,6 +256,10 @@ def hand(con, cid, ev, who, name, up, ip):
             raise ValueError("Write your name.")
         if blocked(con, cid, who):
             raise PermissionError("You cannot write here.")
+        if not con.execute("SELECT 1 FROM hands WHERE cid=? AND who=?", (cid, who)).fetchone():
+            if con.execute("SELECT COUNT(*) FROM hands WHERE cid=?", (cid,)).fetchone()[0] >= HANDS:
+                raise OverflowError("Too many raised hands. Try again later.")
+            busy(con, cid, ip)
         con.execute("INSERT OR REPLACE INTO hands(cid, who, name, at) VALUES(?,?,?,?)", (cid, who, name, time.time()))
     else:
         con.execute("DELETE FROM hands WHERE cid=? AND who=?", (cid, who))
@@ -285,6 +307,8 @@ def vote(con, cid, who, pid, choice, ip):
         raise ValueError("Choose an answer.")
     if blocked(con, cid, who):
         raise PermissionError("You cannot write here.")
+    if not con.execute("SELECT 1 FROM votes WHERE poll=? AND who=?", (pid, who)).fetchone():       # fikrini o'zgartirish hisobga kirmaydi
+        busy(con, cid, ip)
     con.execute("INSERT OR REPLACE INTO votes(poll, who, choice) VALUES(?,?,?)", (pid, who, choice))
 
 
