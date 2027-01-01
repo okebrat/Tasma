@@ -172,7 +172,7 @@ finish() {
   say "2/4 The old panel is stopped, making the last copy"
   undo() {
     trap - ERR INT TERM; echo; echo "Something failed. The old server is being started again as it was."
-    systemctl stop "${SERVICES[@]}" tasma-live 2>/dev/null || true
+    systemctl stop "${SERVICES[@]}" tasma-live tasma-ai 2>/dev/null || true
     if [ "$STATE" = switched ]; then
       # Ish yana eski serverda, keyingi finish bazani undan qaytadan oladi. Yangi panel shu orada nimadir yozgan bo'lsa, u yo'qolmaydi: alohida faylda qoladi
       local keep; keep="$DATA/tasma.db.yangi-$(date +%s)"
@@ -180,11 +180,11 @@ finish() {
         echo "What the new panel wrote meanwhile is kept in $keep." || true
       note STATE copied
     fi
-    old "systemctl start tasma-live 2>/dev/null; systemctl start ${SERVICES[*]} ${WATCH[*]}" && echo "The old server is working, nothing is lost. To see the reason: tail -40 $LOG" || echo "ATTENTION: run this on the old server: systemctl start ${SERVICES[*]} ${WATCH[*]}"
+    old "systemctl start tasma-live 2>/dev/null; if [ -s /opt/tasma-ai/ready.json ]; then systemctl start tasma-ai; fi; systemctl start ${SERVICES[*]} ${WATCH[*]}" && echo "The old server is working, nothing is lost. To see the reason: tail -40 $LOG" || echo "ATTENTION: run this on the old server: systemctl start ${SERVICES[*]} ${WATCH[*]}"
     exit 1
   }
   trap undo ERR INT TERM
-  old "systemctl stop tasma-live 2>/dev/null; systemctl stop ${WATCH[*]} ${SERVICES[*]}"
+  old "systemctl stop tasma-live 2>/dev/null; systemctl stop tasma-ai 2>/dev/null; systemctl stop ${WATCH[*]} ${SERVICES[*]}"
   b=$(old "cd $APP && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 TASMA_DATA=$DATA python3 -" <<P
 import sqlite3, common
 c, d = common.db(), sqlite3.connect(common.DATA + "/move.db")
@@ -192,7 +192,7 @@ c.backup(d); d.close()
 $COUNT
 P
 )
-  systemctl stop "${SERVICES[@]}" tasma-live
+  systemctl stop "${SERVICES[@]}" tasma-live tasma-ai
   patient
   rsync -a -e "${SSH[*]} -p $PORT -o BatchMode=yes" "root@$OLD:$DATA/move.db" "$DATA/move.db"
   rsync -a -e "${SSH[*]} -p $PORT -o BatchMode=yes" "root@$OLD:$ENVF" /etc/tasma/env.move
@@ -225,7 +225,7 @@ hand_over() { # eski server so'rovlarni shu yerga uzatadi va uning xizmatlari qa
   me=$(seen_ip || true); me="${me:-$ME}"
   DOMAINS=$(. "$ENVF"; for d in ${TASMA_DOMAIN:-} ${TASMA_VIDEO_DOMAIN:-} ${TASMA_OLD_DOMAINS//,/ }; do if [ -s "/etc/letsencrypt/live/$d/fullchain.pem" ]; then echo "$d"; fi; done | sort -u | tr '\n' ' ')
   note ME "$me"; note DOMAINS "'$DOMAINS'"; DOMAINS=${DOMAINS//\'/}
-  if [ -n "$me" ] && relay "$me" | old "cat > $SITE.relay && cp -p $SITE $SITE.move && mv $SITE.relay $SITE && { nginx -t 2>/dev/null || { mv $SITE.move $SITE; exit 1; }; } && systemctl reload nginx && systemctl disable -q ${SERVICES[*]} ${WATCH[*]} && rm -f $DATA/move.db"; then
+  if [ -n "$me" ] && relay "$me" | old "cat > $SITE.relay && cp -p $SITE $SITE.move && mv $SITE.relay $SITE && { nginx -t 2>/dev/null || { mv $SITE.move $SITE; exit 1; }; } && systemctl reload nginx && systemctl disable -q ${SERVICES[*]} ${WATCH[*]} && { systemctl disable -q tasma-ai 2>/dev/null || true; } && rm -f $DATA/move.db"; then
     note STATE done
     echo; echo "Switched. The site was down for $(( $(date +%s) - $1 )) seconds. The old server passes all requests here."
   else
@@ -267,6 +267,7 @@ live_here() { # efir bo'limi ko'chib kelgan bazaga qarab: eski serverda ishlatil
   local live; live=$(tasma live-decide | tail -1)
   [ "$live" = off ] || live=on                            # faqat aniq "off" bo'lsa o'chiriladi
   tasma live-apply "$live" || echo "Channels from OBS, cameras and phones will not receive until it is downloaded: run sudo tasma live on"
+  tasma ai-apply                                          # AI subtitr dasturi ko'chmaydi: bu serverda bo'lmasa, panelda yana o'rnatiladi. Yaratilgan subtitrlar joyida
 }
 
 restore() {
@@ -281,7 +282,7 @@ restore() {
     old "sed -i '/ tasma-move\$/d' ~/.ssh/authorized_keys" || true
     if [ -z "$STATE" ]; then rm -f "$KEY" "$KEY.pub" "$HOSTS"; fi
   fi
-  systemctl stop "${SERVICES[@]}" tasma-live
+  systemctl stop "${SERVICES[@]}" tasma-live tasma-ai
   install -o tasma -g www-data -m 600 "$file" "$DATA/restore.tar.gz"; [ -z "$got" ] || rm -f "$got"
   ( cd "$APP" && runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 TASMA_DATA="$DATA" python3 vault.py restore "$DATA/restore.tar.gz" ) || rc=1
   rm -f "$DATA/restore.tar.gz"

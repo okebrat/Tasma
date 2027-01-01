@@ -980,6 +980,8 @@ def swap_one(con, new):
             skips.update({k: s for k, s in json.loads(now["skips"]).items() if s["by"] in ("hand", "none")})
             con.execute("UPDATE videos SET version=MAX(version,1)+1, subs=?, skips=?, %s WHERE id=?" % ", ".join(k + "=?" for k in TAKEN),
                         (json.dumps(texts, ensure_ascii=False), json.dumps(skips), *[new[k] for k in TAKEN], old["id"]))
+            # AI subtitr eski faylning ovozidan olingan: ketayotgani to'xtaydi, tayyor matn esa ogohlantirish bilan qoladi
+            con.execute("UPDATE ai SET stale=1, state=CASE WHEN state IN ('queued','running') THEN 'stopped' ELSE state END WHERE video_id=?", (old["id"],))
         con.execute("DELETE FROM videos WHERE id=?", (new["id"],))
         con.execute("COMMIT")
     except BaseException:
@@ -993,7 +995,8 @@ def swap_one(con, new):
     if old:
         keep = {"%d.%s" % (s["n"], x) for s in texts for x in ("vtt", "json", "bin")} | set(intro.WHERE)
         for name in set(os.listdir(meta)) - keep:
-            drop(os.path.join(meta, name))
+            if not re.fullmatch(r"ai[a-z0-9]{10}\.json", name):                # AI subtitrning tahrirlangan matni
+                drop(os.path.join(meta, name))
     print("File replaced", new["replaces"], new["filename"], flush=True)
 
 
