@@ -3,6 +3,7 @@
 python3 tests/aipanel.py http://SERVER PASSWORD       the server is the docker container "server"; LONG=1 listens to an hour-long film and measures time and memory
 The speech is from FLEURS (Google, CC BY 4.0): real people read sentences whose text is known, so mistakes are counted.
 """
+import array
 import csv
 import io
 import json
@@ -60,7 +61,7 @@ def clips(code, count):
                     name = os.path.basename(m.name)
                     if m.isfile() and name in rows:
                         pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"], input=t.extractfile(m).read(), capture_output=True).stdout
-                        out.append((rows[name], pcm))
+                        out.append((rows[name], even(pcm)))
                         if len(out) >= count:
                             return out
             return out
@@ -68,6 +69,13 @@ def clips(code, count):
             print("speech samples:", repr(e), flush=True)
             time.sleep(5 * attempt + 5)
     raise SystemExit("no speech samples")
+
+
+def even(pcm):
+    """Some of these recordings are almost silent, quieter than the music added below: they are brought to the loudness of speech in a film."""
+    x = array.array("h", pcm)
+    k = 0.08 * 32768 / max(1, (sum(v * v for v in x) / len(x)) ** 0.5)
+    return array.array("h", [max(-32767, min(32767, int(v * k))) for v in x]).tobytes()
 
 
 def track(name, parts):
@@ -107,9 +115,9 @@ def main():
     a, at, secs = track("uz.wav", uz * (8 if LONG else 1))
     b, _, other = track("ru.wav", ru)
     film, length = os.path.join(WORK, "Film.mkv"), max(secs, other) + 4
-    # quiet music and noise under the speech; the audio starts two seconds after the picture, as it does in many films
+    # loud music and noise under the speech; the audio starts two seconds after the picture, as it does in many films
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=%d" % length, "-itsoffset", "2", "-i", a, "-itsoffset", "2", "-i", b,
-                    "-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.02:r=48000", "-f", "lavfi", "-i", "aevalsrc='0.012*sin(2*PI*220*t)+0.012*sin(2*PI*277*t)+0.012*sin(2*PI*330*t)':s=48000", "-filter_complex",
+                    "-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.05:r=48000", "-f", "lavfi", "-i", "aevalsrc='0.04*sin(2*PI*220*t)+0.04*sin(2*PI*277*t)+0.04*sin(2*PI*330*t)':s=48000", "-filter_complex",
                     "[3][4]amix=2:normalize=0,asplit[m][n];[1][m]amix=2:normalize=0:duration=first[x];[2][n]amix=2:normalize=0:duration=first[y]", "-map", "0:v", "-map", "[x]", "-map", "[y]",
                     "-t", str(length), "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-ac", "2", "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", film], check=True)
     small = os.path.join(WORK, "Kichik.avi")

@@ -27,7 +27,6 @@ RATE = 16000
 LONG, GAP, PAD = 18, 0.7, 0.25                                     # bir marta tinglanadigan bo'lak: eng uzuni, qo'shiladigan oraliq, ikki chetidagi zaxira (soniya)
 WIDE, LAST, SHORT = 42, 6.5, 1.0                                   # subtitr qatoridagi harflar, bitta yozuv ekranda eng ko'pi va eng kami bilan turadigan vaqt
 READ = 17                                                          # bir soniyada o'qiladigan harflar
-EAR, LEVEL = 0.4, ""                                                # nutqni sezish chegarasi, tinglashdan oldingi ovoz balandligi
 SPARE = 400                                                        # model xotirasidan tashqari bo'sh turishi kerak bo'lgan MB
 TRIES = 3
 MARK = "AI"                                                        # yo'lak nomidagi belgi: "O'zbekcha (AI)"
@@ -201,7 +200,7 @@ class Ears:
     def __init__(self, sherpa, vad, start=0.0):
         conf = sherpa.VadModelConfig()
         conf.silero_vad.model, conf.sample_rate = vad, RATE
-        conf.silero_vad.threshold, conf.silero_vad.min_silence_duration = EAR, 0.3
+        conf.silero_vad.threshold, conf.silero_vad.min_silence_duration = 0.4, 0.3
         conf.silero_vad.min_speech_duration, conf.silero_vad.max_speech_duration = 0.2, LONG - 4
         self.step, self.vad = conf.silero_vad.window_size, sherpa.VoiceActivityDetector(conf, buffer_size_in_seconds=60)
         self.start, self.kept, self.base, self.fed, self.group, self.floor = start, array.array("h"), 0, 0, None, 0
@@ -256,7 +255,7 @@ def hear(task):
     ears = Ears(sherpa, os.path.join(BOX, box["model"], "vad.onnx"), task["at"])
     remote = ["-reconnect", "1", "-reconnect_on_network_error", "1", "-rw_timeout", "20000000"] if task["src"].startswith("http") else []
     # 5.1 ovozda gap asosan o'rta kanalda: musiqa va effektlar kamroq xalaqit beradi
-    mix = ["-af", ",".join(x for x in ("pan=mono|c0=0.7*FC+0.3*FL+0.3*FR" if task["ch"] == 6 else "aresample=%d,aformat=channel_layouts=mono" % RATE, LEVEL) if x)]
+    mix = ["-af", "pan=mono|c0=0.7*FC+0.3*FL+0.3*FR"] if task["ch"] == 6 else []
     # davom etganda -ss manbadan keyin turadi: HLS'da oldin qo'yilsa, bo'lak boshiga sakrab, vaqtlar bir necha soniyaga surilib ketadi
     p = subprocess.Popen(["ffmpeg", "-hide_banner", "-nostdin", "-v", "error", *remote, "-i", task["src"], *(["-ss", "%.3f" % task["at"]] if task["at"] else []),
                           "-map", "0:a:0", "-vn", *mix, "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"], stdout=subprocess.PIPE)
