@@ -11,6 +11,7 @@ import socket
 import sqlite3
 import subprocess
 import time
+import zlib
 import urllib.request
 from functools import wraps
 from urllib.parse import quote, urlsplit
@@ -167,6 +168,9 @@ def robot():
 
 @app.route("/login", methods=["POST"])
 def login():
+    origin = request.headers.get("Origin")
+    if origin and host_of(origin) != own_host():          # boshqa saytdan yuborilgan kirish: hisobga olinmaydi, egasini bloklab qo'ya olmaydi
+        return panel_headers(make_response(render_template("login.html", error="Open the panel at its own address and sign in there."), 403))
     ip = viewer_ip()
     now = time.time()
     g.db.execute("DELETE FROM login_fails WHERE at<?", (now - 900,))
@@ -309,6 +313,7 @@ def forget_stats(key):
 def remove_video(vid):
     g.db.execute("DELETE FROM videos WHERE id=?", (vid,))
     g.db.execute("DELETE FROM pages WHERE kind='v' AND ident=?", (vid,))
+    g.db.execute("DELETE FROM page_pins WHERE kind='v' AND ident=?", (vid,))
     forget_stats(vid)
     shutil.rmtree(os.path.join(c.HLS, vid), ignore_errors=True)
     shutil.rmtree(os.path.join(c.HLS, vid + ".part"), ignore_errors=True)
@@ -944,6 +949,7 @@ def series_edit(sid):
     if request.method == "DELETE":  # videolarning o'zi qoladi
         g.db.execute("DELETE FROM series WHERE id=?", (sid,))
         g.db.execute("DELETE FROM pages WHERE kind='s' AND ident=?", (sid,))
+        g.db.execute("DELETE FROM page_pins WHERE kind='s' AND ident=?", (sid,))
         forget_stats("s:" + sid)
         shutil.rmtree(os.path.join(c.HLS, sid), ignore_errors=True)
         return jsonify(ok=True)
@@ -1958,7 +1964,7 @@ def note_page(kind, ident):
     if ref and not is_admin() and c.get_settings(g.db)["search"]["on"]:
         site = c.allowed_site(g.db, host_of(ref))
         if site:
-            seo.note(g.db, kind, ident, ref, site)
+            seo.note(g.db, kind, ident, ref, site, viewer_ip())
 
 
 @app.route("/v/<vid>")
@@ -2049,7 +2055,7 @@ def event_do(cid):
         if act in talk.KINDS:
             talk.say(g.db, cid, ev, act, who, d.get("name"), d.get("text"), ip)
         elif act == "like":
-            talk.like(g.db, cid, who, int(d.get("id") or 0))
+            talk.like(g.db, cid, who, int(d.get("id") or 0), ip)
         elif act == "hand":
             talk.hand(g.db, cid, ev, who, d.get("name"), bool(d.get("up")), ip)
         elif act == "vote":
@@ -2236,12 +2242,15 @@ def play(kind, ident, vid):
     hours = c.get_settings(g.db)["link_hours"]
     who = re.sub(r"[^a-z0-9]", "", request.args.get("w", ""))[:16] or secrets.token_hex(8)
     who = "0" if is_admin() else "p" + who
+    # Shikoyat manzil belgisi bilan yoziladi, bitta manzildan ikkitadan ko'p emas: bitta qurilma brauzer belgisini almashtirib,
+    # serverni ko'p tomoshabin nomidan "sekin" qila olmaydi (uchtasi kerak), bitta ofis yoki operator ortidagi odamlar esa ikki kishi bo'lib sanaladi
+    plaint = "i%s%d" % (hmac.new(c.SECRET_KEY.encode(), viewer_ip().encode(), "sha256").hexdigest()[:15], zlib.crc32(who.encode()) % 2)
     if request.args.get("slow"):                  # player solishtirib ko'rdi: bu server sekin, boshqasi tez
         if cluster.known(g.db, request.args["slow"]):
-            cluster.complain(g.db, request.args["slow"], who)
+            cluster.complain(g.db, request.args["slow"], plaint)
         return "", 204
     if cluster.known(g.db, request.args.get("try", "")):      # hozir solishtiryapti: bo'lak shu serverning o'zidan olib berilmasin
-        cluster.complain(g.db, request.args["try"] + "?", who)
+        cluster.complain(g.db, request.args["try"] + "?", plaint)
     if air:
         return play_live(r, hours, who)
     avoid = set(request.args.get("not", "").split(",")[:8])
@@ -2464,12 +2473,21 @@ def search_state():
                           for r in g.db.execute("SELECT domain, asked FROM domains ORDER BY domain")])
 
 
-@app.route("/api/search/<kind>/<ident>")
+@app.route("/api/search/<kind>/<ident>", methods=["GET", "POST"])
 @admin_api
 def search_markup(kind, ident):
     d = seo.about(g.db, kind, ident, public_base()) if kind in ("v", "s") else None
+    if request.method == "POST":
+        if kind not in ("v", "s") or not (g.db.execute("SELECT 1 FROM videos WHERE id=?", (ident,)) if kind == "v" else g.db.execute("SELECT 1 FROM series WHERE id=?", (ident,))).fetchone():
+            return bad("Not found.", 404)
+        raw = str(body().get("page") or "").strip()
+        url = seo.clean(raw)
+        site = url and c.allowed_site(g.db, host_of(url))
+        if raw and not site:
+            return bad("Enter the full address of a page on one of the allowed sites.")
+        seo.pin(g.db, kind, ident, url, site)
     page = seo.page_of(g.db, kind, ident)
-    return jsonify(page=page, html=seo.markup(d, page, c.get_settings(g.db)["search"]["family"]) if d else "")
+    return jsonify(page=page, pinned=seo.pinned(g.db, kind, ident), html=seo.markup(d, page, c.get_settings(g.db)["search"]["family"]) if d else "")
 
 
 @app.route("/s/<sid>.jpg")

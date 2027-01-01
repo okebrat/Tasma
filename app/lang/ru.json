@@ -1219,7 +1219,12 @@
   "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеер никому не показывает чужие IP-адреса, но знающий человек может найти в браузере адреса тех, с кем он сейчас обменивается. Телефон или планшет отдаёт части, только когда браузер сообщает, что он в Wi-Fi (Android сообщает), а батарея заряжается или заряжена больше чем на 30%. iPhone и iPad, устройства в мобильной сети и с включённой экономией трафика только получают: мобильный трафик на других не тратится.",
   "Installing": "Установка",
   "Installation started": "Установка началась",
-  "It takes up to a minute, the page updates by itself.": "Это занимает до минуты, страница обновится сама."
+  "It takes up to a minute, the page updates by itself.": "Это занимает до минуты, страница обновится сама.",
+  "Page of this video on your site": "Страница этого видео на вашем сайте",
+  "Search engines get this page. Leave it empty to choose it by visits again.": "Поисковикам передаётся эта страница. Оставьте поле пустым, чтобы снова выбирать по посещениям.",
+  "Chosen by visits: the page where most viewers opened the video. Write the address to fix it.": "Выбрана по посещениям: страница, где видео открыло больше всего зрителей. Чтобы закрепить, впишите адрес.",
+  "No page yet. Write the address, or it is found as viewers open the video.": "Страницы пока нет. Впишите адрес, или она найдётся, когда зрители откроют видео.",
+  "Viewers vote without signing in: one vote per browser, and no more than 60 votes a minute from one internet address. For important decisions, count the results as an estimate.": "Зрители голосуют без входа: один голос с браузера и не больше 60 голосов в минуту с одного интернет-адреса. Для важных решений считайте результат примерным."
  },
  "server": {
   "The list of qualities is wrong.": "Неверный список качеств.",
@@ -1517,6 +1522,10 @@
   "Downloading LiveKit": "Скачивается LiveKit",
   "Downloading the LiveKit browser part": "Скачивается браузерная часть LiveKit",
   "Opening the ports": "Открываются порты",
-  "Starting the live service": "Запускается служба эфира"
+  "Starting the live service": "Запускается служба эфира",
+  "Open the panel at its own address and sign in there.": "Откройте панель по её собственному адресу и войдите там.",
+  "Enter the full address of a page on one of the allowed sites.": "Впишите полный адрес страницы на одном из разрешённых сайтов.",
+  "You cannot vote for your own question.": "Нельзя голосовать за свой вопрос.",
+  "Too many raised hands. Try again later.": "Слишком много поднятых рук. Попробуйте позже."
  }
 }

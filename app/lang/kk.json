@@ -1219,7 +1219,12 @@
   "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеерде ешкімнің IP мекенжайы көрінбейді, бірақ білетін адам браузерден өзімен алмасып жатқандардың мекенжайын таба алады. Телефон немесе планшет бөліктерді браузері Wi-Fi-да екенін айтса ғана (Android айтады) және батарея зарядталып жатса не 30%-дан көп болса ғана береді. iPhone мен iPad, мобильді желідегі және трафик үнемдеу қосулы құрылғылар тек қабылдайды: мобильді трафик басқаларға жұмсалмайды.",
   "Installing": "Орнатылуда",
   "Installation started": "Орнату басталды",
-  "It takes up to a minute, the page updates by itself.": "Бұл бір минутқа дейін созылады, бет өзі жаңарады."
+  "It takes up to a minute, the page updates by itself.": "Бұл бір минутқа дейін созылады, бет өзі жаңарады.",
+  "Page of this video on your site": "Осы бейненің сайттағы беті",
+  "Search engines get this page. Leave it empty to choose it by visits again.": "Іздеу жүйелеріне осы бет беріледі. Бос қалдырсаңыз, қайтадан кірулерге қарап таңдалады.",
+  "Chosen by visits: the page where most viewers opened the video. Write the address to fix it.": "Кірулерге қарап таңдалған: бейнені ең көп көрермен ашқан бет. Бекіту үшін мекенжайды жазыңыз.",
+  "No page yet. Write the address, or it is found as viewers open the video.": "Бет әзірге жоқ. Мекенжайды жазыңыз немесе көрермендер бейнені ашқанда өзі табылады.",
+  "Viewers vote without signing in: one vote per browser, and no more than 60 votes a minute from one internet address. For important decisions, count the results as an estimate.": "Көрермендер тіркелмей дауыс береді: бір браузерден бір дауыс, бір интернет мекенжайдан минутына 60-тан аспайды. Маңызды шешімдер үшін нәтижені шамамен деп есептеңіз."
  },
  "server": {
   "The list of qualities is wrong.": "Сапалар тізімі қате.",
@@ -1517,6 +1522,10 @@
   "Downloading LiveKit": "LiveKit жүктелуде",
   "Downloading the LiveKit browser part": "LiveKit-тің браузер бөлігі жүктелуде",
   "Opening the ports": "Порттар ашылуда",
-  "Starting the live service": "Эфир қызметі іске қосылуда"
+  "Starting the live service": "Эфир қызметі іске қосылуда",
+  "Open the panel at its own address and sign in there.": "Панельді өз мекенжайында ашып, сол жерде кіріңіз.",
+  "Enter the full address of a page on one of the allowed sites.": "Рұқсат етілген сайттардың біріндегі беттің толық мекенжайын жазыңыз.",
+  "You cannot vote for your own question.": "Өз сұрағыңызға дауыс бере алмайсыз.",
+  "Too many raised hands. Try again later.": "Қол көтергендер тым көп. Кейінірек көріңіз."
  }
 }

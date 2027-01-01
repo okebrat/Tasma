@@ -1219,7 +1219,12 @@
   "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Playerda hech kimning IP manzili ko‘rinmaydi, lekin bilgan odam brauzerdan o‘zi bilan almashayotganlarning manzilini topa oladi. Telefon yoki planshet bo‘laklarni faqat brauzeri Wi-Fi’da ekanini aytsa (Android aytadi) va batareya quvvatlanayotgan yoki 30% dan ko‘p bo‘lsa uzatadi. iPhone va iPad, mobil internetdagi va trafik tejash yoqilgan qurilmalar faqat oladi: mobil trafik boshqalar uchun sarflanmaydi.",
   "Installing": "O‘rnatilyapti",
   "Installation started": "O‘rnatish boshlandi",
-  "It takes up to a minute, the page updates by itself.": "Bir daqiqagacha vaqt oladi, sahifa o‘zi yangilanadi."
+  "It takes up to a minute, the page updates by itself.": "Bir daqiqagacha vaqt oladi, sahifa o‘zi yangilanadi.",
+  "Page of this video on your site": "Videoning saytingizdagi sahifasi",
+  "Search engines get this page. Leave it empty to choose it by visits again.": "Qidiruv tizimlariga shu sahifa beriladi. Bo‘sh qoldirsangiz, yana tashriflarga qarab tanlanadi.",
+  "Chosen by visits: the page where most viewers opened the video. Write the address to fix it.": "Tashriflarga qarab tanlangan: videoni eng ko‘p tomoshabin ochgan sahifa. O‘zgarmasin desangiz, manzilni yozing.",
+  "No page yet. Write the address, or it is found as viewers open the video.": "Sahifa hali yo‘q. Manzilni yozing yoki tomoshabinlar videoni ochganda o‘zi topiladi.",
+  "Viewers vote without signing in: one vote per browser, and no more than 60 votes a minute from one internet address. For important decisions, count the results as an estimate.": "Tomoshabinlar ro‘yxatdan o‘tmasdan ovoz beradi: bitta brauzerdan bitta ovoz, bitta internet manzildan daqiqasiga 60 tadan ko‘p emas. Muhim qarorlar uchun natijani taxminiy deb hisoblang."
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",
@@ -1517,6 +1522,10 @@
   "Downloading LiveKit": "LiveKit yuklab olinyapti",
   "Downloading the LiveKit browser part": "LiveKit’ning brauzer qismi yuklab olinyapti",
   "Opening the ports": "Portlar ochilyapti",
-  "Starting the live service": "Efir xizmati ishga tushirilyapti"
+  "Starting the live service": "Efir xizmati ishga tushirilyapti",
+  "Open the panel at its own address and sign in there.": "Panelni o‘z manzilida oching va o‘sha yerda kiring.",
+  "Enter the full address of a page on one of the allowed sites.": "Ruxsat etilgan saytlardan biridagi sahifaning to‘liq manzilini yozing.",
+  "You cannot vote for your own question.": "O‘z savolingizga ovoz bera olmaysiz.",
+  "Too many raised hands. Try again later.": "Qo‘l ko‘targanlar juda ko‘p. Keyinroq urinib ko‘ring."
  }
 }

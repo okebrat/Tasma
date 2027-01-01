@@ -90,6 +90,19 @@ class Meet(unittest.TestCase):
             ask(B, send=[[A, "spam"]] * 50)
         self.assertEqual(len(ask(A)["mail"]), 20)
 
+    def test_book_does_not_grow_without_end(self):
+        """Astra V2: tanishtirish daftari va xatlar umumiy chegaradan oshmaydi; oshsa, yangi tomoshabin serverdan ko'raveradi."""
+        with patch.object(p2p, "CROWD_MAX", 3), patch.object(p2p, "MAIL_MAX", 2):
+            ask(A, free=8)
+            ask(B)
+            ask(C)
+            full = ask("d" * 16)
+            self.assertEqual((full["peers"], full["mail"]), ([], []))
+            self.assertIsNone(p2p.book().execute("SELECT 1 FROM peers WHERE id=?", ("d" * 16,)).fetchone())
+            self.assertIsNotNone(ask(A), "an old viewer is not pushed out")
+            ask(B, send=[[A, "1"], [A, "2"], [A, "3"]])
+            self.assertEqual(len(ask(A)["mail"]), 2)
+
     def test_wrong_requests(self):
         for d in ({}, {"id": "x"}, {"id": A}, {"id": A, "secret": A}, {"id": A, "secret": A * 2, "level": "../x"}, {"id": A + "\n", "secret": A * 2, "level": "v720"}):
             self.assertIsNone(p2p.meet("film.1-x", d), d)
@@ -209,6 +222,18 @@ class Sums(search.Search):
         self.assertEqual(found["peers"], [A], "live piece numbers are not cut")
         self.db.execute("UPDATE channels SET active=0 WHERE id=?", (cid,))
         self.assertEqual(self.guest.get("/play/sums/%s/v0?t=%s" % (room, t)).status_code, 404)
+
+    def test_one_address_cannot_make_a_server_slow(self):
+        """Astra V3: brauzer belgisini almashtirib yuborilgan shikoyatlar bitta manzildan ikkitadan oshmaydi, server esa uchtasidan keyin shubhali."""
+        self.film()
+        t = c.page_token("v", "filmaaaa11")
+        for n in range(40):
+            r = self.guest.get("/play/v/filmaaaa11/filmaaaa11?w=%d&t=%s&slow=main" % (n, t), headers={"X-Real-IP": "5.5.5.5"})
+            self.assertEqual(r.status_code, 204)
+        self.assertEqual(app.cluster.complaints(self.db, __import__("time").time())["main"], 2)
+        self.guest.get("/play/v/filmaaaa11/filmaaaa11?w=x&t=%s&slow=main" % t, headers={"X-Real-IP": "6.6.6.6"})
+        self.assertEqual(app.cluster.complaints(self.db, __import__("time").time())["main"], 3)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM slow WHERE who LIKE '%5.5.5.5%'").fetchone()[0], 0)
 
     def test_who_may_ask(self):
         self.film()

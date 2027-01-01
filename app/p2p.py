@@ -25,6 +25,7 @@ FRESH = 60                                         # shuncha soniya so'ramagan t
 HOLD = 6                                           # tanishtirilgan odam chaqiruv xatini shuncha soniyada yuborib ulguradi (odatda 1-3 soniya)
 SOON = 3                                           # xatini bundan tezroq o'qiydigan odamga yangi chaqiruv ulgurmaydi
 HEX = re.compile(r"[0-9a-f]{16}")
+CROWD_MAX, MAIL_MAX = 20000, 20000                         # daftar cheksiz o'smasin: undan ko'pi bo'lsa, yangilari faqat serverdan oladi
 TOP = 10 ** 11                                             # bo'lak raqami: filmda 0 dan, efirda vaqtdan olinadi (~10^9)
 LEVEL = re.compile(r"v\d{1,4}|a\d{1,3}")                 # tasvir sifatlari va alohida ovoz yo'laklari
 _made = set()
@@ -160,6 +161,9 @@ def meet(room, d, now=None):
             con.execute("DELETE FROM peers WHERE id=?", (me,))
             con.execute("DELETE FROM mail WHERE target=? OR source=?", (me, me))
             con.execute("DELETE FROM calls WHERE target=? OR source=?", (me, me))
+        elif not old and con.execute("SELECT COUNT(*) FROM peers WHERE seen>?", (now - FRESH,)).fetchone()[0] >= CROWD_MAX:
+            con.execute("ROLLBACK")
+            return {"mail": [], "peers": [], "next": 50, "wait": 50}
         else:
             con.execute("INSERT INTO peers VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room, level=excluded.level, seen=excluded.seen, "
                         "first=excluded.first, last=excluded.last, free=excluded.free, links=excluded.links",
@@ -167,7 +171,8 @@ def meet(room, d, now=None):
         for x in d["send"][:8] if isinstance(d.get("send"), list) and not d.get("bye") else []:
             to, text = (str(x[0]), str(x[1])) if isinstance(x, list) and len(x) == 2 else ("", "")
             if len(text) <= 12000 and con.execute("SELECT 1 FROM peers WHERE id=? AND room=? AND seen>?", (to, room, now - FRESH)).fetchone() \
-                    and con.execute("SELECT COUNT(*) FROM mail WHERE target=?", (to,)).fetchone()[0] < 20:
+                    and con.execute("SELECT COUNT(*) FROM mail WHERE target=?", (to,)).fetchone()[0] < 20 \
+                    and con.execute("SELECT COUNT(*) FROM mail").fetchone()[0] < MAIL_MAX:
                 con.execute("INSERT INTO mail(target,source,body,at) VALUES(?,?,?,?)", (to, me, text, now))
         got, plain = whole(d.get("peers"), 1 << 30), whole(d.get("servers"), 1 << 30)
         if got or plain:

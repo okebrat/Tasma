@@ -413,6 +413,18 @@ def main():
             check("rasm robotga ochiq", c.request.get(VIDEO + "/v/" + v["id"] + ".jpg").status == 200)
             fake = {"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}
             check("soxta robotga player yopiq", c.request.get(VIDEO + "/v/" + v["id"], headers=fake).status == 403)
+            # video sahifasini panelda mahkamlash: tashriflar uni almashtirmaydi
+            panel.reload()
+            panel.click(".item:has-text('Film 2024')")
+            panel.click("#embed summary")
+            box = panel.locator("#embed details input[type=url]")
+            check("sahifa maydoni tashrifdan topilganini ko‘rsatadi", wait(lambda: box.count() == 1 and box.get_attribute("placeholder") == "http://film.test:9000/kino.html", 10), box.count() and box.get_attribute("placeholder"))
+            box.fill("http://film.test:9000/asosiy-sahifa.html")
+            panel.click("#embed details form button")
+            check("mahkamlangan sahifa saqlandi", wait(lambda: "bo‘sh qoldirsangiz" in panel.inner_text("#embed details").lower() and box.input_value() == "http://film.test:9000/asosiy-sahifa.html", 10), panel.inner_text("#embed details"))
+            r = c.request.get(chart)
+            check("sayt xaritasida mahkamlangan sahifa", "<loc>http://film.test:9000/asosiy-sahifa.html</loc>" in r.text() and "<loc>http://film.test:9000/kino.html</loc>" not in r.text(), r.text()[:600])
+            panel.click("text=Yopish >> nth=0")
             check("qidiruv o‘chirildi", panel.evaluate(sent, {"search": {"on": False}}) == 200 and c.request.get(chart).status == 404)
             pg.goto("about:blank")
             panel.reload()

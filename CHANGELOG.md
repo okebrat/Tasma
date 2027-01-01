@@ -2,10 +2,20 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.35.0
+
+- Panel: the window of a video that is still being processed opens again, and the “Servers” page opens again while copies are moving back to the panel server
+- Webinar: a viewer can no longer vote for their own question. Likes, poll votes and raised hands from one internet address are limited to 60 a minute, so one person cannot pile up votes by opening new browsers. Under “Polls” the panel explains how votes are counted
+- Sign-in: sign-in attempts sent from another website are refused and no longer lock you out of the panel for 15 minutes
+- Search engines: in a video, under “Code with the description for search engines”, you can now set which page of your site search engines get for that video. Without it the page is chosen from visits, and one visitor can no longer change it by opening the video again and again
+- Servers: one viewer can no longer make a healthy server look slow, so viewers are not moved away from it for no reason
+- P2P: on a very busy site, past a limit new viewers simply watch from the server, so the server's memory stays within bounds
+- The README explains what the list of allowed sites protects and what it does not, and how updates are downloaded
+
 ## 1.34.0
 
-- Turning the live section on shows a progress bar in percent with the step being done, as the panel's own update does
-- Recording: the background cleanup no longer shortens a recording that is still being written (found by Astra, lost up to half of the last part), and no longer deletes a just started recording whose details are not written yet
+- When you turn on the live section under “Live”, a progress bar shows the percent and the current step, as during a panel update
+- Recordings: a recording that is still going on no longer loses a few seconds near its end, and a recording that has just started is no longer deleted by mistake. Nothing to do: recordings made after the update are whole
 
 ## 1.33.0
 

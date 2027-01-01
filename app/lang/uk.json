@@ -1219,7 +1219,12 @@
   "The player shows nobody’s IP address, but a person who knows how can find in the browser the addresses of those they are exchanging with. A phone or tablet also passes pieces on only when its browser says it is on Wi-Fi (Android does) and the battery is charging or above 30%. iPhones and iPads, devices on mobile data and those with data saving turned on only receive, so mobile traffic is not spent on others.": "Плеєр нікому не показує чужі IP-адреси, але обізнана людина може знайти в браузері адреси тих, з ким вона зараз обмінюється. Телефон або планшет віддає частини, лише коли браузер повідомляє, що він у Wi-Fi (Android повідомляє), а батарея заряджається або заряджена більш ніж на 30%. iPhone та iPad, пристрої в мобільній мережі та з увімкненою економією трафіку лише отримують: мобільний трафік на інших не витрачається.",
   "Installing": "Встановлення",
   "Installation started": "Встановлення почалося",
-  "It takes up to a minute, the page updates by itself.": "Це триває до хвилини, сторінка оновиться сама."
+  "It takes up to a minute, the page updates by itself.": "Це триває до хвилини, сторінка оновиться сама.",
+  "Page of this video on your site": "Сторінка цього відео на вашому сайті",
+  "Search engines get this page. Leave it empty to choose it by visits again.": "Пошуковикам передається ця сторінка. Залиште поле порожнім, щоб знову обирати за відвідуваннями.",
+  "Chosen by visits: the page where most viewers opened the video. Write the address to fix it.": "Обрано за відвідуваннями: сторінка, де відео відкрило найбільше глядачів. Щоб закріпити, впишіть адресу.",
+  "No page yet. Write the address, or it is found as viewers open the video.": "Сторінки поки немає. Впишіть адресу, або вона знайдеться, коли глядачі відкриють відео.",
+  "Viewers vote without signing in: one vote per browser, and no more than 60 votes a minute from one internet address. For important decisions, count the results as an estimate.": "Глядачі голосують без входу: один голос з браузера і не більше 60 голосів на хвилину з однієї інтернет-адреси. Для важливих рішень вважайте результат приблизним."
  },
  "server": {
   "The list of qualities is wrong.": "Хибний список якостей.",
@@ -1517,6 +1522,10 @@
   "Downloading LiveKit": "Завантажується LiveKit",
   "Downloading the LiveKit browser part": "Завантажується браузерна частина LiveKit",
   "Opening the ports": "Відкриваються порти",
-  "Starting the live service": "Запускається служба ефіру"
+  "Starting the live service": "Запускається служба ефіру",
+  "Open the panel at its own address and sign in there.": "Відкрийте панель за її власною адресою і увійдіть там.",
+  "Enter the full address of a page on one of the allowed sites.": "Впишіть повну адресу сторінки на одному з дозволених сайтів.",
+  "You cannot vote for your own question.": "Не можна голосувати за своє питання.",
+  "Too many raised hands. Try again later.": "Забагато піднятих рук. Спробуйте пізніше."
  }
 }
