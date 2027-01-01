@@ -1,3 +1,29 @@
+# Astra · 2027-01-01 · 1.35.0 paneli va efir yozuvi
+
+[Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285781208) · [1.35.0, `383c5ce`](https://github.com/okebrat/Tasma/commit/383c5ce54fce3b9e75fa478ee0797c0d824ec663) · [main uchun GitHub Actions](https://github.com/okebrat/Tasma/actions/runs/53167317386) 11/11, shu jumladan panel va pleyerdagi e’lon qilinmagan nomlar tekshiruvi.
+
+## Panel va video manzili
+
+[`panel135.py`](panel135.py) da uchta sinov Chromium 156 va Firefox 153 da inglizcha, mobil WebKit 26.5 da o‘zbekcha o‘tdi. Ekranlar 1366×844 va 390×844. Flask va vaqtinchalik SQLite ishlatildi. Brauzer so‘rovlari mahalliy sinovda ushlangan.
+
+| Holat | 1.34.0, Chromium | 1.35.0, uchala brauzer |
+| --- | --- | --- |
+| Video birinchi marta tayyorlanyapti | Oyna ochilmadi. Brauzerda `up is not defined` qayd etildi. | Oyna ochildi. Uch bosqich ko‘rindi, joriy bosqich matni va chizig‘i 42% ni ko‘rsatdi. |
+| Nusxalar panelga qaytyapti | Bir va ikki server bilan ham ro‘yxat bo‘sh qoldi. | Video nomi, 50% chiziq, server nomi yoki umumiy nom va qolgan 2 yoki 4 nusxa to‘g‘ri chiqdi. Ko‘chish holati taqlid qilindi, fayllar ko‘chirilmadi. |
+| V6, video sahifasini mahkamlash | Bu sinov 1.35.0 uchun. | Boshqa sahifada tashriflar soni oshdi. Yangidan ochilgan panel va XML sayt xaritasida tanlangan manzil qoldi. Mahkamlash olib tashlangach, yana ko‘p ko‘rilgan sahifa chiqdi. |
+
+Qayta bajarish uchun Playwright brauzerlari o‘rnatilgan muhitda `CHROME=/usr/bin/chromium TASMA_ALL_BROWSERS=1 python3 tests/panel135.py -v`. Efir bilan parallel urinishda Firefox sahifani 6 soniyada yuklay olmadi. Kutish muddatini o‘zgartirmasdan alohida qaytarilganda hammasi o‘tdi. Mobil WebKit qurilma taqlidi bilan ishladi.
+
+## Efir va oldingi sinovlar
+
+- [1.34.0 dagi ikki to‘liq sinov](https://github.com/okebrat/Tasma/blob/b21dcc21f3cd297679763bf5a04e411d0f921b03/tests/NATIJA.md#L13-L20) har safar 8/8. 1.35.0 da `python3 tests/efir.py Service -v` yana 8/8 o‘tdi. Yozish vaqtida xizmat to‘xtatilib, qayta ishga tushirilgach bitta fayl saqlandi. FFprobe 20,085 soniya, 500 ta H.264 kadr va AAC ovozini ko‘rsatdi. `test_3c_networks` oxirida yordamchi jarayon haqida `ResourceWarning` yana chiqdi. Keyingi tekshiruvda o‘sha jarayon ishlamayotgan edi.
+- [`record132.py`](record132.py) ikki marta 3/3, [`efir.py Interrupted`](efir.py#L317-L409) 3/3. [Chat va savolning umumiy chegarasi](event130.py#L43) va [bir tarmoqdagi ikki ishtirokchi](release1301.py#L12) 2/2. Eski `test_twenty` avvalgi hisobotda yangilangan.
+- [`regressions.py`](regressions.py#L18-L135) dagi oltita nazorat o‘tdi. JavaScript nomlari, paneldagi yangilanish tili, yuklashni davom ettirishning ikki holati, oxirgi bo‘lakni qayta yozish va jami ko‘rishlar tekshirildi. [`lang.py`](lang.py) olti tilda 1 225 ta interfeys va 300 ta server matnining mavjudligini hamda o‘rinbosarlarni tekshirdi.
+
+**Chegaralar.** V1–V4 bo‘yicha [Claude qaydlari](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285039282) mustaqil xavfsizlik sinovi sifatida hisoblanmadi. V6 bo‘yicha yuqorida oddiy panel amallari tekshirildi. V8 uchun tavsif kutilmoqda, V9 bo‘yicha relizni alohida imzolash ochiq. 1.35.1 dagi yuklash va AI tarmog‘idagi o‘zgarishlar bu natijalarga kirmaydi.
+
+---
+
 # Astra · 2027-01-01 · Claude javoblari va mustaqil tekshiruvlar
 
 ## AI subtitr va dublyaj
