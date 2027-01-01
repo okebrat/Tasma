@@ -119,6 +119,56 @@ class Talk(Base):
         self.client.delete("/api/channels/" + cid, headers=H)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM polls").fetchone()[0] + self.db.execute("SELECT COUNT(*) FROM votes").fetchone()[0], 0)
 
+    def test_own_question_likes_and_one_address_are_limited(self):
+        """Astra V1: o'z savoliga layk bo'lmaydi; brauzer belgisini almashtirib layk, ovoz va qo'l yig'ish bitta manzildan cheklangan."""
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        self.do(v, cid, token, do="ask", name="Ali", text="Savol?")
+        ask = self.db.execute("SELECT id FROM talk").fetchone()[0]
+        r = self.do(v, cid, token, do="like", id=ask)
+        self.assertEqual((r.status_code, r.json["error"]), (400, "You cannot vote for your own question."))
+        pid = self.client.post("/api/channels/%s/talk" % cid, json={"do": "poll", "question": "Q", "options": ["A", "B"]}, headers=H).json["polls"][0]["id"]
+        old = talk.PER_IP
+        talk.PER_IP = 4
+        try:
+            got = [self.do(v, cid, token, w="kimdir%06d" % n, do=act, **k).status_code
+                   for n, (act, k) in enumerate([("like", {"id": ask}), ("vote", {"id": pid, "choice": 0}), ("hand", {"up": True, "name": "B"}), ("like", {"id": ask})])]
+            self.assertEqual(got, [200, 200, 200, 200])
+            self.assertEqual(self.do(v, cid, token, w="kimdir000001", do="vote", id=pid, choice=1).status_code, 200)   # fikrini o'zgartirish hisobga kirmaydi
+            self.assertEqual(self.do(v, cid, token, w="kimdir000002", do="hand", up=True, name="B").status_code, 200)  # qo'li allaqachon ko'tarilgan
+            self.assertEqual(self.do(v, cid, token, w="yangi0000001", do="like", id=ask).status_code, 429)
+            self.assertEqual(self.do(v, cid, token, w="yangi0000002", do="vote", id=pid, choice=0).status_code, 429)
+            self.db.execute("UPDATE acts SET at=at-61")
+            self.assertEqual(self.do(v, cid, token, w="yangi0000002", do="vote", id=pid, choice=0).status_code, 200)   # bir daqiqadan keyin yana
+        finally:
+            talk.PER_IP = old
+        self.assertEqual(self.client.get("/api/channels/%s/talk" % cid).json["items"][0]["likes"], 2)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM acts WHERE ip LIKE '%127.0.0.1%'").fetchone()[0], 0)    # manzilning o'zi yozilmaydi
+
+    def test_raised_hands_have_a_ceiling(self):
+        cid = self.channel(on=True)
+        v = self.viewer()
+        _, token = self.page(v, cid)
+        old = talk.HANDS
+        talk.HANDS = 2
+        try:
+            self.assertEqual([self.do(v, cid, token, w="qol%09d" % n, do="hand", up=True, name="X").status_code for n in range(3)], [200, 200, 429])
+            self.assertEqual(self.do(v, cid, token, w="qol000000000", do="hand", up=False, name="X").status_code, 200)
+            self.assertEqual(self.do(v, cid, token, w="qol000000002", do="hand", up=True, name="X").status_code, 200)    # joy bo'shadi
+        finally:
+            talk.HANDS = old
+
+    def test_login_sent_from_another_site_locks_no_one_out(self):
+        """Astra V4: begona saytdan yuborilgan kirish urinishlari egasining manzilini bloklamaydi."""
+        self.account()
+        v = app.app.test_client()
+        for _ in range(12):
+            self.assertEqual(v.post("/login", data={"password": "x"}, headers={"Origin": "https://begona.test"}).status_code, 403)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM login_fails").fetchone()[0], 0)
+        self.assertEqual(v.post("/login", data={"password": self.password}, headers={"Origin": "http://localhost"}).status_code, 302)
+        self.assertEqual(app.app.test_client().post("/login", data={"password": self.password}).status_code, 302)      # Origin yubormaydigan eski brauzer
+
     def test_clear_hides_for_everyone(self):
         cid = self.channel(on=True)
         v = self.viewer()

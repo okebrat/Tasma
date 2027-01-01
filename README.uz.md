@@ -32,7 +32,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Google va Yandex:** saytingiz sahifasi natijalarda videoning rasmi va davomiyligi bilan chiqishi mumkin. Videolar xaritasi va sahifa uchun belgilar tayyor beriladi.
 - **Televizor:** player tugmasi bilan AirPlay (Safari) va Chromecast (Chrome) orqali katta ekranga uzatiladi.
 - **Reklama:** Yandex (РСЯ) video reklamasi va VAST havolasi paneldan ulanadi. Film boshida ketma-ket ("Reklama 1/3"), davomida bittadan chiqadi.
-- **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik.
+- **Domen ruxsati:** ro'yxatda yo'q saytda player ochilmaydi, m3u8 manzillar imzolangan va vaqtinchalik. Bu boshqa saytlar videoingizni o'ziga qo'yishi va havolasini o'g'irlashiga yo'l qo'ymaydi, lekin tomoshabinni tanimaydi va parol o'rnini bosmaydi: sahifangizni ocha olgan har kim ko'ra oladi.
 - **Bir nechta server:** videolar paneldan alohida serverlarda turadi. Kanal to'lib borsa, yuklama boshqa serverlarga taqsimlanadi, server o'chsa, player boshqasiga o'tadi. Bir serverdan kechikkan bo'lak boshqasidan ham so'raladi.
 - **Tomoshabinlar bir-biriga yordam beradi (P2P):** bir film, serial qismi, yozuv yoki efirni (jonli yoki 24/7 kanal, vebinar) bir paytda ko'rayotganlar tayyor bo'laklarni bir-biriga uzatadi, serverlardan kamroq trafik chiqadi. Boshida o'chiq turadi. Sayt playeri orqali ko'rsatadigan brauzerlarda ishlaydi; iOS 17.1 dan eski iPhone'ning o'z playerida va video televizorga uzatilganda ishlamaydi. Kompyuterlar bo'laklarni uzatadi; Android telefon yoki planshet faqat Wi-Fi'da va batareyasi yetarli bo'lsa uzatadi, iPhone, iPad va mobil internetdagi qurilmalar faqat oladi.
 - **Statistika:** hozir nechta tomoshabin borligi va qancha kanal band bo'lgani jonli ko'rinadi: jami, har bir video va serial bo'yicha. Tarix 30 kunlik grafiklarda.
@@ -82,7 +82,7 @@ Panelda "Yangi versiya bor" yozuvi chiqadi, **Sozlamalar** bo'limida "Yangilash"
 sudo tasma update
 ```
 
-Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa yoki yangilash yarmida uzilsa, avvalgisi o'zi qaytadi.
+Videolar, seriallar, domenlar, sozlamalar va parol joyida qoladi. Yangilashdan oldin dastur va bazadan zaxira nusxa olinadi (`/var/backups/tasma`, oxirgi 5 tasi saqlanadi). Yangi versiya o'zini tekshiradi, ishlamasa yoki yangilash yarmida uzilsa, avvalgisi o'zi qaytadi. Yangi versiya loyihaning GitHub sahifasidan HTTPS orqali yuklanadi, alohida imzosi yo'q.
 
 ## Yangi serverga ko'chirish
 
