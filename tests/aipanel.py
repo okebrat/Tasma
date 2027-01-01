@@ -112,6 +112,8 @@ def main():
                     "-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.02:r=48000", "-f", "lavfi", "-i", "aevalsrc='0.012*sin(2*PI*220*t)+0.012*sin(2*PI*277*t)+0.012*sin(2*PI*330*t)':s=48000", "-filter_complex",
                     "[3][4]amix=2:normalize=0,asplit[m][n];[1][m]amix=2:normalize=0:duration=first[x];[2][n]amix=2:normalize=0:duration=first[y]", "-map", "0:v", "-map", "[x]", "-map", "[y]",
                     "-t", str(secs + 4), "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-ac", "2", "-metadata:s:a:0", "language=uzb", "-metadata:s:a:1", "language=rus", film], check=True)
+    small = os.path.join(WORK, "Kichik.avi")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=24:d=40", "-c:v", "mpeg4", "-q:v", "3", small], check=True)
     print("film: %d s, %d MB" % (secs + 4, os.path.getsize(film) >> 20), flush=True)
 
     with sync_playwright() as pw:
@@ -174,7 +176,7 @@ def main():
         while time.time() - began < (3000 if LONG else 900) and job()["state"] in ("queued", "running"):
             peak = max(peak, int(sh("grep -h VmHWM /proc/$(pgrep -f '[a]i.py hear' | head -1)/status 2>/dev/null | tr -dc 0-9") or 0))
             t = time.time()
-            urllib.request.urlopen(BASE + "/v/" + vid, timeout=30).read()
+            page.evaluate("u => fetch(u).then(r => r.text())", "/v/" + vid)
             lag.append(time.time() - t)
             if time.time() - last > 60:
                 last = time.time()
@@ -209,7 +211,7 @@ def main():
             check("viewers do not see it yet", not [s for s in video()["subs"] if s.get("ai")], video()["subs"])
             page.click("#aitext >> text=Show in the player >> nth=0")
             check("shown", wait(lambda: [s for s in video()["subs"] if s.get("ai")], 15), page.inner_text("#ainote"))
-            guest = browser.new_context().new_page()
+            guest = ctx.new_page()                                    # the player outside the panel
             guest.goto(BASE + "/v/" + vid)
             guest.click("#big")
             wait(lambda: guest.evaluate("() => document.querySelector('video').currentTime") > 0.5, 30)
@@ -229,10 +231,9 @@ def main():
             sh("pkill -9 -f '[a]i.py hear'")
             was = heard()["at"]
             check("killed: goes on", wait(lambda: heard()["state"] == "running" and heard()["at"] > was + 10, 60), (was, heard()))
-            small = os.path.join(WORK, "Kichik.avi")
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=24:d=40", "-c:v", "mpeg4", "-q:v", "3", small], check=True)
             other_tab = ctx.new_page()
-            other_tab.goto(BASE + "/#videos")
+            other_tab.goto(BASE)
+            other_tab.click("#nav >> text=Videos")
             upload(other_tab, small)
             check("a video came in: it steps aside and says so", wait(lambda: heard()["why"] == "video" and "a video is being processed" in box(), 60, 0.2), (heard(), box()[:300]))
             check("and its memory is free", not sh("pgrep -f '[a]i.py hear'"))
