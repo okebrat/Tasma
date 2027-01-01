@@ -1,10 +1,70 @@
 """Reproduce panel counters with a synthetic audience and a private SQLite file."""
 import contextlib
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from meet252 import p2p
+import cluster
+import stats
+
+
+class Bandwidth(unittest.TestCase):
+    """Keep the per-node gauge, per-video rate and audience windows separate."""
+    now = 1_800_000_037
+
+    def setUp(self):
+        with patch.object(stats, "saved_proved", return_value=0):
+            self.meter = stats.Collector()
+
+    def feed(self, age, viewer, name, size):
+        at = self.now - age
+        self.meter.feed(f"{at} sample {viewer} {name} {size} 0.5 200", now=at)
+
+    def test_different_windows_for_people_and_data(self):
+        for i in range(40):
+            self.feed(0, f"p{i}", "ping", 0)
+        self.feed(45, "pold", "ping", 0)
+        self.feed(1, "pleft", "ping", 0)
+        self.feed(0, "pleft", "bye", 0)
+        for age in range(2, 22):
+            self.feed(age, "p0", "part.ts", 10_000_000)
+            self.feed(age, "0", "copy.ts", 1_000_000)
+        self.feed(22, "p0", "earlier.ts", 5_000_000)
+        self.feed(1, "p0", "recent.ts", 2_000_000)
+        current = self.meter.live(self.now)
+        self.assertEqual(current["viewers"], 40)
+        self.assertEqual(current["videos"], {"sample": [40, 80_000_000]})
+        self.assertEqual(current["bps"], 88_000_000)
+        self.assertEqual(self.meter.live(self.now + 1)["bps"], 84_400_000)
+        self.assertEqual(self.meter.live(self.now + 44)["videos"], {"sample": [40, 0]})
+        self.assertEqual(self.meter.live(self.now + 45)["viewers"], 0)
+
+    @patch.object(cluster, "DEV", False)
+    def test_node_gauge_and_dashboard(self):
+        self.feed(0, "plocal", "ping", 0)
+        self.feed(2, "plocal", "part.ts", 5_000_000)
+        main = self.meter.live(self.now)
+        other = dict(viewers=40, bps=80_000_000, tx=120_000_000,
+                     videos={"sample": [40, 80_000_000]})
+        node = dict(id="edge", seen=self.now, live=json.dumps(other),
+                    info=json.dumps({"https": True}))
+        old = dict(node, id="old", seen=self.now - 20)
+        result = cluster.merge(main, [node, old], {}, self.now)
+        self.assertEqual(set(result["nodes"]), {"edge"})
+        self.assertEqual(result["main"]["viewers"], 1)
+        self.assertEqual(result["viewers"], 41)
+        self.assertEqual(result["bps"], 82_000_000)
+        self.assertEqual(result["videos"]["sample"], [41, 82_000_000])
+        edge = result["nodes"]["edge"]
+        self.assertEqual(cluster.busy(edge), 120_000_000)
+        self.assertEqual(stats.out_speed(edge, edge["tx"]), 120_000_000)
+        self.assertEqual(cluster.busy(dict(edge, tx=50_000_000)), 80_000_000)
+        self.assertEqual(cluster.busy(dict(edge, tx=None)), 80_000_000)
+        for mbps, fraction in ((200, 0.60), (1000, 0.12)):
+            cap = cluster.capacity(mbps, edge)
+            self.assertAlmostEqual(cluster.busy(edge) / cap, fraction)
 
 
 class Metrics(unittest.TestCase):

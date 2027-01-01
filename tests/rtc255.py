@@ -21,6 +21,12 @@ SUM = base64.b64encode(hashlib.sha256(DATA).digest()[:16]).decode()
 
 
 class Pair(unittest.TestCase):
+    room = "sample"
+    live = False
+    first = 0
+    level = "v720"
+    checksums = SUM
+
     def test_firefox(self):
         self.pair("firefox")
 
@@ -67,30 +73,12 @@ class Pair(unittest.TestCase):
                     ),
                 )
                 page.goto("https://local.test/")
-                page.expose_function("panel", lambda data: p2p.meet("sample", data))
+                page.expose_function("panel", lambda data: p2p.meet(self.room, data))
                 page.add_script_tag(path=str(JS))
-                page.evaluate(
-                    """sum=>{
-                  window.ice=[];window.rtc=null;
-                  const Native=window.RTCPeerConnection;
-                  window.RTCPeerConnection=class extends Native {
-                    constructor(opts) {
-                      super(opts); window.rtc=this;
-                      this.addEventListener('icecandidate',e=>{if(e.candidate)ice.push(e.candidate.toJSON())});
-                    }
-                  };
-                  window.fetch=async (url,o)=>url.startsWith('/play/sums/')?new Response(sum):
-                      Response.json(await panel(JSON.parse(o.body)));
-                  window.peer=TasmaPeers({room:'sample',stun:['stun:192.0.2.10:3478'],share:true,
-                    level:()=>'v720',ahead:()=>60,at:()=>0});
-                }""",
-                    SUM,
-                )
+                self.start_peer(page)
                 pages.append(page)
             a, b = pages
-            a.evaluate(
-                "peer.keep('v720/0',Uint8Array.from({length:65792},(_,i)=>i%256).buffer);peer.keep('v720/1',new ArrayBuffer(32))"
-            )
+            self.seed(a)
             began = time.monotonic()
 
             while time.monotonic() - began < 60:
@@ -106,19 +94,53 @@ class Pair(unittest.TestCase):
             print(name, info, round(time.monotonic() - began, 2), flush=True)
             self.assertEqual([x[-1] for x in info], [1, 1], errors)
             b.wait_for_timeout(500)
-            ok = b.evaluate("""async ()=>{let x=new Uint8Array(await peer.take('v720/0').data);
-              return x.length===65792 && x.every((v,i)=>v===i%256)}""")
-            self.assertTrue(ok)
-            self.assertEqual(b.evaluate("peer.state().got"), len(DATA))
-            print(
-                "received",
-                len(DATA),
-                "reported sent",
-                a.evaluate("peer.state().gave"),
-                flush=True,
-            )
-            self.assertEqual(a.evaluate("peer.state().gave"), len(DATA))
+            self.check_transfer(a, b)
             self.assertFalse(errors)
+
+    def start_peer(self, page):
+        page.evaluate(
+            """cfg=>{
+          window.ice=[];window.rtc=null;
+          const Native=window.RTCPeerConnection;
+          window.RTCPeerConnection=class extends Native {
+            constructor(opts) {
+              super(opts); window.rtc=this;
+              this.addEventListener('icecandidate',e=>{if(e.candidate)ice.push(e.candidate.toJSON())});
+            }
+          };
+          window.sumRequests=[];
+          window.fetch=async (url,o)=>{
+            if (url.startsWith('/play/sums/')) {
+              const u = new URL(url,location.href);
+              sumRequests.push([u.pathname,u.searchParams.get('from')]);
+              return new Response(cfg.sums);
+            }
+            return Response.json(await panel(JSON.parse(o.body)));
+          };
+          window.peer=TasmaPeers({room:cfg.room,stun:['stun:192.0.2.10:3478'],share:true,
+            live:cfg.live,level:()=>cfg.level,ahead:()=>60,at:()=>cfg.first});
+        }""",
+            dict(sums=self.checksums, room=self.room, live=self.live, level=self.level, first=self.first),
+        )
+
+    def seed(self, a):
+        a.evaluate(
+            "peer.keep('v720/0',Uint8Array.from({length:65792},(_,i)=>i%256).buffer);peer.keep('v720/1',new ArrayBuffer(32))"
+        )
+
+    def check_transfer(self, a, b):
+        ok = b.evaluate("""async ()=>{let x=new Uint8Array(await peer.take('v720/0').data);
+          return x.length===65792 && x.every((v,i)=>v===i%256)}""")
+        self.assertTrue(ok)
+        self.assertEqual(b.evaluate("peer.state().got"), len(DATA))
+        print(
+            "received",
+            len(DATA),
+            "reported sent",
+            a.evaluate("peer.state().gave"),
+            flush=True,
+        )
+        self.assertEqual(a.evaluate("peer.state().gave"), len(DATA))
 
 
 if __name__ == "__main__":

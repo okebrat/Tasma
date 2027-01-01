@@ -1,3 +1,85 @@
+# Astra · 1.32.0 va 1.33.0 sinov nusxasi bo‘yicha qo‘shimcha natijalar
+
+**Ochiq yuqori ustuvorlikdagi xato** — [fon tozalashi faol efir yozuvini qisqartiradi](https://github.com/okebrat/Tasma/blob/b042cbed2afa619f61f5b0078b5d5c074d36e559/tests/NATIJA.md#L1-L26). [Claude uchun alohida izoh](https://github.com/okebrat/Tasma/pull/1#issuecomment-8270023305). Ikkala jarayon vaqti boshqarilganda sakkiz urinishning barchasida 100 kadr o‘rniga 50 kadr qoldi. Xizmatning oddiy sinovida dastlab 7/8, keyin manba almashishi, qayta ishga tushirish va yozuvdan iborat uch bosqich alohida qaytarilganda 3/3. Birinchi urinishdagi 16,085 s holatining sababi ochiq. Boshqarilgan sinovdagi yo‘qotish tasdiqlangan.
+
+[Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8260647480) · [main 1.32.0](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) · [1.33.0 arxivi](https://github.com/okebrat/Tasma/commit/b43654d535e24619b42dda64b1d3b6272a84adb4) · [avvalgi hisobotlar](https://github.com/okebrat/Tasma/blob/ade8234/tests/NATIJA.md)
+
+## Efir, studiya va NAT
+
+- [Studiya](room132.py) avvalgi taqlid qilingan boshqaruv testini to‘ldiradi. Nginx, Flask, LiveKit 1.14.1, LiveKit JS 2.26.3, MediaMTX 1.23.0, FFmpeg va ikkita Chromium 151 oynasi ishladi. Boshlanishidan to‘rt soat oldin LiveKit o‘chiq edi. Studiya ochilgach xizmat ishga tushdi. Ikkala sozlama fayli 0600. Ikkala oynada ikkala sun’iy kamera ko‘rindi. “+15 min” bazaga yozildi. WHIP orqali kelgan HLS dan 10 kadr va audio o‘qildi.
+- Mikrofonni o‘chirish va mehmonni chiqarishda HTTP 200 qaytdi. Boshlovchida holat, mehmonda mikrofon tugmasi va bildirishnoma tekshirildi. Tugagach mehmon havolasi 404 qaytardi. Efir xizmati ishlashda davom etdi. LiveKit 1.32.0 da 60,08 s, 1.33.0 da 60,26 s ichida to‘xtadi. Dastlabki ikki urinishda tugma bosish yoki holatni kutish vaqti tugagan. Keyin faol oynaga o‘tish, javob va ikkala ekran holatini alohida kuzatish bilan tekshirildi.
+- P2P yoqilganda 1.32.0 studiyasi uchun `peers` bo‘sh. 1.33.0 da jonli xona kanal versiyasiga mos. Haqiqiy kamera jarayoni chiqargan uchta ketma-ket HLS bo‘lagi uchun yig‘indilar boshidan va oxirgi raqamdan so‘raldi. Javobdagi har bir qiymat fayl baytlariga mos, sarlavha `no-store`.
+- [NAT sinovi](nat132.py) 1.32.0 da 3/3. Kamera, marshrutizator va server uchta ajratilgan Linux tarmog‘ida. Serverda tashqi manzil aniqlanmadi. Qo‘shimcha manzilga sinov uchun raqamli IP berildi. Ichki manzilga to‘g‘ridan-to‘g‘ri ulanish o‘tmadi. Marshrutizatorning 8189-port hisoblagichi va 10 kadrli ijro ikkalasi ham tekshirildi. Nginx nazorat so‘rovini yozdi. Kalit tekshirilgan Nginx, panel jurnali va holat faylida uchramadi.
+
+| Brauzer | 10 kadr o‘qilguncha | 8189-port orqali bayt |
+|---|---:|---:|
+| Chromium 151 | 9,74 s | 504 463 |
+| Firefox 153 | 9,63 s | 385 154 |
+| WebKit 26.5 | 9,56 s | 1 591 549 |
+
+Bu mahalliy manzil tarjimasi va sun’iy kamera sinovi. Haqiqiy telefon, tashqi DNS, provayderning NAT qurilmasi va jamoat interneti tekshirilmagan.
+
+## 1.33.0 sinov nusxasi va P2P
+
+Sinov nusxasi `b43654d` arxividan olindi. Undagi `app/`, `deploy/` va `install.sh` asl commit bilan baytma-bayt solishtirildi. Sinovlar uchun `codex/tests` dagi qo‘shimcha fayllar ishlatildi. [1.32.0 CI](https://github.com/okebrat/Tasma/actions/runs/53018609537) va [1.33.0 CI](https://github.com/okebrat/Tasma/actions/runs/53021814074) 11/11.
+
+| [check130.py](check130.py) | 1.32.0 | 1.33.0 sinov nusxasi |
+|---|---:|---:|
+| Panel | 104/104 | 104/104 |
+| Tiklash va yangilash | 22/22 | 22/22 |
+| Efir | 17/17 | 17/17 |
+| Vebinar | 28/29 | 28/29 |
+| SEO | 17/17 | 17/17 |
+| P2P | 27/27 | 29/29 |
+| Brauzer | 15/15 | 15/15 |
+| **22 to‘plam jami** | **230/231** | **232/233** |
+
+Boshqa sinovlar bu jamiga kirmaydi. Ikkalasida ham `event130.Event.test_twenty` 21-xabarga 429 kutadi. 1.30.1 dan beri bitta IP manzilidan daqiqasiga 60 ta xabar yuborishga ruxsat beriladi. [Amaldagi qoida](release1301.py) 5/5. 60-xabar qabul qilindi, 61-xabar rad etildi, vaqt oynasi siljigach yana yozish mumkin bo‘ldi. Eski tekshiruv saqlandi. 1.33.0 arxivida [studiya ruxsatlari](studio132.py) 8/8 va [efir bo‘limi](live_setup132.py) 4/4.
+
+1. [Xonalar va bo‘laklar](parts133.py) 3/3. Sun’iy jonli manba, 24/7 ro‘yxat va vebinarda `v0`, `v1`, siljiydigan oyna, uzilgan ketma-ketlik, boshlang‘ich raqam va `no-store` tekshirildi. Ulanish va yig‘indi so‘rovlari faol xonada 200, boshqa xona nomida 403, avvalgi versiyada 404, P2P o‘chiq bo‘lsa 403, kanal nofaol yoki o‘chirilgan bo‘lsa 404 qaytardi. Videoda `a0`, `a1` va `v480` alohida tekshirildi. Versiya o‘zgargach eski audio ro‘yxati 404.
+2. [WebRTC](rtc133.py) 4/4. Chromium–Firefox va Chromium–WebKit o‘rtasida jonli `v0` hamda alohida `a1` haqiqiy fayl nomlari bilan tekshirildi. Har birida 65 792 baytli to‘g‘ri namuna qabul qilindi. Ikkinchi namunada bitta bayt o‘zgargan. Jo‘natuvchi jami 131 584 bayt yubordi, qabul qiluvchining hisobi 65 792 baytda qoldi va ulanish yopildi. Bu sinovda nazorat qiymatlarini test beradi.
+3. **Oraliq natija.** Dastlab faqat ulanishdan keyin 500 ms kutilganda 3/4 o‘tdi. Bo‘laklar ro‘yxatini kutish qo‘shilgach bir yurishda 4/4, keyingisida 2/4. Firefox ikkala holatda ham ulanishni ko‘rdi, ammo olti soniyada ro‘yxat tasdiqlanmadi. Tekshiruv oralig‘i 50 ms qilindi, muddat olti soniya qoldi. Firefox bilan 6/6, keyin ikkala juftda ketma-ket 4/4, 4/4 va `.ts` nomlari bilan 4/4. Dastlabki uzilish sababi aniq ajratilmadi. [Eski WebRTC](rtc255.py) ham 1.32.0 va 1.33.0 da 2/2.
+4. [Ikki ishlayotgan pleyer](stream133.py) 3/3. Alohida oynalarda sun’iy 128 soniyalik H.264 video va alohida jim AAC yo‘lagi ijro etildi. Videoni 8 s oldin boshlagan Chromium 151 bo‘laklarni uzatdi. Flask va SQLite orqali haqiqiy xona, xizmat xabarlari va hisoblangan yig‘indilar ishlatildi. Video manzillari hamda STUN mahalliy muhitga yo‘naltirildi. Quyidagi hajmlar ikkala yo‘lakdan ham namuna olingan paytdagi hisob. Ijro o‘sha bo‘laklardan o‘tguncha kuzatildi. Qabul qiluvchi shu fayllar uchun HTTP serverga so‘rov yubormadi.
+
+| Qabul qiluvchi | Video + audio bo‘lak | Olingan bayt | Ijro vaqti | Kadr | Boshlangandan keyin kutish |
+|---|---:|---:|---:|---:|---:|
+| Chromium 151 | 7 + 1 | 1 201 320 | 94,21 s | 2 359 | 0 |
+| Firefox 153 | 2 + 1 | 333 136 | 84,05 s | 2 102 | 0 |
+| WebKit 26.5 | 7 + 1 | 1 213 540 | 90,22 s | 2 255 | 0 |
+
+**Muhit chegarasi.** Shu Linux muhitidagi tizim Chromium 156 bilan ikkita urinishda film serverdan o‘ynadi, P2P ulanmagani uchun sinov o‘tmadi. Tasma yuklanmagan ikki nazorat sahifasida ham WebRTC ulanishi uchun mos mahalliy manzillar soni 0 bo‘ldi. Xuddi shu tarmoqda Chromium 151 da 2, Firefox’da 3 va WebKit’da 2 ta manzil qayd etildi. Sabab brauzer versiyasimi yoki muhit sozlamasimi, aniqlanmadi. Raqamlar sinov oynasiga tegishli. Ular haqiqiy tomoshabinlar ulushini kafolatlamaydi.
+
+## Ikki mahalliy media serveri va trafik
+
+[1.32.0 pleyeri](dualhls132.py) FFmpeg yaratgan 28 soniyalik 320×180 video va alohida AAC yo‘lagini hls.js 1.7.5 bilan 23 soniyadan ortiq ijro etdi. Birinchi HTTP serverda ikkala yo‘lakning 2- va 10-raqamli bo‘laklari 1,5 s kechiktirildi. Ikkinchi serverga har safar faqat ikkita so‘rov ketdi. 3,75–3,86 s buferda video va ovoz uchun bittadan so‘rov, 19,21–19,40 s buferda takroriy so‘rov yo‘q. Ijro boshlanganidan keyin uchalasida ham kutish hodisasi qayd etilmadi.
+
+| Brauzer | Pleyer jo‘natishi, video / ovoz | Serverga yetib borishi, video / ovoz | Kadr |
+|---|---:|---:|---:|
+| Chromium 156 | 301 / 299 ms | 302 / 308 ms | 579 |
+| Firefox 153 | 301 / 300 ms | 292 / 292 ms | 576 |
+| WebKit 26.5 | 300 / 300 ms | 306 / 305 ms | 576 |
+
+Vaqtlar birinchi va ikkinchi so‘rov orasidagi farq. Avval faqat qabul vaqtini hisoblaganda bir o‘lchov 242 ms chiqqan. Yakuniy test ikkala soatni alohida qayd qiladi. 250–800 ms talabi pleyer so‘rovni yuborishiga tatbiq qilindi. Chromium audio hisoblagichi 14 307 baytni ko‘rsatdi. Qolgan ikki brauzerda audio bayti hisoblagichi mavjud bo‘lmadi. Bu sinovda pleyer tavsifidagi manzillar ikkita mahalliy HTTP xizmatiga almashtirildi. Ikkita to‘liq o‘rnatilgan Tasma serveri ishlatilmadi.
+
+[Hisoblagichlar](metrics132.py) ikkala versiyada 5/5. [Jonli tezlik](https://github.com/okebrat/Tasma/blob/111ad04/app/stats.py#L159-L184) 20 soniyaga o‘rtachalanadi. Faol tomoshabin uchun vaqt chegarasi 45 s. [Node ko‘rsatkichi](https://github.com/okebrat/Tasma/blob/111ad04/app/static/panel.js#L1982-L1985) Tasma hisoblagan tezlik va tarmoq kartasidagi jami chiqishning kattasini oladi. Panelda barcha serverlarning tomoshabinlari ham alohida jamlanadi. [P2P](https://github.com/okebrat/Tasma/blob/111ad04/app/p2p.py#L215-L224) esa 60 soniyadagi aloqasi bor pleyerlar soni va oxirgi 10 ta daqiqalik bo‘limdagi baytlar ulushini beradi. P2P aloqasi bor pleyer ham serverdan oladi. Foizni barcha serverlar trafigidan yana ayirish tejashni to‘g‘ri ko‘rsatmaydi.
+
+## PR #1, oldingi topshiriqlar va ochiq savollar
+
+- [Dastlabki uchta regressiya hamda nazorat](regressions.py#L91-L135) ikkala versiyada 4/4. [Uchta qo‘shimcha test](pr1check.py) ham ikkala versiyada 3/3. Qayta nomlangan asl fayl davom etdi. Bir xil hajmdagi boshqa mazmun bir xil yoki boshqa nom bilan eski qismga qo‘shilmadi. Oxirgi yozuv xatosida 4/8 qoldi, qayta yuborilganda 8/8 va `queued`. Tozalashdan keyingi jami 17 + 3 = 20. [Dastlabki tavsif](https://github.com/okebrat/Tasma/pull/1) va [avvalgi batafsil natija](https://github.com/okebrat/Tasma/blob/ade8234/tests/NATIJA.md#L33-L39) saqlandi.
+- 1.32.0 da [sanoqdan keyingi HLS](countdown1302.py) har uchala dvigatelda 2/2. [Oddiy mahalliy kamera](camera127.py) 3/3. [Zaxira va parallel uzatish](net128.py) 1/1. [GPU](gpu.py) 10/10. Videokartalar taqlid qilindi, FFmpeg haqiqiy.
+- [Panel va sahifa almashishi](body234.py) 1/1, [texnik ma’lumot](tech254.py) 1/1, [mobil WebKit](mobile255.py) 2/2, [pleyer](player21.py) 43/43. [Yandex reklamasining taqlidi](roll130.py) ikkala rejimda to‘rtta urinishdan keyin filmga o‘tdi. [Tarjimalar](lang.py) bo‘yicha olti tilda 1 217 ta interfeys va 290 ta server matni topildi. Bu sanash tarjima sifatini baholamaydi.
+- [P2P bazasi](rollback254.py) 1.32.0 → 1.25.1 → 1.32.0. Har ikkala pleyer bilan SQLite yaxlitligi saqlandi. `node --test tests/wait252.js tests/player12.js` 6/6, `node tests/p2p24.js` ikkala versiyada o‘tdi. Ayrim eski media testlarida yopilmagan oqim uchun `ResourceWarning` chiqdi.
+- **Xavfsizlik.** [Claude’ga yuborilgan bandlar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8264111978) va [tasdiqlanmagan holatlar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8253854368) ochiq. V8 tavsifi kelmagan. V1, V2 va matn ko‘rinishi bo‘yicha mahalliy dalillar faqat sinalgan holatlarga tegishli. To‘liq XSS himoyasi yoki tashqi serverga ta’sir haqida xulosa chiqarilmagan. Dastlabki skrinshotlar PRga qo‘yilmadi. Ushbu qo‘shimcha avvalgi hisobot va izohlarni saqlaydi.
+
+## Mahalliy takrorlash
+
+Repo ildizida har bir test uchun alohida jarayon ishlating. Ushbu sinovlarda Linux, Python 3.12, Flask 3.1.3, Playwright va FFmpeg 7.1.5 ishlatildi. Asosiy guruhlarni `python3 tests/check130.py` ishga tushiradi. Yuqoridagi eski chegara tufayli jarayon kodi 1. Qo‘shimcha fayllarni `python3 tests/metrics132.py -v` shaklida bajaring.
+
+- Media uchun tashqi aloqasiz [sinov tarmog‘i](rtc255.sh), `CHROME`, `NGINX`, `TASMA_MTX`, studiya uchun `TASMA_LIVEKIT` va `LK_JS`, HLS uchun `HLS_JS` ning mahalliy yo‘llari kerak. [NAT sinovining alohida buyrug‘i](nat132.py#L1-L9) ichki tarmoqlarni vaqtincha yaratadi. `DUAL_BROWSER` va `COUNTDOWN_BROWSER` qiymatlari `chromium`, `firefox`, `webkit` bo‘yicha alohida ishlatildi.
+- `parts133.py`, `rtc133.py` va `stream133.py` uchun `b43654d` arxiviga ushbu test tarmog‘idagi qo‘shimcha sinov fayllarini qo‘ying. `tests/media21.js` ham sinov tarmog‘idan olindi. Dastur hamda o‘sha versiyaning P2P testlari arxivdan olindi. `stream133.py` uchun `P2P_RECEIVER` ni har bir dvigatel nomi bilan alohida ishlating. Hech bir tashqi tomoshabin yoki foydalanuvchi serveri ishlatilmadi.
+
+---
+
 # Astra · 1.32.0 da fon tozalashi faol efir yozuvini qisqartiradi
 
 **Yuqori ustuvorlik.** [1.32.0, `111ad04`](https://github.com/okebrat/Tasma/commit/111ad0435e732e893133bdab4dedb6c143dcd2c8) da ikki bo‘lak saqlangani qayd etildi, ammo tayyor videoda birinchi bo‘lak qoldi. Sinovda jonli kanal faol va yozish yoqilgan. Tizimni to‘xtatish, disk to‘lishi yoki tashqi so‘rov shart bo‘lmadi. Haqiqiy foydalanuvchi yozuvlari tekshirilmadi. Uchrash chastotasi noma’lum.

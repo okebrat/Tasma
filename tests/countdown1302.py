@@ -18,17 +18,22 @@ from urllib.parse import urlsplit
 import web23 as w
 
 
+def pinned_hls():
+    lib = Path(os.getenv("HLS_JS", w.ROOT / "app/static/hls.min.js"))
+    js = lib.read_bytes()
+    pin = re.search(r"HLSJS_SHA=(\S+)", (w.ROOT / "install.sh").read_text())[1]
+    if base64.b64encode(hashlib.sha256(js).digest()).decode() != pin:
+        raise ValueError("HLS_JS does not match install.sh")
+    return js
+
+
 class Countdown(w.Local):
     page = w.Web.page
     static = w.Web.static
 
     @classmethod
     def setUpClass(cls):
-        lib = Path(os.getenv("HLS_JS", w.ROOT / "app/static/hls.min.js"))
-        cls.js = lib.read_bytes()
-        pin = re.search(r"HLSJS_SHA=(\S+)", (w.ROOT / "install.sh").read_text())[1]
-        if base64.b64encode(hashlib.sha256(cls.js).digest()).decode() != pin:
-            raise ValueError("HLS_JS does not match install.sh")
+        cls.js = pinned_hls()
         with tempfile.TemporaryDirectory() as folder:
             subprocess.run([
                 "ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",

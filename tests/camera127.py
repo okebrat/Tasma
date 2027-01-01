@@ -68,7 +68,7 @@ def networks():
 ENGINES = ("chromium", "firefox", "webkit")
 
 
-def cameras(engines=ENGINES):
+def cameras(engines=ENGINES, client=None):
     from playwright.sync_api import sync_playwright
     from werkzeug.serving import make_server
     import app
@@ -100,7 +100,7 @@ http {
     uwsgi_temp_path uwsgi;
     scgi_temp_path scgi;
     server {
-        listen 127.0.0.1:18090;
+        listen """ + (client.server if client else "127.0.0.1") + """:18090;
         location = /log-check { return 204; }
         location @tasma_wait { return 503; }
 """ + block + "\n" + proxy + "\n} }")
@@ -112,7 +112,7 @@ http {
     threading.Thread(target=lambda: panel.extend(iter(worker.stdout.readline, b"")), daemon=True).start()
     bad = []
     try:
-        with sync_playwright() as pw:
+        with (client or contextlib.nullcontext()), sync_playwright() as pw:
             for name in engines:
                 vid, key = c.new_id(), ingest.new_key()
                 db.execute("INSERT INTO channels(id,title,created,sources,key) VALUES(?,?,0,?,?)",
