@@ -1271,7 +1271,6 @@
   "The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.": "Server video ovozini tinglab, aniq vaqtlari bilan subtitr yozadi. Siz matnni tekshirasiz, kerak bo‘lsa tuzatasiz va playerga chiqarasiz.",
   "The subtitles will be in the language spoken in the audio. It is recognised automatically: {0}.": "Subtitr ovozda gapirilayotgan tilda bo‘ladi. Til o‘zi aniqlanadi: {0}.",
   "The text is ready: {0} lines. Check it, then show it in the player.": "Matn tayyor, yozuvlar soni: {0}. Uni tekshiring, keyin playerga chiqaring.",
-  "The texts made earlier are kept: {0}. They can be opened after the installation.": "Oldin yaratilgan matnlar saqlanib turibdi: {0}. Ularni o‘rnatilgandan keyin ochish mumkin.",
   "This server has {0} of memory, and at least 4 GB is needed.": "Bu serverda {0} xotira bor, kamida 4 GB kerak.",
   "To the line being played": "Hozir aytilayotgan yozuvga",
   "Update in the player": "Playerda yangilash",

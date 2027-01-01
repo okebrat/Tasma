@@ -1006,7 +1006,7 @@
       var key = JSON.stringify([A, jobs, v.audio, v.duration]), a = document.activeElement;
       if (key === seen || a && a.tagName === "SELECT" && box.contains(a)) return;
       seen = key;
-      if (!A.on) return fill(box, aiOffer(get), jobs.length ? el("p", { className: "small" }, tr("The texts made earlier are kept: {0}. They can be opened after the installation.", jobs.length)) : null);
+      if (!A.on) return fill(box, jobs.filter(function (j) { return j.state === "ready"; }).map(card), aiOffer(get));      // dastur olib tashlangan bo'lsa ham tayyor matnlar ochiladi
       var busy = jobs.filter(function (j) { return aiBusy(j) && j.audio === n; })[0], had = jobs.filter(function (j) { return j.audio === n && !j.stale && j.state !== "error"; })[0];
       fill(box, jobs.length ? null : el("p", {}, tr("The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.")),
         jobs.map(card),

@@ -1271,7 +1271,6 @@
   "The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.": "Сервер бейненің дыбысын тыңдап, нақты уақытымен субтитр жазады. Сіз мәтінді тексересіз, қажет болса түзетесіз және плеерге шығарасыз.",
   "The subtitles will be in the language spoken in the audio. It is recognised automatically: {0}.": "Субтитр дыбыста сөйлеп тұрған тілде болады. Тіл өздігінен анықталады: {0}.",
   "The text is ready: {0} lines. Check it, then show it in the player.": "Мәтін дайын, жолдар саны: {0}. Оны тексеріп, содан кейін плеерге шығарыңыз.",
-  "The texts made earlier are kept: {0}. They can be opened after the installation.": "Бұрын жасалған мәтіндер сақтаулы: {0}. Оларды орнатқаннан кейін ашуға болады.",
   "This server has {0} of memory, and at least 4 GB is needed.": "Бұл серверде {0} жад бар, кемінде 4 ГБ керек.",
   "To the line being played": "Қазір айтылып жатқан жолға",
   "Update in the player": "Плеерде жаңарту",

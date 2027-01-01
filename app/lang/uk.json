@@ -1271,7 +1271,6 @@
   "The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.": "Сервер слухає звук відео й пише субтитри з точним часом. Ви перевіряєте текст, за потреби виправляєте й показуєте в плеєрі.",
   "The subtitles will be in the language spoken in the audio. It is recognised automatically: {0}.": "Субтитри будуть тією мовою, якою говорять в озвученні. Вона визначається сама: {0}.",
   "The text is ready: {0} lines. Check it, then show it in the player.": "Текст готовий, рядків: {0}. Перевірте його, потім покажіть у плеєрі.",
-  "The texts made earlier are kept: {0}. They can be opened after the installation.": "Створені раніше тексти збережено: {0}. Їх можна відкрити після встановлення.",
   "This server has {0} of memory, and at least 4 GB is needed.": "На цьому сервері {0} пам’яті, а потрібно щонайменше 4 ГБ.",
   "To the line being played": "До рядка, що звучить",
   "Update in the player": "Оновити в плеєрі",
