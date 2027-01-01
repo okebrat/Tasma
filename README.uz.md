@@ -21,6 +21,7 @@ O'z serveringizda ishlaydigan video xosting. Film yoki serialni yuklaysiz, Tasma
 - **Havola orqali yuklash:** faylga, Yandex Disk, Google Drive yoki Dropbox'ga havola qo'yasiz, server uni o'zi yuklab oladi.
 - **Rasm:** player ishga tushguncha videodan olingan kadr yoki siz yuklagan rasm ko'rinib turadi.
 - **Subtitrlar:** fayl ichidagi matnli va rasmli (Blu-ray, DVD) subtitrlar o'zi olinadi, .srt, .ass, .vtt yuklash ham mumkin. Tomoshabin playerdan tanlaydi yoki o'chiradi.
+- **AI subtitr:** server filmni tinglab, aniq vaqtlari bilan subtitrni o'zi yozadi: bepul va hech narsani tashqariga yubormasdan. Siz matnni video yonida tekshirasiz va tugma bilan playerga chiqarasiz. 21 til, ular orasida o'zbek, rus, ingliz va qozoq. Dastlab o'chiq: dastur va model (taxminan 500 MB) panelda rozi bo'lganingizda o'rnatiladi, kamida 4 GB xotira kerak.
 - **Introni o'tkazish:** serial introsi qismlar ovozini solishtirib o'zi topiladi, playerda tugma chiqadi.
 - **Qora hoshiya:** faylga yozib yuborilgan qora chiziqlar aniqlanadi va ko'rsatilmaydi, video qayta kodlanmaydi.
 - **Ovoz tillari:** fayl ichidagi barcha ovoz yo'laklari player menyusida chiqadi. Nomi, tartibi va boshida yoqiladigani panelda o'zgartiriladi.
@@ -115,6 +116,7 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 | `sudo tasma domain panel.sayt.uz` | panel domenini almashtirish va SSL olish (panelda ham bor) |
 | `sudo tasma video-domain video.sayt.uz` | video havolalari domenini almashtirish (panelda ham bor) |
 | `sudo tasma ssl` | SSL sertifikatni qayta so'rash |
+| `sudo tasma ai on` / `off` | AI subtitrni o'rnatish yoki olib tashlash (panelda ham bor) |
 | `sudo tasma rollback` | oxirgi yangilashdan oldingi versiyaga qaytish |
 | `sudo tasma test` | hammasi ishlayotganini tekshirish |
 | `sudo tasma status` | xizmatlar holati va disk |
@@ -134,12 +136,14 @@ Keyin domenlar shu serverga ulanadi. Nusxasi node'da bor videolar darhol ochilad
 
 ## Tuzilishi
 
-- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`, qabul qilish `ingest.py`, dastur `schedule.py`, ijtimoiy tarmoqlar `push.py`, vebinar `talk.py`, vebinar mehmonlari `kit.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
+- `app/` – panel, player (`app.py`), konvertor (`worker.py`, videokarta `gpu.py`), jonli efir (`live.py`, qabul qilish `ingest.py`, dastur `schedule.py`, ijtimoiy tarmoqlar `push.py`, vebinar `talk.py`, vebinar mehmonlari `kit.py`), AI subtitr uchun nutqni tanish (`ai.py`, o'rnatuvchisi `aiset.py`), statistika (`stats.py`), serverlar (`cluster.py`, `node.py`, tezligini o'lchash `probe.py`, tomoshabinlar almashinuvi `p2p.py`)
 - `app/lang/` – tarjimalar, asosiy (inglizcha) matn kodning o'zida
 - `deploy/` – `tasma` buyrug'i va systemd xizmatlari
 - `tests/` – o'rnatilgan serverni haqiqiy Chrome orqali tekshiradigan sinov
 
 Player [hls.js](https://github.com/video-dev/hls.js) kutubxonasidan foydalanadi, u o'rnatish paytida yuklab olinadi.
+
+AI subtitr [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), [GigaAM Multilingual](https://github.com/salute-developers/GigaAM) (MIT) va [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) bilan ishlaydi: ular faqat siz yoqqaningizda yuklab olinadi.
 
 ## Litsenziya
 

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.35.0
+
+- AI subtitr: server film ovozini tinglab, aniq vaqtlari bilan subtitrni o‘zi yozadi. Bu bepul va o‘z serveringizda ishlaydi, hech narsa tashqariga yuborilmaydi. O‘zbek, rus, ingliz, qozoq, qirg‘iz, tojik, turkman, ozarbayjon, belarus va yana 12 ta tilni biladi
+- Matn videoning yonida tekshiriladi: yozuvni bosib eshitasiz, so‘z va vaqtlarni tuzatasiz, yozuv qo‘shasiz yoki o‘chirasiz. Tomoshabinlar uni faqat “Playerda ko‘rinsin” tugmasini bossangiz ko‘radi. SRT va VTT qilib olish mumkin, bor subtitrlaringizga tegilmaydi
+- Dastlab o‘chiq: dastur va model (taxminan 500 MB) faqat panelda rozi bo‘lganingizdan keyin o‘rnatiladi, bitta tugma bilan olib tashlanadi. Kamida 4 GB xotira kerak. Bir vaqtda bitta film bilan ishlaydi, video tayyorlashga yo‘l beradi va har qanday to‘xtashdan keyin qolgan joyidan davom etadi
+- Panelning yon oynasi eski brauzerlarda ham oxirigacha aylanadi
+
 ## 1.34.0
 
 - Efir bo‘limini yoqishda, panelning o‘z yangilanishidagidek, foizli chiziq va hozir bajarilayotgan bosqich ko‘rinadi

@@ -2,6 +2,13 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.35.0
+
+- AI subtitles: the server listens to the audio of a film and writes subtitles with exact times by itself. It is free and works on your own server, nothing is sent anywhere. It knows Uzbek, Russian, English, Kazakh, Kyrgyz, Tajik, Turkmen, Azerbaijani, Belarusian and 12 more languages
+- The text is checked next to the video: press a line to hear it, correct the words and times, add or delete lines. Viewers see it only after you press “Show in the player”. It can be downloaded as SRT and VTT, and the subtitles you already have are not touched
+- It is off by default: the program and the model (about 500 MB) are installed only after you agree in the panel, and one button removes them. At least 4 GB of memory is needed. It works on one film at a time, gives way to video processing and goes on from the same place after any stop
+- The side window of the panel scrolls to the end in older browsers too
+
 ## 1.34.0
 
 - Turning the live section on shows a progress bar in percent with the step being done, as the panel's own update does

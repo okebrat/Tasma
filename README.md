@@ -21,6 +21,7 @@ Video hosting that runs on your own server. Upload a film or a series and Tasma 
 - **Upload from a link:** paste a link to a file, Yandex Disk, Google Drive or Dropbox, and the server downloads it itself.
 - **Picture:** a frame from the video or your own picture is shown until playback starts.
 - **Subtitles:** text and image (Blu-ray, DVD) subtitles are taken from the file, and .srt, .ass, .vtt can be uploaded. Viewers choose them in the player.
+- **AI subtitles:** the server listens to a film and writes subtitles with exact times by itself, free of charge and without sending anything anywhere. You check the text next to the video and show it in the player with a button. 21 languages, among them Uzbek, Russian, English and Kazakh. Off by default: the program and the model (about 500 MB) are installed when you agree in the panel, at least 4 GB of memory is needed.
 - **Skip intro:** the intro of a series is found by comparing the sound of its episodes, and a button appears in the player.
 - **Black bars:** bars burned into the file are detected and hidden without re-encoding.
 - **Audio languages:** every audio track of the file is in the player menu. Names, order and the default one are set in the panel.
@@ -116,6 +117,7 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 | `sudo tasma domain panel.example.com` | change the panel domain and get SSL (also in the panel) |
 | `sudo tasma video-domain video.example.com` | change the video links domain (also in the panel) |
 | `sudo tasma ssl` | request the SSL certificate again |
+| `sudo tasma ai on` / `off` | install or remove AI subtitles (also in the panel) |
 | `sudo tasma rollback` | go back to the version before the last update |
 | `sudo tasma test` | check that everything works |
 | `sudo tasma status` | state of the services and disk |
@@ -135,12 +137,14 @@ Then connect the domains to this server. Videos that have a copy on a node open 
 
 ## Structure
 
-- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`, webinar page in `talk.py`, webinar guests in `kit.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
+- `app/` – panel and player (`app.py`), converter (`worker.py`, graphics card in `gpu.py`), live channels (`live.py`, receiving in `ingest.py`, programme in `schedule.py`, social networks in `push.py`, webinar page in `talk.py`, webinar guests in `kit.py`), speech recognition for AI subtitles (`ai.py`, installer `aiset.py`), statistics (`stats.py`), servers (`cluster.py`, `node.py`, speed measuring in `probe.py`, exchange between viewers in `p2p.py`)
 - `app/lang/` – translations; the source text (English) is in the code itself
 - `deploy/` – the `tasma` command and systemd services
 - `tests/` – tests, including a real Chrome against an installed server
 
 The player uses [hls.js](https://github.com/video-dev/hls.js), which is downloaded during installation.
+
+AI subtitles use [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), [GigaAM Multilingual](https://github.com/salute-developers/GigaAM) (MIT) and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), which are downloaded only when you turn them on.
 
 ## License
 
