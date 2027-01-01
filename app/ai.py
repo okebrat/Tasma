@@ -22,6 +22,7 @@ import common as c
 import subs
 
 BOX = os.environ.get("TASMA_AI", "/opt/tasma-ai")                  # aiset.py o'rnatadi
+TAG = "cp%d%d" % sys.version_info[:2]
 RATE = 16000
 LONG, GAP, PAD = 18, 0.7, 0.25                                     # bir marta tinglanadigan bo'lak: eng uzuni, qo'shiladigan oraliq, ikki chetidagi zaxira (soniya)
 WIDE, LAST, SHORT = 42, 6.5, 1.0                                   # subtitr qatoridagi harflar, bitta yozuv ekranda eng ko'pi va eng kami bilan turadigan vaqt
@@ -42,6 +43,8 @@ def installed():
     try:
         with open(os.path.join(BOX, "ready.json"), encoding="utf-8") as f:
             d = json.load(f)
+        if d.get("py", TAG) != TAG:                                  # Ubuntu yangilanib, Python boshqa bo'lgan: dastur qismini qayta o'rnatish kerak
+            return None
         return d if os.path.isdir(os.path.join(BOX, d["engine"])) and os.path.isdir(os.path.join(BOX, d["model"])) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -253,7 +256,8 @@ def hear(task):
     remote = ["-reconnect", "1", "-reconnect_on_network_error", "1", "-rw_timeout", "20000000"] if task["src"].startswith("http") else []
     # 5.1 ovozda gap asosan o'rta kanalda: musiqa va effektlar kamroq xalaqit beradi
     mix = ["-af", "pan=mono|c0=0.7*FC+0.3*FL+0.3*FR"] if task["ch"] == 6 else []
-    p = subprocess.Popen(["ffmpeg", "-hide_banner", "-nostdin", "-v", "error", *remote, *(["-ss", "%.3f" % task["at"]] if task["at"] else []), "-i", task["src"],
+    # davom etganda -ss manbadan keyin turadi: HLS'da oldin qo'yilsa, bo'lak boshiga sakrab, vaqtlar bir necha soniyaga surilib ketadi
+    p = subprocess.Popen(["ffmpeg", "-hide_banner", "-nostdin", "-v", "error", *remote, "-i", task["src"], *(["-ss", "%.3f" % task["at"]] if task["at"] else []),
                           "-map", "0:a:0", "-vn", *mix, "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"], stdout=subprocess.PIPE)
     told, got = task["at"], 0
     with open(task["out"], "a", encoding="utf-8") as out:

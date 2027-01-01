@@ -8,6 +8,7 @@ Ishlash paytida hech narsa yuklab olinmaydi va hech qayerga yuborilmaydi.
     aiset.py off    dastur va modelni o'chirish; yaratilgan subtitrlar qoladi
 """
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -15,7 +16,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 import zipfile
 
@@ -52,11 +52,24 @@ WHEELS = {
                            4904983, "4b624339ed3d98a72b76625d4dfde0743b191812e581227bbafb3301e6afad2a"),
 }
 
-# Nutqni taniydigan model: GigaAM Multilingual v2 (MIT), ONNX'ga o'girilgani. files: nomi, hajmi, sha256, havolalar (birinchisi ishlamasa, keyingisi)
+# Nutqni taniydigan model: GigaAM Multilingual v2 (MIT), ONNX'ga o'girilib, 4 bitga siqilgani: aniqligi 8 bitlisi bilan bir xil, hajmi va xotirasi kamroq.
+# files: nomi va qayerdan olinishi (havola, hajmi, sha256). Birinchi manba yo'qolib qolsa, keyingisidan olinadi: u ham shu modelning o'zi
+HF = "https://huggingface.co/iamrlufe/GigaAM-Multilingual-v2-sherpa-onnx/resolve/ac6589b4e4a3b03043c3a224d84296f0b9967dc9/"
+HF2 = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-e2e-int8/resolve/9a5fe011966fc4a9292e800bd00522a9ebb75de0/"
+VAD = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 MODEL = {
-    "id": "gigaam-multilingual-v2", "rev": 1, "name": "GigaAM Multilingual v2", "ram": 1900, "dim": 64,
+    "id": "gigaam-multilingual-v2", "rev": 1, "name": "GigaAM Multilingual v2", "ram": 1200, "dim": 64,
     "langs": ["uz", "ru", "en", "kk", "ky", "tg", "tk", "az", "be", "tt", "ba", "hy", "ka", "de", "fr", "es", "it", "pt", "nl", "pl", "ro"],
-    "files": [],
+    "files": [
+        ("encoder.onnx", [(HF + "4bit/encoder.int8.onnx", 447808990, "5a8b89cf463ebafe9738ae9dbc238f80418ee36b9e47264e67ba8fb0ce634732"),
+                          (HF2 + "encoder.int8.onnx", 777709751, "bc67832ad5d1a8ede9950e91227c6545bdea9d9f8fb3b1590280e8a674fdd912")]),
+        ("decoder.onnx", [(HF + "4bit/decoder.onnx", 8442691, "b8485b15e2fa8b77b7d025549ca2a800bc7feacf4fb6dcc364ada2aa34e95a83"),
+                          (HF2 + "decoder.onnx", 8442683, "0aa0e1987a497ba6c4350728128045bf1938470a61b182531bd6292b528226a7")]),
+        ("joiner.onnx", [(HF + "4bit/joiner.onnx", 6895177, "1f395c76684655825f62a5f0e08d1edb1c6066333b0f64b730958f3b682506fc"),
+                         (HF2 + "joiner.onnx", 6895150, "e752fc91d782eccec993ce1e9fc8b3edc100cc3c0e0a1e796189ac6122fc4234")]),
+        ("tokens.txt", [(u, 40401, "0d6873073f5ba056dcd2ecd57654f27ff84c2474c7b399b6d39a9dfecdf533f1") for u in (HF + "4bit/tokens.txt", HF2 + "tokens.txt")]),
+        ("vad.onnx", [(VAD, 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6")]),     # Silero VAD (MIT): qayerda gapirilayotganini topadi
+    ],
 }
 NEED = 3500                                                        # serverda jami shuncha MB xotira bo'lishi kerak ("4 GB" deb sotiladiganlarida 3,7-3,9 bo'ladi)
 SMALL = "This server has too little memory for AI subtitles: at least 4 GB is needed."
@@ -94,7 +107,7 @@ def wheels():
 
 def offer():
     """Panelda rozilik so'rashdan oldin ko'rsatiladigan ma'lumot."""
-    get = sum(f[1] for f in MODEL["files"]) + sum(x[1] for x in (CORE.get(ARCH, CORE["x86_64"]), WHEELS.get((TAG, ARCH), WHEELS["cp312", "x86_64"])))
+    get = sum(f[1][0][1] for f in MODEL["files"]) + sum(x[1] for x in (CORE.get(ARCH, CORE["x86_64"]), WHEELS.get((TAG, ARCH), WHEELS["cp312", "x86_64"])))
     return {"size": get + (35 << 20), "ram": MODEL["ram"], "memory": memory(), "fits": fits(), "model": MODEL["name"]}
 
 
@@ -120,35 +133,40 @@ def digest(path):
     return h.hexdigest()
 
 
-def fetch(urls, size, sha, to, moved=lambda n: None):
-    """Faylni oladi: uzilgan joyidan davom etadi, hajmi yoki yig'indisi boshqacha bo'lsa, qo'yilmaydi."""
-    part, wrong = to + ".part", False
-    for attempt in range(6):
-        have = os.path.getsize(part) if os.path.exists(part) else 0
-        if have > size:
-            os.remove(part)
-            have = 0
-        if have < size:
-            try:
-                req = urllib.request.Request(urls[attempt % len(urls)], headers={"User-Agent": "Tasma", **({"Range": "bytes=%d-" % have} if have else {})})
-                with urllib.request.urlopen(req, timeout=40) as r, open(part, "ab" if have and r.status == 206 else "wb") as f:
-                    have = f.tell()
-                    while have < size:
-                        data = r.read(min(1 << 18, size - have))
-                        if not data:
-                            break
-                        f.write(data)
-                        have += len(data)
-                        moved(have)
-            except (OSError, urllib.error.URLError, ValueError) as e:
-                print("Download interrupted:", repr(e), flush=True)
-        if os.path.exists(part) and os.path.getsize(part) == size:
-            if digest(part) == sha:
-                os.replace(part, to)
-                return
-            wrong = True
-            os.remove(part)
-        time.sleep(min(20, 2 ** attempt))
+def fetch(places, to, moved=lambda n: None):
+    """Faylni oladi: uzilgan joyidan davom etadi, hajmi yoki yig'indisi boshqacha bo'lsa, qo'yilmaydi. places: (havola, hajmi, sha256)."""
+    wrong = False
+    for url, size, sha in places:
+        part = os.path.join(os.path.dirname(to), sha + ".part")
+        for attempt in range(5):
+            have = os.path.getsize(part) if os.path.exists(part) else 0
+            gone = False
+            if have < size:
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": "Tasma", **({"Range": "bytes=%d-" % have} if have else {})})
+                    with urllib.request.urlopen(req, timeout=40) as r, open(part, "ab" if have and r.status == 206 else "wb") as f:
+                        have = f.tell()
+                        while have < size:
+                            data = r.read(min(1 << 18, size - have))
+                            if not data:
+                                break
+                            f.write(data)
+                            have += len(data)
+                            moved(have / size)
+                except (OSError, http.client.HTTPException, ValueError) as e:
+                    print("Download interrupted:", url, repr(e), flush=True)
+                    gone = getattr(e, "code", 0) in (401, 403, 404, 410)
+            if have == size:
+                if digest(part) == sha:
+                    os.replace(part, to)
+                    return
+                print("Wrong checksum:", url, flush=True)
+                wrong = True
+            if have >= size:
+                os.remove(part)
+            if gone:
+                break                                                # fayl u yerdan olib tashlangan: qayta urinish befoyda
+            time.sleep(min(15, 2 ** attempt))
     raise Refused(WRONG if wrong else NO_NET)
 
 
@@ -168,26 +186,26 @@ def install():
     tmp = os.path.join(BOX, "tmp")
     os.makedirs(tmp, mode=0o755, exist_ok=True)
     for name in os.listdir(tmp):                                     # faqat shu versiyaning yarim yuklangan fayllari qoladi
-        if name not in {h + ".part" for h in [p[2] for p in parts] + [f[2] for f in MODEL["files"]]}:
+        if name not in {x[2] + ".part" for x in parts + [x for f in MODEL["files"] for x in f[1]]}:
             path = os.path.join(tmp, name)
             shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
     need_engine, need_model = not os.path.isdir(os.path.join(BOX, engine)), not os.path.isdir(os.path.join(BOX, model))
-    jobs = ([(None, [u], n, h) for u, n, h in parts] if need_engine else []) + ([(f[0], f[3], f[1], f[2]) for f in MODEL["files"]] if need_model else [])
-    total, done = sum(j[2] for j in jobs) or 1, 0
+    jobs = ([("", [p]) for p in parts] if need_engine else []) + (MODEL["files"] if need_model else [])
+    total, done = sum(places[0][1] for _, places in jobs) or 1, 0
     half = sum(os.path.getsize(os.path.join(tmp, x)) for x in os.listdir(tmp))
     need, free = total - half + (60 << 20) + RESERVE, shutil.disk_usage(BOX).free
     if jobs and need > free:
         raise Refused(NO_ROOM % (need / 1e9, free / 1e9))
     seen = [0]
 
-    def moved(n):
+    def moved(share):
         if time.time() - seen[0] >= 1:
-            seen[0], p = time.time(), 2 + int(88 * (done + n) / total)
+            seen[0], p = time.time(), 2 + int(88 * (done + share * jobs[k][1][0][1]) / total)
             told("running", "Downloading the speech model" if jobs[k][0] else "Downloading the speech program", p, min(90, p + 2))
 
-    for k, (name, urls, size, sha) in enumerate(jobs):
-        fetch(urls, size, sha, os.path.join(tmp, sha), moved)
-        done += size
+    for k, (name, places) in enumerate(jobs):
+        fetch(places, os.path.join(tmp, name or places[0][2]), moved)
+        done += places[0][1]
     told("running", "Checking that it works", 90, 98)
     if need_engine:
         new = os.path.join(tmp, "engine")
@@ -198,13 +216,13 @@ def install():
     if need_model:
         new = os.path.join(tmp, "model")
         os.makedirs(new)
-        for name, _, sha, _ in MODEL["files"]:
-            os.replace(os.path.join(tmp, sha), os.path.join(new, name))
+        for name, _ in MODEL["files"]:
+            os.replace(os.path.join(tmp, name), os.path.join(new, name))
         os.rename(new, os.path.join(BOX, model))
     shutil.rmtree(tmp)
     subprocess.run(["chmod", "-R", "u=rwX,go=rX", BOX], check=True)
     box = {k: MODEL[k] for k in ("id", "rev", "name", "ram", "dim", "langs")}
-    box.update(engine=engine, model=model, version=ENGINE, at=int(time.time()))
+    box.update(engine=engine, model=model, version=ENGINE, py=TAG, at=int(time.time()))
     trial(box)
     with open(READY + ".new", "w", encoding="utf-8") as f:
         json.dump(box, f)

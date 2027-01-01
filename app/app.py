@@ -828,7 +828,12 @@ def ai_publish(job):
 @admin_api
 def ai_file(job, kind):
     row = ai_row(job)
-    cues = [(a, b, t, False) for a, b, t in ai.load_text(row) or []]
+    if row["state"] != "ready":
+        return bad("The text is not ready yet.", 409)
+    cues = ai.load_text(row)
+    if cues is None:
+        return bad(ai.NO_TEXT, 404)
+    cues = [(a, b, t, False) for a, b, t in cues]
     resp = make_response(subs.srt(cues) if kind == "srt" else subs.dump(cues))
     resp.headers.update({"Content-Type": ("application/x-subrip" if kind == "srt" else "text/vtt") + "; charset=utf-8", "Cache-Control": "no-store",
                          "Content-Disposition": "attachment; filename*=UTF-8''%s" % quote("%s%s.%s" % (video_row(row["video_id"])["title"], "." + row["lang"] if row["lang"] else "", kind), safe="")})

@@ -17,7 +17,7 @@ Nice=19
 CPUWeight=5
 IOSchedulingClass=idle
 # Xotira chegarasiga yetsa, faqat shu ish to'xtaydi
-MemoryMax=3G
+MemoryMax=2500M
 OOMPolicy=continue
 OOMScoreAdjust=900
 KillMode=mixed

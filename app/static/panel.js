@@ -1021,7 +1021,7 @@
   }
 
   // Matnni tekshirish oynasi: yozuvlar, yonida video. O'zgarishlar o'zi saqlanadi, playerga esa faqat tugma bosilganda chiqadi
-  var PART = 40;
+  var CUES = 40;
   function fine(t) { var d = Math.round(t * 10), s = Math.floor(d / 10); return toClock(s) + "." + d % 10; }
   function unclock(x) {
     var m = /^\s*(?:(?:(\d{1,2}):)?(\d{1,3}):)?(\d{1,5}(?:[.,]\d{1,3})?)\s*$/.exec(x);
@@ -1057,22 +1057,22 @@
           if (isNaN(t)) { toast(tr("Write the time like this: 1:02:03.5")); this.value = fine(c[i]); return; }
           c[i] = t; this.value = fine(t); touch();
           var was = cues.slice(); cues.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-          if (was.some(function (x, n) { return x !== cues[n]; })) { from = Math.floor(cues.indexOf(c) / PART) * PART; paint(); }
+          if (was.some(function (x, n) { return x !== cues[n]; })) { from = Math.floor(cues.indexOf(c) / CUES) * CUES; paint(); }
         } } });
       }
       return el("div", { className: "cue", "data-k": k }, btn("▶", function () { play(Math.max(0, c[0] - 0.3)); }, "", { "aria-label": tr("Play from {0}", fine(c[0])) }),
         when(0, tr("Start of line {0}", k + 1)), when(1, tr("End of line {0}", k + 1)),
         btn("+", function () { var b = cues[k + 1], a = c[1] + 0.1; cues.splice(k + 1, 0, [a, b ? Math.max(a + 0.5, Math.min(a + 2, b[0] - 0.05)) : a + 2, ""]); paint(); list.querySelector('[data-k="' + (k + 1) + '"] textarea, #ailines .cue:last-child textarea').focus(); says(tr("Write the text of the new line")); }, "", { "aria-label": tr("Add a line after this one"), title: tr("Add a line after this one") }),
-        btn("×", function () { cues.splice(k, 1); touch(); if (from >= cues.length) from = Math.max(0, from - PART); paint(); }, "danger", { "aria-label": tr("Delete line {0}", k + 1), title: tr("Delete line {0}", k + 1) }),
+        btn("×", function () { cues.splice(k, 1); touch(); if (from >= cues.length) from = Math.max(0, from - CUES); paint(); }, "danger", { "aria-label": tr("Delete line {0}", k + 1), title: tr("Delete line {0}", k + 1) }),
         el("textarea", { value: c[2], rows: 2, maxLength: 500, "aria-label": tr("Text of line {0}", k + 1), on: { input: function () { c[2] = this.value; touch(); } } }));
     }
     function turn(to) { from = to; paint(); list.scrollIntoView({ block: "start" }); }
     function paint() {
-      fill(list, cues.slice(from, from + PART).map(function (c, k) { return row(c, from + k); }));
+      fill(list, cues.slice(from, from + CUES).map(function (c, k) { return row(c, from + k); }));
       lit = null;
-      fill(pager, cues.length > PART ? [btn("‹", function () { turn(Math.max(0, from - PART)); }, "", { disabled: !from, "aria-label": tr("Previous lines") }),
-        el("span", { className: "small" }, tr("{0}–{1} of {2}", from + 1, Math.min(cues.length, from + PART), cues.length)),
-        btn("›", function () { turn(from + PART); }, "", { disabled: from + PART >= cues.length, "aria-label": tr("Next lines") })] : null);
+      fill(pager, cues.length > CUES ? [btn("‹", function () { turn(Math.max(0, from - CUES)); }, "", { disabled: !from, "aria-label": tr("Previous lines") }),
+        el("span", { className: "small" }, tr("{0}–{1} of {2}", from + 1, Math.min(cues.length, from + CUES), cues.length)),
+        btn("›", function () { turn(from + CUES); }, "", { disabled: from + CUES >= cues.length, "aria-label": tr("Next lines") })] : null);
     }
     function current() {                                      // hozir aytilayotgan yozuv
       var x = video(), t = x && x.currentTime;
@@ -1102,7 +1102,7 @@
         out, list, pager, last);
       bar.append(btn(tr("To the line being played"), function () {
         var k = current(); if (k < 0) return toast(tr("Nothing is being said at this moment of the video."));
-        if (k < from || k >= from + PART) { from = Math.floor(k / PART) * PART; paint(); }
+        if (k < from || k >= from + CUES) { from = Math.floor(k / CUES) * CUES; paint(); }
         list.querySelector('[data-k="' + k + '"]').scrollIntoView({ block: "start" });
       }, "link"));
       says(tr("All changes are saved")); buttons(); paint();
