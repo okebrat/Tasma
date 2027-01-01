@@ -1247,7 +1247,6 @@
   "Installed: {0}. To make subtitles, open a video and press “AI subtitles” under “Subtitles”.": "Встановлено: {0}. Щоб створити субтитри, відкрийте відео й натисніть «AI-субтитри» в розділі «Субтитри».",
   "It is being removed": "Видаляється",
   "It is free and everything happens on your own server: the audio and the text are not sent anywhere.": "Це безкоштовно, і все відбувається на вашому сервері: ні звук, ні текст нікуди не надсилаються.",
-  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: {1} in total.": "Зараз не встановлено. Щоб увімкнути, сервер завантажить програму розпізнавання мовлення (sherpa-onnx) і модель {0}: разом {1}.",
   "Language of the subtitles": "Мова субтитрів",
   "Languages it knows: {0}.": "Мови, які вона знає: {0}.",
   "Listening: {0} of {1}{2}": "Прослуховується: {0} з {1}{2}",
@@ -1289,7 +1288,8 @@
   "Write the text of the new line": "Впишіть текст нового рядка",
   "Write the time like this: 1:02:03.5": "Пишіть час так: 1:02:03.5",
   "You can close this window: the installation goes on by itself.": "Це вікно можна закрити: встановлення продовжиться саме.",
-  "{0}–{1} of {2}": "{0}–{1} з {2}"
+  "{0}–{1} of {2}": "{0}–{1} з {2}",
+  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Зараз не встановлено. Щоб увімкнути, сервер завантажить програму розпізнавання мовлення (sherpa-onnx) і модель {0}: приблизно {1}. Якщо основне джерело не відповість, із запасного візьметься більша копія, разом до {2}."
  },
  "server": {
   "The list of qualities is wrong.": "Хибний список якостей.",

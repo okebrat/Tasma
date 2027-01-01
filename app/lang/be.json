@@ -1247,7 +1247,6 @@
   "Installed: {0}. To make subtitles, open a video and press “AI subtitles” under “Subtitles”.": "Усталявана: {0}. Каб стварыць субцітры, адкрыйце відэа і націсніце «AI-субцітры» ў раздзеле «Субцітры».",
   "It is being removed": "Выдаляецца",
   "It is free and everything happens on your own server: the audio and the text are not sent anywhere.": "Гэта бясплатна, і ўсё адбываецца на вашым серверы: ні гук, ні тэкст нікуды не адпраўляюцца.",
-  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: {1} in total.": "Цяпер не ўсталявана. Каб уключыць, сервер спампуе праграму распазнавання маўлення (sherpa-onnx) і мадэль {0}: усяго {1}.",
   "Language of the subtitles": "Мова субцітраў",
   "Languages it knows: {0}.": "Мовы, якія яна ведае: {0}.",
   "Listening: {0} of {1}{2}": "Праслухоўваецца: {0} з {1}{2}",
@@ -1289,7 +1288,8 @@
   "Write the text of the new line": "Упішыце тэкст новага радка",
   "Write the time like this: 1:02:03.5": "Пішыце час так: 1:02:03.5",
   "You can close this window: the installation goes on by itself.": "Гэта акно можна закрыць: усталёўка працягнецца сама.",
-  "{0}–{1} of {2}": "{0}–{1} з {2}"
+  "{0}–{1} of {2}": "{0}–{1} з {2}",
+  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Цяпер не ўсталявана. Каб уключыць, сервер спампуе праграму распазнавання маўлення (sherpa-onnx) і мадэль {0}: прыкладна {1}. Калі асноўная крыніца не адкажа, з запасной возьмецца большая копія, усяго да {2}."
  },
  "server": {
   "The list of qualities is wrong.": "Няправільны спіс якасцей.",

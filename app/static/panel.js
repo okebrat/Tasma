@@ -1044,7 +1044,7 @@
     return el("div", { id: "aioffer", className: "stack" },
       el("p", {}, tr("The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.")),
       el("p", {}, tr("It is free and everything happens on your own server: the audio and the text are not sent anywhere.")),
-      el("p", {}, tr("It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: {1} in total.", o.model, size(o.size))),
+      el("p", {}, tr("It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.", o.model, size(o.usual), size(o.size))),
       el("p", {}, tr("While it works it takes about {0} of memory. It works only when the server is not processing videos and gives way to everything else.", size(o.ram * 1048576))),
       el("p", {}, tr("Languages it knows: {0}.", langNames(A.langs))),
       el("p", { className: "small mute" }, tr("The program is downloaded from PyPI and GitHub, the model from Hugging Face, and the checksum of each file is checked. Licences: Apache 2.0 and MIT, commercial use is allowed.")),
@@ -1205,7 +1205,7 @@
         el("p", { className: "small mute" }, tr("Languages it knows: {0}.", langNames(A.langs))),
         A.queue.map(function (j) { return el("div", { className: "aijob" }, btn(j.title, function () { openAi(j.video_id); }, "link"), el("span", { className: "small mute" }, aiState(j, j.duration)), aiLane(j, j.duration)); }),
         el("div", {}, btn(tr("Remove AI subtitles"), function () {
-          if (confirm(tr("Remove the program and the model? This frees about {0}. The subtitles and texts already made stay. Unfinished ones stop.", size(A.offer.size)))) api("POST", "/api/ai", { on: false }).then(function (d) { A = d; toast(tr("It is being removed")); setTimeout(function () { load().then(get).catch(quiet); }, 4000); }).catch(function (e) { toast(e.message); });
+          if (confirm(tr("Remove the program and the model? This frees about {0}. The subtitles and texts already made stay. Unfinished ones stop.", size(A.offer.taken)))) api("POST", "/api/ai", { on: false }).then(function (d) { A = d; toast(tr("It is being removed")); setTimeout(function () { load().then(get).catch(quiet); }, 4000); }).catch(function (e) { toast(e.message); });
         }, "danger")));
     }
     function get() { return api("GET", "/api/ai").then(function (d) { A = d; paint(); }).catch(quiet); }

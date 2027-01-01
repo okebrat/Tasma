@@ -7,7 +7,7 @@
 - Your server can now write subtitles for a film by itself: it listens to the speech and puts the text on the right seconds. It is free, and neither the audio nor the text leaves your server. Uzbek, Russian, English, Kazakh, Kyrgyz, Tajik, Turkmen, Azerbaijani, Belarusian and 12 more languages; the subtitles are in the language spoken in the film
 - Where to find it: open a video, and under “Subtitles” press “AI subtitles”. It is off at first: the panel says what will be installed and how much space it takes, and installs it after you agree
 - Read the text before showing it: press ▶ next to a line to hear it, correct the words and times. Viewers see it after you press “Show in the player”. You can also download it as SRT or VTT. Your other subtitles stay as they are
-- What your server needs: at least 4 GB of memory and about 1.5 GB of free disk space. A film takes a few times less than its own length to listen to. Video processing goes first, and the work continues by itself after a restart. You can remove it in Settings at any time, the finished subtitles stay
+- What your server needs: at least 4 GB of memory and about 2 GB of free disk space. A film takes a few times less than its own length to listen to. Video processing goes first, and the work continues by itself after a restart. You can remove it in Settings at any time, the finished subtitles stay
 
 ## 1.35.1
 

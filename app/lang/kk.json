@@ -1247,7 +1247,6 @@
   "Installed: {0}. To make subtitles, open a video and press “AI subtitles” under “Subtitles”.": "Орнатылған: {0}. Субтитр жасау үшін бейнені ашып, «Субтитрлер» бөліміндегі «AI субтитр» түймесін басыңыз.",
   "It is being removed": "Алып тасталуда",
   "It is free and everything happens on your own server: the audio and the text are not sent anywhere.": "Бұл тегін, бәрі өз серверіңізде орындалады: дыбыс та, мәтін де ешқайда жіберілмейді.",
-  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: {1} in total.": "Қазір орнатылмаған. Қосылса, сервер сөйлеуді танитын бағдарламаны (sherpa-onnx) және {0} моделін жүктеп алады: барлығы {1}.",
   "Language of the subtitles": "Субтитр тілі",
   "Languages it knows: {0}.": "Білетін тілдері: {0}.",
   "Listening: {0} of {1}{2}": "Тыңдалуда: {1} ішінен {0}{2}",
@@ -1289,7 +1288,8 @@
   "Write the text of the new line": "Жаңа жолдың мәтінін жазыңыз",
   "Write the time like this: 1:02:03.5": "Уақытты былай жазыңыз: 1:02:03.5",
   "You can close this window: the installation goes on by itself.": "Бұл терезені жаба берсеңіз болады: орнату өзі жалғасады.",
-  "{0}–{1} of {2}": "{0}–{1}, барлығы {2}"
+  "{0}–{1} of {2}": "{0}–{1}, барлығы {2}",
+  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Қазір орнатылмаған. Қосылса, сервер сөйлеуді танитын бағдарламаны (sherpa-onnx) және {0} моделін жүктеп алады: шамамен {1}. Негізгі дереккөз жауап бермесе, қосалқысынан үлкенірек көшірмесі алынады, сонда барлығы {2} аспайды."
  },
  "server": {
   "The list of qualities is wrong.": "Сапалар тізімі қате.",

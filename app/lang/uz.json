@@ -1247,7 +1247,6 @@
   "Installed: {0}. To make subtitles, open a video and press “AI subtitles” under “Subtitles”.": "O‘rnatilgan: {0}. Subtitr yaratish uchun videoni oching va “Subtitrlar” bo‘limidagi “AI subtitr” tugmasini bosing.",
   "It is being removed": "Olib tashlanyapti",
   "It is free and everything happens on your own server: the audio and the text are not sent anywhere.": "Bu bepul, hammasi o‘z serveringizda bajariladi: ovoz ham, matn ham hech qayerga yuborilmaydi.",
-  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: {1} in total.": "Hozir o‘rnatilmagan. Yoqilsa, server nutqni taniydigan dasturni (sherpa-onnx) va {0} modelini yuklab oladi: hammasi {1}.",
   "Language of the subtitles": "Subtitr tili",
   "Languages it knows: {0}.": "Biladigan tillari: {0}.",
   "Listening: {0} of {1}{2}": "Tinglanyapti: {1} dan {0}{2}",
@@ -1289,7 +1288,8 @@
   "Write the text of the new line": "Yangi yozuvning matnini kiriting",
   "Write the time like this: 1:02:03.5": "Vaqtni shunday yozing: 1:02:03.5",
   "You can close this window: the installation goes on by itself.": "Bu oynani yopsangiz ham bo‘ladi: o‘rnatish o‘zi davom etadi.",
-  "{0}–{1} of {2}": "{0}–{1}, jami {2}"
+  "{0}–{1} of {2}": "{0}–{1}, jami {2}",
+  "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Hozir o‘rnatilmagan. Yoqilsa, server nutqni taniydigan dasturni (sherpa-onnx) va {0} modelini yuklab oladi: taxminan {1}. Asosiy manba javob bermasa, zaxiradagi kattaroq nusxa olinadi, unda hammasi ko‘pi bilan {2}."
  },
  "server": {
   "The list of qualities is wrong.": "Sifatlar ro‘yxati noto‘g‘ri.",

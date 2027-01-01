@@ -413,7 +413,7 @@ class Api(Base):
         shutil.rmtree(HOME / "box")
         d = self.call("GET", "/api/ai")
         self.assertEqual((d["on"], d["job"]["state"], d["offer"]["fits"]), (False, "none", True))
-        self.assertTrue(4e8 < d["offer"]["size"] < 6e8, d["offer"])
+        self.assertTrue(4e8 < d["offer"]["usual"] < 6e8 < d["offer"]["size"] < 1e9, d["offer"])
         self.assertFalse(ask.exists())
         self.assertTrue(all(x in d["names"] for x in d["langs"]))
         self.video(files=False)
@@ -573,6 +573,7 @@ class Install(unittest.TestCase):
             z.writestr("sherpa_onnx.libs/x.so", "x" * 5000)
         self.model = {n: [self.file(n, os.urandom(300000) if n == "encoder.onnx" else n.encode() * 10)] for n in ("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "vad.onnx")}
         wheels = [self.file("a.whl", wheel.getvalue()), self.file("b.whl", extra.getvalue())]
+        self.wheels = aiset.wheels
         for key, value in (("MODEL", dict(aiset.MODEL, files=list(self.model.items()))), ("wheels", lambda: wheels), ("memory", lambda: 3800)):
             p = patch.object(aiset, key, value)
             p.start()
@@ -622,8 +623,10 @@ class Install(unittest.TestCase):
         self.assertEqual((job["state"], job["message"]), ("error", aiset.NO_NET))
         self.assertIsNone(ai.installed())
         Shop.files["/vad.onnx"] = good
+        Shop.log.clear()
         self.go()
         self.assertTrue(ai.installed())
+        self.assertEqual({p for p, _ in Shop.log}, {"/vad.onnx"})
 
     def test_wrong_file(self):
         """Another file under the same address is never installed."""
@@ -642,6 +645,45 @@ class Install(unittest.TestCase):
                 self.go()
             box = ai.installed()
             self.assertEqual((HOME / "box" / box["model"] / "encoder.onnx").read_bytes(), Shop.files["/spare.onnx"])
+
+    def test_spare_needs_more_room(self):
+        """The spare copy is larger: its room is counted before it is taken, the half of the first one gives way if needed."""
+        spare = self.file("spare.onnx", os.urandom(900000))
+        real, asked = shutil.disk_usage, []
+
+        def disk(free):
+            def usage(path):
+                box = HOME / "box"
+                used = sum(x.stat().st_size for x in box.rglob("*") if x.is_file())
+                asked.append(used)
+                return type("U", (), {"free": aiset.RESERVE + (60 << 20) + free - used})
+            return usage
+        files = [(n, p + [spare] if n == "encoder.onnx" else p) for n, p in self.model.items()]
+        with patch.object(aiset, "MODEL", dict(aiset.MODEL, files=files)):
+            for free, fine in ((700000, False), (950000, True)):
+                shutil.rmtree(HOME / "box", ignore_errors=True)
+                Shop.cut = {"/encoder.onnx": 200000}
+                whole, Shop.files["/encoder.onnx"] = Shop.files["/encoder.onnx"], Shop.files["/encoder.onnx"][:200000]
+                Shop.log.clear()
+                with patch.object(aiset.shutil, "disk_usage", disk(free)):
+                    job = self.go(code=0 if fine else 1)
+                Shop.files["/encoder.onnx"] = whole
+                self.assertEqual("/spare.onnx" in {p for p, _ in Shop.log}, fine)
+                self.assertEqual(bool(ai.installed()), fine)
+                if not fine:
+                    self.assertIn("Not enough disk space", job["message"])
+        self.assertGreater(len(asked), 3)
+        self.assertIs(shutil.disk_usage, real)
+
+    def test_offer_holds(self):
+        """The size shown before the consent is not exceeded for any supported server, and after the installation the real size is shown."""
+        for tag, arch in aiset.WHEELS:
+            with patch.object(aiset, "TAG", tag), patch.object(aiset, "ARCH", arch), patch.object(aiset, "wheels", self.wheels):
+                o, program = aiset.offer(), sum(x[1] for x in aiset.wheels())
+                self.assertEqual(o["usual"], program + sum(p[0][1] for _, p in aiset.MODEL["files"]))
+                self.assertGreaterEqual(o["size"], program + sum(max(x[1] for x in p) for _, p in aiset.MODEL["files"]))
+        self.go()
+        self.assertEqual(aiset.offer()["taken"], sum(x.stat().st_size for x in (HOME / "box").rglob("*") if x.is_file()))
 
     def test_no_room_and_small_server(self):
         with patch.object(aiset.shutil, "disk_usage", lambda p: type("U", (), {"free": 5e8})):

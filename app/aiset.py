@@ -107,8 +107,22 @@ def wheels():
 
 def offer():
     """Panelda rozilik so'rashdan oldin ko'rsatiladigan ma'lumot."""
-    get = sum(f[1][0][1] for f in MODEL["files"]) + sum(x[1] for x in (CORE.get(ARCH, CORE["x86_64"]), WHEELS.get((TAG, ARCH), WHEELS["cp312", "x86_64"])))
-    return {"size": get + (35 << 20), "ram": MODEL["ram"], "memory": memory(), "fits": fits(), "model": MODEL["name"]}
+    base = sum(x[1] for x in (CORE.get(ARCH, CORE["x86_64"]), WHEELS.get((TAG, ARCH), WHEELS["cp312", "x86_64"])))
+    # Odatda usual yuklanadi. Asosiy manba ochilmasa, zaxiradagi nusxa kattaroq: size – shunda ham oshmaydigan hajm
+    return {"size": base + sum(max(x[1] for x in f[1]) for f in MODEL["files"]), "usual": base + sum(f[1][0][1] for f in MODEL["files"]),
+            "taken": taken(), "ram": MODEL["ram"], "memory": memory(), "fits": fits(), "model": MODEL["name"]}
+
+
+def taken():
+    """O'rnatilgan dastur va model diskda egallagan joy."""
+    n = 0
+    for d, _, names in os.walk(BOX):
+        for x in names:
+            try:
+                n += os.lstat(os.path.join(d, x)).st_size
+            except OSError:
+                pass
+    return n
 
 
 # ---- o'rnatish ------------------------------------------------------------------------
@@ -133,13 +147,39 @@ def digest(path):
     return h.hexdigest()
 
 
-def fetch(places, to, moved=lambda n: None):
-    """Faylni oladi: uzilgan joyidan davom etadi, hajmi yoki yig'indisi boshqacha bo'lsa, qo'yilmaydi. places: (havola, hajmi, sha256)."""
-    wrong = False
-    for url, size, sha in places:
-        part = os.path.join(os.path.dirname(to), sha + ".part")
+def half(path):
+    return os.path.getsize(path) if os.path.exists(path) else 0
+
+
+def room(need, folder):
+    """need bayt yuklab, ochib, keyin ham serverga zaxira qoladimi? Yetmasa, sababi aytiladi."""
+    need, free = need + (60 << 20) + RESERVE, shutil.disk_usage(folder).free
+    if need > free:
+        raise Refused(NO_ROOM % (need / 1e9 + 0.05, max(0, free / 1e9 - 0.05)))                # yaxlitlanganda ikkalasi bir xil chiqmasin
+
+
+def fetch(places, to, moved=lambda n: None, rest=0):
+    """Faylni oladi: uzilgan joyidan davom etadi, hajmi yoki yig'indisi boshqacha bo'lsa, qo'yilmaydi.
+
+    places: (havola, hajmi, sha256). rest: bundan keyin yana qancha yuklanadi (joy yetishini bilish uchun).
+    """
+    wrong, box = False, os.path.dirname(to)
+    if os.path.exists(to):                                           # oldingi urinishda olingan
+        if digest(to) in [x[2] for x in places]:
+            return
+        os.remove(to)
+    for n, (url, size, sha) in enumerate(places):
+        part = os.path.join(box, sha + ".part")
+        if size > places[0][1]:                                      # zaxiradagi nusxa kattaroq: joy boshida asosiysi uchun tekshirilgan
+            try:
+                room(size - half(part) + rest, box)
+            except Refused:
+                for x in places[:n]:
+                    if half(os.path.join(box, x[2] + ".part")):
+                        os.remove(os.path.join(box, x[2] + ".part"))
+                room(size - half(part) + rest, box)
         for attempt in range(5):
-            have = os.path.getsize(part) if os.path.exists(part) else 0
+            have = half(part)
             gone = False
             if have < size:
                 try:
@@ -185,17 +225,19 @@ def install():
     os.makedirs(BOX, mode=0o755, exist_ok=True)
     tmp = os.path.join(BOX, "tmp")
     os.makedirs(tmp, mode=0o755, exist_ok=True)
-    for name in os.listdir(tmp):                                     # faqat shu versiyaning yarim yuklangan fayllari qoladi
-        if name not in {x[2] + ".part" for x in parts + [x for f in MODEL["files"] for x in f[1]]}:
+    keep = {x[2] + ".part" for x in parts + [x for f in MODEL["files"] for x in f[1]]} | {p[2] for p in parts} | {f[0] for f in MODEL["files"]}
+    for name in os.listdir(tmp):                                     # faqat shu versiyaning yuklangan (yarmi yuklangan ham) fayllari qoladi
+        if name not in keep:
             path = os.path.join(tmp, name)
             shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
     need_engine, need_model = not os.path.isdir(os.path.join(BOX, engine)), not os.path.isdir(os.path.join(BOX, model))
     jobs = ([("", [p]) for p in parts] if need_engine else []) + (MODEL["files"] if need_model else [])
     total, done = sum(places[0][1] for _, places in jobs) or 1, 0
-    half = sum(os.path.getsize(os.path.join(tmp, x)) for x in os.listdir(tmp))
-    need, free = total - half + (60 << 20) + RESERVE, shutil.disk_usage(BOX).free
-    if jobs and need > free:
-        raise Refused(NO_ROOM % (need / 1e9, free / 1e9))
+    def left(name, places):
+        return 0 if os.path.exists(os.path.join(tmp, name or places[0][2])) else max(0, places[0][1] - half(os.path.join(tmp, places[0][2] + ".part")))
+
+    if jobs:
+        room(sum(left(*j) for j in jobs), tmp)
     seen = [0]
 
     def moved(share):
@@ -204,7 +246,7 @@ def install():
             told("running", "Downloading the speech model" if jobs[k][0] else "Downloading the speech program", p, min(90, p + 2))
 
     for k, (name, places) in enumerate(jobs):
-        fetch(places, os.path.join(tmp, name or places[0][2]), moved)
+        fetch(places, os.path.join(tmp, name or places[0][2]), moved, sum(left(*j) for j in jobs[k + 1:]))
         done += places[0][1]
     told("running", "Checking that it works", 90, 98)
     if need_engine:

@@ -7,7 +7,7 @@
 - Endi serveringiz filmga subtitrni o‘zi yozadi: gapni tinglaydi va matnni kerakli soniyaga qo‘yadi. Bu bepul, ovoz ham, matn ham serveringizdan chiqmaydi. O‘zbek, rus, ingliz, qozoq, qirg‘iz, tojik, turkman, ozarbayjon, belarus va yana 12 til; subtitr filmda gapirilgan tilda bo‘ladi
 - Qayerda: videoni oching va “Subtitrlar” bo‘limidagi “AI subtitr” tugmasini bosing. Dastlab o‘chiq: panel nima o‘rnatilishini va qancha joy olishini aytadi, rozi bo‘lganingizdan keyin o‘rnatadi
 - Ko‘rsatishdan oldin matnni o‘qib chiqing: yozuv yonidagi ▶ uni eshittiradi, so‘z va vaqtlarni tuzatish mumkin. Tomoshabinlar uni “Playerda ko‘rinsin” tugmasini bosganingizdan keyin ko‘radi. SRT yoki VTT qilib olsa ham bo‘ladi. Boshqa subtitrlaringiz o‘zgarmaydi
-- Serverga nima kerak: kamida 4 GB xotira va diskda taxminan 1,5 GB bo‘sh joy. Filmni tinglash uning uzunligidan bir necha baravar kam vaqt oladi. Video tayyorlash birinchi navbatda turadi, server qayta yonsa, ish o‘zi davom etadi. Istagan payt Sozlamalarda olib tashlash mumkin, tayyor subtitrlar qoladi
+- Serverga nima kerak: kamida 4 GB xotira va diskda taxminan 2 GB bo‘sh joy. Filmni tinglash uning uzunligidan bir necha baravar kam vaqt oladi. Video tayyorlash birinchi navbatda turadi, server qayta yonsa, ish o‘zi davom etadi. Istagan payt Sozlamalarda olib tashlash mumkin, tayyor subtitrlar qoladi
 
 ## 1.35.1
 
