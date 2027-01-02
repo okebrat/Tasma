@@ -6,23 +6,23 @@ permissions:
   contents: read
 jobs:
   olchov:
-    name: ${{ matrix.m.nom }} ${{ matrix.m.yadro }}
+    name: ${{ matrix.m.nom }} ${{ matrix.m.qisqa }}
     runs-on: ubuntu-24.04
     timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
         m:
-          - { nom: hy-1.8b, tur: hy, repo: tencent/Hy-MT3-1.8B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 4 }
-          - { nom: hy-1.8b, tur: hy, repo: tencent/Hy-MT3-1.8B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 2, qisqa: qisqa }
-          - { nom: hy-7b, tur: hy, repo: tencent/Hy-MT3-7B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 4 }
-          - { nom: hy-7b, tur: hy, repo: tencent/Hy-MT3-7B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 2, qisqa: qisqa }
-          - { nom: gemma-e4b, tur: gemma, repo: unsloth/gemma-4-E4B-it-GGUF, fayl: '-Q4_K_M\.gguf$', yadro: 4 }
-          - { nom: gemma-e4b, tur: gemma, repo: unsloth/gemma-4-E4B-it-GGUF, fayl: '-Q4_K_M\.gguf$', yadro: 2, qisqa: qisqa }
-          - { nom: hy-30b-a3b-q3, tur: hy, repo: mradermacher/Hy-MT3-30B-A3B-i1-GGUF, fayl: 'i1-IQ3_XXS\.gguf$', yadro: 4 }
-          - { nom: gemma-26b-a4b-q3, tur: gemma, repo: unsloth/gemma-4-26B-A4B-it-GGUF, fayl: 'UD-IQ3_XXS\.gguf$', yadro: 4 }
+          - { nom: hy-1.8b, tur: hy, repo: tencent/Hy-MT3-1.8B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 4, qisqa: uzdan }
+          - { nom: hy-7b, tur: hy, repo: tencent/Hy-MT3-7B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 4, qisqa: uzdan }
+          - { nom: gemma-e4b, tur: gemma, repo: unsloth/gemma-4-E4B-it-GGUF, fayl: '-Q4_K_M\.gguf$', yadro: 4, qisqa: uzdan }
+          - { nom: gemma-26b-q3, tur: gemma, repo: unsloth/gemma-4-26B-A4B-it-GGUF, fayl: 'UD-IQ3_XXS\.gguf$', yadro: 4, qisqa: uzdan }
+          - { nom: hy-30b-q3, tur: hy, repo: mradermacher/Hy-MT3-30B-A3B-i1-GGUF, fayl: 'i1-IQ3_XXS\.gguf$', yadro: 4, qisqa: uzdan }
+          - { nom: gemma-26b-q4, tur: gemma, repo: unsloth/gemma-4-26B-A4B-it-GGUF, fayl: 'UD-Q4_K_M\.gguf$', yadro: 4, qisqa: uzga }
+          - { nom: hy-30b-q4, tur: hy, repo: mradermacher/Hy-MT3-30B-A3B-i1-GGUF, fayl: 'i1-Q4_K_M\.gguf$', yadro: 4, qisqa: uzga }
     steps:
       - uses: actions/checkout@v5
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1      # katta model uchun joy
       - name: Model
         run: |
           curl -fsSL --retry 5 "https://huggingface.co/api/models/${{ matrix.m.repo }}?blobs=true" > m.json
@@ -52,4 +52,4 @@ jobs:
           python3 olchov.py ${{ matrix.m.nom }} ${{ matrix.m.tur }} ${{ matrix.m.yadro }} ${{ matrix.m.qisqa }} || { tail -20 server.log; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "natija-${{ matrix.m.nom }}-${{ matrix.m.yadro }}", path: natija-*.json, if-no-files-found: error, retention-days: 14 }
+        with: { name: "natija-${{ matrix.m.nom }}-${{ matrix.m.qisqa }}", path: natija-*.json, if-no-files-found: error, retention-days: 14 }

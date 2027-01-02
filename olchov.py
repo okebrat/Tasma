@@ -1,9 +1,9 @@
-"""Tarjimonlarni solishtirish (vaqtinchalik): llama-server ishlab turibdi. olchov.py NOMI TUR YADRO [qisqa]
+"""Tarjimonlarni solishtirish (vaqtinchalik): llama-server ishlab turibdi. olchov.py NOMI TUR YADRO uzga|uzdan
 
 Natija to'liq bo'lmasa (bitta gap tushib qolsa, bo'sh kelsa yoki server javob bermasa), ish xato bilan tugaydi.
 """
 import json, os, re, sys, time, unicodedata, urllib.request
-name, kind, cores, short = sys.argv[1], sys.argv[2], int(sys.argv[3]), "qisqa" in sys.argv[4:]
+name, kind, cores = sys.argv[1], sys.argv[2], int(sys.argv[3])
 HF = "https://huggingface.co/datasets/google/fleurs/resolve/main/data/%s/test.tsv"
 # Film gaplari: o'zimiz yozdik. Qisqa, hissiy, inkorli, ismli, sonli, iborali, sen/siz
 RU = """Ладно, поехали домой, мама ждёт.
@@ -68,6 +68,38 @@ What do you mean, the money is gone?
 Good night, sweetheart. Sleep tight.""".split("\n")
 
 
+UZ = """Qani ketdik uyga, oyim kutib o‘tiribdi.
+Senga necha marta aytaman, bu ishga aralashma deb?
+Voy, o‘zingmisan? Ko‘rinmay ketding-ku!
+Sen mening akam emassan, hech qachon bo‘lmagansan ham.
+To‘xta, otma! Uning qo‘lida hech narsa yo‘q.
+Uch yil bo‘ldi ketganiga, biror marta telefon ham qilmadi.
+Dadamga chekkanimni aytib qo‘ymagin, xo‘pmi?
+Yarim kechagacha qaytmasam, meni kutmanglar.
+Bor-e, maslahating o‘zingga siylov!
+Qodirni men o‘ldirganim yo‘q, xudo haqi.
+Qirq daqiqa kechikdingiz, majlis allaqachon tugagan.
+Shu uyni ta’mirlashga sira qo‘lim tegmayapti.
+Men bilan bunaqa gaplashma!
+Buvijon, bobom bilan qanday tanishganingizni yana bir aytib bering.
+Ertagacha kutib bo‘lmaydi, hoziroq operatsiya qilish kerak.
+Yolg‘on gapirayotgani yo‘g‘-u, lekin nimanidir yashiryapti.
+Nigora opa, sizni telefonga chaqirishyapti.
+Kimga telefon qilyapsan? Go‘shakni qo‘y, tez bo‘l.
+Shu pulga barmog‘imni ham qimirlatmayman.
+Seni qo‘yib yuborish menga oson bo‘ldi deb o‘ylaysanmi?
+Hechqisi yo‘q, to‘yingacha tuzalib ketadi.
+U Samarqandga kelarmikin, bilmadim.
+Ikkita o‘q qoldi, ular esa to‘rtta.
+Tabriklayman, qizli bo‘ldingiz, uch kiloyu ikki yuz gramm.
+Kechir meni. Seni tashlab ketmasligim kerak edi.
+Jim! U yerda kimdir bor shekilli.
+Bo‘ldi, yig‘lama, tur, ketdik.
+Ko‘zingga qara, mashina kelyapti!
+Bu gap shu yerda qolsin, hech kimga og‘iz ochma.
+Mayli, sen aytgancha bo‘la qolsin, lekin keyin o‘zingdan ko‘r.""".split("\n")
+
+
 def rows(code):
     out = {}
     for r in urllib.request.urlopen(HF % code, timeout=60).read().decode().split("\n"):
@@ -104,12 +136,12 @@ def chrf(got, ref, top=6, beta=2):
     return 100 * sum(total) / top
 
 
-def ask(text, source):
+def ask(text, source, to):
     if kind == "hy":
-        msg = "Translate the following text into Uzbek. Note that you should only output the translated result without any additional explanation:\n\n" + text
+        msg = "Translate the following text into %s. Note that you should only output the translated result without any additional explanation:\n\n%s" % (to, text)
         extra = {"temperature": 0, "top_k": 1, "repeat_penalty": 1.05}
     else:
-        msg = "Translate this line of film dialogue from %s into natural spoken Uzbek, in the Latin script. Keep the meaning, names, numbers and negation exactly. Output only the translation.\n\n%s" % (source, text)
+        msg = "Translate this line of film dialogue from %s into natural spoken %s. Keep the meaning, names, numbers and negation exactly. Output only the translation.\n\n%s" % (source, to + (", in the Latin script" if to == "Uzbek" else ""), text)
         extra = {"temperature": 0, "top_k": 1, "chat_template_kwargs": {"enable_thinking": False}}
     body = dict({"messages": [{"role": "user", "content": msg}], "max_tokens": 400}, **extra)
     r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=900))
@@ -122,17 +154,13 @@ def peak():
     return int(re.search(r"VmHWM:\s+(\d+)", open("/proc/%s/status" % pid).read())[1]) // 1024
 
 
-uz, ru, en = rows("uz_uz"), rows("ru_ru"), rows("en_us")
-ids = sorted(set(uz) & set(ru) & set(en))[:40]
-assert len(ids) == 40, len(ids)
-sets = [("film ru-uz", "Russian", RU, None), ("film en-uz", "English", EN, None), ("matn ru-uz", "Russian", [ru[i] for i in ids], [uz[i] for i in ids]), ("matn en-uz", "English", [en[i] for i in ids], [uz[i] for i in ids])]
-if short:
-    sets = [(a, b, x[:10], None) for a, b, x, _ in sets[:2]]
+what = sys.argv[4]
+sets = [("film ru-uz", "Russian", RU, None), ("film en-uz", "English", EN, None)] if what == "uzga" else [("film uz-ru", "Uzbek", UZ, None), ("film uz-en", "Uzbek", UZ, None)]
 done, bad = {}, 0
 for title, source, lines, ref in sets:
     t, tokens, got = time.time(), 0, []
     for line in lines:
-        out, n, why = ask(line, source)
+        out, n, why = ask(line, source, {"ru": "Russian", "en": "English", "uz": "Uzbek"}[title[-2:]])
         tokens += n
         got.append(out)
         if not out or why != "stop":
