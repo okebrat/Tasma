@@ -1,0 +1,55 @@
+name: Tarjimon o'lchovi (vaqtinchalik)
+on:
+  push:
+    branches: ['claude/dublyaj-olchov']
+permissions:
+  contents: read
+jobs:
+  olchov:
+    name: ${{ matrix.m.nom }} ${{ matrix.m.yadro }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        m:
+          - { nom: hy-1.8b, tur: hy, repo: tencent/Hy-MT3-1.8B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 4 }
+          - { nom: hy-1.8b, tur: hy, repo: tencent/Hy-MT3-1.8B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 2, qisqa: qisqa }
+          - { nom: hy-7b, tur: hy, repo: tencent/Hy-MT3-7B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 4 }
+          - { nom: hy-7b, tur: hy, repo: tencent/Hy-MT3-7B-GGUF, fayl: 'Q4_K_M\.gguf$', yadro: 2, qisqa: qisqa }
+          - { nom: gemma-e4b, tur: gemma, repo: unsloth/gemma-4-E4B-it-GGUF, fayl: '-Q4_K_M\.gguf$', yadro: 4 }
+          - { nom: gemma-e4b, tur: gemma, repo: unsloth/gemma-4-E4B-it-GGUF, fayl: '-Q4_K_M\.gguf$', yadro: 2, qisqa: qisqa }
+          - { nom: hy-30b-a3b-q3, tur: hy, repo: mradermacher/Hy-MT3-30B-A3B-i1-GGUF, fayl: 'i1-IQ3_XXS\.gguf$', yadro: 4 }
+          - { nom: gemma-26b-a4b-q3, tur: gemma, repo: unsloth/gemma-4-26B-A4B-it-GGUF, fayl: 'UD-IQ3_XXS\.gguf$', yadro: 4 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Model
+        run: |
+          curl -fsSL --retry 5 "https://huggingface.co/api/models/${{ matrix.m.repo }}?blobs=true" > m.json
+          python3 - '${{ matrix.m.fayl }}' <<'P' > tanlov
+          import json, re, sys
+          d = json.load(open("m.json")); hit = [x for x in d["siblings"] if re.search(sys.argv[1], x["rfilename"]) and "mmproj" not in x["rfilename"]]
+          if len(hit) != 1:
+              sys.exit("fayl bitta emas: %s\nbori: %s" % ([x["rfilename"] for x in hit], [(x["rfilename"], x.get("size")) for x in d["siblings"]]))
+          x = hit[0]; print(d["sha"], x["rfilename"], x["lfs"]["sha256"], x["size"], (d.get("cardData") or {}).get("license"))
+          P
+          read sha f sum size lic < tanlov; echo "MODEL ${{ matrix.m.repo }} @ $sha $f $((size>>20)) MB litsenziya $lic"
+          curl -fsSL --retry 5 -C - -o model.gguf "https://huggingface.co/${{ matrix.m.repo }}/resolve/$sha/$f"
+          echo "$sum  model.gguf" | sha256sum -c; free -m | head -2; grep -m1 'model name' /proc/cpuinfo
+      - name: llama.cpp
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=$(gh api repos/ggml-org/llama.cpp/releases --jq '[.[]|select(.assets|map(.name)|any(test("bin-ubuntu-x64\\.(tar\\.gz|zip)$")))][0].tag_name'); echo "llama.cpp $tag"
+          gh release download $tag -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.tar.gz' -O l.tgz || { gh release download $tag -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.zip' -O l.zip && unzip -q l.zip -d l; }
+          [ -d l ] || { mkdir l; tar -xzf l.tgz -C l; }
+          find l -name llama-server -type f | head -1 | tee joyi; [ -s joyi ]
+      - name: O'lchov
+        run: |
+          B=$(cat joyi); export LD_LIBRARY_PATH=$(dirname $B)
+          taskset -c 0-$((${{ matrix.m.yadro }}-1)) $B -m model.gguf -t ${{ matrix.m.yadro }} -c 4096 -np 1 --jinja --port 8080 > server.log 2>&1 & export SERVER=$!
+          for _ in $(seq 300); do curl -fs http://127.0.0.1:8080/health >/dev/null && break; kill -0 $SERVER || break; sleep 1; done
+          curl -fs http://127.0.0.1:8080/health || { tail -40 server.log; exit 1; }
+          python3 olchov.py ${{ matrix.m.nom }} ${{ matrix.m.tur }} ${{ matrix.m.yadro }} ${{ matrix.m.qisqa }} || { tail -20 server.log; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "natija-${{ matrix.m.nom }}-${{ matrix.m.yadro }}", path: natija-*.json, if-no-files-found: error, retention-days: 14 }
