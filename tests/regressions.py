@@ -593,6 +593,36 @@ class RegressionTests(unittest.TestCase):
                 self.assertEqual(sum(p[3] for p in data["points"]), 1800)
                 self.assertEqual(max(p[2] for p in data["points"]), 3)
 
+    def test_peak_does_not_depend_on_the_period(self):
+        """The busiest minute used to be lost in the average: the longer the period, the lower the peak."""
+        day = 1800000000 // 86400 * 86400
+        for table in ("stats_total", "stats_video"):
+            self.db.execute("DELETE FROM " + table)
+        self.db.executemany("INSERT INTO stats_video(vid,t,bytes,viewers,views) VALUES('birvideo',?,?,?,1)", [(day - 43200 + i * 3600, (90 if i == 7 else 10) * 450_000_000, 5) for i in range(12)])
+        self.db.executemany("INSERT INTO stats_total(t,bytes,viewers) VALUES(?,?,?)",
+                            [(day - 43200 + i * 60, (240 if i == 700 else 40) * 7_500_000, 200 if i == 700 else 20) for i in range(720)])
+        with patch.object(time, "time", return_value=day + 30):
+            for name in ("1h", "24h", "7d", "30d"):
+                points = self.client.get("/api/stats/history?range=" + name).json["points"]
+                self.assertEqual((max(p[1] for p in points), max(p[2] for p in points)), (240_000_000, 200), name)
+                if name != "1h":
+                    self.assertEqual(max(p[1] for p in self.client.get("/api/stats/history?id=birvideo&range=" + name).json["points"]), 90_000_000, name)
+
+    def test_unfinished_interval(self):
+        """Steady 40 Mbit/s: the last point used to fall to 32, because the minute not saved yet was counted as time without traffic."""
+        day = 1800000000 // 86400 * 86400
+        for table in ("stats_total", "stats_video"):
+            self.db.execute("DELETE FROM " + table)
+        self.db.execute("INSERT OR IGNORE INTO videos(id,title,filename,status,created) VALUES('sekinvideo','x','x.mp4','ready',1)")
+        for now in range(day + 60, day + 1000, 7):
+            while (self.db.execute("SELECT MAX(t) FROM stats_total").fetchone()[0] or day - 60) + 60 < now // 60 * 60:
+                t = (self.db.execute("SELECT MAX(t) FROM stats_total").fetchone()[0] or day - 60) + 60
+                stats.save(self.db, {"bytes": 300_000_000, "peak": 12}, {"sekinvideo": [300_000_000, 12, 0]}, t)
+            with patch.object(time, "time", return_value=now):
+                for url in ("?range=24h", "?range=7d", "?range=24h&id=sekinvideo"):
+                    points = [p for p in self.client.get("/api/stats/history" + url).json["points"] if p[3]]
+                    self.assertEqual({p[1] for p in points} - {40_000_000}, set(), (url, now - day, points))
+
     def test_subtitle_timing(self):
         import subs
         cue = "00:00:01,000 --> 00:00:03,000\r\nO‘zbekcha"

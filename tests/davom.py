@@ -15,14 +15,14 @@ import time
 from playwright.sync_api import sync_playwright
 
 BASE, PASSWORD, ENGINES = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3:]
-WORK, failed = tempfile.mkdtemp(), []
+WORK, passed, failed = tempfile.mkdtemp(), [], []
 net = {"rate": 0, "sent": 0}                        # serverga ketayotgan bayt/s (0 – cheklanmagan) va jami ketgani
 
 
 def check(name, good, info=""):
     print("%s %s %s" % ("✓" if good else "✗", name, info), flush=True)
+    (passed if good else failed).append(name)
     if not good:
-        failed.append(name)
         if os.environ.get("GITHUB_ACTIONS"):
             print("::error title=davom::%s | %s" % (name, str(info).replace("\n", " ")[:600]), flush=True)
 
@@ -149,7 +149,8 @@ def main():
             check(engine + ": sahifada xato yo‘q", not errors, errors)
             g.evaluate("async id => { await fetch('/api/videos/' + id, {method: 'DELETE', headers: {'X-Panel': '1'}}) }", mine()["id"])
             x.close()
-    sys.exit(1 if failed else 0)
+    print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))
+    sys.exit(1 if failed or not passed else 0)
 
 
 if __name__ == "__main__":

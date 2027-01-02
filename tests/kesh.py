@@ -180,7 +180,7 @@ def main():
         check("node sog‘lom", sh("n1", "tasma test").returncode == 0)
         browser.close()
     print("\n%d ta o‘tdi, %d ta xato" % (len(e2e.passed), len(e2e.failed)))
-    sys.exit(1 if e2e.failed else 0)
+    sys.exit(1 if e2e.failed or not e2e.passed else 0)
 
 
 if __name__ == "__main__":

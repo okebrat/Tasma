@@ -372,7 +372,6 @@
   "7 days": "7 днів",
   "30 days": "30 днів",
   "Each point: average bandwidth and peak viewers over {0}.": "Кожна точка: середній канал і максимум глядачів за {0}.",
-  "one minute": "одну хвилину",
   "15 minutes": "15 хвилин",
   "one hour": "одну годину",
   "2 hours": "2 години",
@@ -1290,7 +1289,10 @@
   "You can close this window: the installation goes on by itself.": "Це вікно можна закрити: встановлення продовжиться саме.",
   "{0}–{1} of {2}": "{0}–{1} з {2}",
   "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Зараз не встановлено. Щоб увімкнути, сервер завантажить програму розпізнавання мовлення (sherpa-onnx) і модель {0}: приблизно {1}. Якщо основне джерело не відповість, із запасного візьметься більша копія, разом до {2}.",
-  "The audio “{0}” did not open. “{1}” is on.": "Озвучення «{0}» не відкрилося. Увімкнено «{1}»."
+  "The audio “{0}” did not open. “{1}” is on.": "Озвучення «{0}» не відкрилося. Увімкнено «{1}».",
+  "Each point: one minute.": "Кожна точка: одна хвилина.",
+  "Each point: the busiest minute within {0}.": "Кожна точка: найзавантаженіша хвилина за {0}.",
+  "Each point: the busiest hour within {0}.": "Кожна точка: найзавантаженіша година за {0}."
  },
  "server": {
   "The list of qualities is wrong.": "Хибний список якостей.",

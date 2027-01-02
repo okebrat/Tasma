@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.2
+
+- Statistika: uzoqroq davr tanlanganda “eng ko‘pi” endi kichrayib qolmaydi. Ilgari har bir nuqta o‘rtacha edi: masalan, kechqurungi 640 Mbit/s lik daqiqa 30 kunlik ko‘rinishda 455 Mbit/s bo‘lib chiqardi. Endi har bir nuqta eng band daqiqani (bitta videoda eng band soatni) ko‘rsatadi, shuning uchun qancha kanal kerak bo‘lganini 30 kunlik ko‘rinishdan aniq bilasiz
+- Grafikning oxirgi nuqtasi vaqti hali tugamagan paytda pasayib ko‘rinmaydi: kanal bir tekis 40 Mbit/s bo‘lsa ham, u 32 ko‘rsatishi mumkin edi
+- Sizdan nima kerak: hech narsa. Avval yozilgan trafik ham darhol yangicha ko‘rinadi
+
 ## 1.36.1
 
 - Node serverlar: disk endi o‘zi bo‘shaydi. Ilgari node uzatgan film bo‘laklarini hech kim ko‘rmasa ham 14 kungacha saqlardi: masalan, 29 GB diskda bironta tomoshabin bo‘lmasa ham 12 GB band bo‘lib turaverardi. Endi bir soat hech kim so‘ramagan bo‘lak o‘chadi. Tomoshabinlar kamaygani sari disk bo‘shab boradi, oxirgisi ketgach esa taxminan bir soatda bu bo‘laklardan hech narsa qolmaydi

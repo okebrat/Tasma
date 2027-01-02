@@ -28,14 +28,13 @@ import common as c                                                    # noqa: E4
 
 MB = 1 << 20
 SIZE, HALF = 24 * MB + 11, 17 * MB + 5
-failed, seen = [], []
+passed, failed, seen = [], [], []
 net = {"lose": 0, "slow": 0, "cut": 0}             # nechta PUT javobi yo'qoladi; solishtirish necha soniya kutadi; nechanchi baytdan keyin disk qisqaradi
 
 
 def check(name, good, info=""):
     print("%s %s %s" % ("✓" if good else "✗", name, "" if good else info), flush=True)
-    if not good:
-        failed.append(name)
+    (passed if good else failed).append(name)
 
 
 def wire(env, start):
@@ -102,7 +101,8 @@ def main():
                 run(browser, base, tag, cookie, one, bytes(gap), film)
             browser.close()
     server.shutdown()
-    sys.exit(1 if failed else 0)
+    print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))
+    sys.exit(1 if failed or not passed else 0)
 
 
 def run(browser, base, tag, cookie, one, gap, film):

@@ -702,7 +702,7 @@ class Service(unittest.TestCase):
         """Ikki tarmoq: biri qabul qiladi, ikkinchisining serveri yo'q. Birinchisi to'xtamaydi, kalit jurnalga chiqmaydi."""
         vid, got = "kanalaaaa1", BOX + "/tarmoq.ts"
         rx = subprocess.Popen(["bash", "-c", 'while true; do ffmpeg -nostdin -loglevel error -y -listen 1 -i rtmp://127.0.0.1:19350/live/sir-kalit-2026 -c copy -f mpegts "$0"; sleep 0.3; done', got], start_new_session=True)
-        self.addCleanup(lambda: os.killpg(rx.pid, signal.SIGKILL))
+        self.addCleanup(lambda: (os.killpg(rx.pid, signal.SIGKILL), rx.wait()))
         nets = push.clean([{"kind": "telegram", "url": "rtmp://127.0.0.1:19350/live", "key": "sir-kalit-2026", "on": True},
                            {"kind": "youtube", "url": "rtmp://127.0.0.1:19351/live2", "key": "yoq-kalit-77", "on": True}], [])
         self.con.execute("UPDATE channels SET pushes=? WHERE id=?", (json.dumps(nets), vid))

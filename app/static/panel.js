@@ -2026,7 +2026,8 @@
       return api("GET", "/api/stats/history?range=" + range + (id ? "&id=" + encodeURIComponent(id) : "")).then(function (d) {
         if (asked !== range) return;
         data = d.points; step = d.step; hover = -1;
-        note.textContent = tr("Each point: average bandwidth and peak viewers over {0}.", { 60: tr("one minute"), 900: tr("15 minutes"), 3600: tr("one hour"), 7200: tr("2 hours"), 21600: tr("6 hours") }[step]);
+        var over = { 900: tr("15 minutes"), 3600: tr("one hour"), 7200: tr("2 hours"), 21600: tr("6 hours") }[step];
+        note.textContent = step === 60 ? tr("Each point: one minute.") : step === 3600 ? tr("Each point: average bandwidth and peak viewers over {0}.", over) : id ? tr("Each point: the busiest hour within {0}.", over) : tr("Each point: the busiest minute within {0}.", over);
         box.classList.remove("wait"); a.draw(); b.draw(); rows();
       }).catch(function (e) { box.classList.remove("wait"); toast(e.message); });
     }

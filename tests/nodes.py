@@ -493,7 +493,7 @@ def main():
         check("yangi domenda panel bor", "panel2" in ctx.request.get("https://panel2.tasma.test/").url and ctx.request.get("https://panel2.tasma.test/").status == 200)
         browser.close()
     print("\n%d ta o‘tdi, %d ta xato" % (len(e2e.passed), len(e2e.failed)))
-    sys.exit(1 if e2e.failed else 0)
+    sys.exit(1 if e2e.failed or not e2e.passed else 0)
 
 
 if __name__ == "__main__":

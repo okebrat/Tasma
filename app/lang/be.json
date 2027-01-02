@@ -372,7 +372,6 @@
   "7 days": "7 дзён",
   "30 days": "30 дзён",
   "Each point: average bandwidth and peak viewers over {0}.": "Кожная кропка: сярэдні канал і максімум гледачоў за {0}.",
-  "one minute": "адну хвіліну",
   "15 minutes": "15 хвілін",
   "one hour": "адну гадзіну",
   "2 hours": "2 гадзіны",
@@ -1290,7 +1289,10 @@
   "You can close this window: the installation goes on by itself.": "Гэта акно можна закрыць: усталёўка працягнецца сама.",
   "{0}–{1} of {2}": "{0}–{1} з {2}",
   "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Цяпер не ўсталявана. Каб уключыць, сервер спампуе праграму распазнавання маўлення (sherpa-onnx) і мадэль {0}: прыкладна {1}. Калі асноўная крыніца не адкажа, з запасной возьмецца большая копія, усяго да {2}.",
-  "The audio “{0}” did not open. “{1}” is on.": "Агучка «{0}» не адкрылася. Уключана «{1}»."
+  "The audio “{0}” did not open. “{1}” is on.": "Агучка «{0}» не адкрылася. Уключана «{1}».",
+  "Each point: one minute.": "Кожная кропка: адна хвіліна.",
+  "Each point: the busiest minute within {0}.": "Кожная кропка: самая загружаная хвіліна за {0}.",
+  "Each point: the busiest hour within {0}.": "Кожная кропка: самая загружаная гадзіна за {0}."
  },
  "server": {
   "The list of qualities is wrong.": "Няправільны спіс якасцей.",

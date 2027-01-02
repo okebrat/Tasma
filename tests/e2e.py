@@ -879,7 +879,7 @@ def main():
     print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))
     if CI:
         print("::notice title=e2e::%d ta o‘tdi, %d ta xato. %s" % (len(passed), len(failed), "; ".join(passed)))
-    sys.exit(1 if failed else 0)
+    sys.exit(1 if failed or not passed else 0)
 
 
 if __name__ == "__main__":

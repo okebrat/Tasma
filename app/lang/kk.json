@@ -372,7 +372,6 @@
   "7 days": "7 күн",
   "30 days": "30 күн",
   "Each point: average bandwidth and peak viewers over {0}.": "Әр нүкте: {0} ішіндегі орташа арна және ең көп көрермен.",
-  "one minute": "бір минут",
   "15 minutes": "15 минут",
   "one hour": "бір сағат",
   "2 hours": "2 сағат",
@@ -1290,7 +1289,10 @@
   "You can close this window: the installation goes on by itself.": "Бұл терезені жаба берсеңіз болады: орнату өзі жалғасады.",
   "{0}–{1} of {2}": "{0}–{1}, барлығы {2}",
   "It is not installed now. To turn it on, the server will download the speech recognition program (sherpa-onnx) and the model {0}: about {1}. If the main source does not answer, a larger copy is taken from the spare one, up to {2} in total.": "Қазір орнатылмаған. Қосылса, сервер сөйлеуді танитын бағдарламаны (sherpa-onnx) және {0} моделін жүктеп алады: шамамен {1}. Негізгі дереккөз жауап бермесе, қосалқысынан үлкенірек көшірмесі алынады, сонда барлығы {2} аспайды.",
-  "The audio “{0}” did not open. “{1}” is on.": "«{0}» дыбысы ашылмады. «{1}» қосылды."
+  "The audio “{0}” did not open. “{1}” is on.": "«{0}» дыбысы ашылмады. «{1}» қосылды.",
+  "Each point: one minute.": "Әр нүкте: бір минут.",
+  "Each point: the busiest minute within {0}.": "Әр нүкте: {0} ішіндегі ең жүктелген минут.",
+  "Each point: the busiest hour within {0}.": "Әр нүкте: {0} ішіндегі ең жүктелген сағат."
  },
  "server": {
   "The list of qualities is wrong.": "Сапалар тізімі қате.",

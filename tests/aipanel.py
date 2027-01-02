@@ -26,11 +26,11 @@ LONG = os.environ.get("LONG") == "1"
 WORK = tempfile.mkdtemp()
 RATE = 16000
 FLEURS = "https://huggingface.co/datasets/google/fleurs/resolve/main/data/%s/"
-failed = []
+passed, failed = [], []
 
 
 def check(name, good, info=""):
-    good or failed.append(name)
+    (passed if good else failed).append(name)
     print("%s %s %s" % ("✓" if good else "✗", name, info), flush=True)
     if not good and os.environ.get("GITHUB_ACTIONS"):
         print("::error title=AI subtitr::%s | %s" % (name, str(info).replace("\n", " ")[:600]), flush=True)
@@ -269,7 +269,8 @@ def main():
         check("no errors on the page", not errors, errors)
         browser.close()
     print(json.dumps({"failed": failed}, ensure_ascii=False))
-    sys.exit(1 if failed else 0)
+    print("\n%d ta o‘tdi, %d ta xato" % (len(passed), len(failed)))
+    sys.exit(1 if failed or not passed else 0)
 
 
 if __name__ == "__main__":

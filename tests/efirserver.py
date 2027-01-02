@@ -770,7 +770,7 @@ def main():
     for k in list(kids):
         cut(k)
     print("\n%d ta o‘tdi, %d ta xato" % (len(e2e.passed), len(e2e.failed)))
-    sys.exit(1 if e2e.failed else 0)
+    sys.exit(1 if e2e.failed or not e2e.passed else 0)
 
 
 if __name__ == "__main__":

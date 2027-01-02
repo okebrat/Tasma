@@ -16,15 +16,20 @@ jobs:
         with: { fetch-depth: 0 }                             # upgrade23.py eski versiyalarni git'dan oladi
       - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq python3-flask ffmpeg >/dev/null
       - name: Yuklash, serial, statistika va tayyorlash
-        run: python3 tests/lang.py && python3 tests/regressions.py && python3 tests/almashish.py && python3 tests/talk.py && python3 tests/search.py && python3 tests/seo23.py && python3 tests/p2p.py && node tests/p2p24.js
+        run: bash tests/hammasi.sh tests/{lang,regressions,almashish,talk,search,seo23,p2p}.py tests/p2p24.js
       - name: Panel va playerda e'lon qilinmagan nom yo'q (bunday joyda oyna jim ochilmay qoladi)
         run: npx --yes eslint@8 --no-eslintrc --no-ignore --env browser,es2022 --parser-options=ecmaVersion:2022 --global DAVLATLAR,LANGS,TasmaTv,TasmaRoll,TasmaPeers,TasmaText,Hls --rule 'no-undef:2' app/static/panel.js app/static/player.js
       - name: Yangilanish har bir qadamida uzilib ko'riladi
-        run: python3 tests/upgrade23.py && python3 tests/uzilish.py && python3 tests/disk255.py && python3 tests/move255.py
+        run: bash tests/hammasi.sh tests/{upgrade23,uzilish,disk255,move255}.py
       - name: Jonli efir - manbalar, uzluksiz ro'yxat, zaxiraga o'tish
-        run: python3 tests/efir.py
+        run: |
+          eval "$(grep '^MTX=' deploy/tasma)"; f=mediamtx_v${MTX}_linux_amd64.tar.gz       # tarmoqlarga uzatish sinovi shu dastur bilan
+          curl -fsSL --retry 5 -O "https://github.com/bluenviron/mediamtx/releases/download/v$MTX/$f"
+          [ "$(openssl dgst -sha256 -binary $f | base64)" = "$MTX_AMD64" ]
+          mkdir /tmp/mtx && tar -xzf $f -C /tmp/mtx mediamtx
+          TASMA_MTX=/tmp/mtx/mediamtx bash tests/hammasi.sh tests/efir.py
       - name: AI subtitr - matn, navbat, uzilishlar, panel va o'rnatuvchi (dastur o'rnida kichik soxtasi)
-        run: python3 tests/ai.py
+        run: bash tests/hammasi.sh tests/ai.py
   ornatish:
     name: Ubuntu ${{ matrix.os }}
     runs-on: ubuntu-24.04

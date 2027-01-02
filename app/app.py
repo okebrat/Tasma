@@ -1878,15 +1878,17 @@ def stats_history():
     if vid:
         step = max(step, 3600)                # kontent bo'yicha soatlik yozuvlar
     first = (now - span) // step * step + step
+    # Nuqta oraliqdagi eng band daqiqani ko'rsatadi (bitta videoda eng band soatni: u soatlab yoziladi), shuning uchun eng yuqori raqam davr uzaygani
+    # bilan kichraymaydi. Hali tugamagan soat bazaga yozilgan daqiqasigacha hisoblanadi: joriy daqiqa unga trafiksiz vaqt bo'lib qo'shilmaydi
+    saved = min(now, (g.db.execute("SELECT MAX(t) FROM stats_total").fetchone()[0] or now) + 60)
     rows = g.db.execute(
-        "SELECT t/?*? b, SUM(bytes) bytes, MAX(viewers) viewers FROM %s WHERE t>=? %s GROUP BY b"
-        % (("stats_video", "AND vid=?") if vid else ("stats_total", "")), (step, step, first, *([vid] if vid else [])))
+        "SELECT t/?*? b, SUM(bytes) bytes, MAX(bytes*8.0/MAX(60,MIN(?,?-t))) bps, MAX(viewers) viewers FROM %s WHERE t>=? %s GROUP BY b"
+        % (("stats_video", "AND vid=?") if vid else ("stats_total", "")), (step, step, 3600 if vid else 60, saved, first, *([vid] if vid else [])))
     got = {r["b"]: r for r in rows}
     out = []
     for t in range(first, now + 1, step):
         r = got.get(t)
-        secs = max(60, min(step, now - t))    # oxirgi, hali tugamagan oraliq
-        out.append([t, int(r["bytes"] * 8 / secs) if r else 0, r["viewers"] if r else 0, r["bytes"] if r else 0])
+        out.append([t, int(r["bps"]) if r else 0, r["viewers"] if r else 0, r["bytes"] if r else 0])
     if len(out) > 1 and now - out[-1][0] < 120:
         out.pop()                             # yangi boshlangan oraliq hali bazaga yozilmagan
     return jsonify(step=step, points=out)

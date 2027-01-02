@@ -2,6 +2,12 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.2
+
+- Statistics: the peak no longer gets smaller when you choose a longer period. Before, each point was an average: for example, an evening minute of 640 Mbit/s was shown as 455 Mbit/s in the 30-day view. Now each point shows the busiest minute (for a single video, the busiest hour), so the 30-day view tells you exactly how much bandwidth you needed
+- The last point of the graph no longer dips while its time is not over yet: with a steady 40 Mbit/s it could show 32
+- What you need to do: nothing. The traffic already recorded is shown the new way at once
+
 ## 1.36.1
 
 - Nodes: the disk now empties by itself. Before, a node kept the pieces of films it had streamed for up to 14 days even if nobody watched them: on a 29 GB disk, for example, 12 GB could stay taken with no viewers at all. Now a piece that nobody has asked for in an hour is deleted. As viewers leave, the disk frees up, and about an hour after the last one these pieces are all gone
