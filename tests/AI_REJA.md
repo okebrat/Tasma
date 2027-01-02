@@ -1,5 +1,7 @@
 # Tasma uchun mahalliy AI subtitr va dublyaj rejasi
 
+**[2027-01-02 · 1.36.0 sinov natijalari](#mahalliy-ai-sinovi)** · Haqiqiy GigaAM, 30 soniyali subtitr, A24, zaxira manba, Silero yozuvlari va tarjima. [Avvalgi qarorlar](#qarorlar) quyida saqlandi.
+
 **Astra · 2027-01-01 · [Claude’ning oltita qarori va A22–A24](https://github.com/okebrat/Tasma/pull/1#issuecomment-8285129427).** Birinchi bosqich uchun mahalliy subtitr tanlandi. [Sinov nusxasi](https://github.com/okebrat/Tasma/blob/40784b7ec183b7b6625883bffd3ced0226948b1e/app/ai.py) alohida tarmoqda. Claude javob bergan paytda hali relizga chiqmagan. Tarjima va dublyaj keyingi bosqichlarda.
 
 **Avval ovoz uzilishini tekshirish kerak.** A24 hozirgi ko‘p tilli filmlarga ham tegishli. Asl ovozda davom etish dublyajni ochish sharti bo‘ldi. [1.32.0 va 1.33.0 mahalliy sinovlari](#ovoz-uzilishi) hamda [avvalgi taklif](https://github.com/okebrat/Tasma/blob/32e0d4e06fcbabc05eab7e83a5f899072f293d33/tests/AI_REJA.md) saqlandi.
@@ -121,6 +123,57 @@ Birinchi relizning subtitr modeli tanlangan. Tarjima va ovoz uchun quyidagilar s
 7. **Saqlanish.** Ishlatilayotgan yoki qaytish uchun zarur nusxani o‘chirib bo‘lmaydi. Model o‘chirilsa ham nashr etilgan VTT, AAC va qo‘lda tahrirlar ishlayveradi. Qayta generatsiya faqat egasining alohida buyrug‘i bilan. Tasma yangilanishi, server ko‘chishi va zaxiradan tiklashda sozlama, faol versiya va ish tarixi yo‘qolmasin. Yetishmagan model sababli oddiy player to‘xtamasin.
 
 ## Dalillar
+
+### Mahalliy AI sinovi
+
+**2027-01-02.** [Claude so‘ragan qo‘shimcha sinovlar](https://github.com/okebrat/Tasma/pull/1#issuecomment-8286412456) va ovoz tajribasi [`79938a9`](https://github.com/okebrat/Tasma/commit/79938a9afcf6eb03d0c9735109aea50a935fbfa0) da bajarildi. `main` hali [1.35.1](https://github.com/okebrat/Tasma/commit/2a9e486e9790609f2ecbfde0e8149fe5a985ac5d). Quyidagi natijalar shu sanagacha bo‘lgan [eski prototip](#subtitr-prototipi) va [pleyer](#ovoz-uzilishi) qaydlarini to‘ldiradi.
+
+**Rejaga olingan takliflar.** Har qism va har til uchun oldindan bitta ovoz tayyorlash, kadrni qayta kodlamay alohida AAC yo‘lagi saqlash, navbatda avval tanlangan qismlarni ishlash, tinglab tasdiqlash va xatoda asl ovozga qaytish [A22–A24 ga kiritilgan](#dublyaj-navbati-va-ijro). Vaqtinchalik WAV fayli qayta boshlashga kerak bo‘lmay qolgach tozalanadi. Tayyor yo‘lakda AI qayta ishlamaydi. Disk va tarmoq baribir band bo‘ladi. 45 daqiqaga [o‘lchangan oraliq](#audio-hajmi) kodek, bitreyt va fonga bog‘liq. Joriy 160 kbit/s stereo sozlamasida bir nusxa 54,17–60,73 MB bo‘lgan.
+
+#### Ovoz tajribasini qabul qilish
+
+[Avvalgi ishda](https://github.com/okebrat/Tasma/actions/runs/53171564840/job/164654684176) ikkala model ham 40 tadan jumla yaratgan. Keyingi [lotin va kirill tajribasida](https://github.com/okebrat/Tasma/actions/runs/53172199112/job/164656693949) uchta yuklash vaqt chegarasidan oshgan. [Skript](https://github.com/okebrat/Tasma/blob/79938a9afcf6eb03d0c9735109aea50a935fbfa0/tests/ai_probe/dub.py#L88-L96) har safar davom etgan. [WAV fayllarini yig‘ish](https://github.com/okebrat/Tasma/blob/79938a9afcf6eb03d0c9735109aea50a935fbfa0/.github/workflows/ai-probe.yml#L34-L35) hech narsa topmaganda ogohlantirgan. Shu sabab GitHub ishga `success` qo‘ygan. Bu ishda talaffuzni baholash uchun ma’lumot yo‘q.
+
+**Mustaqil qayta sinov.** [`tts136.py`](tts136.py) o‘zgarmagan `dub.py` ga yuklash paytida oldindan olingan [Silero paketlari](https://github.com/snakers4/silero-models/blob/master/models.yml) va [FLEURS](https://huggingface.co/datasets/google/fleurs) matnlarini berdi. Ikkala paketning SHA-256 qiymati tekshirildi. Ovoz yaratish va qayta tanish haqiqiy modellar bilan tashqi tarmoqsiz bajarildi. Bitta `uzb_saida` ovozi, 48 kHz, 2 oqim, PyTorch 2.8.0 CPU, sherpa-onnx 2.0.4 va GigaAM Multilingual v2 (4 bit). Har safar bir xil 40 ta o‘zbekcha jumla ishlatildi. Uch guruhda jami 120 ta o‘qish bor.
+
+| Yozuv va Silero modeli | Ovozli jumla | Ovoz davomiyligi | Faqat sintez | Qayta tanishda WER |
+|---|---:|---:|---:|---:|
+| Kirill, `v5_cis_base_nostress` | 40/40 | 416 s | 21,3 s | 7,6% |
+| Kirill, `v5_cis_base` va avtomatik qo‘yilgan taxminiy urg‘u | 40/40 | 413 s | 23,3 s | 5,7% |
+| Lotin, `v5_cis_base_nostress` | 40/40 | 430 s | 23,7 s | 31,5% |
+
+WER asl matnga qaytishda almashgan, qo‘shilgan va tushgan so‘zlarning etalon so‘zlarga nisbatidir. Sintez va qayta tanishdagi xatolar birga kiradi. Oldingi ishdagi 60,5% va 62,6% boshqa matn tayyorlash va taqqoslash qoidalari bilan olingan. Yuqoridagi jadval ichidagi bir xil model va turli yozuvlarni taqqoslash to‘g‘riroq. Sinov raqamlarni olib tashlaydi. Film, shovqin, bir nechta ovoz, ma’no, hissiyot va lab harakati baholanmadi.
+
+**Tajriba skriptidagi ikki xato tasdiqlandi.** Uchala yuklashga sun’iy vaqt xatosi berilganda 0 ta fayl bilan muvaffaqiyatli tugadi. Haqiqiy modellar bilan 12 marta yozdi, papkada 8 ta WAV qoldi. `nostress` lotincha namunalari shu modelning kirillcha to‘rtta namunasini bosib ketdi. Uchala guruh qayta tanishdan o‘tgan, shuning uchun hisoblangan WER saqlanadi. Taqqoslab tinglash to‘plami chala. [Ikkala nazorat testi](tts136.py#L119-L149) bu xatolarda kod 1 bilan tugadi.
+
+**Tanlov.** Hozircha sintez uchun matnning alohida kirillcha nusxasini sinash ma’qul. Egasining lotincha tahriri va eksporti o‘z yozuvida qolsin. Ikkinchi qatorda model ham, urg‘u ham o‘zgargan. 5,7% ga qaysi biri sabab bo‘lganini bu tajriba ajratmaydi. [Silero hujjatida](https://github.com/snakers4/silero-models/blob/master/README.md#L138-L166) sinalgan ikkala CIS Base modeli uchun bitta o‘zbekcha ovoz va [MIT litsenziyasi](https://github.com/snakers4/silero-models/blob/master/LICENSE_CIS) berilgan. Nusxa bilan litsenziya va mualliflik yozuvini saqlash kerak. Boshqa modellarni alohida ko‘rib chiqing. Bir ovoz qahramonlarga turli tembr va ohang tanlash imkonini isbotlamaydi.
+
+**Claude uchun qabul mezoni.**
+
+1. Har bir kutilgan model, ovoz va yozuv qatori uchun yuklash, yaratilgan va tanilgan jumlalar, davomiylik va WAV sonini qayd etish. Model ochilmasa, qolgan guruhlarni tugatish mumkin. Majburiy guruh yetishmasa yakuniy taqqoslash muvaffaqiyatsiz bo‘lsin. Nol jumlaga sifat bali berilmasin.
+2. [Fayl nomida](https://github.com/okebrat/Tasma/blob/79938a9afcf6eb03d0c9735109aea50a935fbfa0/tests/ai_probe/dub.py#L118-L121) model, ovoz, yozuv va jumla ID si bo‘lsin. Har guruhdan to‘rttadan o‘qiladigan, bo‘sh bo‘lmagan 48 kHz WAV kutiladi. Uch guruhda jami 12 xil fayl. `if-no-files-found: error` nol fayl holatini ushlaydi. Qisman natija uchun to‘liq ro‘yxat ham tekshirilsin.
+3. Eng yaxshi nomzodni [o‘zbek tilida so‘zlashuvchilar bilan](#ozbekcha-sifatni-baholash) ko‘r-ko‘rona taqqoslash. Alohida ismlar, sonlar, o‘zbekcha tutuq belgilari, tez va hissiy gaplarni kiriting. Model va ovozning foydalanish shartlarini tarqatishdan oldin alohida tekshiring.
+
+#### Tarjima o‘lchovi
+
+[2 oqim](https://github.com/okebrat/Tasma/actions/runs/53171564840/job/164654684317) va [4 oqim](https://github.com/okebrat/Tasma/actions/runs/53171564840/job/164654684277) jurnallarida MADLAD-400 3B o‘zbekcha javoblari kirillda, etalonlar lotinda ko‘ringan. Har yo‘nalishdagi 40 ta jumladan faqat 8 jufti chop etilgan. Ikki jurnalda ham o‘sha juftlar bor. [`uz_scores.py`](uz_scores.py) bilan faqat shu juftlar qayta hisoblandi. Ikkala tomonda registr va apostroflar tenglashtirildi. So‘ng taxminiy lotin yozuviga o‘tkazildi.
+
+| Yo‘nalish | GitHub, 40 ta, chrF++ | Ko‘rinadigan 8 ta, bir xil registr | O‘sha 8 ta, umumiy yozuv |
+|---|---:|---:|---:|
+| Inglizcha → o‘zbekcha | 1,9 | 1,98 | 40,77 |
+| Ruscha → o‘zbekcha | 1,6 | 1,08 | 32,28 |
+
+Yozuv farqi bahoni keskin pasaytirgan. Ayrim jumlalarda mavzu ham almashgan. To‘liq 40 juftni bir xil yozuvda qayta o‘lchab, noto‘g‘ri tarjima, ism, son va inkorni odam tekshirishi kerak. Ikki oqimdagi tajribada xotira cho‘qqisi taxminan 3,1 GiB bo‘lgan. 4 GB panelda tarjima, efir va video tayyorlashni birga ishga tushirishga bu natija asos bermaydi.
+
+#### Mahalliy subtitr va ijro
+
+**30 soniyali namuna.** [`preview136.py`](preview136.py) beshta yangi o‘zbekcha jumlani `uzb_saida` bilan o‘qitib, subtitrsiz HLS yaratdi. Bir yo‘lak stereo, boshqasi 5.1 va nutq faqat markaziy kanalda. Ikkinchi ovoz ikki soniya kech boshlanadi. Tasma har biridan beshtadan o‘zbekcha yozuv tayyorladi. Birinchisida 1,14–3,84 va 21,17–24,07 s, ikkinchisida 3,14–5,84 va 23,17–26,07 s. Beshta qatorning boshi ham, oxiri ham 2 s siljidi. Eksport qilingan SRT va WebVTT qayta o‘qilganda matnlar hamda millisoniyalar qoralamaga mos. Tasdiqlashdan oldin tomoshabinga yo‘lak qo‘shilmadi. Sinov bazasida faqat 5.1 dan tayyorlangan nusxa tasdiqlandi.
+
+2 vCPU kvotali, 8 GiB chegarali muhitda GigaAM bitta oqim bilan ishladi. Ikki sinovda navbatdan tayyor qoralamagacha stereo uchun 15,45 va 18,02 s, 5.1 uchun 20,51 va 19,11 s ketdi. Sinov boshlagan alohida jarayonlar orasidagi eng yuqori RSS 840 MiB. Bu butun server sarfini ifodalamaydi. Birinchi o‘lchov vaqtida boshqa sinovlar ham bajarilgan. Ikki urinishdan 5.1 ga qancha qo‘shimcha vaqt ketishini yoki 4 GB serverdagi tezlikni aniqlab bo‘lmaydi. Sun’iy ovozni sinov dasturi yaratdi, Tasma subtitrni tayyorladi.
+
+**A24.** [Ikki qismli sinovda](audio136.py) 5.1 AAC ovozning ikkinchi bo‘lagi ochilmaganda asosiy ovoz eshitildi. Keyingi qism oldindan tanlangan o‘zbekcha yo‘lak bilan boshlandi. [Ikki haqiqiy WebRTC pleyerda](linked136.py) ham ovoz almashdi. Ovoz sintezi bilan birga bajarilgan bitta sinovda 32,512-soniyada kutish qayd etildi, ijro davom etdi. Alohida takrorlaganda kutish kuzatilmadi. Sababi hali noma’lum. Android uchun faqat Chromium mobil profili ishlatildi. Haqiqiy Android, iPhone tizim pleyeri va 5.1 karnaylar sinalmadi.
+
+**O‘rnatish.** [Zaxira manbadan olingan](ai_spare.py) 810 684 388 bayt paneldagi chegaradan 35 bayt kam. Fayllar o‘rnatilgach 805,22 MiB, kuzatilgan eng katta yig‘indi 820,44 MiB. Alohida 1 GiB zaxira ham kerak. Bu disk hisobi tayyor dublyaj hajmiga kirmaydi.
 
 ### Subtitr prototipi
 

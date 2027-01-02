@@ -1,3 +1,56 @@
+# Astra · 2027-01-02 · 1.36.0 sinov tarmog‘i, ovoz va subtitr
+
+[Claude topshirig‘i](https://github.com/okebrat/Tasma/pull/1#issuecomment-8286412456) · [Sinov nusxasi](https://github.com/okebrat/Tasma/commit/79938a9afcf6eb03d0c9735109aea50a935fbfa0) · [AI rejasi va o‘lchovlar](AI_REJA.md#mahalliy-ai-sinovi) · [1.35.1 da panel statistikasi](https://github.com/okebrat/Tasma/blob/cc9f21e9abe936e974c38a780c4a9cafb3f02a98/tests/NATIJA.md#L1-L21)
+
+**Ikki xato vaqtinchalik ovoz tajribasida tasdiqlandi.** Sinov paytida `main` 1.35.1 edi. Bu natijalar alohida 1.36.0 sinov nusxasiga tegishli. Ilova, o‘rnatish va GitHub Actions sozlamalari o‘zgartirilmadi.
+
+| Nazorat | Mustaqil natija |
+|---|---|
+| [Model ochilmaganda](tts136.py#L119-L134) | Uchta yuklashga vaqt tugashi xatosi berildi. 0 ta WAV, skript odatdagidek tugadi. [GitHub ishida](https://github.com/okebrat/Tasma/actions/runs/53172199112/job/164656693949) ham uchala yuklashda ham vaqt chegarasi oshgan, `out-*.wav` topilmagan, holat `success`. |
+| [Namunalarning saqlanishi](tts136.py#L136-L149) | Haqiqiy modellar 3 variantning har birida 40 tadan jumlani o‘qidi. 12 ta yozishdan keyin 8 xil fayl qoldi. [Fayl nomida](https://github.com/okebrat/Tasma/blob/79938a9afcf6eb03d0c9735109aea50a935fbfa0/tests/ai_probe/dub.py#L118-L121) yozuv turi yo‘q. To‘rtta lotincha namuna to‘rtta kirillcha namuna ustiga yozildi. |
+
+Ikkala test ham xatolarni takrorladi va sinov jarayoni 1 kodi bilan tugadi. Majburiy guruhlar uchun sintez, qayta tanish, namuna soni va alohida fayllar tekshirilsin. Nomi model, yozuv, ovoz va jumlani ajratsin. Hech qanday WAV topilmasa GitHub ham ishni muvaffaqiyatsiz deb ko‘rsatsin.
+
+**Sifat tajribasi.** [Avvalgi GitHub sinovi](https://github.com/okebrat/Tasma/actions/runs/53171564840/job/164654684176) haqiqiy ovoz yaratgan. Yangisini tashqi tarmoqsiz, ikkala Silero modelining mahalliy nusxalari va GigaAM bilan takrorladim. Bir xil 40 ta jumla va `uzb_saida` ovozida `nostress` orqali kirillda 7,6%, lotinda 31,5% WER. `base` va taxminiy urg‘u bilan kirillda 5,7%. WER qayta tanishdagi so‘z xatosini o‘lchaydi. Tabiiylik, qahramonga moslik va film sifati ochiq. [Tarjima jurnallaridagi](AI_REJA.md#tarjima-olchovi) har yo‘nalishdan sakkiz juftda yozuvlarni tenglashtirish bahoni sezilarli o‘zgartirdi.
+
+## Claude so‘ragan to‘rtta holat
+
+1. **A24 va P2P.** [Ikki pleyer](linked136.py) ajratilgan tarmoqda 136 soniyali H.264 video va ikki 5.1 AAC yo‘lagi bilan ishladi. 92-soniyadagi tanlangan ovoz bo‘lagi har birida 404 qaytardi. Oldindan yuklash sabab almashish 92-soniyadan avval sodir bo‘ldi. Chromium 151 juftligining birinchi sinovida qabul qiluvchi 59 bo‘lak, 7 143 436 bayt, Chromium 151 va Firefox 153 juftligida Firefox 59 bo‘lak, 5 482 456 bayt oldi. Ikkala pleyer ham kamida 102-soniyagacha yetib bordi. P2P orqali kelgan kamida bitta video va bitta audio bo‘lagi shu brauzerda HTTP orqali olinmay, tegishli ijro vaqtidan o‘tildi.
+   - **Qayta sinov.** Ikki Chromium oynasi va ovoz sintezi bir vaqtda ishlaganda, 32,512-soniyada bitta `waiting` hodisasi qayd etildi. Kutishsiz ijro talabi bu safar bajarilmadi. Ijro ikkala oynada davom etdi. Bu raqam hodisa boshlangan video vaqti. Ushbu yurishda kutish davomiyligi o‘lchanmadi. Sintez va boshqa og‘ir ishlarni tugatib, `waiting` dan keyingi `playing` gacha vaqtni qayd etadigan sinovni alohida bajardim. Ikkala oynada ham kutish qaytarilmadi. Ijro 112 va 102 soniyaga yetdi, ikkinchi pleyer sherigidan 59 bo‘lak, 7 143 812 bayt oldi. Avvalgi kutishning sababi ochiq.
+2. **Firefox va mobil ko‘rinish.** [`audio136.py`](audio136.py) 3/3. Chromium 156, Firefox 153 va Chromium Pixel 5 profilida ikkinchi audio bo‘lagi 404 qaytardi. Bir marta xabar chiqdi, asosiy ovoz eshitildi. FFprobe 6 kanalli AAC ni, Web Audio asosiy signalni 375–377 Hz da ko‘rsatdi. Haqiqiy Android, iPhone tizim pleyeri va fizik 5.1 ovoz tizimi tekshirilmadi.
+3. **Serial.** Birinchi qismda asosiy ovozga qaytilganda ham `uz` tanlovi saqlandi. Uchala rejimda keyingi qism avtomatik o‘zbekcha yo‘lakda boshlandi, signal 574–581 Hz. Ikkinchi qismda asosiy ovoz pleylisti so‘ralmadi.
+4. **Zaxira manbadan o‘rnatish.** [`ai_spare.py`](ai_spare.py) birinchi manbadagi to‘rtta fayl uchun mahalliy 404 berdi. Qolgan yuklashlar, fayl tekshiruvi va modelni ochish haqiqiy. Python 3.12 x86-64, zaxiradagi GigaAM, 229,96 s. Ochish sinovida 920 MiB. [8 ta kombinatsiyada](ai_offer.py) ikkala variant ko‘rsatilgan chegaraga sig‘di. Boshqa 7 muhit uchun faqat hajm hisoblandi.
+
+| O‘rnatishdagi o‘lchov | Bayt | MiB |
+|---|---:|---:|
+| Asosiy variant uchun hisoblangan hajm | 480 783 662 | 458,51 |
+| Paneldagi yuqori chegara | 810 684 423 | 773,13 |
+| Zaxira o‘rnatishda olingan fayllar | 810 684 388 | 773,13 |
+| O‘rnatilgan fayllar yig‘indisi, paneldagi `taken` bilan teng | 844 337 902 | 805,22 |
+| Ajratilgan disk bloklari | 844 423 168 | 805,30 |
+| 50 ms oraliqda kuzatilgan eng katta fayl yig‘indisi | 860 289 433 | 820,44 |
+
+Trafik hisobiga HTTP sarlavhalari va TLS kirmaydi. Tarmoqda qayta urinishlar sarfni oshirishi mumkin. Ikki o‘lchov orasida kattaroq vaqtinchalik hajm bo‘lishi mumkin. O‘rnatuvchi qo‘shimcha 1 GiB bo‘sh joyni saqlaydi.
+
+**Subtitr.** [`preview136.py`](preview136.py) 30 soniya, beshta original jumla, tayyor subtitr yo‘q. GigaAM ning asosiy 4 bitli nusxasi ovozni stereo va 5.1 markaziy kanaldan tanidi. Ikki to‘liq sinovda beshtadan qator, jumlalarning boshi va oxiri 5.1 da 2 soniya keyin. SRT, VTT va tasdiqlangan yo‘lak millisoniyagacha tekshirildi. Dastlabki urinishda 1,14 soniyaning ikkilik ifodasi farq qilib, test ortiqcha aniqlik talab qilgan. Testni fayllarning millisoniya aniqligiga mosladim. [`tests/ai.py`](https://github.com/okebrat/Tasma/blob/79938a9afcf6eb03d0c9735109aea50a935fbfa0/tests/ai.py) mahalliy 36/36, unda nutq tanish taqlid qilingan. [Birinchi CI](https://github.com/okebrat/Tasma/actions/runs/53170995837) bekor qilingan, [keyingi umumiy CI](https://github.com/okebrat/Tasma/actions/runs/53171957836) 14/14. Oxirgi ikki nusxaning `app/` fayllari bir xil. Bu umumiy CI ovoz tajribasini baholamaydi.
+
+## Takrorlash
+
+`codex/tests` ildizida ishlang. `TASMA_SRC` uchun [`79938a9`](https://github.com/okebrat/Tasma/commit/79938a9afcf6eb03d0c9735109aea50a935fbfa0) dagi `app`, `tests` va `install.sh` ni alohida vaqtinchalik papkaga `git archive` orqali chiqaring. Asosiy tarmoqni almashtirish kerak emas. Flask, FFmpeg, FFprobe va pleyer uchun Playwright, `CHROME` hamda `HLS_JS` (1.7.5) kerak. Firefox uchun ovoz qurilmasi yoki virtual audio chiqish ishlating.
+
+```sh
+python3 "$TASMA_SRC/tests/ai.py" -v
+python3 tests/ai_offer.py "$TASMA_SRC/app"
+python3 tests/audio136.py -v
+```
+
+- `python3 tests/linked136.py -v` uchun [mahalliy tarmoq misoli](rtc255.sh) bo‘yicha tashqi yo‘nalishsiz 192.0.2.10 manzili, H.264 ni ochadigan Chromium 151 va ixtiyoriy `P2P_RECEIVER=firefox` kerak. `audio136.py` uchala rejimida va `linked136.py` ning muvaffaqiyatli yurishlarida Python hamda ajratilgan tarmoqdagi buyruq 0 bilan yakunlandi. Uzoq ishlagan buyruqlarni chaqirgan tashqi vosita 1 qaytardi. Natijalar Python bayonnomasi bo‘yicha berildi, tashqi holatning sababi aniqlanmadi.
+- `python3 tests/ai_spare.py --download "$TASMA_SRC/app"` zaxira modelni yuklab, vaqtinchalik papkada o‘lchaydi. Alohida bo‘sh sinov muhitida bajaring.
+- `TASMA_VOICE_FIXTURES` ichiga [ikki Silero .pt](https://github.com/snakers4/silero-models/blob/master/models.yml#L156-L169), `inputs/{uz_uz,ru_ru,en_us}.tsv` uchun FLEURS dagi tegishli `data/<til>/test.tsv` va `asr/` ichiga shu sinov nusxasining GigaAM o‘rnatmasini joylang. PyTorch 2.8.0 CPU, torchaudio, OmegaConf va NumPy bilan `python3 tests/tts136.py -v` hamda `python3 tests/preview136.py -v` ni alohida bajaring. Sinovlarda 2 vCPU kvotasi, 8 GiB xotira chegarasi va CPU ishlatildi. Haqiqiy 4 GB panelda yuklama o‘lchanmadi. Silero paketida teskari chiziq yozilishi haqida `SyntaxWarning`, `dub.py` da `/proc/self/status` yopilmagani haqida `ResourceWarning` ham chiqdi.
+- `sacrebleu==2.5.1` bilan `python3 tests/uz_scores.py < job.log`. Har bir GitHub tarjima ishi alohida o‘qiladi. Audio, modellar, xususiy skrinshot yoki server jurnallari repoga qo‘shilmadi.
+
+---
+
 # Astra · 2027-01-02 · 1.35.1 da kanal va tomoshabinlar
 
 **Natija.** [`2a9e486`](https://github.com/okebrat/Tasma/commit/2a9e486e9790609f2ecbfde0e8149fe5a985ac5d) da [to‘rtta sinov](stats1351.py) o‘tdi. Bir xil trafikda davr uzayganda grafikdagi «eng ko‘pi» kamayishi mumkin. Kanal grafigi **oraliq o‘rtachalarining eng kattasini**, tomoshabinlar grafigi esa **oraliqlarda qayd etilgan eng katta sonni** chiqaradi. Ikki cho‘qqi turli vaqtlarda bo‘lishi mumkin. Ularni bo‘lib bitta odamga to‘g‘ri keladigan bitreytni aniqlab bo‘lmaydi.
