@@ -1,0 +1,26 @@
+name: O'zbekcha ovoz namunalari (vaqtinchalik)
+on:
+  push:
+    branches: ['claude/ovoz-olchov']
+permissions:
+  contents: read
+jobs:
+  silero:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -q >/dev/null; sudo apt-get install -yq ffmpeg >/dev/null
+          python3 -m venv /tmp/v; /tmp/v/bin/pip -q install torch torchaudio omegaconf numpy --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          /tmp/v/bin/python silero.py
+          for f in *.mp3; do echo "OVOZ $f $(base64 -w0 $f)"; done
+  navoiy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - run: |
+          curl -fsSL "https://huggingface.co/api/models/aisha-org/navoiy-tts?blobs=true" | python3 -c "
+          import json,sys; d=json.load(sys.stdin); print('SHA',d['sha'],d.get('cardData')); [print(x['rfilename'],x.get('size')) for x in d['siblings']]" | tee r
+          S=$(sed -n 's/^SHA \(\S*\).*/\1/p' r)
+          for f in $(tail -n +2 r | cut -d' ' -f1 | grep -E '\.(md|py|json|txt|toml|yaml)$'); do echo "######## $f"; curl -fsSL "https://huggingface.co/aisha-org/navoiy-tts/resolve/$S/$f" | head -c 9000; echo; done
