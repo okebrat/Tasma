@@ -374,6 +374,7 @@ def main():
     threading.Thread(target=vault.keeper, args=(stop,), daemon=True).start()
     threading.Thread(target=geo.updater, args=(stop,), daemon=True).start()
     threading.Thread(target=p2p.listener, args=(stop,), daemon=True).start()
+    threading.Thread(target=p2p.crew, args=(stop,), daemon=True).start()
     listen(col, stop, t)
 
 

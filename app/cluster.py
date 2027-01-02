@@ -265,6 +265,9 @@ def ingest(con, n, body, now=None):
             "disk": {"free": int(number(disk.get("free"))), "total": int(number(disk.get("total")))},
             "load": {k: int(number(load[k])) for k in ("cpu", "cores", "ram", "total") if k in load},
             "error": str(body.get("error") or "")[:300], "vault": str(body.get("vault") or "")[:40]}
+    if body.get("p2p"):
+        import p2p                                            # p2p.py shu faylga tayanadi
+        info["p2p"] = p2p.clean(body["p2p"])
     domain = c.clean_domain(body.get("domain"), keep_www=True) if body.get("domain") else None
     url = "https://" + domain if domain and not DEV else n["url"]
     con.execute("BEGIN IMMEDIATE")

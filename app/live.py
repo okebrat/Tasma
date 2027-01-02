@@ -5,6 +5,7 @@ tushsa ham, tomoshabindagi ro'yxat to'xtamaydi: raqamlar davom etadi, uzilgan jo
 
 Papka: live/<kanal>/ (qisqa kanallarda xotiradagi diskka havola). v0 – asosiy sifat, v1, v2 ... – pastroqlari.
 """
+import base64
 import collections
 import hashlib
 import json
@@ -295,6 +296,19 @@ def sums(vid, level, start):
     return (first, out) if first is not None else None
 
 
+def fresh_sums(parts, k, n=30):
+    """Oxirgi bo'laklarning yig'indilari ro'yxatning o'zida ketadi: P2P'dagi har bir tomoshabin har bir yangi bo'lak uchun panelga alohida murojaat qilmasin.
+    Boshqa playerlar notanish qatorni o'tkazib yuboradi."""
+    last, out = [], b""
+    for x in reversed(parts):
+        h = (x.get("h") or [""] * (k + 1))[k]
+        if not h or len(last) >= n or last and x["n"] != last[-1] - 1:
+            break
+        last.append(x["n"])
+        out = bytes.fromhex(h) + out
+    return ["#EXT-X-TASMA-SUMS:%d:%s" % (last[-1], base64.b64encode(out).decode())] if last else []
+
+
 class Tape:
     """Kanalning uzluksiz ro'yxati: tayyor bo'laklar raqamlanib qo'shiladi, eskilari chiqarib tashlanadi. Xizmat qayta ishga tushsa ham davom etadi."""
 
@@ -399,7 +413,7 @@ class Tape:
     def write(self):
         for k, d in enumerate(self.dirs):
             out = ["#EXTM3U", "#EXT-X-VERSION:6", "#EXT-X-TARGETDURATION:%d" % self.target, "#EXT-X-MEDIA-SEQUENCE:%d" % self.parts[0]["n"],
-                   "#EXT-X-DISCONTINUITY-SEQUENCE:%d" % self.gone, "#EXT-X-INDEPENDENT-SEGMENTS"]
+                   "#EXT-X-DISCONTINUITY-SEQUENCE:%d" % self.gone, "#EXT-X-INDEPENDENT-SEGMENTS", *fresh_sums(self.parts, k)]
             for x in self.parts:
                 if x["cut"]:
                     out.append("#EXT-X-DISCONTINUITY")

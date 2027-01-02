@@ -291,8 +291,20 @@ def main():
         fb2.evaluate(back)
         peer = lambda f: f.evaluate("window.__peers ? window.__peers.state() : null")
         check("P2P efirda: orqaga qaytgan tomoshabin bo'laklarni boshqasidan oldi", wait(lambda: (peer(fb2) or {}).get("got", 0) > 0, 120, 2), (peer(fb), peer(fb2), b.errs + b2.errs))
+        sums = lambda f: f.evaluate("() => performance.getEntriesByType('resource').filter(x => x.name.includes('/play/sums/')).length")
+        check("P2P efirda: yig'indilar ro'yxat bilan keldi, har bo'lak uchun panel so'ralmadi", sums(fb2) <= 2, (sums(fb), sums(fb2), peer(fb2)))
         check("P2P efirda: tasvir to'xtamadi", not look(fb2)["note"] and not look(fb)["note"], (look(fb), look(fb2)))
         check("P2P efirda player xatosiz", not b.errs and not b2.errs, b.errs + b2.errs)
+        t = ctx.new_page()                                     # egasi panelda nechta tomoshabinga joy borligini ko'radi
+        for w in (1100, 390):
+            t.set_viewport_size({"width": w, "height": 900})
+            t.goto(BASE + "/?lang=uz&w=%d#sozlamalar" % w)
+            t.wait_for_selector("#peers-room")
+            if os.environ.get("SHOTS"):
+                t.locator("#peers").screenshot(path="%s/p2p-joy-%d.png" % (os.environ["SHOTS"], w))
+        d = api("GET", "/api/p2p")
+        check("P2P: panelda joy soni va hozirgi tomoshabinlar", "Hozirgi joy" in t.inner_text("#peers-room") and d["room"] > 3000 and d["people"] >= 2, (t.inner_text("#peers"), d))
+        t.close()
         b.context.close()
         b2.context.close()
         api("PATCH", "/api/settings", {"p2p": {"on": False}})

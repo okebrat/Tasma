@@ -2498,8 +2498,7 @@ def play(kind, ident, vid):
     peers = None
     if c.get_settings(g.db)["p2p"]["on"] and not robot() and not guest() and p2p.able(r):
         room = "%s.%s" % (vid, p2p.mark(r))
-        # Panel IP'si yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
-        peers = {"room": room, "t": c.page_token("p", room, hours), "stun": p2p.helpers(g.db, server, host_of(public_base()))}
+        peers = circle(room, hours, server)
     resp = jsonify(base=base, alt=alt, src=base + "/master.m3u8" + tail, hevc=hevc, peers=peers,
                    node=server["id"] if server else "main", more=more,
                    # Zaxiradagi panel serveri: asosiysi tiklangach player qaytadi. Hozir hamma node o'chiq bo'lsa ham shunday
@@ -2528,12 +2527,20 @@ def play_live(r, hours, who):
     peers = None
     if c.get_settings(g.db)["p2p"]["on"] and not robot() and not guest():
         room = "%s.L%d" % (r["id"], r["version"])          # efir: bo'lak raqamlari vaqtdan olinadi, qayta ulanganda ham takrorlanmaydi
-        peers = {"room": room, "t": c.page_token("p", room, hours), "stun": p2p.helpers(g.db, server, host_of(public_base())), "live": True}
+        peers = dict(circle(room, hours, server), live=True)
     resp = jsonify(now=st.get("now"), next=(st.get("next") or [])[:30], base=base, src="%s/master.m3u8?v=%d" % (base, r["version"]), back=r["back"] * 60, hevc=None, peers=peers, node=server["id"] if server else "main", more=more,
                    spare=not server and c.get_settings(g.db)["main_role"] != "stream" and more > 0, poster=channel_poster(r, hours, who),
                    audio=[], subs=[], frame=None, skips={}, partial=False, ttl=hours * 3600, levels=[{k: l.get(k) for k in ("q", "w", "fps", "avg")} for l in st["levels"]])
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+def circle(room, hours, server):
+    """Player shu davraga qo'shiladi: qayerda tanishishi, qachon so'rashi va tashqi manzilini aytadigan serverlar."""
+    t = c.page_token("p", room, hours)
+    url, after = p2p.place(g.db, room, t, hours)
+    # Panel IP'si yozilmaydi: domen proksi ortida bo'lsa, server manzili oshkor bo'lib qolmasin
+    return {"room": room, "t": t, "url": url, "after": after, "stun": p2p.helpers(g.db, server, host_of(public_base()))}
 
 
 def peer_room(room):
@@ -2552,13 +2559,10 @@ def peer_room(room):
     return r
 
 
-@app.route("/play/peers/<room>", methods=["POST"])
+@app.route("/play/peers/<path:room>", methods=["POST"])
 def peers_meet(room):
-    if (request.content_length or 0) > 120000:
-        abort(413)
-    peer_room(room)
-    found = p2p.meet(room, json.loads(request.get_data(as_text=True) or "{}") if request.mimetype == "text/plain" else body())      # sahifa yopilayotganda sendBeacon text/plain yuboradi
-    return jsonify(found) if found else bad("Refresh the page.", 400)
+    """Bu manzilga nginx ortidagi peers.py javob beradi. So'rov shu yergacha kelsa, yangilanish ketyapti: player birozdan keyin qayta so'raydi."""
+    return bad("Refresh the page.", 503 if c.get_settings(g.db)["p2p"]["on"] else 403)
 
 
 @app.route("/play/sums/<room>/<level>")
@@ -2592,7 +2596,7 @@ def gpu_state():
 @admin_api
 def peers_state():
     done, all_ = p2p.ready(g.db)
-    return jsonify(ready=done, all=all_, **p2p.state())
+    return jsonify(ready=done, all=all_, **p2p.state(g.db))
 
 
 @app.route("/v/<vid>.m3u8")

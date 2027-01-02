@@ -225,10 +225,24 @@ rtc_block() { # vebinar mehmonlari: LiveKit'ning signal ulanishi; tasvirning o'z
 CONF
 }
 
+peers_block() { # P2P: tomoshabinlarni tanishtiruvchi dasturlar (peers.py), har biri o'z soketida. O'chiq bo'lsa, 502: player videoni serverdan olaveradi
+  cat <<'CONF'
+    location ~ "^/play/peers/(?:(?<tasma_peer>[1-7])/|0/)?[a-z0-9]+\.[A-Za-z0-9-]+$" {
+        proxy_pass http://tasma_peers$tasma_peer$request_uri;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_read_timeout 15s;
+        client_max_body_size 128k;
+        client_body_buffer_size 128k;
+        access_log off;
+    }
+CONF
+}
+
 static_block() { printf '    location ^~ /static/ {\n        alias %s/static/;\n        expires 30d;\n    }\n' "$APP"; }
 
 site_body() { # site_body panel|public|node
-  hls_block
+  hls_block; peers_block
   case "$1" in
     panel) static_block; whip_block; rtc_block; proxy_to /; wait_page ;;
     public) # tomoshabinlar domeni: player ochiladi, panel esa umuman ko'rinmaydi
@@ -302,6 +316,7 @@ write_nginx() {
       echo "proxy_cache_path $DATA/cache-live levels=1:2 keys_zone=tasma_air:10m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 5 / 100 + 200 ))m inactive=10m use_temp_path=off;"
       echo 'map $uri $tasma_zone { default tasma_film; "~/[0-9]{9,}\.ts$" tasma_air; }'
     fi
+    for d in "" 1 2 3 4 5 6 7; do echo "upstream tasma_peers$d { server unix:/run/tasma-stats/peers$d.sock max_fails=0; keepalive 64; }"; done      # P2P: nechtasi ishlashini p2p.py hal qiladi
     echo 'log_format tasma_stat "$msec $tasma_vid $tasma_who $tasma_file $bytes_sent $request_time $status";'
     echo "server {"; listen_on 80 " default_server"
     echo "    server_name ${TASMA_DOMAIN:-_};"
@@ -322,6 +337,10 @@ write_nginx() {
   if [ -f "$SITE" ]; then cp -p "$SITE" "$SITE.old"; fi
   mv "$SITE.new" "$SITE"
   ln -sfn "$SITE" /etc/nginx/sites-enabled/tasma
+  # Ubuntu'da nginx jarayoniga 768 ta ulanish: bir necha ming tomoshabinga yetmaydi. Egasi o'zi o'zgartirgan bo'lsa, tegilmaydi
+  if grep -qE '^[[:space:]]*worker_connections[[:space:]]+768;' /etc/nginx/nginx.conf && ! grep -q worker_rlimit_nofile /etc/nginx/nginx.conf; then
+    sed -i -E 's/^([[:space:]]*)worker_connections[[:space:]]+768;/\1worker_connections 16384;/; s/^events[[:space:]]*\{/worker_rlimit_nofile 65536;\n&/' /etc/nginx/nginx.conf
+  fi
   # Ubuntu'ning bo'sh "Welcome to nginx" sahifasi 80-portni band qilmasin
   if [ -L /etc/nginx/sites-enabled/default ]; then rm -f /etc/nginx/sites-enabled/default; fi
   if ! nginx -t 2>/tmp/tasma-nginx.err; then

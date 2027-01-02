@@ -223,6 +223,8 @@ def main():
         for _ in range(25):
             low_ = min(low_, f2.evaluate("() => { const v = document.querySelector('video'), b = v.buffered; return b.length ? b.end(b.length - 1) - v.currentTime : 0 }"))
             time.sleep(1)
+        first = f2.evaluate("() => performance.getEntriesByType('resource').map(x => x.name).filter(x => x.includes('/play/peers/'))")
+        check("P2P: panelda joy bor paytda tomoshabinlarni panel tanishtiradi", first and all(x.startswith("https://" + VIDEO + "/") for x in first), first[:3])
         check("P2P: 25 soniyada serverdan bitta ham tasvir bo‘lagi olmadi (%s)" % others(f2), plain() == had, (had, plain(), info(f2)))
         check("P2P: film to‘xtamay ketdi (eng kam zaxira %.0f s)" % low_, f2.evaluate(TIME) > was + 20 and low_ > 10, (was, f2.evaluate(TIME), low_))
         print("  texnik ma’lumot:", info(f2), flush=True)
@@ -237,8 +239,28 @@ def main():
         check("player xatosiz", not h1.errs and not h2.errs, h1.errs + h2.errs)
         h1.context.close()
         h2.context.close()
+
+        # ---- P2P: panelda joy qolmasa (dasturi javob bermay qo'ydi), tomoshabinlarni node tanishtiradi va ular o'sha yerda bir-birini topadi
+        check("P2P: uchala server ham tanishtira oladi", wait(lambda: state()["servers"] == 3 and state()["room"] > 3000, 30), state())
+        print("  P2P uchun joy:", state()["room"], {k: sh(k, "cat /run/tasma-stats/peers.json").stdout[:160] for k in ("panel", "n1", "n2")}, flush=True)
+        asked = lambda f: {x.split("/play/peers/")[0] for x in f.evaluate("() => performance.getEntriesByType('resource').map(x => x.name).filter(x => x.includes('/play/peers/'))")}
+        check("P2P: panel dasturi ishlab turibdi", sh("panel", "pkill -STOP -u tasma -f peers.py; pgrep -u tasma -f peers.py | wc -l").stdout.strip() != "0")
+        check("panel dasturi jim qoldi: faqat node'lar hisobda", wait(lambda: state()["servers"] == 2, 30), state())
+        h1, f1 = viewer()
+        wait(lambda: f1.evaluate(TIME) > 8, 40)
+        h2, f2 = viewer()
+        check("P2P: node tanishtirgan ikki tomoshabin ulandi", wait(lambda: others(f2).endswith("ulangan: 1"), 60), (inside(f1), inside(f2), asked(f1), asked(f2), h1.errs + h2.errs))
+        check("P2P: ikkalasi ham bitta node’ga murojaat qildi", asked(f1) == asked(f2) and len(asked(f1)) == 1 and asked(f1) < {"https://" + d for d in NAMES.values()}, (asked(f1), asked(f2)))
+        check("P2P: bo‘laklar tomoshabindan kelyapti", wait(lambda: not others(f2).startswith("0%"), 60), info(f2))
+        sh("panel", "pkill -CONT -u tasma -f peers.py")
+        check("P2P: panel dasturi qaytdi", wait(lambda: state()["servers"] == 3, 30), state())
+        check("player xatosiz", not h1.errs and not h2.errs, h1.errs + h2.errs)
+        h1.context.close()
+        h2.context.close()
         api("PATCH", "/api/settings", {"p2p": {"on": False}})
         check("P2P o‘chirilgach, port yopildi", wait(lambda: not stun() and not any(stun(h) for h in NAMES.values()), 60, 2))
+        check("P2P o‘chirilgach, tanishtiruvchi dasturlar yopildi", wait(lambda: all(sh(k, "pgrep -u tasma -f peers.py | wc -l").stdout.strip() == "0" for k in ("panel", "n1", "n2")), 150, 5),
+              [sh(k, "pgrep -a -u tasma -f peers.py").stdout for k in ("panel", "n1", "n2")])
 
         # ---- kanal panelda 1 Gbit/s deb yozilgan, amalda esa ancha tor: tomoshabin qotmaydi, yangilari boshqa serverga ketadi
         pid = subprocess.run(["docker", "inspect", "-f", "{{.State.Pid}}", home], capture_output=True, text=True).stdout.strip()

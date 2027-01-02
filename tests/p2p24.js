@@ -121,5 +121,39 @@ function viewer(reply) {
     for (let i = 0; i < 90; i++) p.keep("v720/" + String(i).padStart(5, "0") + ".ts", new Uint8Array(4e6).buffer);
     assert(p.state().bytes <= most && p.state().bytes > most - 4e6, ua + ": " + p.state().bytes);
   }
+  // on air the checksums come with the playlist: a piece from another viewer is checked without asking the panel; an unknown one is asked about once
+  {
+    const web = require("crypto").webcrypto, sum = async x => Buffer.from(await web.subtle.digest("SHA-256", x)).subarray(0, 16);
+    const urls = [], said = [], data = n => new Uint8Array(1000).fill(n).buffer;
+    let first = 0, chan = null, mail = [];
+    class RTC { constructor() { this.iceGatheringState = "complete"; } createDataChannel() { return chan = { send: x => said.push(JSON.parse(x)), readyState: "open" }; }
+      async createOffer() { return { type: "offer", sdp: "v=0" }; } async setLocalDescription(d) { this.localDescription = d; } async setRemoteDescription() {} addEventListener() {} close() {} }
+    const s = { navigator: { sendBeacon() {} }, matchMedia: () => ({ matches: false }), addEventListener() {}, RTCPeerConnection: RTC, crypto: { getRandomValues: a => a.fill(7), subtle: web.subtle }, atob,
+      setTimeout: (f, ms) => { if (!first && ms >= 5000) { first = ms; f(); } return 0; }, clearTimeout() {}, Math, Date, JSON, Promise, Object, Array, Uint8Array, ArrayBuffer, String, parseInt, encodeURIComponent,
+      fetch: async (url, o) => { urls.push([url, o && o.headers["Content-Type"]]); return url.startsWith("/play/sums") ? { ok: true, text: async () => "900000005:" + (await sum(data(5))).toString("base64") }
+        : { ok: true, status: 200, json: async () => ({ mail, peers: [B], next: 50, wait: 5 }) }; } };
+    s.window = s;
+    vm.runInNewContext(code, s);
+    const p = s.TasmaPeers({ room: "f.L1", t: "t", url: "https://n1.test/play/peers/0/f.L1?t=x", after: 400, stun: [], live: true, share: () => true, ahead: () => 20, level: () => "v0", at: () => 900000001 });
+    await new Promise(ok => setImmediate(ok));
+    assert(first >= 405000 && first <= 410000, "no room now: must ask later, not at once: " + first);
+    assert.deepEqual(urls[0], ["https://n1.test/play/peers/0/f.L1?t=x", "text/plain"], "another server would need a preliminary request");
+    chan.onopen();
+    p.sums("v0", "900000001:" + Buffer.concat([await sum(data(1)), await sum(data(2))]).toString("base64"));
+    p.sums("v0", "900000002:" + Buffer.concat([await sum(data(2)), await sum(data(3))]).toString("base64"));
+    const get = async (n, d) => {
+      chan.onmessage({ data: JSON.stringify({ a: "v0/90000000" + n + ".ts" }) });
+      const t = p.take("v0/90000000" + n + ".ts"), q = said[said.length - 1];
+      chan.onmessage({ data: JSON.stringify({ is: q.n, size: 1000 }) });
+      chan.onmessage({ data: d });
+      return t.data.then(x => new Uint8Array(x)[0], () => "no");
+    };
+    urls.length = 0;
+    assert.deepEqual([await get(1, data(1)), await get(2, data(2)), await get(3, data(3))], [1, 2, 3]);
+    assert.deepEqual(urls, [], "the panel was asked for what the playlist had said");
+    assert.equal(await get(5, data(5)), 5);
+    assert.equal(urls.length, 1);
+    assert.equal(await get(3, data(4)), "no", "a forged piece was accepted");
+  }
   console.log("p2p.js: waiting for an answer, late answer, no answer, addresses, who gives OK");
 })().catch(e => { console.error(e); process.exit(1); });
