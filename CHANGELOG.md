@@ -2,6 +2,15 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.37.0
+
+- P2P for a large audience: when several thousand people watched at once, matching viewers with each other kept the server busy, the panel opened slowly and viewers got fewer pieces from each other. Now a separate light program does the matching. In our test a server with 2 processor cores handled more than 50,000 viewers at once without an error, and the panel kept opening at once
+- P2P: the fixed limit of 20,000 viewers is gone. Tasma works out from the free power and memory of your server how many viewers can take part and shows the number in the panel, under the P2P switch. There is nothing to set
+- P2P with several servers: when the panel server is nearly full, your other servers take the next viewers by themselves, so each added server makes room for more. If there is no room anywhere, the viewer simply watches from the server as usual
+- P2P on live channels and webinars: viewers no longer ask the panel about every new piece, so a large broadcast loads the panel much less
+- The web server of every Tasma server now accepts more connections at once. With Ubuntu's usual setting a few thousand viewers could already meet slow answers. If you have changed this setting yourself, it stays as it is
+- What you need to do: nothing. If P2P is off on your server, it stays off
+
 ## 1.36.3
 
 - AI subtitles are now in the window of the video itself, under “Subtitles”. The percent, the time left and the buttons are in one place, and the finished text can be checked or shown in the player right there. Before, you had to open a separate window each time to see them

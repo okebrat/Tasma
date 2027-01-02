@@ -425,7 +425,7 @@ def syncer(col, store, stop):
         disk = shutil.disk_usage(c.DATA)
         report = store.report()
         body = {"version": c.app_version(), "domain": DOMAIN, "https": HTTPS, "live": live,
-                "disk": {"free": disk.free, "total": disk.total}, "load": load.read(), "stats": pending[:60], "vault": safe.id}
+                "disk": {"free": disk.free, "total": disk.total}, "load": load.read(), "stats": pending[:60], "vault": safe.id, "p2p": p2p.report()}
         if check.result:
             body["probed"], check.result = check.result, None
         if report != sent or int(now) % 60 < EVERY:
@@ -470,6 +470,7 @@ def main():
     threading.Thread(target=downloader, args=(store, stop), daemon=True).start()
     threading.Thread(target=Origin().serve, daemon=True).start()
     threading.Thread(target=p2p.listener, args=(stop, True), daemon=True).start()
+    threading.Thread(target=p2p.crew, args=(stop, True), daemon=True).start()
     t = threading.Thread(target=syncer, args=(col, store, stop))
     t.start()
     stats.listen(col, stop, t)

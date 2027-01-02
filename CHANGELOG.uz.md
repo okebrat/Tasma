@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.37.0
+
+- Ko‘p tomoshabinli P2P: bir paytda bir necha ming kishi ko‘rganda, tomoshabinlarni bir-biri bilan tanishtirish serverni band qilib qo‘yardi, panel sekin ochilar, tomoshabinlar ham bir-biridan kamroq bo‘lak olardi. Endi buni alohida yengil dastur bajaradi. Sinovda protsessori 2 yadroli server bir paytda 50 000 dan ortiq tomoshabinni bitta ham xatosiz ko‘tardi, panel esa darhol ochilaverdi
+- P2P: 20 000 tomoshabinlik qat’iy chegara olib tashlandi. Nechta tomoshabin qatnasha olishini Tasma serveringizning bo‘sh quvvati va xotirasidan o‘zi hisoblaydi va panelda, P2P tugmasi ostida ko‘rsatadi. Hech narsa sozlash shart emas
+- Bir necha serverli P2P: panel serveri to‘lishiga yaqin qolganda keyingi tomoshabinlarni boshqa serverlaringiz o‘zi qabul qiladi, qo‘shilgan har bir server yana joy ochadi. Hech qayerda joy qolmasa, tomoshabin videoni odatdagidek serverdan ko‘raveradi
+- Efir va vebinarlarda P2P: tomoshabinlar endi har bir yangi bo‘lak uchun panelga murojaat qilmaydi, katta efir panelni ancha kam band qiladi
+- Har bir Tasma serverining veb-serveri endi bir paytda ko‘proq ulanish qabul qiladi. Ubuntu’ning odatdagi sozlamasida bir necha ming tomoshabindayoq javoblar sekinlashishi mumkin edi. Bu sozlamani o‘zingiz o‘zgartirgan bo‘lsangiz, unga tegilmaydi
+- Sizdan nima kerak: hech narsa. Serveringizda P2P o‘chiq bo‘lsa, o‘chiqligicha qoladi
+
 ## 1.36.3
 
 - AI subtitr endi video oynasining o‘zida, “Subtitrlar” ostida turadi. Foizi, qolgan vaqti va tugmalari bir joyda, tayyor matnni ham shu yerdan tekshirasiz yoki playerga chiqarasiz. Ilgari buni ko‘rish uchun har safar alohida oynaga kirish kerak edi
