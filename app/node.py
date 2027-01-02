@@ -34,6 +34,7 @@ HTTPS = os.environ.get("TASMA_HTTPS") == "1"
 EVERY = float(os.environ.get("TASMA_SYNC", 4))
 SLUGGISH = 8e6                                     # manba bundan sekin (bit/s) bersa, boshqasi so'raladi
 GRACE = float(os.environ.get("TASMA_GC", 600))     # keraksiz nusxa shuncha soniyadan keyin o'chiriladi
+TIGHT = 512 << 20                                  # diskda bundan kam joy qolsa, yangi bo'lak keshga yozilmaydi
 
 
 def call(path, data=None, timeout=20, key=None):
@@ -285,6 +286,8 @@ class Origin:
                     base, conn, r = origin.open(vid, ver, name)
                     # Jonli efir: ro'yxat har bo'lakda yangilanadi, bo'laklarning o'zi ham bir necha daqiqadan keyin keraksiz
                     keep = 30 * 86400 if not origin.source(vid, ver).get("live") else 1 if name.endswith("m3u8") else 60 if name.endswith("jpg") else 600
+                    if keep > 600 and shutil.disk_usage(c.DATA).free < TIGHT:
+                        keep = 0                                              # disk to'lib qolsa, server butunlay to'xtardi
                 except urllib.error.HTTPError as e:
                     return self.end(404 if e.code == 404 else 502)
                 except (OSError, ValueError, KeyError, c.Broken) as e:

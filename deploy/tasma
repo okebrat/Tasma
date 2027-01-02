@@ -289,13 +289,18 @@ write_nginx() {
     echo "# written by tasma, do not edit by hand"
     echo 'map $uri $tasma_cache { default "private, max-age=86400"; ~\.m3u8$ "no-cache"; "~/[0-9]{9,}\.ts$" "private, max-age=600"; }'
     if [ "$ROLE" = node ]; then
-      # Kesh diskning 40 foizigacha: qolgani doimiy nusxalar uchun
+      # Kesh diskning 40 foizigacha o'sadi. Bir soat hech kim so'ramagan bo'lak o'chadi: tomoshabin kamaysa, disk ham bo'shab boradi, hech kim
+      # bo'lmasa, kesh bo'm-bo'sh. Kesh bo'sh paytda uning o'rniga to'liq nusxa kelishi mumkin, shuning uchun diskda doim 1 GB qoldiriladi (min_free;
+      # 22.04 dagi nginx 1.18 uni bilmaydi, u yerda node.py saqlaydi). Zona nomi tasma_seg emas: eski nom qolsa, yangilangan serverdagi bo'laklar
+      # 14 kunlik eski muddati bilan turaverardi, yangi nomda esa papka qaytadan o'qiladi va bo'laklar yo'qolmay yangi muddatni oladi
       install -d -m 700 -o www-data -g www-data "$DATA/cache"
-      echo "proxy_cache_path $DATA/cache levels=1:2 keys_zone=tasma_seg:50m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 40 / 100 + 200 ))m inactive=14d use_temp_path=off;"
+      local spare=""
+      if printf '1.19.1\n%s\n' "$(nginx -v 2>&1 | sed -n 's|.*nginx/\([0-9.]*\).*|\1|p')" | sort -VC; then spare=" min_free=1g"; fi
+      echo "proxy_cache_path $DATA/cache levels=1:2 keys_zone=tasma_film:50m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 40 / 100 + 200 ))m inactive=1h$spare use_temp_path=off;"
       # Jonli efir bo'laklari (raqami 9 xonali) o'n daqiqadan keyin hech kimga kerak emas: alohida turadi, videolarni keshdan siqib chiqarmaydi
       install -d -m 700 -o www-data -g www-data "$DATA/cache-live"
       echo "proxy_cache_path $DATA/cache-live levels=1:2 keys_zone=tasma_air:10m max_size=$(( $(df -Pm "$DATA" | awk 'NR==2{print $2}') * 5 / 100 + 200 ))m inactive=10m use_temp_path=off;"
-      echo 'map $uri $tasma_zone { default tasma_seg; "~/[0-9]{9,}\.ts$" tasma_air; }'
+      echo 'map $uri $tasma_zone { default tasma_film; "~/[0-9]{9,}\.ts$" tasma_air; }'
     fi
     echo 'log_format tasma_stat "$msec $tasma_vid $tasma_who $tasma_file $bytes_sent $request_time $status";'
     echo "server {"; listen_on 80 " default_server"

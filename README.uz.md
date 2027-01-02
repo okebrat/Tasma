@@ -72,7 +72,7 @@ Bitta server kanali yetmay qolsa, node serverlar qo'shasiz. Panelda **Serverlar*
 
 - Fayllar panel serveriga yuklanadi va o'sha yerda tayyorlanadi, keyin node'ga o'zi ko'chadi.
 - Saytga qo'yilgan havola o'zgarmaydi. Tomoshabin qaysi serverdan olishini panel tanlaydi.
-- Doimiy nusxa bitta (yoki tanlaganingizcha) serverda turadi. Uning kanali 60% dan oshsa, qolgan node'lar ko'rilayotgan bo'laklarni keshlab uzatadi: har bir bo'lak nusxa turgan serverdan bir marta olinadi.
+- Doimiy nusxa bitta (yoki tanlaganingizcha) serverda turadi. Uning kanali 60% dan oshsa, qolgan node'lar ko'rilayotgan bo'laklarni keshlab uzatadi: har bir bo'lak nusxa turgan serverdan bir marta olinadi. Bir soat hech kim so'ramagan bo'lak keshdan o'chadi: tomoshabinlar ketgani sari disk bo'shaydi, doimiy nusxalar esa qoladi.
 - Node'da panel, ffmpeg yoki baza yo'q, faqat nginx va kichik xizmat. Panel yangilansa, node'lar ham o'zi yangilanadi.
 
 ## Yangilash

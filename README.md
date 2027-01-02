@@ -73,7 +73,7 @@ When one server's channel is not enough, add nodes. In the panel open **Servers*
 
 - Files are uploaded to the panel server, processed there and then copied to the node by themselves.
 - Links on your site do not change. The panel decides which server each viewer gets.
-- A permanent copy is kept on one server (or as many as you choose). When its channel is over 60% full, the other nodes serve the pieces being watched from their cache: each piece is taken from the server with the copy only once.
+- A permanent copy is kept on one server (or as many as you choose). When its channel is over 60% full, the other nodes serve the pieces being watched from their cache: each piece is taken from the server with the copy only once. A piece that nobody has asked for in an hour is deleted from the cache, so the disk empties as viewers leave; permanent copies stay.
 - A node has no panel, ffmpeg or database, only nginx and a small service. When the panel is updated, nodes update themselves too.
 
 ## Updating

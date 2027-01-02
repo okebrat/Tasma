@@ -2,6 +2,13 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.1
+
+- Nodes: the disk now empties by itself. Before, a node kept the pieces of films it had streamed for up to 14 days even if nobody watched them: on a 29 GB disk, for example, 12 GB could stay taken with no viewers at all. Now a piece that nobody has asked for in an hour is deleted. As viewers leave, the disk frees up, and about an hour after the last one these pieces are all gone
+- Full copies that you keep on a node are not touched. If someone opens a film whose pieces were deleted, it plays as usual: the node fetches them again
+- If the disk of a node is almost full, it stops saving new pieces instead of filling the disk completely, and the films keep playing
+- What you need to do: nothing. Nodes update by themselves after the panel, and old pieces are gone within about an hour
+
 ## 1.36.0
 
 - Your server can now write subtitles for a film by itself: it listens to the speech and puts the text on the right seconds. It is free, and neither the audio nor the text leaves your server. Uzbek, Russian, English, Kazakh, Kyrgyz, Tajik, Turkmen, Azerbaijani, Belarusian and 12 more languages; the subtitles are in the language spoken in the film

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.1
+
+- Node serverlar: disk endi o‘zi bo‘shaydi. Ilgari node uzatgan film bo‘laklarini hech kim ko‘rmasa ham 14 kungacha saqlardi: masalan, 29 GB diskda bironta tomoshabin bo‘lmasa ham 12 GB band bo‘lib turaverardi. Endi bir soat hech kim so‘ramagan bo‘lak o‘chadi. Tomoshabinlar kamaygani sari disk bo‘shab boradi, oxirgisi ketgach esa taxminan bir soatda bu bo‘laklardan hech narsa qolmaydi
+- Node’da saqlanadigan to‘liq nusxalarga tegilmaydi. Bo‘laklari o‘chgan filmni yana kimdir ochsa, film odatdagidek ochiladi: node ularni qaytadan oladi
+- Node’ning diski to‘lay deb qolsa, u yangi bo‘laklarni saqlamay turadi va disk butunlay to‘lib qolmaydi, filmlar esa ochilaveradi
+- Sizdan nima kerak: hech narsa. Node’lar paneldan keyin o‘zi yangilanadi, eski bo‘laklar taxminan bir soatda o‘chadi
+
 ## 1.36.0
 
 - Endi serveringiz filmga subtitrni o‘zi yozadi: gapni tinglaydi va matnni kerakli soniyaga qo‘yadi. Bu bepul, ovoz ham, matn ham serveringizdan chiqmaydi. O‘zbek, rus, ingliz, qozoq, qirg‘iz, tojik, turkman, ozarbayjon, belarus va yana 12 til; subtitr filmda gapirilgan tilda bo‘ladi

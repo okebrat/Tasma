@@ -306,6 +306,45 @@ jobs:
           docker exec panel tasma status || true; docker exec panel journalctl -u tasma-live --no-pager | tail -150 || true; docker exec panel tail -30 /var/log/nginx/error.log || true
           docker exec n1 tasma logs | tail -60 || true; docker exec n1 tail -30 /var/log/nginx/error.log || true; docker logs manba 2>&1 | tail -40 || true
 
+  kesh:                                                       # node'dagi ko'rilmayotgan bo'laklar o'chadi, eski versiyadan yangilangan serverda ham
+    name: Node diski bo'shaydi ${{ matrix.os }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ['22.04', '24.04', '26.04']
+    env: { OLD: 2a9e486 }                                     # 1.35.1: bo'laklar 14 kun turgan oxirgi versiya
+    steps:
+      - uses: actions/checkout@v5
+      - name: Panel va node, ikkalasi ham 1.35.1 dan boshlaydi
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=Tasma sinov" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.crt 2>/dev/null
+          docker network create --subnet 203.0.113.0/24 tasma
+          up() {
+            docker build -q --build-arg VER=$2 -t server:$2 tests
+            docker run -d --name $1 --hostname $1 --network tasma $DISK $(printf -- '--network-alias %s ' ${@:3}) --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server:$2
+            docker cp ca.key $1:/root/ca.key; docker cp ca.crt $1:/root/ca.crt; docker cp ca.crt $1:/usr/local/share/ca-certificates/tasma.crt
+            docker cp tests/certbot.sh $1:/usr/local/bin/certbot
+            for _ in $(seq 30); do docker exec $1 systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+            docker exec $1 update-ca-certificates
+            echo "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $1) ${*:3}" | sudo tee -a /etc/hosts
+          }
+          DISK= up panel 24.04 $D cdn.tasma.test; DISK="--tmpfs /var/lib/tasma:size=4g,mode=755" up n1 ${{ matrix.os }} n1.tasma.test
+          [ "$(grep -c 'inactive=1h\$spare' deploy/tasma)" = 1 ]
+          for s in panel n1; do docker cp . $s:/root/yangi; docker exec $s sed -i 's/inactive=1h/inactive=60s/' /root/yangi/deploy/tasma; done      # sinov bir soat kutmasin
+          docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$OLD/install.sh | TASMA_REF=$OLD bash -s -- $D cdn.tasma.test sinov@tasma.test"
+          docker exec panel tasma password sinov-parol-2026
+      - name: Kesh to'planadi, yangilanadi, tomoshabinlar ketgani sari bo'shaydi
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg >/dev/null; }
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install playwright
+          OS=${{ matrix.os }} CHROME=$(command -v google-chrome) /tmp/v/bin/python tests/kesh.py https://$D sinov-parol-2026
+      - name: Yozuvlar
+        if: failure()
+        run: |
+          for s in panel n1; do echo "######## $s"; docker exec $s tasma status || true; docker exec $s tasma logs | tail -60 || true; docker exec $s tail -30 /var/log/nginx/error.log || true; done
+
   serverlar:
     name: Panel va ikkita node
     runs-on: ubuntu-24.04
