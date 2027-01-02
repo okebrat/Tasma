@@ -1,0 +1,60 @@
+name: P2P yuk sinovi (vaqtinchalik)
+on:
+  push:
+    branches: [claude/p2p-chegara-cm0vl6]
+permissions: { contents: read }
+env: { D: video.tasma.test }
+jobs:
+  yuk:
+    name: ${{ matrix.nom }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: "yangi", ref: "", soni: "60000:120 110000:160 30000:20", eng: 60000 }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: cd tests/yuk && go build -o /tmp/yuk .
+      - name: Server (2 yadro), yuk beruvchi qolgan 2 yadroda
+        run: |
+          REF=${{ matrix.ref }}; REF=$(git rev-parse ${REF:-$GITHUB_SHA})
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=Tasma sinov" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.crt 2>/dev/null
+          docker build -q --build-arg VER=24.04 -t server tests
+          docker run -d --name panel --hostname panel --network-alias $D --cpuset-cpus 0,1 --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server || docker run -d --name panel --hostname panel --add-host $D:127.0.0.1 --cpuset-cpus 0,1 --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock server
+          docker cp ca.key panel:/root/ca.key; docker cp ca.crt panel:/root/ca.crt; docker cp ca.crt panel:/usr/local/share/ca-certificates/tasma.crt; docker cp tests/certbot.sh panel:/usr/local/bin/certbot
+          for _ in $(seq 30); do docker exec panel systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+          docker exec panel update-ca-certificates
+          docker exec panel sh -c "echo '127.0.0.1 $D' >> /etc/hosts"
+          docker exec panel bash -c "set -o pipefail; curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REF/install.sh | TASMA_REF=$REF bash -s -- $D sinov@tasma.test" | tail -15
+          docker cp tests/yuk/tayyor.py panel:/root/tayyor.py
+          docker exec panel bash -c 'set -a; . /etc/tasma/env; set +a; cd /opt/tasma; runuser -u tasma -g www-data -- env PYTHONDONTWRITEBYTECODE=1 $(grep -v "^#" /etc/tasma/env | xargs) python3 - < /root/tayyor.py' | tee yol
+          IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' panel); echo "IP=$IP" >> $GITHUB_ENV; echo "YOL=https://$IP$(tail -1 yol)" >> $GITHUB_ENV
+          docker exec panel bash -c 'nginx -t; grep -n "worker_connections\|worker_rlimit" /etc/nginx/nginx.conf; nproc; free -m | head -2; ls -la /run/tasma-stats'
+          GW=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'); SRC=$GW
+          for k in 200 201 202; do sudo ip addr add ${GW%.*}.$k/16 dev docker0; SRC=$SRC,${GW%.*}.$k; done; echo "SRC=$SRC" >> $GITHUB_ENV
+          sudo sysctl -q net.ipv4.ip_local_port_range="1024 65000" net.core.somaxconn=65535 net.netfilter.nf_conntrack_max=1000000 || true
+          sleep 8; curl -sk -X POST -d '{}' "https://$IP$(tail -1 yol)" -w ' %{http_code}\n'; docker exec panel cat /run/tasma-stats/peers.json || true
+      - name: Yuk
+        run: |
+          sudo prlimit --pid $$ --nofile=200000:200000; ulimit -n
+          cat > ping.sh <<'S'
+          while :; do curl -sk -o /dev/null -w '%{http_code} %{time_total}\n' --max-time 10 https://$1/; sleep 0.2; done
+          S
+          cpu() { docker exec panel bash -c 'for p in $(pgrep -f "gunicorn|nginx: worker|peers.py|stats.py"); do echo "$(awk "{print \$14+\$15}" /proc/$p/stat) $(tr "\0" " " < /proc/$p/cmdline | cut -c1-60)"; done' | awk '/gunicorn/{g+=$1}/nginx/{n+=$1}/peers/{p+=$1}/stats/{s+=$1} END{print g+0,n+0,p+0,s+0}'; }
+          set +e
+          for X in ${{ matrix.soni }}; do N=${X%:*}; K=${X#*:}
+            echo "=== $N tomoshabin"; a=($(cpu)); t0=$(date +%s)
+            timeout 10 bash ping.sh $IP > bosh || true; (timeout $((K+45)) bash ping.sh $IP > ping) &
+            taskset -c 2,3 /tmp/yuk "$YOL" $N 50 $K
+            b=($(cpu)); dt=$(( $(date +%s) - t0 )); echo "NATIJA $N protsessor (yadro foizi): panel $(( (b[0]-a[0])/dt ))%, nginx $(( (b[1]-a[1])/dt ))%, tanishtiruvchi $(( (b[2]-a[2])/dt ))%"
+            for f in bosh ping; do sort -k2 -n $f | awk -v f=$f '{c[$1]++; a[NR]=$2} END{printf "NATIJA panel ochilishi (%s): p50 %.0f ms, p99 %.0f ms;", f, a[int(NR/2)+1]*1000, a[int(NR*.99)]*1000; for(k in c) printf " %s:%d", k, c[k]; print ""}'; done
+            docker exec panel bash -c 'cat /run/tasma-stats/peers.json 2>/dev/null | cut -c1-300; echo; ps -o rss,args -C python3 | grep peers; tail -2 /var/log/nginx/error.log; grep -c "worker_connections are not enough" /var/log/nginx/error.log'
+            sleep 5
+          done
+          V=$(docker exec panel bash -c 'cd /opt/tasma; env $(grep -v "^#" /etc/tasma/env | xargs) python3 -c "import common as c; print(c.page_token(\"v\", \"yuksinovi1\"))"')
+          echo "=== kirish (/play) tezligi"; t0=$(date +%s%N); curl -skZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' "https://$IP/play/v/yuksinovi1/yuksinovi1?t=$V&w=[1-3000]" | sort | uniq -c | sed 's/^/NATIJA play /'; echo "NATIJA play: 3000 ta $(( ($(date +%s%N)-t0)/1000000 )) ms"
+          echo "=== eng ko'p so'rov (200 ta doimiy ulanish)"; a=($(cpu)); N=${{ matrix.eng }} taskset -c 2,3 /tmp/yuk "$YOL" max 15 200; b=($(cpu)); echo "NATIJA 18 s: panel $(( (b[0]-a[0])/18 ))%, nginx $(( (b[1]-a[1])/18 ))%, tanishtiruvchi $(( (b[2]-a[2])/18 ))%"
+          docker exec panel cat /run/tasma-stats/peers.json || true
