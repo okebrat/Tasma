@@ -1,0 +1,8 @@
+[Unit]
+Description=Tasma: watch the “AI subtitles” button of the panel
+
+[Path]
+PathExists=/var/lib/tasma/ai.request
+
+[Install]
+WantedBy=multi-user.target

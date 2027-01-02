@@ -9,6 +9,7 @@ set -a; . "$ENVF"; set +a
 ROLE="${TASMA_ROLE:-main}"; : "${TASMA_OLD_DOMAINS:=}"
 if [ "$ROLE" = node ]; then SERVICES=(tasma-node); else SERVICES=(tasma-web tasma-worker tasma-stats)
   if systemctl is-enabled --quiet tasma-live 2>/dev/null; then SERVICES+=(tasma-live); fi      # efir bo'limi yoqilgan bo'lsa
+  if systemctl is-enabled --quiet tasma-ai 2>/dev/null; then SERVICES+=(tasma-ai); fi          # AI subtitr o'rnatilgan bo'lsa
 fi
 
 setenv() { # setenv KALIT QIYMAT
@@ -104,6 +105,32 @@ live_request() { # panelda "O'rnatish va yoqish" bosildi
   if live_apply on strict && as_app python3 -c 'import common as c; con = c.db(); c.set_setting(con, "live_on", True)'; then job_status live ok "" "" 100 100
   else job_status live error "" "${WHY:-The live section was not turned on. Details on the server: journalctl -u tasma-live-setup}"; fi
   trap - EXIT
+}
+
+# ---- AI subtitr: sukut bo'yicha o'rnatilmagan, panelda rozilik berilgach o'rnatiladi (aiset.py)
+ai_apply() { # dastur o'rnatilgan bo'lsa, xizmat yoqiladi, bo'lmasa o'chiq turadi. Yangilanishda va ko'chirishdan keyin ham chaqiriladi
+  if [ -s /opt/tasma-ai/ready.json ]; then
+    systemctl enable tasma-ai >/dev/null 2>&1 || true
+    if [ "${1:-}" = soft ] && systemctl is-active --quiet tasma-ai; then return 0; fi      # ketayotgan ish uzilmaydi: xizmat yangi versiyaga ish orasida o'zi o'tadi
+    systemctl restart tasma-ai
+  else systemctl disable --now tasma-ai >/dev/null 2>&1 || true; fi
+}
+
+ai_set() { # ai_set on|off
+  if [ "$1" = on ]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 -I "$APP/aiset.py" on || return 1
+    ai_apply
+  else
+    systemctl disable --now tasma-ai >/dev/null 2>&1 || true
+    PYTHONDONTWRITEBYTECODE=1 python3 -I "$APP/aiset.py" off
+    as_app python3 -c 'import common as c; c.db().execute("UPDATE ai SET state=?, why=? WHERE state IN (?, ?)", ("stopped", "", "queued", "running"))'
+  fi
+}
+
+ai_request() { # panelda "O'rnatish" yoki "Olib tashlash" bosildi
+  local ask; ask=$(head -c 10 "$DATA/ai.request" 2>/dev/null | tr -cd 'a-z' || true); rm -f "$DATA/ai.request"
+  [ "$ROLE" = main ] || return 0
+  case "$ask" in on|off) ai_set "$ask" ;; esac
 }
 
 has_cert() { [ -n "${1:-}" ] && [ -s "/etc/letsencrypt/live/$1/fullchain.pem" ]; }
@@ -547,6 +574,15 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
     if change_domain "$kind" "$2" "${3:-${TASMA_EMAIL:-}}"; then echo "Done: https://$2"; else echo; echo "$WHY"; echo "Nothing has changed, the server works at the previous address."; exit 1; fi ;;
   domain-request) domain_request ;;
   live-request) live_request ;;
+  ai-request) ai_request ;;
+  ai-apply) [ "$ROLE" = main ] || exit 0; ai_apply "${2:-}" ;;
+  ai)
+    [ "$ROLE" = main ] || { echo "This is a node. AI subtitles are installed in the panel."; exit 1; }
+    case "${2:-}" in
+      on) if ai_set on; then echo "AI subtitles are on."; else exit 1; fi ;;
+      off) ai_set off; echo "AI subtitles are off, the program is removed. The subtitles already made are in place." ;;
+      *) if [ -s /opt/tasma-ai/ready.json ]; then echo "on"; else echo "off"; fi ;;
+    esac ;;
   live-decide) if [ "$ROLE" != main ]; then echo off; else as_app python3 -c 'import common as c; print(c.live_decide())' || echo on; fi ;;      # bilib bo'lmasa, hech narsa o'chirilmaydi
   live-apply) [ "$ROLE" = main ] || exit 0; live_apply "${2:-}" "${3:-}" || { echo "${WHY:-}"; exit 1; } ;;
   live)
@@ -582,7 +618,7 @@ c.init(); con = c.db(); c.set_setting(con, "password", h(os.environ["NEWPASS"], 
   status)
     systemctl --no-pager --lines=0 status "${SERVICES[@]}" nginx || true
     df -h "$DATA" ;;
-  logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-live -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
+  logs) journalctl -u tasma-web -u tasma-worker -u tasma-stats -u tasma-live -u tasma-ai -u tasma-node -u tasma-domain -u tasma-update -n 150 --no-pager ;;
   *)
     if [ "$ROLE" = node ]; then cat <<'H'
 This is a node: it stores and serves videos. Its settings are in the panel, under "Servers".
@@ -604,6 +640,7 @@ tasma move OLD_IP                move the panel from the old server to this new 
 tasma restore NODE_IP            if the panel server is lost: restore from the daily backup on a node
 tasma ssl                        request the SSL certificate again
 tasma live on | off              turn the live section on (installs MediaMTX, opens its ports) or off
+tasma ai on | off                install AI subtitles (speech recognition on this server) or remove them
 tasma update                     update to the latest version (a backup is made first)
 tasma rollback                   go back to the version before the last update
 tasma test                       check that everything works

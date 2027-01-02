@@ -108,7 +108,9 @@
     }).catch(function (e) {                                  // o'z interneti uzilgan bo'lishi mumkin: bufer tugaguncha kutiladi
       hopping = false; trouble = 0; bad.pop();
       if (LIVE && e && e.status === 503) return off(again);
-      if (fatal) note(tr("Internet connection lost. Check it and try again."));
+      var t = fatal && hls && lost().track, lose = function () { note(tr("Internet connection lost. Check it and try again.")); };
+      if (t) return plain(t, false, lose);
+      if (fatal) lose();
     });
   }
 
@@ -601,13 +603,51 @@
     }
   }
 
-  function onError(_, d) {
+  // ---- tanlangan ovoz ochilmasa, asosiysiga o'tish -------------------------------
+  // Boshqa tildagi ovozning fayli serverda yo'q yoki buzuq bo'lsa ham film to'xtamaydi: avval boshqa server sinaladi, keyin o'sha joydan asosiy ovoz yoqiladi.
+  // Tomoshabin tanlagan til eslab qolingan holida turadi: keyingi qismda yana o'sha so'raladi
+  var lame = { names: [] }, sayT;
+  function lost() {                                          // shu qismda ochilmagan ovozlar
+    var id = (CFG.items[cur] || {}).id;
+    if (lame.of !== id) lame = { of: id, names: [], tries: 0, track: null, busy: false };
+    return lame;
+  }
+  function dubbed(d) {                                       // xato asosiysidan boshqa ovozniki bo'lsa, o'sha yo'lak
+    var sound = d.context && d.context.type === "audioTrack" || d.frag && d.frag.type === "audio" || d.parent === "audio" || d.sourceBufferName === "audio", t = sound && hls && hls.audioTracks[hls.audioTrack];
+    return t && !t.default && mainSound() ? t : null;
+  }
+  function mainSound() { return hls.audioTracks.filter(function (t) { return t.default; })[0]; }
+  // Asosiy ovoz ochilishi avval tekshiriladi: u ham javob bermasa, gap ovozda emas (internet uzilgan yoki video almashtirilgan)
+  function plain(t, rebuild, or) {
+    var l = lost(), one = hls, to = mainSound(), part = to && hls.audioTracks[to.id].url;
+    if (l.busy) return;
+    l.busy = true;
+    Promise.race([fetch(there(part)).then(function (r) { return r.ok; }), new Promise(function (r) { setTimeout(r, 8000); })]).catch(function () { return false; }).then(function (ok) {
+      l.busy = false;
+      if (hls !== one || lost() !== l) return;
+      if (!ok) return or();
+      l.names.push(t.name); l.track = null;
+      if (rebuild) again();
+      else { hls.audioTrack = to.id; hls.startLoad(spot() || -1); }
+      var text = tr("The audio “{0}” did not open. “{1}” is on.", t.name, to.name);
+      happened(text); say(text);
+    });
+  }
+  function say(text) { $("say").textContent = text; $("say").hidden = false; clearTimeout(sayT); sayT = setTimeout(function () { $("say").hidden = true; }, 8000); }
+
+  function onError(_, d, known) {
     if (turning) return;
     if (d.details === "aborted") return;                     // server almashganda player o'zi tashlagan so'rov: bu server aybi emas
-    if (d.fatal) happened(tr("Error") + ": " + d.details);
+    if (d.fatal && known !== true) happened(tr("Error") + ": " + d.details);
     var code = d.response && d.response.code;
     var down = d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || code >= 500 || code === 404) && info && info.more > 0;
-    if (!d.fatal) { if (down && ++trouble >= 2) hop(false); return; }
+    var dub = known !== true && dubbed(d), l = lost();
+    if (!d.fatal && !(dub && !LIVE && (code === 404 || d.details === "fragParsingError"))) { if (down && ++trouble >= 2) hop(false); return; }
+    if (dub && !((code === 403 || code === 410) && refreshes < 3)) {      // filmda fayl yo'q yoki ichi buzuq bo'lsa, qayta so'rash befoyda. Efirda bitta bo'lakning xatosi o'tkinchi
+      if (hopping) return;
+      if (down && l.tries < 2 && bad.length < 4) { l.tries++; l.track = dub; return hop(true); }
+      return plain(dub, d.fatal && d.type !== Hls.ErrorTypes.NETWORK_ERROR, function () { onError(_, d, true); });
+    }
     if (orig && d.type !== Hls.ErrorTypes.NETWORK_ERROR) { broken = true; return again(); }   // ocha olaman degan, lekin ocholmadi
     if (down && bad.length < 4) return hop(true);
     if (d.type === Hls.ErrorTypes.NETWORK_ERROR && (code === 403 || code === 410 || code === 404) && refreshes < 3) {
@@ -640,11 +680,12 @@
     for (var i = 0; i < video.audioTracks.length; i++) video.audioTracks[i].enabled = i === id;
   }
   function applyAudio() {                                   // oldin tanlangan til keyingi videoda ham qoladi
-    var want = mem("audio"), list = tracks();
+    var asked = /[#&]audio=([^&]+)/.exec(location.hash), want = mem("audio"), list = tracks();
+    try { if (asked) want = { name: decodeURIComponent(asked[1]) }; } catch (e) { /* buzuq havola */ }      // paneldagi AI subtitr oynasi: aynan tekshirilayotgan ovoz
     if (!want || list.length < 2) return;
     var hit = list.filter(function (t) { return t.name === want.name; })[0] ||
               list.filter(function (t) { return want.lang && t.lang === want.lang; })[0];
-    if (hit && !hit.on) setTrack(hit.id);
+    if (hit && !hit.on && lost().names.indexOf(hit.name) < 0) setTrack(hit.id);
   }
   function label(level) {
     var l = ((info && info.levels) || []).filter(function (x) { return x.w === level.width; })[0];
@@ -756,7 +797,7 @@
 
   $("aud").onclick = function () {
     menu(this, tracks().map(function (t) {
-      return { name: t.name, on: t.on, pick: function () { mem("audio", { name: t.name, lang: t.lang }); setTrack(t.id); } };
+      return { name: t.name, on: t.on, pick: function () { mem("audio", { name: t.name, lang: t.lang }); lame = { names: [] }; setTrack(t.id); } };
     }));
   };
   $("cc").onclick = function () {

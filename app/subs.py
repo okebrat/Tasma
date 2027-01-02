@@ -137,6 +137,11 @@ def dump(cues, shift=0):
     return "\n".join(out)
 
 
+def srt(cues):
+    """Shu yozuvlarning SRT matni: kompyuterdagi playerlar va tahrirlash dasturlari uchun."""
+    return "\n".join("%d\n%s --> %s\n%s\n" % (n, stamp(a).replace(".", ","), stamp(b).replace(".", ","), body) for n, (a, b, body, _) in enumerate(cues, 1))
+
+
 WORDS = {"uz": ("uzbek", "ozbek", "o'zbek", "ўзбек", "узбек", "узбекский"), "ru": ("russian", "рус", "русский"), "en": ("english", "англ"), "tr": ("turkish", "turk"),
          "kk": ("kazakh",), "ky": ("kyrgyz",), "tg": ("tajik",), "ko": ("korean",), "ar": ("arabic",), "de": ("german",), "fr": ("french",), "es": ("spanish",),
          "uk": ("ukrainian",), "ja": ("japanese",), "zh": ("chinese",), "hi": ("hindi",), "it": ("italian",)}

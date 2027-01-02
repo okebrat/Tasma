@@ -22,6 +22,8 @@ from flask import (Flask, Response, abort, g, jsonify, make_response, redirect,
                    render_template, request, send_file, send_from_directory, session)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import ai
+import aiset
 import cluster
 import p2p
 import probe
@@ -223,7 +225,7 @@ def video_json(r, hours=6):
     d["levels"] = [l["q"] for l in json.loads(r["levels"])]
     d["fps"] = max([l.get("fps") or 0 for l in json.loads(r["levels"])], default=0)
     d["audio"] = [dict({k: a.get(k) for k in ("n", "lang", "default", "hidden", "ch", "wide")}, name=say(a["name"])) for a in json.loads(r["audio"])]
-    d["subs"] = [dict({k: s.get(k) for k in ("n", "lang", "default", "hidden", "own", "pic", "ready", "shift")}, name=say(s["name"])) for s in json.loads(r["subs"])]
+    d["subs"] = [dict({k: s.get(k) for k in ("n", "lang", "default", "hidden", "own", "pic", "ready", "shift", "ai")}, name=say(s["name"])) for s in json.loads(r["subs"])]
     d["frame"], d["whole"] = json.loads(r["frame"] or "[]"), bool(r["whole"])
     d["skips"], d["chapters"], d["looked"] = json.loads(r["skips"]), len(json.loads(r["chapters"])), r["looked"]
     d["has_source"] = os.path.exists(c.source_path(r["id"]))
@@ -254,7 +256,10 @@ def state():
     moving = {}                                   # boshqa serverga ko'chirilayotganlar: ro'yxatning o'zida ko'rinadi
     for k in g.db.execute("SELECT k.video_id, k.state, k.progress, k.error, n.name FROM copies k JOIN nodes n ON n.id=k.node_id WHERE k.state<>'ready' ORDER BY n.created"):
         moving.setdefault(k["video_id"], []).append({"name": k["name"], "state": k["state"], "progress": k["progress"], "error": say(k["error"])})
-    videos = [dict(video_json(r, hours), swap=fresh.get(r["id"]), moving=moving.get(r["id"], [])) for r in rows if not r["replaces"]]
+    heard = {}                                    # AI subtitr: ketayotgan yoki hali playerga chiqarilmagan ish ro'yxatning o'zida ko'rinadi
+    for j in g.db.execute("SELECT * FROM ai WHERE state<>'stopped' AND shown=0 ORDER BY created"):
+        heard[j["video_id"]] = ai_json(j)
+    videos = [dict(video_json(r, hours), swap=fresh.get(r["id"]), moving=moving.get(r["id"], []), ai=heard.get(r["id"])) for r in rows if not r["replaces"]]
     series = []
     eps = {}
     for e in g.db.execute("SELECT * FROM episodes ORDER BY season, episode"):
@@ -271,7 +276,8 @@ def state():
     now = live_stats()
     disk = shutil.disk_usage(c.DATA)
     st["live_on"] = live_on()
-    return jsonify(videos=videos, series=series, channels=channels, air=live.alive(), domains=domains, settings=st, looks=c.LOOKS, server=server_info(), live_job=root_job("live", 900),
+    st["ai_on"] = bool(ai.installed())
+    return jsonify(videos=videos, series=series, channels=channels, air=live.alive(), domains=domains, settings=st, looks=c.LOOKS, server=server_info(), live_job=root_job("live", 900), ai_job=root_job("ai", 900),
                    geo={"ready": bool(geo.base()), "me": geo.country(viewer_ip())},
                    live=now and {"viewers": now["viewers"], "bps": now["bps"], "videos": now["videos"]},
                    disk={"free": disk.free, "total": disk.total}, vault=vault_state(), measured=(cluster.marks(g.db).get("main") or {}).get("v", 0))
@@ -732,6 +738,7 @@ def subs_delete(vid, n):
     try:
         left = [s for s in json.loads(video_row(vid)["subs"]) if s["n"] != n]
         g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(left, ensure_ascii=False), vid))
+        g.db.execute("UPDATE ai SET sub=0, shown=0 WHERE video_id=? AND sub=?", (vid, n))      # AI matni qoladi: uni yana chiqarish mumkin
     finally:
         g.db.execute("COMMIT")
     for x in ("vtt", "json", "bin"):
@@ -740,6 +747,161 @@ def subs_delete(vid, n):
         except FileNotFoundError:
             pass
     return jsonify(video_json(video_row(vid)))
+
+
+# ---- AI subtitr: ovozdan matn, tahrir va playerga chiqarish (ishni ai.py bajaradi) -----------------
+
+def ai_row(job):
+    row = g.db.execute("SELECT * FROM ai WHERE id=?", (job,)).fetchone()
+    if not row:
+        abort(404)
+    return row
+
+
+def ai_json(j):
+    return dict({k: j[k] for k in ("id", "video_id", "audio", "state", "why", "at", "spent", "lang", "lines", "rev", "sub", "shown", "created")},
+                error=say(j["error"]), stale=say(ai.STALE) if j["stale"] else "")
+
+
+@app.route("/api/ai", methods=["GET", "POST"])
+@admin_api
+def ai_section():
+    """Dastur va modelni o'rnatish yoki olib tashlash: buni root xizmati bajaradi, faqat egasi panelda rozi bo'lgach."""
+    job, box = root_job("ai", 900), ai.installed()
+    if request.method == "POST" and job["state"] != "running":
+        on = bool(body().get("on"))
+        if on and not aiset.fits():
+            return bad(aiset.SMALL)
+        if on != bool(box):
+            ask_root("ai", "on\n" if on else "off\n")
+            job = root_job("ai", 900)
+    return jsonify(on=bool(box), job=job, offer=aiset.offer(), langs=aiset.MODEL["langs"], names=NAMES,
+                   queue=[dict(ai_json(j), title=j["title"], duration=j["duration"]) for j in g.db.execute(
+                       "SELECT a.*, v.title, v.duration FROM ai a JOIN videos v ON v.id=a.video_id WHERE a.state IN ('queued','running') ORDER BY a.state<>'running', a.created")])
+
+
+@app.route("/api/videos/<vid>/ai", methods=["GET", "POST"])
+@admin_api
+def video_ai(vid):
+    """Shu videoning AI subtitrlari. POST: tanlangan ovozdan yangisini boshlaydi; aynan shu ish bor bo'lsa, o'sha qaytadi."""
+    row = video_row(vid)
+    if request.method == "POST":
+        d, tracks = body(), {a["n"]: a for a in json.loads(row["audio"])}
+        if not ai.installed():
+            return bad("First install AI subtitles.", 409)
+        if not row["version"] or row["replaces"]:
+            return bad("Subtitles can be made once the video is ready.")
+        if not tracks:
+            return bad("This video has no audio.")
+        if d.get("audio") not in tracks:
+            return bad("Audio track not found.")
+        old = g.db.execute("SELECT * FROM ai WHERE video_id=? AND audio=? AND stale=0 AND state<>'error' ORDER BY created DESC LIMIT 1", (vid, d["audio"])).fetchone()
+        if old and (old["state"] in ("queued", "running") or not d.get("again")):
+            return jsonify(job=ai_json(old), old=True)
+        new = (c.new_id(), vid, d["audio"], time.time())
+        try:
+            g.db.execute("INSERT INTO ai(id,video_id,audio,state,created) VALUES(?,?,?,'queued',?)", new)
+        except sqlite3.IntegrityError:                          # ikki oynada birdaniga bosilgan
+            new = g.db.execute("SELECT id FROM ai WHERE video_id=? AND audio=? AND state IN ('queued','running')", (vid, d["audio"])).fetchone() or new
+        return jsonify(job=ai_json(ai_row(new[0])), old=False)
+    return jsonify(on=bool(ai.installed()), jobs=[ai_json(j) for j in g.db.execute("SELECT * FROM ai WHERE video_id=? ORDER BY created DESC", (vid,))])
+
+
+@app.route("/api/ai/<job>", methods=["GET", "PUT", "DELETE"])
+@admin_api
+def ai_text(job):
+    """Matnni o'qish, tahrirni saqlash va ishni o'chirish. rev: ikki oynadagi tahrir bir-birini jim o'chirib yubormasin."""
+    row = ai_row(job)
+    if request.method == "DELETE":
+        ai.forget(g.db, row)                                    # ketayotgan bo'lsa, xizmat buni ikki soniyada sezadi
+        return jsonify(ok=True)
+    if row["state"] != "ready":
+        return bad("The text is not ready yet.", 409)
+    if request.method == "GET":
+        cues = ai.load_text(row)
+        return jsonify(job=ai_json(row), cues=cues) if cues is not None else bad(ai.NO_TEXT, 404)
+    d, v = body(), video_row(row["video_id"])
+    try:
+        cues = ai.check(d.get("cues"), None if row["stale"] else v["duration"])
+    except ValueError as e:
+        return bad(str(e))
+    g.db.execute("BEGIN IMMEDIATE")
+    try:
+        if not g.db.execute("UPDATE ai SET rev=rev+1, lines=? WHERE id=? AND rev=?", (len(cues), job, d.get("rev"))).rowcount:
+            return bad("This text was changed in another window. Open it again.", 409)
+        c.write_text(ai.text_path(row), json.dumps(cues, ensure_ascii=False))
+    finally:
+        g.db.execute("COMMIT")
+    return jsonify(job=ai_json(ai_row(job)))
+
+
+@app.route("/api/ai/<job>/<any(stop,resume):what>", methods=["POST"])
+@admin_api
+def ai_halt(job, what):
+    row = ai_row(job)
+    if what == "stop":
+        g.db.execute("UPDATE ai SET state='stopped', why='' WHERE id=? AND state IN ('queued','running')", (job,))
+    elif row["stale"]:
+        return bad("The file of this video was replaced. Start again.")
+    else:
+        try:                                                    # xatodan keyin ham qolgan joyidan davom etadi
+            g.db.execute("UPDATE ai SET state='queued', why='', error=NULL, tries=0 WHERE id=? AND state IN ('stopped','error')", (job,))
+        except sqlite3.IntegrityError:
+            return bad("Subtitles are already being made from this audio.", 409)
+    return jsonify(job=ai_json(ai_row(job)))
+
+
+@app.route("/api/ai/<job>/publish", methods=["POST"])
+@admin_api
+def ai_publish(job):
+    """Tekshirilgan matn playerga chiqadi: birinchi marta yangi yo'lak bo'lib, keyin o'sha yo'lakning o'zi yangilanadi. Boshqa subtitrlarga tegilmaydi."""
+    row, lang = ai_row(job), str(body().get("lang") or "")
+    if row["state"] != "ready" or not video_row(row["video_id"])["version"]:
+        return bad("The text is not ready yet.", 409)
+    if lang and lang not in NAMES:
+        return bad("Choose the language of the subtitles.")
+    g.db.execute("BEGIN IMMEDIATE")
+    try:
+        row, cues = ai_row(job), ai.load_text(row)
+        if cues is None:
+            return bad(ai.NO_TEXT, 404)
+        if body().get("rev") != row["rev"]:
+            return bad("This text was changed in another window. Open it again.", 409)
+        text = subs.dump([(a, b, t, False) for a, b, t in cues])
+        if not cues or len(text.encode()) > subs.LIMIT:
+            return bad("There are no lines to show." if not cues else "The subtitle file is empty or too large.")
+        old = json.loads(video_row(row["video_id"])["subs"])
+        item, fresh = next((s for s in old if row["sub"] and s["n"] == row["sub"] and s.get("ai")), None), False
+        if not item:
+            fresh, item = True, {"n": max([99] + [s["n"] for s in old]) + 1, "own": True, "ai": True, "default": False, "shift": 0, "v": 0}
+            old.append(item)
+        if fresh or item["lang"] != lang:
+            names, base = {s["name"] for s in old if s is not item}, "%s (%s)" % (NAMES.get(lang) or say("Subtitles"), ai.MARK)
+            item["name"] = next(x for x in [base] + ["%s %d" % (base, k) for k in range(2, 99)] if x not in names)
+        item.update(lang=lang, hidden=False, v=max(int(time.time()), item["v"] + 1))
+        os.makedirs(c.meta_path(row["video_id"]), exist_ok=True)
+        c.write_text(c.meta_path(row["video_id"], "%d.vtt" % item["n"]), text)
+        g.db.execute("UPDATE videos SET subs=? WHERE id=?", (json.dumps(old, ensure_ascii=False), row["video_id"]))
+        g.db.execute("UPDATE ai SET sub=?, shown=rev, lang=? WHERE id=?", (item["n"], lang, job))
+    finally:
+        g.db.execute("COMMIT")
+    return jsonify(job=ai_json(ai_row(job)), name=say(item["name"]), video=video_json(video_row(row["video_id"])))
+
+
+@app.route("/api/ai/<job>/file.<any(srt,vtt):kind>")
+@admin_api
+def ai_file(job, kind):
+    row = ai_row(job)
+    if row["state"] != "ready":
+        return bad("The text is not ready yet.", 409)
+    cues = ai.load_text(row)
+    if cues is None:
+        return bad(ai.NO_TEXT, 404)
+    cues = [(a, b, t, False) for a, b, t in cues]
+    resp = make_response(subs.srt(cues) if kind == "srt" else subs.dump(cues))
+    resp.headers.update({"Content-Type": ("application/x-subrip" if kind == "srt" else "text/vtt") + "; charset=utf-8", "Cache-Control": "no-store",
+                         "Content-Disposition": "attachment; filename*=UTF-8''%s" % quote("%s%s.%s" % (video_row(row["video_id"])["title"], "." + row["lang"] if row["lang"] else "", kind), safe="")})
+    return resp
 
 
 @app.route("/play/subs/<vid>/<int:n>.<any(json,bin):kind>")

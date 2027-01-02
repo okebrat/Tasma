@@ -2,21 +2,29 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.0
+
+- Endi serveringiz filmga subtitrni o‘zi yozadi: gapni tinglaydi va matnni kerakli soniyaga qo‘yadi. Bu bepul, ovoz ham, matn ham serveringizdan chiqmaydi. O‘zbek, rus, ingliz, qozoq, qirg‘iz, tojik, turkman, ozarbayjon, belarus va yana 12 til; subtitr filmda gapirilgan tilda bo‘ladi
+- Qayerda: videoni oching va “Subtitrlar” bo‘limidagi “AI subtitr” tugmasini bosing. Dastlab o‘chiq: panel nima o‘rnatilishini va qancha joy olishini aytadi, rozi bo‘lganingizdan keyin o‘rnatadi
+- Ko‘rsatishdan oldin matnni o‘qib chiqing: yozuv yonidagi ▶ uni eshittiradi, so‘z va vaqtlarni tuzatish mumkin. Tomoshabinlar uni “Playerda ko‘rinsin” tugmasini bosganingizdan keyin ko‘radi. SRT yoki VTT qilib olsa ham bo‘ladi. Boshqa subtitrlaringiz o‘zgarmaydi
+- Serverga nima kerak: kamida 4 GB xotira va diskda taxminan 2 GB bo‘sh joy. Filmni tinglash uning uzunligidan bir necha baravar kam vaqt oladi. Video tayyorlash birinchi navbatda turadi, server qayta yonsa, ish o‘zi davom etadi. Istagan payt Sozlamalarda olib tashlash mumkin, tayyor subtitrlar qoladi
+- Bir necha ovozli film endi bitta ovoz tufayli to‘xtab qolmaydi. Ilgari tomoshabin, masalan, o‘zbekcha ovozni tanlagan bo‘lsa-yu, uning fayli yo‘q yoki buzuq bo‘lsa, film boshlanmasdi yoki o‘rtasida qotib qolardi. Endi player o‘sha ovozni boshqa serverdan qidiradi, u yerda ham bo‘lmasa, xuddi shu soniyadan asosiy ovozda davom etadi va buni tomoshabinga aytadi. Keyingi videoda tanlangan til yana sinab ko‘riladi
+
 ## 1.35.1
 
 - Uzilib qolgan yuklash endi faqat o‘sha faylning o‘zi bilan davom etadi. Adashib boshqa faylni tanlasangiz, hatto nomi va hajmi bir xil bo‘lsa ham, panel buni sezadi va ikkalasi aralashib ketmaydi. Faqat nomi o‘zgargan fayl avvalgidek davom etadi. Katta faylda bu tekshiruv biroz vaqt oladi, sahifa uni foizda ko‘rsatadi
 - Ikki qurilmadan bir vaqtda nomi va hajmi bir xil, lekin har xil fayl yuklansa, har biri alohida video bo‘ladi
-- Yuklash paytida serverda tok o‘chsa, chala fayl endi tayyorlanmaydi: yuklash saqlanib qolgan joyidan davom etadi
+- Yuklash paytida tok o‘chishi: shu paytgacha film, masalan, 60% yuklanganda serverda tok o‘chsa, server yarim filmni to‘liq deb olib, tayyorlashni boshlab yuborishi mumkin edi. Endi avval qolgan qismi to‘xtagan joyidan yuklanadi, film shundan keyingina odatdagidek tayyorlanadi
 - Sizdan nima kerak: yangilash paytida panelning boshqa oynasida video yuklanayotgan bo‘lsa, yangilanishdan keyin o‘sha oynani yangilang. Shundan keyin yuklash davom etadi, ba’zi fayllarda panel o‘sha faylni qayta tanlashni so‘raydi
 
 ## 1.35.0
 
 - Panel: hali tayyorlanayotgan videoning oynasi yana ochiladi, nusxalar panel serveriga qaytayotgan paytda “Serverlar” sahifasi ham yana ochiladi
 - Vebinar: tomoshabin endi o‘z savoliga ovoz bera olmaydi. Bitta internet manzildan layk, so‘rovnoma ovozi va qo‘l ko‘tarish daqiqasiga 60 ta bilan cheklandi: bitta odam yangi brauzer ochib ovoz yig‘a olmaydi. Panel “So‘rovnomalar” ostida ovozlar qanday sanalishini tushuntiradi
-- Kirish: boshqa saytdan yuborilgan kirish urinishlari rad etiladi va sizni paneldan 15 daqiqaga bloklab qo‘ymaydi
+- Kirish: shu paytgacha siz ochgan boshqa saytdagi sahifa sizning brauzeringizdan panelingizga noto‘g‘ri parollar yuborib, panelga kirishni sizga 15 daqiqaga yopib qo‘ya olardi. Endi bunday urinishlar rad etiladi va hisobga olinmaydi
 - Qidiruv tizimlari: video ichidagi “Qidiruv tizimlari uchun tavsifli kod” bo‘limida shu video uchun qidiruv tizimlariga saytingizning qaysi sahifasi berilishini endi o‘zingiz belgilaysiz. Belgilanmasa, sahifa tashriflarga qarab tanlanadi va bitta tashrifchi videoni qayta-qayta ochib uni o‘zgartira olmaydi
 - Serverlar: bitta tomoshabin endi sog‘ serverni sekin qilib ko‘rsata olmaydi, tomoshabinlar undan bekorga boshqa serverga o‘tkazilmaydi
-- P2P: juda gavjum saytda chegaradan keyin yangi tomoshabinlar shunchaki serverdan ko‘radi, server xotirasi me’yordan oshmaydi
+- P2P: bir vaqtda 20 000 tagacha tomoshabin bir-biriga yordam beradi, tomoshabin qancha ko‘p bo‘lsa, shuncha ko‘p qismni serverdan emas, bir-biridan oladi. Bir vaqtda 20 000 dan oshsa, keyingilari shunchaki serverdan ko‘radi, server xotirasi me’yordan oshmaydi
 - README ruxsat etilgan saytlar ro‘yxati nimadan himoya qilishi va nimadan qilmasligini, yangilanishlar qanday yuklanishini tushuntiradi
 
 ## 1.34.0

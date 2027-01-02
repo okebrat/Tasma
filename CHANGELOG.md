@@ -2,21 +2,29 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.0
+
+- Your server can now write subtitles for a film by itself: it listens to the speech and puts the text on the right seconds. It is free, and neither the audio nor the text leaves your server. Uzbek, Russian, English, Kazakh, Kyrgyz, Tajik, Turkmen, Azerbaijani, Belarusian and 12 more languages; the subtitles are in the language spoken in the film
+- Where to find it: open a video, and under “Subtitles” press “AI subtitles”. It is off at first: the panel says what will be installed and how much space it takes, and installs it after you agree
+- Read the text before showing it: press ▶ next to a line to hear it, correct the words and times. Viewers see it after you press “Show in the player”. You can also download it as SRT or VTT. Your other subtitles stay as they are
+- What your server needs: at least 4 GB of memory and about 2 GB of free disk space. A film takes a few times less than its own length to listen to. Video processing goes first, and the work continues by itself after a restart. You can remove it in Settings at any time, the finished subtitles stay
+- A film with several audio tracks no longer stops because of one of them. Before, if a viewer had chosen, say, the Uzbek audio and its file was missing or damaged, the film did not start or froze in the middle. Now the player looks for that audio on another server, and if it is not there either, goes on from the same second with the main audio and tells the viewer. In the next video the chosen language is tried again
+
 ## 1.35.1
 
 - An interrupted upload now resumes only with the same file. If you choose another file by mistake, even one with the same name and size, the panel notices it and the two are not mixed. A file that you have only renamed still resumes. With a large file this check takes a little while, and the page shows it in percent
 - If different files with the same name and size are uploaded from two devices at once, each becomes a video of its own
-- If the server loses power during an upload, an incomplete file is no longer processed: the upload resumes from the part that was saved
+- Power cut during an upload: until now, if a film was, say, 60% uploaded when the server lost power, the server could take the half film for the whole one and start processing it. Now the rest is uploaded first, from where it stopped, and only then is the film processed as usual
 - What you need to do: if a video is being uploaded in another panel window while you update, refresh that window after the update. The upload then goes on, and for some files the panel asks you to choose the same file again
 
 ## 1.35.0
 
 - Panel: the window of a video that is still being processed opens again, and the “Servers” page opens again while copies are moving back to the panel server
 - Webinar: a viewer can no longer vote for their own question. Likes, poll votes and raised hands from one internet address are limited to 60 a minute, so one person cannot pile up votes by opening new browsers. Under “Polls” the panel explains how votes are counted
-- Sign-in: sign-in attempts sent from another website are refused and no longer lock you out of the panel for 15 minutes
+- Sign-in: until now, a page on another website that you opened could send wrong passwords to your panel from your own browser and so close the panel's sign-in to you for 15 minutes. Such attempts are now refused and do not count
 - Search engines: in a video, under “Code with the description for search engines”, you can now set which page of your site search engines get for that video. Without it the page is chosen from visits, and one visitor can no longer change it by opening the video again and again
 - Servers: one viewer can no longer make a healthy server look slow, so viewers are not moved away from it for no reason
-- P2P: on a very busy site, past a limit new viewers simply watch from the server, so the server's memory stays within bounds
+- P2P: up to 20,000 viewers at the same time help each other, and the more viewers there are, the more they take from each other instead of the server. Past 20,000 at once, the next viewers simply watch from the server, so the server's memory stays within bounds
 - The README explains what the list of allowed sites protects and what it does not, and how updates are downloaded
 
 ## 1.34.0

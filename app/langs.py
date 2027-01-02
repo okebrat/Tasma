@@ -9,7 +9,7 @@ LANGS = {
     "be": ("bel",), "ka": ("geo", "kat"), "hy": ("arm", "hye"), "he": ("heb",),
     "ur": ("urd",), "ta": ("tam",), "te": ("tel",), "th": ("tha",), "vi": ("vie",),
     "id": ("ind",), "cs": ("cze", "ces"), "sv": ("swe",), "nl": ("dut", "nld"),
-    "tt": ("tat",), "ps": ("pus",),
+    "tt": ("tat",), "ps": ("pus",), "ba": ("bak",), "ro": ("rum", "ron"),
 }
 NAMES = {
     "uz": "O‘zbekcha", "ru": "Русский", "en": "English", "tr": "Türkçe", "kk": "Қазақша",
@@ -20,6 +20,7 @@ NAMES = {
     "be": "Беларуская", "ka": "ქართული", "hy": "Հայերեն", "he": "עברית", "ur": "اردو",
     "ta": "தமிழ்", "te": "తెలుగు", "th": "ไทย", "vi": "Tiếng Việt", "id": "Indonesia",
     "cs": "Čeština", "sv": "Svenska", "nl": "Nederlands", "tt": "Татарча", "ps": "پښتو",
+    "ba": "Башҡортса", "ro": "Română",
 }
 CODE = {k: k for k in LANGS}
 for _short, _longs in LANGS.items():

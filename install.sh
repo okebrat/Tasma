@@ -163,17 +163,17 @@ main() {
     for f in hls.min.js livekit-client.umd.js; do if [ -f "$APP/static/$f" ]; then cp "$APP/static/$f" "$APP.new/static/"; fi; done
     get_hlsjs "$APP.new/static"
   else                                                    # panel sahifalari va konvertor node'da ishlatilmaydi
-    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py,ingest.py,push.py,schedule.py}
+    rm -rf "$APP.new"/{static,templates,app.py,worker.py,fetch.py,live.py,ingest.py,push.py,schedule.py,ai.py,aiset.py}
   fi
   chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
   # 1.17.1 gacha konvertorni kuzatib turgan xizmat: dastur almashayotgan lahzada u ketayotgan ishni uzib qo'yishi mumkin edi
   systemctl stop tasma-refresh 2>/dev/null || true
   swap_app
   install -m 755 "$here/deploy/tasma" /usr/local/bin/tasma.new; mv /usr/local/bin/tasma.new /usr/local/bin/tasma      # yarim yozilgan buyruq qolmasin
-  local units=(tasma-web.service tasma-worker.service tasma-stats.service tasma-live-setup.path) u      # efir xizmatini "tasma live-apply" yoqadi yoki o'chiradi
+  local units=(tasma-web.service tasma-worker.service tasma-stats.service tasma-live-setup.path tasma-ai-setup.path) u      # efir va AI xizmatini "tasma live-apply", "tasma ai-apply" yoqadi yoki o'chiradi
   if [ "$role" = node ]; then units=(tasma-node.service); fi
   units+=(tasma-domain.path tasma-update.path)
-  for u in "${units[@]}" tasma-domain.service tasma-update.service tasma-recover.service tasma-live.service tasma-live-setup.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
+  for u in "${units[@]}" tasma-domain.service tasma-update.service tasma-recover.service tasma-live.service tasma-live-setup.service tasma-ai.service tasma-ai-setup.service; do install -m 644 "$here/deploy/$u" /etc/systemd/system/; done
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 
   if [ -n "$token" ]; then
@@ -194,7 +194,7 @@ main() {
   fi
   # Ubuntu o'zini yangilaganda xizmatlarni qayta ishga tushiradi: soatlab ketadigan konvertatsiya uzilmasin
   install -d /etc/needrestart/conf.d
-  echo '$nrconf{override_rc}{qr(^tasma-(worker|live|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
+  echo '$nrconf{override_rc}{qr(^tasma-(worker|live|ai|update|domain))} = 0;' > /etc/needrestart/conf.d/tasma.conf
 
   say "3/5 Starting the services"
   step 58 80 "Tasma is restarting"
@@ -212,6 +212,7 @@ main() {
     local live; live=$(tasma live-decide | tail -1)
     if [ "$live" = off ]; then tasma live-apply off; echo "The live section is off. It can be turned on in the panel, under “Live”."      # faqat aniq "off" bo'lsa
     else tasma live-apply on || echo "Channels from OBS, cameras and phones will not receive until it is downloaded: run sudo tasma live on"; fi
+    tasma ai-apply soft                                   # AI subtitr faqat panelda rozilik berilgach o'rnatiladi, shu yerda hech narsa yuklab olinmaydi
   fi
   tasma nginx
 
