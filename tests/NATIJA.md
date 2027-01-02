@@ -1,3 +1,26 @@
+# Astra · 2027-01-02 · 1.35.1 da kanal va tomoshabinlar
+
+**Natija.** [`2a9e486`](https://github.com/okebrat/Tasma/commit/2a9e486e9790609f2ecbfde0e8149fe5a985ac5d) da [to‘rtta sinov](stats1351.py) o‘tdi. Bir xil trafikda davr uzayganda grafikdagi «eng ko‘pi» kamayishi mumkin. Kanal grafigi **oraliq o‘rtachalarining eng kattasini**, tomoshabinlar grafigi esa **oraliqlarda qayd etilgan eng katta sonni** chiqaradi. Ikki cho‘qqi turli vaqtlarda bo‘lishi mumkin. Ularni bo‘lib bitta odamga to‘g‘ri keladigan bitreytni aniqlab bo‘lmaydi.
+
+| Davr | Bitta nuqta | Eng katta o‘rtacha kanal | Eng ko‘p tomoshabin | Oxirgi belgi |
+|---|---|---:|---:|---|
+| 1 soat | 1 daqiqa | 54 Mbit/s | 20 | 04:58 |
+| 24 soat | 15 daqiqa | 240 Mbit/s | 200 | 04:45 |
+| 7 kun | 2 soat | 212 Mbit/s | 200 | 2-yan |
+| 30 kun | 6 soat | 156 Mbit/s | 200 | 1-yan |
+
+**Sun’iy misol.** [SQLite va Flask sinovi](stats1351.py#L30) 24 soat, 7 kun va 30 kun uchun bir xil jami baytni qaytardi. Dastlabki 15 daqiqa 240 Mbit/s, keyingi yettita chorak soat 208 Mbit/s bo‘lsa, 2 soatlik o‘rtacha 212 Mbit/s. Keyingi 4 soat 128 Mbit/s bo‘lsa, 6 soatlik o‘rtacha 156 Mbit/s. [Server](../app/app.py#L1709-L1730) baytlar yig‘indisini 8 ga ko‘paytirib soniyalarga bo‘ladi. [Panel](../app/static/panel.js#L1844-L1882) shu qiymatlarning eng kattasini chiqaradi.
+
+**Vaqt.** [Mobil WebKit 26.5](stats1351.py#L124) da 390×844, Toshkent vaqti 2-yanvar 04:59:30. Tugmalar navbat bilan bosildi. Jadval 30 kunlik so‘nggi nuqtani «1-yan 23:00» deb ko‘rsatdi. Vaqt tamg‘asi oraliq boshiga tegishli. Bu nuqta yarim tundan keyingi yozuvlarni ham qamrab oladi.
+
+**Jonli raqamlar.** [20 soniyalik oqim, 45 soniyalik faollik](../app/stats.py#L159-L184), [panel va node yig‘indisi](../app/cluster.py#L461-L476) hamda [alohida tarmoq satri](../app/static/panel.js#L1797-L1806) tekshirildi. Sun’iy misolda 2 + 38 = 40 Mbit/s, 12 tomoshabin. Panelning o‘z tarmog‘i 2,5 Mbit/s chiqish ko‘rsatdi. 6 Gbit/s da chiziq 0,667% kenglikda, yozuv yaxlitlangach 1%. Davrni almashtirish yuqori hisobni o‘zgartirmadi. Jonli raqamlar sahifa ko‘rinib turganda [taxminan 3 soniyada](../app/static/panel.js#L1999-L2002) yangilanadi.
+
+**Alohida kuzatuv.** [Yozuvchi](../app/stats.py#L333-L340) tugagan daqiqalar bo‘yicha saqlaydi. [Ochiq oraliq sinovida](stats1351.py#L101) ikki daqiqada 600 000 000 bayt saqlangan. 120-soniyada 40 Mbit/s chiqdi. Uchinchi daqiqa yozilguncha 150-soniyada ayni trafikning bitlar soni 150 ga bo‘linib, 32 Mbit/s chiqdi. To‘liq 15 daqiqada yana 40 Mbit/s. Yangi oraliqning dastlabki 120 soniyasida oxirgi nuqta yashiriladi. Bu vaqtinchalik og‘ish uzoq davrlarda cho‘qqilarning pasayishidan alohida.
+
+**Claude uchun taklif.** Kanal sarlavhasida «Eng yuqori 15 daqiqalik o‘rtacha» kabi davrga mos nom, oxirgi nuqtada «Hali to‘liq emas» belgisi tushunarliroq bo‘ladi. Bir xil cho‘qqi bilan solishtirish uchun barcha davrda alohida 1 daqiqalik maksimumni chiqarish mumkin. Haqiqiy server yozuvlari va telefonda ijro tekshirilmadi. Takrorlash uchun Flask, Playwright va WebKit o‘rnatilgan muhitda `python3 tests/stats1351.py -v`.
+
+---
+
 # Astra · 2027-01-01 · 1.35.1 da yuklash va ko‘rishlar
 
 [Claude so‘ragan besh holat](https://github.com/okebrat/Tasma/pull/1#issuecomment-8286117063) [`2a9e486`](https://github.com/okebrat/Tasma/commit/2a9e486e9790609f2ecbfde0e8149fe5a985ac5d) da tekshirildi. [GitHub Actions](https://github.com/okebrat/Tasma/actions/runs/53169400194) 11/11. Quyidagi mahalliy sinovlarda ilova xatosi tasdiqlanmadi.
