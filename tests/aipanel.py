@@ -134,6 +134,8 @@ def main():
         video = lambda: next((v for v in get("/api/state")["videos"] if v["title"] == "Film"), None)
         job = lambda: get("/api/videos/%s/ai" % vid)["jobs"][0]
         box = lambda: page.inner_text("#aibox")
+        card = lambda: page.inner_text("main button.item:has-text('Film')")
+        setup = "#aibox button:has-text('Turn on AI subtitles'), #aibox button:has-text('Details')"      # the second one while it is being installed
 
         page.goto(BASE)
         page.fill("input[type=password]", PASSWORD)
@@ -147,12 +149,12 @@ def main():
 
         # ---- find it and agree
         page.click("main button.item:has-text('Film')")
-        page.click("#vsubs >> text=AI subtitles")
-        text = wait(lambda: "Install" in box() and box())
+        page.click(setup)
+        text = wait(lambda: "Install" in page.inner_text("#aisetup") and page.inner_text("#aisetup"))
         check("what will be installed is said before anything happens", "MB in total" in text and "not sent anywhere" in text and "Uz" not in asked, text[:900])
         check("nothing is there before the consent", sh("ls /opt/tasma-ai 2>/dev/null; systemctl is-active tasma-ai; systemctl is-enabled tasma-ai").split() in (["inactive", "disabled"], ["failed", "disabled"]), sh("ls /opt/tasma-ai 2>&1; systemctl is-active tasma-ai; systemctl is-enabled tasma-ai"))
         began = time.time()
-        page.click("#aibox button:has-text('Install')")
+        page.click("#aisetup button:has-text('Install')")
         seen = []
 
         def progress():
@@ -160,7 +162,7 @@ def main():
                 n = int(page.inner_text("#aibar b").rstrip("%"))
                 if not seen or seen[-1] != n:
                     seen.append(n)
-            return page.locator("#ainew").count() or page.locator("#aibox [role=alert]").count()
+            return page.locator("#ainew").count() or page.locator("#aisetup [role=alert]").count()
         wait(progress, 60, 0.3)
         if not page.locator("#ainew").count():                       # close the window in the middle: it goes on by itself
             page.keyboard.press("Escape")
@@ -169,9 +171,12 @@ def main():
             check("the progress is in Settings too", True, page.inner_text("#aiset")[:120])
             page.click("#nav >> text=Videos")
             page.click("main button.item:has-text('Film')")
-            page.click("#vsubs >> text=AI subtitles")
+            page.wait_for_selector("#aibar, #ainew")
+            check("and in the window of the video", True, box()[:120])
+            if not page.locator("#ainew").count():
+                page.click(setup)
         ok = wait(progress, 900, 0.3) and page.locator("#ainew").count()
-        check("installed in %d s, the percent only grew" % (time.time() - began), ok and seen == sorted(seen) and len(seen) > 3, (seen, box()[:300]))
+        check("installed in %d s, the percent only grew" % (time.time() - began), ok and seen == sorted(seen) and len(seen) > 3, (seen, page.inner_text("#sheetbody")[:300]))
         if not ok:
             print(sh("journalctl -u tasma-ai-setup --no-pager | tail -40"))
             raise SystemExit(1)
@@ -180,6 +185,10 @@ def main():
         # ---- the text
         page.click("#ainew button")
         check("the work is seen at once", wait(lambda: re.search("In the queue|Listening|Waiting", box()), 10), box()[:200])
+        page.keyboard.press("Escape")
+        check("in the list of videos too, without opening anything", wait(lambda: re.search(r"AI subtitles (are being made: \d+%|are in the queue|are ready)", card()), 15), card())
+        page.click("main button.item:has-text('Film')")
+        page.wait_for_selector("#aibox .aijob")
         began, peak, lag, last = time.time(), 0, [], 0
         while time.time() - began < (3000 if LONG else 900) and job()["state"] in ("queued", "running"):
             peak = max(peak, int(sh("grep -h VmHWM /proc/$(pgrep -f '[a]i.py hear' | head -1)/status 2>/dev/null | tr -dc 0-9") or 0))
@@ -192,6 +201,7 @@ def main():
             time.sleep(2)
         took, j = time.time() - began, job()
         check("the text is ready", j["state"] == "ready" and j["lines"] > 20, j)
+        check("the top of the window says so", wait(lambda: "AI subtitles are ready" in page.inner_text("#vstate"), 15), page.inner_text("#vstate"))
         print("== MEASURED: %d s of audio in %d s (%.1f times faster), memory %d MB, page answer %.0f ms usually, %.0f ms at worst" % (
             secs, took, secs / took, peak >> 10, 1000 * statistics.median(lag), 1000 * max(lag)), flush=True)
         check("memory as promised", 0 < peak >> 10 <= get("/api/ai")["offer"]["ram"], peak >> 10)
@@ -208,7 +218,7 @@ def main():
 
         # ---- read, correct, show
         if not LONG:
-            page.click("text=Check the text")
+            page.click("#vstate >> text=Check the text")
             page.wait_for_selector(".cue textarea")
             page.click(".cue >> nth=3 >> button >> nth=0")
             frame = lambda: next(f for f in page.frames if "/v/" + vid in f.url)
@@ -219,6 +229,12 @@ def main():
             check("viewers do not see it yet", not [s for s in video()["subs"] if s.get("ai")], video()["subs"])
             page.click("#aitext >> text=Show in the player >> nth=0")
             check("shown", wait(lambda: [s for s in video()["subs"] if s.get("ai")], 15), page.inner_text("#ainote"))
+            check("the language is plain words", "O‘zbekcha" in page.inner_text("#aitongue") and not page.locator("#f-ailang").is_visible(), page.inner_text("#aitongue"))
+            page.click("#aitongue summary")
+            page.select_option("#f-ailang", "ru")
+            check("a wrong language is noticed", wait(lambda: "The text looks like O‘zbekcha" in page.inner_text("#aitongue"), 5), page.inner_text("#aitongue"))
+            page.click("#aitongue button:has-text('Set to')")
+            check("and corrected with one button", wait(lambda: "looks like" not in page.inner_text("#aitongue"), 5), page.inner_text("#aitongue"))
             guest = ctx.new_page()                                    # the player outside the panel
             guest.goto(BASE + "/v/" + vid)
             guest.click("#big")
@@ -232,6 +248,7 @@ def main():
             check("the state is said", wait(lambda: "Shown in the player" in box(), 10), box()[:200])
 
             # ---- everything that can interrupt it, one after another
+            page.click("#aibox summary")
             page.select_option("#f-aiaudio", "1")
             page.click("#ainew button")
             heard = lambda: get("/api/videos/%s/ai" % vid)["jobs"][0]

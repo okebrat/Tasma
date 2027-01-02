@@ -428,6 +428,8 @@
     var x = swapping(v), out = v.status === "ready" || x && !v.playable ? [] : v.playable ? [status(v), laneOf(v)].filter(Boolean) : [steps(v, upOf(v.id), false)];
     if (canStop(v)) out.push(el("div", { className: "btns" }, stopBtn(v)));
     if (!x && pausedOf(v)) out.push(el("div", { className: "btns" }, resumeBtn(v)));
+    var ai = v.playable && aiBrief(v);
+    if (ai) out.push(el("div", { className: "aitop" }, ai, el("div", { className: "btns" }, v.ai.state === "ready" ? btn(tr("Check the text"), function () { openAiText(v.ai.id, v.id); }, "main") : null, btn(tr("To the subtitles"), toAi))));
     if (x) out.push(el("div", { className: "swap" }, el("b", {}, tr("New file: {0}", x.u ? x.u.file.name : x.n.filename)), steps(x.n, x.u, true),
       v.playable ? el("span", { className: "small mute" }, tr("The old video is shown until it is ready.")) : null,
       el("div", { className: "btns" }, resumeBtn(v),
@@ -509,7 +511,7 @@
     var sw = swapLine(v);
     return el("button", { type: "button", className: "item", on: { click: function () { openVideo(v.id); } } },
       pic, el("b", {}, v.title, file ? el("small", { className: "mute why" }, file) : null), sw ? sw[0] : status(v),
-      el("div", {}, sw ? sw[1] : laneOf(v), v.playable && [tracks(v)].concat(movingLines(v), liveLine(v.id))));
+      el("div", {}, sw ? sw[1] : laneOf(v), v.playable && [tracks(v)].concat(movingLines(v), aiBrief(v) || [], liveLine(v.id))));
   }
   // ---- qidiruv, saralash va holat bo'yicha ajratish -------------------------------------------
   // Yozuvdagi farqlar xalaqit bermaydi: "Bo‘ri", "bori", "Бўри" bitta; nuqta, chiziqcha va katta-kichik harf ham
@@ -561,7 +563,10 @@
   function sortOf(page) { var k = ""; try { k = localStorage.getItem("saralash-" + page); } catch (e) {} return SORTS[page].some(function (x) { return x[0] === k; }) ? k : "new"; }
   function views(id) { return T && T.views[id] || 0; }
   function byName(a, b) { return a.title.localeCompare(b.title, "uz", { numeric: true, sensitivity: "base" }); }
-  function kindOf(v) { var u = upOf(v.id), x = v.swap || v; return u ? u.state === "fail" ? "bad" : "work" : /error|uploading/.test(x.status) ? "bad" : x.status === "ready" ? "" : "work"; }
+  function kindOf(v) {
+    var u = upOf(v.id), x = v.swap || v;
+    return u ? u.state === "fail" ? "bad" : "work" : /error|uploading/.test(x.status) ? "bad" : x.status !== "ready" || aiBusy(v.ai) ? "work" : v.ai && v.ai.state === "error" && !v.ai.stale ? "bad" : "";
+  }
   function seriesKinds(s) {
     var k = {};
     s.episodes.forEach(function (e) { var v = byId(S.videos, e.video_id); if (v) k[kindOf(v)] = 1; });
@@ -765,7 +770,7 @@
     return el("form", { className: "inline", on: { submit: function (e) { e.preventDefault(); act(save(i.value), tr("Saved")).catch(quiet); } } }, i, el("button", {}, tr("Save")));
   }
 
-  function openVideo(id) {
+  function openVideo(id, ai) {                                // ai: oyna AI subtitr joyidan ochiladi
     var v = byId(S.videos, id);
     if (!v) return;
     var ready = v.status === "ready", play = v.playable, up = v.status === "uploading", home = seriesOf(id), add = el("select", { "aria-label": tr("Series::2") }, S.series.map(function (s) { return el("option", { value: s.id }, s.title); }));
@@ -791,6 +796,7 @@
       levelEditor(v.swap || v),
       ready && v.audio.length ? audioEditor(v) : null,
       play ? subsEditor(v) : null,
+      play && v.audio.length ? aiBox(v) : null,
       play ? introEditor(v, home) : null,
       up ? null : el("section", { id: "vgeo" }, el("h2", {}, tr("Countries where it is shown")), geoEditor(v.geo, S.settings.geo, function (r) {
         act(api("PATCH", "/api/videos/" + id, { geo: r }), tr("Saved")).catch(quiet);
@@ -805,6 +811,7 @@
         el("div", { className: "btns", id: "vfile" }, fileBtns(v)))
     ], { id: home ? "e:" + home.id : "v:" + id, title: v.title, again: function () { openVideo(id); }, up: home && { title: home.title, again: function () { openSeries(home.id); } } });
     sheet.dataset.extra = extraKey(v); sheet.dataset.video = id; sheet.dataset.seen = [v.status, v.playable, v.version].join("|"); sheet.dataset.own = ownKey(v); sheet.dataset.acts = actsKey(v);
+    if (ai) { toAi(); var y = sheet.scrollTop; setTimeout(function () { if (sheet.scrollTop === y) toAi(); }, 700); }      // tepadagi grafiklar chizilgach, joyi surilgan bo'lishi mumkin
   }
   function actsKey(v) { return [!!swapping(v), v.refetch, canRedo(v), v.has_source, v.status].join("|"); }
   // Fayl almashtirilayotganda eskisiga tegishli tugmalar turmaydi: yangisi bilan ishlash yuqoridagi blokda
@@ -824,7 +831,7 @@
           }, "danger")].filter(Boolean);
   }
   // Subtitr va intro topilganda oyna qayta ochilmasdan yangilanadi, lekin tomoshabin emas, siz to'ldirayotgan maydonga tegilmaydi
-  function extraKey(v) { return JSON.stringify([v.subs, v.skips, v.looked, v.ai]); }
+  function extraKey(v) { return JSON.stringify([v.subs, v.skips, v.looked]); }
   function freshExtra(v, a) {
     if (sheet.dataset.extra === extraKey(v) || !$("vsubs") || !$("vintro") || a && ($("vsubs").contains(a) || $("vintro").contains(a))) return;
     sheet.dataset.extra = extraKey(v);
@@ -835,6 +842,7 @@
   // Ochiq turgan oynada tayyorlash holati yangilanib turadi; video ochilsa yoki tayyor bo'lsa, oyna qayta chiziladi
   function freshSheet() {
     if (sheet.open && embedAgain) embedAgain();
+    if (sheet.open && aiAgain) aiAgain();
     if (sheet.open && sheetSync) return sheetSync();
     var v = sheet.open && sheet.dataset.video && byId(S.videos, sheet.dataset.video), a = document.activeElement;
     if (!v) return;
@@ -1008,8 +1016,7 @@
       wrap, file,
       el("div", { className: "btns" }, text.length ? btn(tr("Save subtitles"), function () {
         act(api("PATCH", "/api/videos/" + v.id, { subs: text }), tr("Subtitles saved")).then(function () { openVideo(v.id); }).catch(quiet);
-      }, "main") : null, btn(tr("Upload subtitles"), function () { file.click(); }), v.audio.length ? btn(tr("AI subtitles"), function () { openAi(v.id); }) : null),
-      aiLine(v));
+      }, "main") : null, btn(tr("Upload subtitles"), function () { file.click(); })));
   }
 
   // ---- AI subtitr: ovozdan matn ------------------------------------------------------------
@@ -1020,9 +1027,9 @@
     return { video: tr("Waiting: a video is being processed. This will go on by itself afterwards."), memory: tr("Waiting: there is not enough free memory on the server now. It will go on by itself."),
       disk: tr("Waiting: the disk is almost full. Free some space and it will go on by itself."), source: tr("Waiting: the server that stores this video does not answer now.") }[j.why] || tr("In the queue");
   }
+  function aiLeft(j, secs) { return j.at > 60 && j.spent > 20 && secs > j.at ? tr(", about {0} left", span((secs - j.at) * j.spent / j.at)) : ""; }
   function aiState(j, secs) {
-    var left = j.at > 60 && j.spent > 20 ? (secs - j.at) * j.spent / j.at : 0;
-    if (j.state === "running") return tr("Listening: {0} of {1}{2}", toClock(j.at), toClock(secs), stale() || (left ? tr(", about {0} left", span(left)) : ""));
+    if (j.state === "running") return tr("Listening: {0} of {1}{2}", toClock(j.at), toClock(secs), stale() || aiLeft(j, secs));
     if (j.state === "queued") return aiWhy(j) + (j.at > 1 ? tr(" Done so far: {0} of {1}.", toClock(j.at), toClock(secs)) : "");
     if (j.state === "stopped") return j.at > 1 ? tr("Stopped at {0} of {1}", toClock(j.at), toClock(secs)) : tr("Stopped");
     if (j.state === "error") return j.error;
@@ -1033,9 +1040,19 @@
     var i = el("i"); i.style.width = Math.min(100, j.at / (secs || 1) * 100) + "%";
     return aiBusy(j) || j.state === "stopped" && j.at > 1 ? el("div", { className: "lane", role: "progressbar", "aria-label": tr("AI subtitles"), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.floor(j.at / (secs || 1) * 100) }, i) : null;
   }
-  function aiLine(v) {                                        // videoning o'z oynasida: ketayotgan yoki tekshirilishi kerak bo'lgan ish
-    return v.ai ? el("div", { id: "ailine" }, el("p", { className: "small" + (v.ai.state === "error" ? " err" : "") }, tr("AI subtitles: {0}", aiState(v.ai, v.duration))), aiLane(v.ai, v.duration)) : null;
+  function aiPercent(j, secs) { return Math.min(99, Math.floor(j.at / (secs || 1) * 100)); }
+  // Bitta qisqa qator: videolar ro'yxatida, serial qismlarida va video oynasining tepasida. Jarayon ham, tekshirilishi kerak bo'lgan natija ham ichkariga kirmasdan ko'rinadi
+  function aiBrief(v) {
+    var j = v.ai, lane;
+    if (!j || j.stale || j.state === "ready" && !j.lines) return null;
+    lane = aiLane(j, v.duration); if (lane) lane.classList.add("thin");
+    return el("div", { className: "aibrief" }, el("span", { className: "small " + (j.state === "error" ? "err" : j.state === "ready" ? "good" : "mute") },
+      j.state === "running" ? tr("AI subtitles are being made: {0}%{1}", aiPercent(j, v.duration), stale() || aiLeft(j, v.duration))
+        : j.state === "queued" ? tr("AI subtitles are in the queue") + (j.at > 1 ? ", " + aiPercent(j, v.duration) + "%" : "")
+        : j.state === "error" ? tr("AI subtitles were not made. {0}", j.error) : tr("AI subtitles are ready: check the text and show it in the player")), lane);
   }
+  function toAi() { var b = $("aibox"); if (b) b.scrollIntoView({ block: "start" }); }
+  function mainAudio(v) { return v.audio.filter(function (a) { return a.default; })[0] || v.audio[0] || {}; }
   function setAprog(job) { if (job && job.state === "running") aprog = slide(aprog, job.percent ? job : { percent: 1, until: 2, message: tr("Installation started") }, tr("Installing")); else aprog = null; }
   function langNames(list) { return list.map(function (x) { return A.names[x] || x; }).join(", "); }
   function aiOffer(after) {
@@ -1056,24 +1073,49 @@
         api("POST", "/api/ai", { on: true }).then(function (d) { A = d; after(); load().catch(quiet); }).catch(function (e) { toast(e.message); after(); });
       }, "main", { disabled: run || !o.fits })));
   }
-  function openAi(id) {
-    var v = byId(S.videos, id), box = el("section", { id: "aibox" }, el("p", { className: "mute" }, tr("Loading…"))), jobs = [], seen = "", n = (v.audio.filter(function (a) { return a.default; })[0] || v.audio[0] || {}).n;
+  // O'rnatish oynasi. O'rnatilgach, kelgan joyiga o'zi qaytadi: u yerda subtitr yaratish tugmasi tayyor turadi
+  function openAi(up) {
+    var box = el("section", { id: "aisetup" }, el("p", { className: "mute" }, tr("Loading…"))), seen = "";
+    function get() {
+      return api("GET", "/api/ai").then(function (d) {
+        A = d;
+        if (!box.isConnected) return;
+        if (A.on) { toast(tr("AI subtitles are installed")); return up.again(); }
+        var key = JSON.stringify([A.job, A.offer]);
+        if (key !== seen) { seen = key; fill(box, aiOffer(get)); }
+      }).catch(function (e) { if (!A) fill(box, el("p", { className: "err" }, e.message)); });
+    }
+    show(tr("AI subtitles"), [box], { id: "ai", title: tr("AI subtitles"), again: function () { openAi(up); }, up: up });
+    sheetSync = get;
+    get();
+  }
+  // Video oynasida, "Subtitrlar" ostida: yaratish, borishi, natija va uni playerga chiqarish shu yerning o'zida
+  var aiAgain = null;
+  function aiBox(v) {
+    var id = v.id, box = el("section", { id: "aibox" }, el("h2", {}, tr("AI subtitles")), el("p", { className: "mute small" }, tr("Loading…"))), jobs = null, seen = "", n = mainAudio(v).n;
     function track(x) { return (v.audio.filter(function (a) { return a.n === x; })[0] || {}); }
     function get() {
-      return Promise.all([api("GET", "/api/ai"), api("GET", "/api/videos/" + id + "/ai")]).then(function (r) { A = r[0]; jobs = r[1].jobs; paint(); }, function (e) { if (!A) fill(box, el("p", { className: "err" }, e.message)); });
+      if (jobs && !box.isConnected) return Promise.resolve();
+      return Promise.all([A && A.on && A.job.state !== "running" ? A : api("GET", "/api/ai"), api("GET", "/api/videos/" + id + "/ai")]).then(function (r) { A = r[0]; jobs = r[1].jobs; paint(); },
+        function (e) { if (!jobs) fill(box, el("h2", {}, tr("AI subtitles")), el("p", { className: "err small" }, e.message)); });
     }
-    function call(method, url, d, done) { return api(method, url, d).then(function (r) { if (done) toast(done); get(); load().catch(quiet); return r; }, function (e) { toast(e.message); get(); }); }
+    function call(method, url, d, done) { return api(method, url, d).then(function (r) { if (done) toast(typeof done === "string" ? done : done(r)); get(); load().catch(quiet); return r; }, function (e) { A = null; toast(e.message); get(); }); }
     function begin(again) {
       var a = track(n), warn = a.lang && A.langs.indexOf(a.lang) < 0;
       if (warn && !confirm(tr("The audio is marked as “{0}”, and this language is not among those the model knows: the text will most likely be wrong. Start anyway?", a.name))) return;
+      var fold = box.querySelector("details"); if (fold) fold.open = false;
       call("POST", "/api/videos/" + id + "/ai", { audio: n, again: !!again }, tr("Added to the queue"));
     }
     function card(j) {
-      var a = track(j.audio);
-      return el("div", { className: "aijob", "data-id": j.id }, el("b", {}, tr("From the audio “{0}”", a.name || "?")), el("span", { className: "small " + (j.state === "error" ? "err" : "mute") }, aiState(j, v.duration)), aiLane(j, v.duration),
+      var ready = j.state === "ready" && j.lines, lane = aiLane(j, v.duration);
+      return el("div", { className: "aijob", "data-id": j.id }, el("div", { className: "aihead" }, el("b", {}, tr("From the audio “{0}”", track(j.audio).name || "?")), lane ? el("b", { className: "pc" }, aiPercent(j, v.duration) + "%") : null), lane,
+        el("span", { className: "small " + (j.state === "error" ? "err" : ready && j.shown !== j.rev ? "good" : "mute") }, aiState(j, v.duration)),
         j.stale ? el("span", { className: "small err" }, j.stale) : null,
         el("div", { className: "btns" },
-          j.state === "ready" && j.lines ? btn(j.shown ? tr("Edit the text") : tr("Check the text"), function () { openAiText(j.id, id); }, j.shown ? "" : "main") : null,
+          ready ? btn(j.shown ? tr("Edit the text") : tr("Check the text"), function () { openAiText(j.id, id); }, j.shown ? "" : "main") : null,
+          ready && j.shown !== j.rev ? btn(j.shown ? tr("Update in the player") : tr("Show in the player"), function () {
+            call("POST", "/api/ai/" + j.id + "/publish", { rev: j.rev, lang: j.lang }, function (d) { return tr("In the player now: {0}", d.name); });
+          }, j.shown ? "main" : "") : null,
           aiBusy(j) ? btn(tr("Stop"), function () { call("POST", "/api/ai/" + j.id + "/stop"); }) : null,
           /stopped|error/.test(j.state) && !j.stale ? btn(j.at > 1 ? tr("Continue") : tr("Try again"), function () { call("POST", "/api/ai/" + j.id + "/resume"); }, "main") : null,
           aiBusy(j) ? null : btn(tr("Delete"), function () {
@@ -1081,23 +1123,25 @@
           }, "danger")));
     }
     function paint() {
-      if (!box.isConnected) return;
       v = byId(S.videos, id) || v;
       var key = JSON.stringify([A, jobs, v.audio, v.duration]), a = document.activeElement;
       if (key === seen || a && a.tagName === "SELECT" && box.contains(a)) return;
       seen = key;
-      if (!A.on) return fill(box, jobs.filter(function (j) { return j.state === "ready"; }).map(card), aiOffer(get));      // dastur olib tashlangan bo'lsa ham tayyor matnlar ochiladi
-      var busy = jobs.filter(function (j) { return aiBusy(j) && j.audio === n; })[0], had = jobs.filter(function (j) { return j.audio === n && !j.stale && j.state !== "error"; })[0];
-      fill(box, jobs.length ? null : el("p", {}, tr("The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.")),
-        jobs.map(card),
-        el("div", { className: "stack", id: "ainew" }, jobs.length ? el("h2", {}, tr("Make once more")) : null,
-          v.audio.length > 1 ? el("label", {}, tr("Which audio to listen to"), el("select", { id: "f-aiaudio", on: { change: function () { n = +this.value; seen = ""; this.blur(); paint(); } } }, v.audio.map(function (x) { return el("option", { value: x.n, selected: x.n === n }, x.name); }))) : null,
-          el("p", { className: "small mute" }, had && had.state === "ready" && !busy ? tr("The new text is made separately, the existing one is not touched.") : tr("The subtitles will be in the language spoken in the audio. It is recognised automatically: {0}.", langNames(A.langs))),
-          el("div", { className: "btns" }, btn(tr("Make subtitles"), function () { begin(!!had); }, jobs.length ? "" : "main", { disabled: !!busy }))));
+      var more = box.querySelector("details[open]"), busy = jobs.filter(function (j) { return aiBusy(j) && j.audio === n; })[0], had = jobs.filter(function (j) { return j.audio === n && !j.stale && j.state !== "error"; })[0];
+      setAprog(A.job);
+      if (!A.on) return fill(box, el("h2", {}, tr("AI subtitles")), jobs.filter(function (j) { return j.state === "ready"; }).map(card),        // dastur olib tashlangan bo'lsa ham tayyor matnlar ochiladi
+        aprog ? progBar(aprog, "aibar", tr("Installing")) : el("p", { className: "small mute" }, tr("The server can listen to the film and write the subtitles itself. It is free, and nothing leaves your server.")),
+        el("div", { className: "btns" }, btn(aprog ? tr("Details") : tr("Turn on AI subtitles"), function () { openAi({ title: v.title, again: function () { openVideo(id, true); } }); })));
+      var make = el("div", { className: "stack", id: "ainew" },
+        v.audio.length > 1 ? el("label", {}, tr("Which audio to listen to"), el("select", { id: "f-aiaudio", on: { change: function () { n = +this.value; seen = ""; this.blur(); paint(); } } }, v.audio.map(function (x) { return el("option", { value: x.n, selected: x.n === n }, x.name); }))) : null,
+        el("p", { className: "small mute" }, had && had.state === "ready" && !busy ? tr("The new text is made separately, the existing one is not touched.") : tr("The subtitles will be in the language spoken in the audio. It is recognised automatically: {0}.", langNames(A.langs))),
+        el("div", { className: "btns" }, btn(tr("Make subtitles"), function () { begin(!!had); }, jobs.length ? "" : "main", { disabled: !!busy })));
+      fill(box, el("h2", {}, tr("AI subtitles")), jobs.length ? null : el("p", { className: "small mute" }, tr("The server listens to the audio of a video and writes subtitles with exact times. You check the text, correct it if needed and show it in the player.")),
+        jobs.map(card), jobs.length ? el("details", { open: !!more }, el("summary", {}, tr("Make once more")), make) : make);
     }
-    show(tr("AI subtitles"), [el("p", { className: "mute" }, v.title), box], { id: "ai:" + id, title: tr("AI subtitles"), again: function () { openAi(id); }, up: { title: v.title, again: function () { openVideo(id); } } });
-    sheetSync = get;
+    aiAgain = get;
     get();
+    return box;
   }
 
   // Matnni tekshirish oynasi: yozuvlar, yonida video. O'zgarishlar o'zi saqlanadi, playerga esa faqat tugma bosilganda chiqadi
@@ -1108,7 +1152,7 @@
     return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + +m[3].replace(",", ".") : NaN;
   }
   function openAiText(job, id) {
-    var v = byId(S.videos, id), box = el("section", { id: "aitext" }, el("p", { className: "mute" }, tr("Loading…"))), cues = [], j = null, from = 0, lang = "";
+    var v = byId(S.videos, id), box = el("section", { id: "aitext" }, el("p", { className: "mute" }, tr("Loading…"))), cues = [], j = null, from = 0, lang = "", seems = [], tongue = el("div", { className: "stack", id: "aitongue" });
     var note = el("span", { className: "small mute", role: "status", id: "ainote" }), list = el("div", { id: "ailines" }), pager = el("div", { className: "btns aipager" }), bar = el("div", { className: "aibar" }, note), last = el("div", { className: "btns" }), dirty = false, saving = null, timer, lit = null;
     var player = el("iframe", { allow: "autoplay; fullscreen", title: v.title }), out = el("div", { className: "btns" });
     function says(t, bad) { note.textContent = t; note.className = "small " + (bad ? "err" : "mute"); }
@@ -1167,26 +1211,35 @@
         }).catch(function (e) { says(e.message, true); toast(e.message); });
       }, "main", { disabled: !!j.shown && j.shown === j.rev && lang === j.lang });
     }
+    // Matn qaysi tilda ekani. Bu tanlov tarjima qilmaydi, faqat playerdagi nomini belgilaydi: shuning uchun til oddiy yozuv bo'lib turadi
+    function tell() {
+      var odd = lang && seems.length && seems.indexOf(lang) < 0, near = seems[0], pick = el("select", { id: "f-ailang", "aria-label": tr("The language this text is written in"), on: { change: function () { lang = this.value; tell(); buttons(); } } },
+        el("option", { value: "", selected: !lang }, tr("Not chosen")), A.langs.concat(Object.keys(A.names).filter(function (x) { return A.langs.indexOf(x) < 0; })).map(function (x) { return el("option", { value: x, selected: x === lang }, A.names[x]); }));
+      fill(tongue, el("p", { className: "small" }, lang ? tr("The text is in this language: {0}. Viewers see this name in the player.", A.names[lang] || lang) : tr("The language of the text was not recognised. Choose it below: viewers see its name in the player.")),
+        odd ? el("p", { className: "small err", role: "alert" }, tr("The text looks like {0}, but viewers would see the name “{1}”.", A.names[near], A.names[lang])) : null,
+        odd ? el("div", { className: "btns" }, btn(tr("Set to {0}", A.names[near]), function () { lang = near; tell(); buttons(); }, "main")) : null,
+        el("details", { open: !lang }, el("summary", {}, tr("The language is wrong")), el("div", { className: "stack" }, el("p", { className: "small mute" }, tr("Choose the language this text is really written in. This does not translate the text.")), pick)));
+    }
     function buttons() {
       fill(last, publish());
       fill(out, publish(), ["srt", "vtt"].map(function (x) {
         return btn(tr("Download {0}", x.toUpperCase()), function () { save().then(function () { location.href = "/api/ai/" + job + "/file." + x; }).catch(function (e) { toast(e.message); }); });
       }));
     }
-    show(tr("AI subtitles: the text"), [el("div", { className: "aiplayer" }, player, bar), box], { id: "at:" + job, title: tr("AI subtitles: the text"), again: function () { openAiText(job, id); }, up: { title: tr("AI subtitles"), again: function () { openAi(id); } } });
+    show(tr("AI subtitles: the text"), [el("div", { className: "aiplayer" }, player, bar), box], { id: "at:" + job, title: tr("AI subtitles: the text"), again: function () { openAiText(job, id); }, up: { title: v.title, again: function () { openVideo(id, true); } } });
     Promise.all([api("GET", "/api/ai/" + job), A ? null : api("GET", "/api/ai").then(function (d) { A = d; })]).then(function (r) {
-      j = r[0].job; cues = r[0].cues; lang = j.lang;
+      j = r[0].job; cues = r[0].cues; lang = j.lang; seems = r[0].seems;
       player.src = "/v/" + id + "#audio=" + encodeURIComponent((v.audio.filter(function (a) { return a.n === j.audio; })[0] || {}).name || "");
       fill(box, el("p", { className: "small mute" }, tr("Press ▶ to hear a line. Names, numbers and places with loud music deserve a closer look. Changes are saved by themselves; viewers see them after you press the button below.")),
         j.stale ? el("p", { className: "small err" }, j.stale) : null,
-        el("label", {}, tr("Language of the subtitles"), el("select", { id: "f-ailang", on: { change: function () { lang = this.value; buttons(); } } }, el("option", { value: "", selected: !lang }, tr("Not chosen")), A.langs.concat(Object.keys(A.names).filter(function (x) { return A.langs.indexOf(x) < 0; })).map(function (x) { return el("option", { value: x, selected: x === lang }, A.names[x]); }))),
+        tongue,
         out, list, pager, last);
       bar.append(btn(tr("To the line being played"), function () {
         var k = current(); if (k < 0) return toast(tr("Nothing is being said at this moment of the video."));
         if (k < from || k >= from + CUES) { from = Math.floor(k / CUES) * CUES; paint(); }
         list.querySelector('[data-k="' + k + '"]').scrollIntoView({ block: "start" });
       }, "link"));
-      says(tr("All changes are saved")); buttons(); paint();
+      says(tr("All changes are saved")); tell(); buttons(); paint();
     }).catch(function (e) { fill(box, el("p", { className: "err" }, e.message)); });
     var tick = setInterval(function () {
       if (!box.isConnected) { clearInterval(tick); clearTimeout(timer); removeEventListener("beforeunload", stay); if (dirty || saving) save().then(load).catch(function (e) { toast(tr("The last change was not saved: {0}", e.message)); }); return; }
@@ -1201,9 +1254,9 @@
     var box = el("div", { className: "field", id: "aiset" }, el("h2", {}, tr("AI subtitles")));
     function paint() {
       if (!A.on) return fill(box, el("h2", {}, tr("AI subtitles")), aiOffer(get));
-      fill(box, el("h2", {}, tr("AI subtitles")), el("p", {}, tr("Installed: {0}. To make subtitles, open a video and press “AI subtitles” under “Subtitles”.", A.offer.model)),
+      fill(box, el("h2", {}, tr("AI subtitles")), el("p", {}, tr("Installed: {0}. To make subtitles, open a video: the button is under “Subtitles”.", A.offer.model)),
         el("p", { className: "small mute" }, tr("Languages it knows: {0}.", langNames(A.langs))),
-        A.queue.map(function (j) { return el("div", { className: "aijob" }, btn(j.title, function () { openAi(j.video_id); }, "link"), el("span", { className: "small mute" }, aiState(j, j.duration)), aiLane(j, j.duration)); }),
+        A.queue.map(function (j) { return el("div", { className: "aijob" }, btn(j.title, function () { openVideo(j.video_id, true); }, "link"), el("span", { className: "small mute" }, aiState(j, j.duration)), aiLane(j, j.duration)); }),
         el("div", {}, btn(tr("Remove AI subtitles"), function () {
           if (confirm(tr("Remove the program and the model? This frees about {0}. The subtitles and texts already made stay. Unfinished ones stop.", size(A.offer.taken)))) api("POST", "/api/ai", { on: false }).then(function (d) { A = d; toast(tr("It is being removed")); setTimeout(function () { load().then(get).catch(quiet); }, 4000); }).catch(function (e) { toast(e.message); });
         }, "danger")));
@@ -1404,6 +1457,20 @@
       this.disabled = false;
       toast(tr("{0} episodes queued{1}", n, wrong ? ". " + wrong : "")); load().catch(quiet);
     }));
+    // Hali AI subtitri yo'q va ochilgan qismlar: hammasiga bitta tugma bilan, har birining asosiy ovozidan
+    function deaf() { return mine().filter(function (v) { return v.playable && !swapping(v) && v.audio.length && !v.ai && !v.subs.some(function (x) { return x.ai; }); }); }
+    var aiAll = btn(tr("AI subtitles for all episodes"), leave(async function () {
+      var up = { title: s.title, again: function () { openSeries(id); } }, n = 0, wrong = "", can, rest;
+      try { A = await api("GET", "/api/ai"); } catch (e) { return toast(e.message); }
+      if (!A.on) return openAi(up);
+      can = deaf().filter(function (v) { var a = mainAudio(v); return !a.lang || A.langs.indexOf(a.lang) >= 0; }); rest = mine().length - can.length;
+      if (!can.length) return toast(tr("The language of these episodes is not among those the model knows."));
+      if (!confirm(tr("Make AI subtitles for {0} episodes? They are made one after another from the main audio of each.{1}", can.length, rest ? tr(" The other {0} are skipped: they already have AI subtitles, are not ready or are in a language the model does not know.", rest) : ""))) return;
+      aiAll.disabled = true;
+      for (var i = 0; i < can.length; i++) try { if (!(await api("POST", "/api/videos/" + can[i].id + "/ai", { audio: mainAudio(can[i]).n })).old) n++; } catch (e) { wrong = e.message; }
+      aiAll.disabled = false;
+      toast(tr("{0} episodes queued{1}", n, wrong ? ". " + wrong : "")); load().catch(quiet);
+    }));
     function store(done) { return act(api("PATCH", "/api/series/" + id, { episodes: list.map(function (e) { return { video_id: e.video_id, season: e.season, episode: e.episode, title: e.title }; }) }), done); }
     function num(e, key, lab) { return el("input", { type: "number", min: 0, value: e[key], inputMode: "numeric", "aria-label": lab, on: { input: function () { e[key] = this.value; dirty = true; } } }); }
     // Saqlanmagan raqam va nomlar boshqa oynaga o'tganda yo'qolmasin
@@ -1416,12 +1483,12 @@
       e.paint = function () {
         var v = byId(S.videos, e.video_id), u = v && upOf(v.id), x = v && v.swap || v;
         if (!v) return;
-        var key = JSON.stringify([link.down, v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, percent(x.progress), v.moving, v.version, v.has_source, v.refetch, !!shelf[x.id], u && [u.state, u.wait, u.error, u.replace]]);
+        var key = JSON.stringify([link.down, v.filename, v.swap && v.swap.filename, x.status, x.error, x.received, x.eta, percent(x.progress), v.moving, v.ai, v.version, v.has_source, v.refetch, !!shelf[x.id], u && [u.state, u.wait, u.error, u.replace]]);
         if (key === last) return;
         last = key;
         info.replaceChildren.apply(info, [el("span", { className: "name" }, v.filename)].concat(
-          swapping(v) ? [el("span", { className: "name" }, tr("New file: {0}", u ? u.file.name : v.swap.filename))].concat(u ? upBits(u) : [status(v.swap), laneOf(v.swap)]) : u ? upBits(u) : [status(v), laneOf(v)].concat(movingLines(v), v.status === "ready" ? liveLine(v.id) : []),
-          el("div", { className: "btns" }, btn(tr("Open"), leave(function () { openVideo(v.id); })), swapping(v) ? null : btn(tr("Replace file"), leave(function () { replaceSheet(v); })),
+          swapping(v) ? [el("span", { className: "name" }, tr("New file: {0}", u ? u.file.name : v.swap.filename))].concat(u ? upBits(u) : [status(v.swap), laneOf(v.swap)]) : u ? upBits(u) : [status(v), laneOf(v)].concat(movingLines(v), aiBrief(v) || [], v.status === "ready" ? liveLine(v.id) : []),
+          el("div", { className: "btns" }, btn(tr("Open"), leave(function () { openVideo(v.id); })), aiBrief(v) && v.ai.state === "ready" ? btn(tr("Check the text"), leave(function () { openAiText(v.ai.id, v.id); })) : null, swapping(v) ? null : btn(tr("Replace file"), leave(function () { replaceSheet(v); })),
             canStop(v) ? stopBtn(v) : null, resumeBtn(v),
             canRedo(v) ? btn(tr("Reprocess"), function () { act(redo(v), tr("Added to the queue")).catch(quiet); }) : null,
             v.refetch && !swapping(v) ? btn(tr("Upload again"), function () { act(redo(v), tr("The upload continues")).catch(quiet); }) : null)).filter(Boolean));
@@ -1449,7 +1516,7 @@
       if (queue.dataset.key !== key) { queue.dataset.key = key; queue.replaceChildren.apply(queue, wait.map(function (u) { return el("div", { className: "ep" }, el("div", { className: "file" }, el("span", { className: "name" }, u.file.name), upBits(u))); })); }
       empty.hidden = list.length || wait.length; head.hidden = !list.length; save.hidden = !list.length && !dirty;
       siftTools(); sift();
-      all.hidden = mine().filter(canRedo).length < 2; none.hidden = mine().filter(canStop).length < 2;
+      all.hidden = mine().filter(canRedo).length < 2; none.hidden = mine().filter(canStop).length < 2; aiAll.hidden = !deaf().length;
       paintLive();
     }
     show(s.title, [
@@ -1459,7 +1526,7 @@
         el("div", { className: "btns" }, btn(tr("Upload episodes"), function () { choose(id); }, "main"),
           btn(tr("Choose from uploaded"), leave(function () { pickVideos(id); })), btn(tr("From the server"), leave(function () { importSheet(id); })), btn(tr("From a link"), leave(function () { linkSheet(id); }))),
         introNote(s), srt,
-        empty, tools, head, wrap, nothing, queue, save, all, had ? el("div", { className: "btns" }, btn(tr("Upload subtitle files"), function () { srt.click(); })) : null, none),
+        empty, tools, head, wrap, nothing, queue, save, all, had ? el("div", { className: "btns" }, btn(tr("Upload subtitle files"), function () { srt.click(); }), aiAll) : null, none),
       had ? el("section", {}, el("h2", {}, tr("Statistics")), figures("s:" + id), charts("s:" + id)) : null,
       s.episodes.some(function (e) { return (byId(S.videos, e.video_id) || {}).playable; }) ? el("section", {}, el("h2", {}, tr("Preview")), el("iframe", { src: "/s/" + id, allow: "autoplay; fullscreen", title: s.title, loading: "lazy" })) : null,
       el("section", {}, el("h2", {}, tr("Title")), titleForm(s.title, function (t) { return api("PATCH", "/api/series/" + id, { title: t }); })),
@@ -2804,6 +2871,7 @@
       if (S) [[S.videos, d.videos], [S.series, d.series], [S.channels, d.channels]].forEach(function (p) {
         p[1].forEach(function (v) { var o = byId(p[0], v.id); if (o && o.poster && v.poster && o.poster.split("?")[1] === v.poster.split("?")[1] && +o.poster.split("/")[3] > Date.now() / 1000 + 1800) v.poster = o.poster; });
       });
+      if (S) d.videos.forEach(function (v) { var o = byId(S.videos, v.id); if (o && aiBusy(o.ai) && v.ai && v.ai.state === "ready" && v.ai.lines) toast(tr("AI subtitles are ready: “{0}”", v.title)); });
       delete d.live;                                          // jonli raqamlar /api/stats dan olinadi
       S = d; vids = {}; homes = {};
       S.videos.forEach(function (v) { vids[v.id] = v; });

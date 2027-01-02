@@ -2,6 +2,14 @@
 
 **English** · [O‘zbekcha](CHANGELOG.uz.md) · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.3
+
+- AI subtitles are now in the window of the video itself, under “Subtitles”. The percent, the time left and the buttons are in one place, and the finished text can be checked or shown in the player right there. Before, you had to open a separate window each time to see them
+- The progress and the result are also seen in the list of videos, next to each episode of a series and at the top of the video window: for example, “AI subtitles are being made: 34%, about 12 minutes left”. When the text is ready, the panel says so
+- Series: one button makes AI subtitles for all episodes. They are made one after another from the main audio of each
+- While AI subtitles were being made, a name or a shift you were typing in the list of subtitles could disappear before you saved it. This no longer happens
+- The language of the text is now recognised and written as plain words. Before, there was a list of languages there, and choosing another one looked like a translation, while it only changed the name viewers see. If the name does not match the text, the panel warns you and corrects it with one button
+
 ## 1.36.2
 
 - Statistics: the peak no longer gets smaller when you choose a longer period. Before, each point was an average: for example, an evening minute of 640 Mbit/s was shown as 455 Mbit/s in the 30-day view. Now each point shows the busiest minute (for a single video, the busiest hour), so the 30-day view tells you exactly how much bandwidth you needed

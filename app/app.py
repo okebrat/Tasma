@@ -819,7 +819,7 @@ def ai_text(job):
         return bad("The text is not ready yet.", 409)
     if request.method == "GET":
         cues = ai.load_text(row)
-        return jsonify(job=ai_json(row), cues=cues) if cues is not None else bad(ai.NO_TEXT, 404)
+        return jsonify(job=ai_json(row), cues=cues, seems=ai.seems(cues)) if cues is not None else bad(ai.NO_TEXT, 404)
     d, v = body(), video_row(row["video_id"])
     try:
         cues = ai.check(d.get("cues"), None if row["stale"] else v["duration"])

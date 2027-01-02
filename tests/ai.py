@@ -167,6 +167,10 @@ class Lines(unittest.TestCase):
         self.assertEqual(ai.language(ru, ""), "ru")
         self.assertEqual(ai.language(ru, "be"), "be")
         self.assertEqual(ai.language([], "kk"), "kk")
+        # the panel warns when the chosen name does not fit the text; close languages with the same letters are not a mistake
+        self.assertEqual(ai.seems(uz), ["uz"])
+        self.assertIn("kk", ai.seems(ru))
+        self.assertEqual(ai.seems([]), [])
 
     def test_shift(self):
         words = [(1.0, 1.5, "a"), (9.0, 9.9, "b")]

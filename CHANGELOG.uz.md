@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **O‘zbekcha** · [Қазақша](CHANGELOG.kk.md) · [Русский](CHANGELOG.ru.md) · [Беларуская](CHANGELOG.be.md) · [Українська](CHANGELOG.uk.md)
 
+## 1.36.3
+
+- AI subtitr endi video oynasining o‘zida, “Subtitrlar” ostida turadi. Foizi, qolgan vaqti va tugmalari bir joyda, tayyor matnni ham shu yerdan tekshirasiz yoki playerga chiqarasiz. Ilgari buni ko‘rish uchun har safar alohida oynaga kirish kerak edi
+- Borishi va natijasi videolar ro‘yxatida, serialning har bir qismi yonida va video oynasining tepasida ham ko‘rinadi: masalan, “AI subtitr yaratilyapti: 34%, taxminan 12 daqiqa qoldi”. Matn tayyor bo‘lganda panel buni aytadi
+- Serial: bitta tugma bilan hamma qismga AI subtitr yaratiladi. Ular birin-ketin, har bir qismning asosiy ovozidan tayyorlanadi
+- AI subtitr yaratilayotganda subtitrlar ro‘yxatida yozayotgan nomingiz yoki surish vaqtingiz saqlamasingizdan oldin o‘chib ketishi mumkin edi. Endi bunday bo‘lmaydi
+- Matn tili endi o‘zi aniqlanadi va oddiy yozuv bo‘lib turadi. Ilgari u yerda tillar ro‘yxati bor edi, boshqasini tanlash tarjima qilinadigandek ko‘rinardi, aslida esa faqat tomoshabin ko‘radigan nom o‘zgarardi. Nom matnga mos kelmasa, panel ogohlantiradi va bitta tugma bilan to‘g‘rilaydi
+
 ## 1.36.2
 
 - Statistika: uzoqroq davr tanlanganda “eng ko‘pi” endi kichrayib qolmaydi. Ilgari har bir nuqta o‘rtacha edi: masalan, kechqurungi 640 Mbit/s lik daqiqa 30 kunlik ko‘rinishda 455 Mbit/s bo‘lib chiqardi. Endi har bir nuqta eng band daqiqani (bitta videoda eng band soatni) ko‘rsatadi, shuning uchun qancha kanal kerak bo‘lganini 30 kunlik ko‘rinishdan aniq bilasiz

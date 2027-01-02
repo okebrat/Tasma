@@ -169,11 +169,16 @@ def check(cues, duration=None):
     return out
 
 
-def language(cues, label):
-    """Matnning tili: alifbosi va so'zlaridan bilinsa o'sha, bo'lmasa ovoz yo'lagining belgisi."""
+def seems(cues):
+    """Matn qaysi tillarga o'xshaydi, eng ehtimollisi birinchi; bilib bo'lmasa, bo'sh."""
     found = subs.guess("", [(a, b, t, False) for a, b, t in cues])
-    same = {"ru": "ru be uk kk ky tg tt ba", "uz": "uz", "en": "en", "tr": "tr az tk"}.get(found, found)      # bir-biriga yaqin yozuvlarda yorliq ishonchliroq
-    return label if label and (not found or label in same.split()) else found
+    return {"ru": "ru be uk kk ky tg tt ba", "tr": "tr az tk"}.get(found, found).split()                     # bir-biriga yaqin yozuvlar
+
+
+def language(cues, label):
+    """Matnning tili: alifbosi va so'zlaridan bilinsa o'sha, bo'lmasa ovoz yo'lagining belgisi. Yaqin yozuvlarda yorliq ishonchliroq."""
+    like = seems(cues)
+    return label if label and (not like or label in like) else like[0] if like else ""
 
 
 # ---- bola jarayon: ovozni tinglash ---------------------------------------------------
