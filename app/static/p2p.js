@@ -3,11 +3,11 @@
 // Olingan har bir bo'lak panel bergan nazorat yig'indisi bilan solishtiriladi: mos kelmasa, tashlanadi va o'sha odam bilan aloqa uziladi.
 window.TasmaPeers = function (o) {
   "use strict";
-  // o: room, t, stun, share (boshqalarga ham uzatadimi), ahead() – buferdagi soniyalar, level() – "v720", at() – keyin kerak bo'ladigan bo'lak raqami
+  // o: room, t, url, after, stun, share (boshqalarga ham uzatadimi), ahead() – buferdagi soniyalar, level() – "v720", at() – keyin kerak bo'ladigan bo'lak raqami
   var SLICE = 16384, HIGH = 1 << 20, LOW = 1 << 18, MAX = 8, OUT = 4;
   function hex(n) { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(n)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   var me = hex(8), secret = hex(16), links = Object.create(null), foes = Object.create(null), box = [], ended = false, timer = 0, due = 0, busy = false, uploads = 0, got = 0, plain = 0, seq = 0, allGot = 0, allPlain = 0, allGave = 0;
-  var url = "/play/peers/" + o.room + "?t=" + encodeURIComponent(o.t);
+  var url = o.url;                                           // tanishtiruvchi: panel yoki node, panel har bir filmga bittasini tanlaydi
 
   // ---- o'zidagi bo'laklar: faqat uzatadigan qurilmada saqlanadi, xotirada, eskisi birinchi o'chadi ----
   // Xotira: televizor brauzeri xotirasini aytmaydi va kam bo'ladi, shuning uchun unda oz saqlanadi. Kompyuterdagi Firefox va Safari ham aytmaydi: ularda odatdagicha
@@ -37,17 +37,22 @@ window.TasmaPeers = function (o) {
   // Efirda bo'laklar ketma-ket qo'shiladi: yig'indilar so'ralgan raqamdan boshlab olinadi, yangisi kerak bo'lsa qayta so'raladi
   var LIVE = !!o.live, NEED = LIVE ? 6 : 12, KEEP = LIVE ? 4 : 10;
   var sums = Object.create(null);
+  function hearSums(level, text) {                          // "raqam:yig'indilar": odatda efir ro'yxati bilan birga keladi, panelga alohida so'rov ketmaydi
+    var s = sums[level] = sums[level] || { at: 0, of: Object.create(null), wait: null }, i = text.indexOf(":"), first = parseInt(text.slice(0, i), 10);
+    var all = Uint8Array.from(atob(text.slice(i + 1)), function (x) { return x.charCodeAt(0); });
+    for (var k = 0; k * 16 + 16 <= all.length; k++) s.of[first + k] = all.subarray(k * 16, k * 16 + 16);
+    return s;
+  }
   function liveSum(level, n) {
-    var s = sums[level];
-    function cut(x) { var at = n - x.first; if (at < 0 || x.all.length < at * 16 + 16) throw 0; return x.all.subarray(at * 16, at * 16 + 16); }
-    if (s && s.x && n >= s.x.first && s.x.all.length >= (n - s.x.first) * 16 + 16) return Promise.resolve(cut(s.x));
-    if (s && s.wait) return s.wait.then(function () { return cut(sums[level].x); });
-    if (s && Date.now() - s.at < 1500) return Promise.reject(0);                 // hozirgina so'ralgan edi: bu bo'lak serverdan olinsin
-    var next = sums[level] = { at: Date.now(), x: s && s.x };
-    next.wait = fetch("/play/sums/" + o.room + "/" + level + "?from=" + Math.max(0, n - 20) + "&t=" + encodeURIComponent(o.t)).then(function (r) { if (!r.ok) throw r; return r.text(); })
-      .then(function (t) { var i = t.indexOf(":"); next.x = { first: parseInt(t.slice(0, i), 10), all: Uint8Array.from(atob(t.slice(i + 1)), function (x) { return x.charCodeAt(0); }) }; })
-      .finally(function () { next.wait = null; });
-    return next.wait.then(function () { return cut(next.x); });
+    var s = hearSums(level, "0:");
+    function pick() { if (!s.of[n]) throw 0; return s.of[n]; }
+    if (s.of[n]) return Promise.resolve(s.of[n]);
+    if (s.wait) return s.wait.then(pick);
+    if (Date.now() - s.at < 1500) return Promise.reject(0);                 // hozirgina so'ralgan edi: bu bo'lak serverdan olinsin
+    s.at = Date.now();
+    s.wait = fetch("/play/sums/" + o.room + "/" + level + "?from=" + Math.max(0, n - 20) + "&t=" + encodeURIComponent(o.t)).then(function (r) { if (!r.ok) throw r; return r.text(); })
+      .then(function (t) { hearSums(level, t); }).finally(function () { s.wait = null; });
+    return s.wait.then(pick);
   }
   function sumOf(key) {
     var level = key.split("/")[0], n = parseInt(key.split("/")[1], 10);
@@ -139,7 +144,7 @@ window.TasmaPeers = function (o) {
     if (!o.level()) return soon(3000);
     busy = true;
     var d = report();
-    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }).then(function (r) {
+    fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(d) }).then(function (r) {
       if (r.status === 403 || r.status === 404 || r.status === 400) { close(); throw 0; }                // video almashdi yoki P2P o'chirildi
       if (!r.ok) throw 0;
       return r.json();
@@ -226,8 +231,8 @@ window.TasmaPeers = function (o) {
     try { navigator.sendBeacon(url, JSON.stringify(report({ bye: 1, level: o.level() || "v0000" }))); } catch (e) {}
   }
   addEventListener("pagehide", close);
-  soon(5000 + Math.random() * 5000);                          // avval film o'zi boshlanib olsin
-  return { take: take, keep: keep, close: close, room: o.room,
+  soon((o.after || 0) * 1000 + 5000 + Math.random() * 5000);      // avval film o'zi boshlanib olsin. after: hozir serverlarda joy yo'q, keyinroq so'raladi
+  return { take: take, keep: keep, close: close, sums: hearSums, room: o.room,
     state: function () { return { links: count(function (l) { return l.on; }), known: count(), pieces: order.length, bytes: size, ended: ended, got: allGot, servers: allPlain, gave: allGave }; } };
 };
 // Smart TV, pristavka va Chromecast: brauzer nomidan bilinadi

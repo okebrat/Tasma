@@ -396,9 +396,10 @@ def link_hash(name, exp, who="0", secret=None):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def page_token(kind, ident, hours=24):
+def page_token(kind, ident, hours=24, key=None):
+    """key – boshqa server tekshiradigan belgi uchun: o'sha node'ning kaliti."""
     exp = int(time.time() + hours * 3600)
-    return "%d.%s" % (exp, _page_mac(kind, ident, exp))
+    return "%d.%s" % (exp, _page_mac(kind, ident, exp, key))
 
 
 def check_page_token(kind, ident, token):
@@ -413,9 +414,9 @@ def upload_proof(vid, at):
     return _page_mac("upload", vid, at)
 
 
-def _page_mac(kind, ident, exp):
+def _page_mac(kind, ident, exp, key=None):
     msg = "%s:%s:%d" % (kind, ident, exp)
-    return hmac.new(SECRET_KEY.encode(), msg.encode(), hashlib.sha256).hexdigest()[:40]
+    return hmac.new((key or SECRET_KEY).encode(), msg.encode(), hashlib.sha256).hexdigest()[:40]
 
 
 # ---- master.m3u8 ------------------------------------------------------------

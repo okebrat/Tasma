@@ -210,7 +210,7 @@
   function mingle() {                                        // shu filmning davrasiga qo'shiladi, avvalgisidan chiqadi
     var p = info && info.peers, on = p && hls && !tv.on() && window.TasmaPeers && TasmaPeers.able();
     if (peers && (!on || peers.room !== p.room)) { peers.close(); peers = null; }
-    if (on && !peers) peers = TasmaPeers({ room: p.room, t: p.t, stun: p.stun, live: !!p.live, share: TasmaPeers.gives, ahead: ahead,
+    if (on && !peers) peers = TasmaPeers({ room: p.room, t: p.t, url: abs(p.url), after: p.after, stun: p.stun, live: !!p.live, share: TasmaPeers.gives, ahead: ahead,
       level: function () { var f = cargo || prior, m = f && piece(f.url); return m ? m.split("/")[0] : ""; },
       at: function () { var f = cargo || prior; return f ? f.sn + (cargo ? 0 : 1) : 0; } });
   }
@@ -576,6 +576,10 @@
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { applyAudio(); drawButtons(); });
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, drawButtons);
       hls.on(Hls.Events.LEVEL_SWITCHED, drawButtons);
+      hls.on(Hls.Events.LEVEL_LOADED, function (_, x) {            // efir: bo'laklarning yig'indilari ro'yxatning o'zida keladi
+        var d = peers && LIVE && x.details, m = d && d.fragments[0] && /#EXT-X-TASMA-SUMS:(\d+:[A-Za-z0-9+\/=]+)/.exec(d.m3u8 || ""), key = m && piece(d.fragments[0].url);
+        if (key) peers.sums(key.split("/")[0], m[1]);
+      });
       hls.on(Hls.Events.FRAG_BUFFERED, function () { refreshes = trouble = 0; });
       ["FRAG_LOADING", "FRAG_LOADED", "FRAG_BUFFERED"].forEach(function (e) { hls.on(Hls.Events[e], function () { alive = Date.now(); }); });
       hls.on(Hls.Events.FRAG_LOADING, function (_, x) { if (x.frag.type === "main" && x.frag.sn !== "initSegment") cargo = x.frag; });

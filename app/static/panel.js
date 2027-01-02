@@ -2544,11 +2544,13 @@
   }
 
   // ---- P2P: tomoshabinlar bo'laklarni bir-biriga uzatadi ------------------------------------
+  function round2(n) { var k = Math.pow(10, Math.max(0, String(Math.floor(n)).length - 2)); return Math.floor(n / k) * k; }      // 83 417 -> 83 000
   function peersBlock(st, save) {
     var now = el("div", { id: "peers-now" });
     if (st.p2p.on) api("GET", "/api/p2p").then(function (d) {
       fill(now, d.ready < d.all ? el("p", { className: "small mute" }, tr("Preparing the videos for this: {0} of {1}. Until then they are streamed as usual.", d.ready, d.all)) : "",
         el("p", { className: "small " + (d.linked ? "good" : "mute") }, d.linked ? tr("Exchanging now: {0} viewers. In the last 10 minutes {1}% of the video came from other viewers.", d.linked, d.share) : tr("Nobody is exchanging now: it starts when several people watch the same film or broadcast at nearly the same place.")),
+        d.room ? el("p", { className: "small mute", id: "peers-room" }, tr("Room now: about {0} viewers at once, {1} are in. It is counted from the free power and memory of your servers and grows by itself with each added server. Those who do not fit simply watch from the server.", round2(d.room).toLocaleString(LOCALE), d.people.toLocaleString(LOCALE)) + (d.servers > 1 ? " " + tr("Servers doing this work: {0}.", d.servers) : "")) : "",
         d.saved > 1e8 ? el("p", { className: "small mute" }, tr("Saved server traffic in 24 hours: {0} ({1}%)", size(d.saved), d.day)) : "");
     }).catch(quiet);
     return el("div", { className: "field", id: "peers" },
