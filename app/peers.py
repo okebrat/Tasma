@@ -34,6 +34,7 @@ EXTRA = 2                                          # bir davrda bitta odamdan o'
 WEIGHT = 2500                                      # bitta tomoshabinning xotiradagi o'rni, bayt (xatlaridan tashqari)
 BIG = 300                                          # shuncha odami bor film "katta": joy ozayganda yangi tomoshabinlari boshqa serverga boradi
 FEW = 100                                          # shuncha uzatuvchi orasidan eng yaxshisi hammasini ko'rib tanlanadi
+LONG = 15                                          # shuncha soniya ketma-ket qiynalgan server yangi tomoshabinlarni boshqasiga beradi; bir lahzalik band bo'lish filmni ikkiga bo'lmaydi
 SHELF = 32                                         # qidiruv katagi: shuncha bo'lak
 
 
@@ -261,7 +262,7 @@ class Server:
     def __init__(self, k, total):
         self.name, self.total = str(k or ""), total               # birinchisining nomi raqamsiz: avval ochilgan sahifalar shu manzilga yozadi
         self.key = (os.environ.get("TASMA_SECRET_KEY") or os.environ.get("TASMA_LINK_SECRET") or "dev-secret").encode()
-        self.book, self.off, self.asked, self.held = Book(cost=trial()), 0, 0, False
+        self.book, self.off, self.asked, self.held, self.hard = Book(cost=trial()), 0, 0, False, 0      # hard: necha soniyadan beri qiynalyapti
         self.past = os.path.join(DATA, "p2p%s.json" % self.name)
         try:
             with open(self.past) as f:
@@ -307,6 +308,7 @@ class Server:
         (was, cpu), self.second = self.second, (now, time.process_time())
         # Birdan ko'p odam kirdi yoki server band: bor tomoshabinlar kutib qolmasin, yangilari bir daqiqacha keyin qayta so'raydi
         self.held = late > 0.5 or self.second[1] - cpu > BURST * max(0.5, now - was)
+        self.hard = min(2 * LONG, self.hard + 1) if self.held else max(0, self.hard - 1)
         t, cpu, asked, refused = self.clock
         if now - t >= 10:
             used, n = time.process_time() - cpu, self.asked - asked
@@ -318,7 +320,7 @@ class Server:
         most = self.room()
         m, sums = int(now // 60), lambda span: [sum(v[i] for x, v in b.shared.items() if x > now // 60 - span) for i in (0, 1)]
         big = [r for r, n in b.rooms.most_common(200) if n >= BIG]
-        save(os.path.join(RUN, "peers%s.json" % self.name), {"at": now, "n": len(b.peers), "max": most, "held": self.held, "linked": b.linked, "big": big, "ten": sums(10), "day": sums(1440)})
+        save(os.path.join(RUN, "peers%s.json" % self.name), {"at": now, "n": len(b.peers), "max": most, "held": self.held, "long": self.hard >= LONG, "linked": b.linked, "big": big, "ten": sums(10), "day": sums(1440)})
         if m != self.minute:
             self.minute = m
             save(self.past, b.shared)
@@ -373,6 +375,10 @@ async def serve(k, total):
 
     def off():                                                    # panelda o'chirildi: ochiq sahifalar buni bilib olguncha yana ikki daqiqa javob beradi
         server.off = server.off or time.time()
+        try:
+            os.remove(os.path.join(RUN, "peers%s.json" % server.name))      # eski holat qolib ketsa, qayta yoqilganda tomoshabinlar boshqa joyga ketardi
+        except OSError:
+            pass
     loop.add_signal_handler(signal.SIGTERM, done.set)
     loop.add_signal_handler(signal.SIGINT, done.set)
     loop.add_signal_handler(signal.SIGUSR1, off)

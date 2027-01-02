@@ -442,6 +442,7 @@ class Place(unittest.TestCase):
         for key in ("DATA", "HLS", "UPLOADS", "IMPORT", "META", "RUN_STATS"):
             self.hold(patch.object(common, key, self.dir.name))
         self.hold(patch.object(common, "DB_PATH", self.dir.name + "/tasma.db"))
+        self.hold(patch.object(p2p.os, "cpu_count", lambda: 2))
         self.hold(patch.object(cluster, "DEV", True))
         common.init()
         self.db = common.db()
@@ -453,7 +454,7 @@ class Place(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def unit(self, k, n=0, most=1000, **more):
-        return dict({"k": k, "n": n, "max": most, "held": False, "linked": n // 2, "big": [], "ten": [30, 10], "day": [300, 100]}, **more)
+        return dict({"k": k, "n": n, "max": most, "held": False, "long": False, "linked": n // 2, "big": [], "ten": [30, 10], "day": [300, 100]}, **more)
 
     def panel(self, *units):
         for u in units:
@@ -465,6 +466,26 @@ class Place(unittest.TestCase):
 
     def where(self, room="film.1-x"):
         return self.p2p.place(self.db, room, "T", 1)
+
+    def test_the_same_place_from_the_first_second(self):
+        """P2P has just been turned on or the server has just been updated: the programs are not running yet. Whoever opens the film now must
+        meet those who open it a minute later. On a server with four cores they used to be sent to two different programs and never met."""
+        rooms, self.p2p.os.cpu_count = ["film%d.1-x" % i for i in range(60)], lambda: 4
+        first = [self.where(x) for x in rooms]
+        self.assertEqual({x[0].split("film")[0] for x in first}, {"/play/peers/", "/play/peers/1/"})
+        self.node("n1", self.unit(0))
+        self.assertEqual(first, [self.where(x) for x in rooms], "a node takes the viewers while the panel is starting")
+        self.panel(self.unit(1))                                             # one is running, the other is still starting
+        self.assertEqual(first, [self.where(x) for x in rooms])
+        self.panel(self.unit(0), self.unit(1))
+        self.assertEqual(first, [self.where(x) for x in rooms])
+
+    def test_a_busy_moment_does_not_part_a_film(self):
+        self.node("n1", self.unit(0))
+        self.panel(self.unit(0, 400, held=True, big=["large.1-x"]))
+        at, after = self.where("small.1-x")
+        self.assertTrue(at == "/play/peers/small.1-x?t=T" and 30 <= after <= 90, (at, after))
+        self.assertTrue(self.where("large.1-x")[0].startswith("https://n1.test/"), "a large film finds company there too")
 
     def test_panel_first_then_nodes(self):
         self.assertEqual(self.where(), ("/play/peers/film.1-x?t=T", 0))
@@ -498,7 +519,7 @@ class Place(unittest.TestCase):
         self.panel(self.unit(0, 980), self.unit(1, 1000))
         at, after = self.where()
         self.assertTrue(at.startswith("/play/peers/film") and 300 <= after <= 900, (at, after))
-        self.panel(self.unit(0, 10, held=True), self.unit(1, 1000))
+        self.panel(self.unit(0, 10, held=True, long=True), self.unit(1, 1000))
         self.node("n1", self.unit(0, 10))
         self.assertTrue(self.where()[0].startswith("https://n1.test/"), "a struggling server is given new viewers")
         self.node("n1", self.unit(0, 10, held=True))
@@ -552,6 +573,7 @@ class Place(unittest.TestCase):
             self.assertTrue(until(lambda: len(set(pids()) - set(first)) == 1 and len(pids()) == 2), "a dead program is not started again")
             self.assertTrue(until(lambda: peers_answer(self.dir.name) == 403))
             self.c.set_setting(con, "p2p", {"on": False})
+            self.assertTrue(until(lambda: not list(Path(self.dir.name).glob("peers*.json"))), "the old state would lead viewers astray when it is turned on again")
             good = b"a.1-x?t=" + self.c.page_token("p", "a.1-x").encode()
             self.assertTrue(until(lambda: peers_answer(self.dir.name, good) == 403), "open pages are not told that it is off")
         finally:

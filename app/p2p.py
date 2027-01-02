@@ -103,6 +103,11 @@ def sums(row, level):
 
 # ---- tanishtirish: uni peers.py qiladi, bu yerda faqat qaysi serverga borish tanlanadi -------------------
 
+def shards():
+    """Shu serverda nechta tanishtiruvchi dastur ishlaydi: har ikki yadroga bittadan."""
+    return max(1, min(SHARDS, (os.cpu_count() or 1) // 2))
+
+
 def crew(stop, node=False):
     """Tanishtiruvchi dasturlarni yuritadi (panelda tasma-stats, node'da tasma-node ichida): P2P yoqiq paytdagina, har ikki yadroga bittadan."""
     for x in ("", "-wal", "-shm"):                 # 1.35 gacha daftar faylda edi
@@ -110,7 +115,7 @@ def crew(stop, node=False):
             os.remove(os.path.join(c.DATA, "p2p.db" + x))
     con = None if node else c.db()
     on = wanted_here.is_set if node else lambda: c.get_settings(con)["p2p"]["on"]
-    total = max(1, min(SHARDS, (os.cpu_count() or 1) // 2))
+    total = shards()
     kids, old = {}, []
     os.makedirs(c.RUN_STATS, exist_ok=True)
     while not stop.wait(2):
@@ -154,7 +159,7 @@ def clean(units):
     pair = lambda x: [num(v) for v in x[:2]] if isinstance(x, list) and len(x) == 2 else [0, 0]
     for u in units[:SHARDS] if isinstance(units, list) else []:
         if isinstance(u, dict) and num(u.get("k")) < SHARDS:
-            out.append({"k": num(u.get("k")), "n": num(u.get("n")), "max": num(u.get("max")), "held": u.get("held") is True, "linked": num(u.get("linked")),
+            out.append({"k": num(u.get("k")), "n": num(u.get("n")), "max": num(u.get("max")), "held": u.get("held") is True, "long": u.get("long") is True, "linked": num(u.get("linked")),
                         "big": [str(x)[:110] for x in u["big"][:200]] if isinstance(u.get("big"), list) else [], "ten": pair(u.get("ten")), "day": pair(u.get("day"))})
     return out
 
@@ -168,20 +173,29 @@ def units(con):
     return out
 
 
+def starting(every=False):
+    """Paneldagi hali ishga tushib ulgurmagan tanishtiruvchilar (P2P hozirgina yoqilgan, server yangilandi): ikki-uch soniyada javob bera boshlaydi.
+
+    Ular ham hisobga olinadi. Aks holda shu lahzada filmni ochgan odam boshqa dasturga tushib, keyin kirganlar bilan hech qachon uchrashmasdi.
+    """
+    return [(None, {"k": k, "n": 0, "max": 1, "held": False, "long": False, "big": []}) for k in range(shards())
+            if every or not os.path.exists(os.path.join(c.RUN_STATS, "peers%s.json" % (k or "")))]
+
+
 def place(con, room, token, hours):
     """Shu filmni ko'rayotganlar qayerda tanishadi: (manzil, necha soniyadan keyin so'rasin).
 
     Bitta film uchun tartib hammada bir xil, shuning uchun tomoshabinlari bitta joyda uchrashadi. Avval panel serveri to'ladi, keyin node'lar qo'shiladi.
     Joy ozayganda yangi tomoshabinlar keyingisiga o'tadi: avval katta filmlarniki (u yerda ham bir-birini topadi), kichiklari esa bo'linmay, oxirigacha qoladi.
     """
-    here = "/play/peers/%s?t=%s" % (room, token)
-    all_ = sorted(units(con), key=lambda x: (x[0] is not None, cluster.digest("%s %s %d" % (room, x[0]["id"] if x[0] else "", x[1]["k"]))))
-    if not all_:
-        return here, 0                                     # hozirgina yoqilgan: dastur birozdan keyin javob beradi, player o'zi qayta so'raydi
+    all_ = sorted(units(con) + starting() or starting(True), key=lambda x: (x[0] is not None, cluster.digest("%s %s %d" % (room, x[0]["id"] if x[0] else "", x[1]["k"]))))
     used = lambda u: u["n"] / u["max"] if u["max"] else 1
-    fit = [x for x in all_ if not x[1]["held"] and used(x[1]) < (0.7 if room in x[1]["big"] else 0.95)]
-    n, u = fit[0] if fit else min(all_, key=lambda x: used(x[1]))
-    after = 0 if fit else random.randint(30, 90) if used(u) < 0.95 else random.randint(300, 900)       # birdan kirgan to'lqin bir daqiqada o'tib ketadi
+    free = [x for x in all_ if used(x[1]) < (0.7 if room in x[1]["big"] else 0.95)]
+    # Server bir lahza band bo'lsa, kichik film o'z joyida qoladi: yangi tomoshabin boshqa joyga ketsa, qolganlarini topolmasdi. U biroz keyin so'raydi
+    fit = [x for x in free if not x[1]["long"] and not (x[1]["held"] and room in x[1]["big"])]
+    n, u = (fit or free or [min(all_, key=lambda x: used(x[1]))])[0]
+    after = random.randint(300, 900) if not free else random.randint(30, 90) if u["held"] else 0       # birdan kirgan to'lqin bir daqiqada o'tib ketadi
+    here = "/play/peers/%s?t=%s" % (room, token)
     if n:
         here = "%s/play/peers/%d/%s?t=%s" % (n["url"], u["k"], room, c.page_token("p", room, hours, n["link_secret"]))
     elif u["k"]:
